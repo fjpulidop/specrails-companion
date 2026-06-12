@@ -1,15 +1,15 @@
-import '../core/hub_connection.dart';
-import 'hub_repository.dart';
+import '../core/desktop_connection.dart';
+import 'desktop_repository.dart';
 import 'models.dart';
 
 const _demoNotice = 'Demo mode — pair with Specrails Desktop to run real actions';
 
-/// In-memory stand-in for [HubRepository] used by the App-Review-friendly demo
+/// In-memory stand-in for [DesktopRepository] used by the App-Review-friendly demo
 /// mode: realistic fake data, zero network. Every mutation fails with a
 /// demo-mode notice (the UI also guards actions up-front via `demoGuard`).
-class DemoRepository implements HubRepository {
+class DemoRepository implements DesktopRepository {
   @override
-  final HubConnection conn = HubConnection(
+  final DesktopConnection conn = DesktopConnection(
     baseUrl: 'demo://local',
     wsUrl: 'demo://local',
     token: 'demo',
@@ -127,7 +127,7 @@ class DemoRepository implements HubRepository {
           'profileName': null,
           'aiEngine': null,
           'name': null,
-          // Folded-in running state (matches HubRepository.rails behavior).
+          // Folded-in running state (matches DesktopRepository.rails behavior).
           'jobId': 'demo-job-2',
           'status': 'running',
         },

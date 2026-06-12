@@ -4,7 +4,7 @@ import 'package:crypto/crypto.dart';
 
 /// HTTP client that trusts EXACTLY the gateway's self-signed cert, identified by
 /// the sha256 of its DER (the value carried in the pairing QR). System CAs are
-/// ignored for the hub host — this is the Syncthing/LocalSend pin model, and the
+/// ignored for the desktop host — this is the Syncthing/LocalSend pin model, and the
 /// only trust check. iOS: with `NSAllowsLocalNetworking=YES`, dart:io's
 /// HttpClient runs this callback in-Dart, so the self-signed + IP combination
 /// works without an ATS exception domain.

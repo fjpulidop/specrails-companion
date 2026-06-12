@@ -39,6 +39,7 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
     _sub = mgr.messages.listen((m) {
       final pid = m['projectId'];
       final type = (m['type'] ?? '').toString();
+      // FROZEN: hub.* WS types — desktop gateway v1 wire contract
       if (pid != null && pid != widget.projectId && !type.startsWith('hub.')) return;
       if (type == 'queue') {
         ref.invalidate(queueProvider(widget.projectId));

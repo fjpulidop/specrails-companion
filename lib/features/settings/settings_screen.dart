@@ -9,17 +9,17 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hub = ref.watch(hubProvider);
+    final desktop = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: [
           _section('Specrails Desktop'),
-          _row('Name', demo ? 'Specrails Demo' : (hub?.hubName ?? '—')),
-          _row('Address', demo ? 'sample data — no desktop' : (hub?.baseUrl ?? '—')),
-          _row('Fingerprint', demo ? '—' : _shortFp(hub?.fingerprint)),
-          _row('Device id', demo ? '—' : (hub?.deviceId ?? '—')),
+          _row('Name', demo ? 'Specrails Demo' : (desktop?.hubName ?? '—')),
+          _row('Address', demo ? 'sample data — no desktop' : (desktop?.baseUrl ?? '—')),
+          _row('Fingerprint', demo ? '—' : _shortFp(desktop?.fingerprint)),
+          _row('Device id', demo ? '—' : (desktop?.deviceId ?? '—')),
           const SizedBox(height: 24),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -55,7 +55,7 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                       );
                       if (ok == true) {
-                        await ref.read(hubProvider.notifier).unpair();
+                        await ref.read(desktopProvider.notifier).unpair();
                         if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
                       }
                     },

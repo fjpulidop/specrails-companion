@@ -4,7 +4,7 @@ import '../core/theme.dart';
 import '../data/connection_manager.dart';
 import '../data/providers.dart';
 
-/// Display label for a rail: the user-given name (synced with the desktop hub)
+/// Display label for a rail: the user-given name (synced with Specrails Desktop)
 /// rendered as "Rail {name}", or the default "Rail N" when unnamed.
 String railLabel(Map<String, dynamic> rail, int index) {
   final name = (rail['name'] as String?)?.trim();

@@ -4,10 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../data/providers.dart';
 import '../../widgets/splash_mark.dart';
-import '../home/hub_home_screen.dart';
+import '../home/home_screen.dart';
 import '../pairing/pairing_screen.dart';
 
-/// Boot gate: shows the Specrails splash (the hub's exact loading animation)
+/// Boot gate: shows the Specrails splash (the desktop app's exact loading animation)
 /// while the stored connection loads — and for at least one full animation
 /// cycle so it never flashes — then fades into the right screen:
 /// paired → home, demo → home, otherwise → Welcome.
@@ -26,7 +26,7 @@ class _SplashGateState extends ConsumerState<SplashGate> {
     Future.microtask(() async {
       // Load the stored pairing AND give the splash one full 2.4s pill cycle.
       await Future.wait([
-        ref.read(hubProvider.notifier).loadFromStore(),
+        ref.read(desktopProvider.notifier).loadFromStore(),
         Future.delayed(const Duration(milliseconds: 2600)),
       ]);
       if (mounted) setState(() => _ready = true);
@@ -35,17 +35,17 @@ class _SplashGateState extends ConsumerState<SplashGate> {
 
   @override
   Widget build(BuildContext context) {
-    final conn = ref.watch(hubProvider);
+    final conn = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
     final Widget screen;
     if (!_ready) {
       screen = const _SplashScreen(key: ValueKey('splash'));
     } else if (conn != null || demo) {
-      screen = const HubHomeScreen(key: ValueKey('home'));
+      screen = const HomeScreen(key: ValueKey('home'));
     } else {
       screen = const WelcomeScreen(key: ValueKey('welcome'));
     }
-    // Mirror the hub's 220ms ease-out splash fade.
+    // Mirror the desktop app's 220ms ease-out splash fade.
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 220),
       switchInCurve: Curves.easeOut,
@@ -65,7 +65,7 @@ class _SplashScreen extends StatelessWidget {
   }
 }
 
-/// First-run entry: two big choices — pair with a real hub, or try the demo.
+/// First-run entry: two big choices — pair with a real Specrails Desktop, or try the demo.
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
 

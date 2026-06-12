@@ -1,4 +1,4 @@
-import '../core/hub_connection.dart';
+import '../core/desktop_connection.dart';
 import '../core/pinned_http.dart';
 import '../core/qr_payload.dart';
 
@@ -12,7 +12,7 @@ class PairingException implements Exception {
 /// Drives the QR pairing handshake: pin the cert, claim the secret on the first
 /// reachable address, then poll until the desktop approves (or denies/expires).
 class PairingService {
-  Future<HubConnection> pair(
+  Future<DesktopConnection> pair(
     QrPayload qr, {
     required String deviceName,
     required String platform,
@@ -43,11 +43,12 @@ class PairingService {
           final st = await http.getJson('$base/pair/status?claimId=${Uri.encodeComponent(qr.claimId)}');
           final m = st.map;
           if (m['approved'] == true && (m['deviceToken'] as String?)?.isNotEmpty == true) {
-            return HubConnection(
+            return DesktopConnection(
               baseUrl: base,
               wsUrl: 'wss://$addr:${qr.port}/mws',
               token: m['deviceToken'] as String,
               fingerprint: qr.fingerprint,
+              // FROZEN: 'hubName'/'hubInstanceId' response field names — desktop pairing wire contract, do not rename
               hubName: (m['hubName'] ?? qr.hubName).toString(),
               hubInstanceId: (m['hubInstanceId'] ?? qr.hubInstanceId).toString(),
               deviceId: (m['deviceId'] ?? '').toString(),

@@ -21,7 +21,7 @@
 ## What is SpecRails Companion?
 
 SpecRails Companion is the mobile control surface for
-[SpecRails Desktop](https://github.com/fjpulidop/specrails-hub). It gives you a
+[SpecRails Desktop](https://github.com/fjpulidop/specrails-desktop). It gives you a
 clear, live view of the AI coding pipelines running on your computer, without
 sending project data through a third-party service.
 

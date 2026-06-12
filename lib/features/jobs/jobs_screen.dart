@@ -315,7 +315,7 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     builder: (ctx) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(16), child: Text('Launch mode', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-        // Values must match the hub's VALID_MODES exactly ('batch' alone 400s).
+        // Values must match the desktop's VALID_MODES exactly ('batch' alone 400s).
         for (final (value, label) in const [('implement', 'implement'), ('batch-implement', 'batch'), ('ultracode', 'ultracode')])
           ListTile(
             title: Text(label),
