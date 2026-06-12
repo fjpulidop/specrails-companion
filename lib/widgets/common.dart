@@ -1,0 +1,131 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/theme.dart';
+import '../data/connection_manager.dart';
+import '../data/providers.dart';
+
+/// Display label for a rail: the user-given name (synced with the desktop hub)
+/// rendered as "Rail {name}", or the default "Rail N" when unnamed.
+String railLabel(Map<String, dynamic> rail, int index) {
+  final name = (rail['name'] as String?)?.trim();
+  return (name != null && name.isNotEmpty) ? 'Rail $name' : 'Rail ${index + 1}';
+}
+
+/// Demo-mode action guard. Call at the top of every mutating action handler:
+/// returns true (and shows the demo notice) when the app runs on fake data,
+/// in which case the caller must bail out without performing the action.
+bool demoGuard(BuildContext context, WidgetRef ref) {
+  if (!ref.read(demoModeProvider)) return false;
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+    content: Text('Demo mode — actions are disabled. Pair with Specrails Desktop to run the real thing.'),
+  ));
+  return true;
+}
+
+/// Small coloured status chip (job/ticket status).
+class StatusPill extends StatelessWidget {
+  final String status;
+  const StatusPill(this.status, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final c = statusColor(status);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
+      child: Text(status, style: TextStyle(color: c, fontSize: 11, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+/// Live connection indicator backed by the ConnectionManager link stream.
+/// In demo mode it shows a static amber "Demo" chip instead.
+class LinkPill extends ConsumerWidget {
+  const LinkPill({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(demoModeProvider)) {
+      return const Padding(
+        padding: EdgeInsets.only(right: 12),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.science_outlined, size: 13, color: AppColors.warning),
+          SizedBox(width: 5),
+          Text('Demo', style: TextStyle(color: AppColors.warning, fontSize: 12)),
+        ]),
+      );
+    }
+    final mgr = ref.watch(connectionManagerProvider);
+    if (mgr == null) return const SizedBox.shrink();
+    return StreamBuilder<LinkState>(
+      stream: mgr.linkState,
+      initialData: mgr.currentLink,
+      builder: (context, snap) {
+        final s = snap.data ?? LinkState.connecting;
+        final (color, label) = switch (s) {
+          LinkState.online => (AppColors.success, 'Live'),
+          LinkState.connecting => (AppColors.warning, 'Connecting'),
+          LinkState.offline => (AppColors.danger, 'Offline'),
+          LinkState.revoked => (AppColors.danger, 'Revoked'),
+        };
+        return Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+            const SizedBox(width: 6),
+            Text(label, style: TextStyle(color: color, fontSize: 12)),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String message;
+  const EmptyState({super.key, required this.icon, required this.message});
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 44, color: AppColors.textMuted),
+          const SizedBox(height: 12),
+          Text(message, style: const TextStyle(color: AppColors.textMuted)),
+        ]),
+      );
+}
+
+/// Wraps an AsyncValue with consistent loading/error/empty handling and pull-to-
+/// refresh by invalidating the supplied provider.
+class AsyncList<T> extends StatelessWidget {
+  final AsyncValue<List<T>> value;
+  final Widget Function(List<T> items) builder;
+  final Future<void> Function() onRefresh;
+  final String emptyMessage;
+  final IconData emptyIcon;
+  const AsyncList({
+    super.key,
+    required this.value,
+    required this.builder,
+    required this.onRefresh,
+    this.emptyMessage = 'Nothing here yet',
+    this.emptyIcon = Icons.inbox_outlined,
+  });
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: value.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ListView(children: [
+          const SizedBox(height: 120),
+          EmptyState(icon: Icons.cloud_off, message: 'Could not load.\n$e'),
+        ]),
+        data: (items) => items.isEmpty
+            ? ListView(children: [const SizedBox(height: 120), EmptyState(icon: emptyIcon, message: emptyMessage)])
+            : builder(items),
+      ),
+    );
+  }
+}
+
+String shortCost(double? usd) => usd == null ? '—' : '\$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';

@@ -1,0 +1,69 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+import '../../core/theme.dart';
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../widgets/common.dart';
+
+/// Full-screen spec/ticket detail with a back button. Reached by tapping a spec
+/// in a rail's detail (and reusable anywhere a spec needs a dedicated view).
+class SpecDetailScreen extends ConsumerWidget {
+  final String projectId;
+  final Ticket ticket;
+  const SpecDetailScreen({super.key, required this.projectId, required this.ticket});
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    if (demoGuard(context, ref)) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Delete spec?'),
+        content: Text('#${ticket.id} · ${ticket.title}\n\nThis permanently removes the spec.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.danger), onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final deleted = await ref.read(repoProvider)?.deleteTicket(projectId, ticket.id) ?? false;
+    ref.invalidate(ticketsProvider(projectId));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(deleted ? 'Spec deleted' : 'Delete failed'), backgroundColor: deleted ? null : AppColors.danger));
+      if (deleted) Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ticket;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('#${t.id}'),
+        actions: [
+          IconButton(icon: const Icon(Icons.delete_outline, color: AppColors.danger), tooltip: 'Delete spec', onPressed: () => _delete(context, ref)),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(t.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Row(children: [
+            StatusPill(t.status),
+            const SizedBox(width: 8),
+            if (t.priority != null) Text(t.priority!, style: const TextStyle(color: AppColors.textMuted)),
+          ]),
+          if (t.labels.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 6, runSpacing: 6, children: [for (final l in t.labels) Chip(label: Text(l), visualDensity: VisualDensity.compact)]),
+          ],
+          const Divider(height: 32),
+          MarkdownBody(data: t.description.isEmpty ? '_No description_' : t.description, softLineBreak: true),
+        ],
+      ),
+    );
+  }
+}

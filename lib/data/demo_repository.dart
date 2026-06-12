@@ -1,0 +1,341 @@
+import '../core/hub_connection.dart';
+import 'hub_repository.dart';
+import 'models.dart';
+
+const _demoNotice = 'Demo mode — pair with Specrails Desktop to run real actions';
+
+/// In-memory stand-in for [HubRepository] used by the App-Review-friendly demo
+/// mode: realistic fake data, zero network. Every mutation fails with a
+/// demo-mode notice (the UI also guards actions up-front via `demoGuard`).
+class DemoRepository implements HubRepository {
+  @override
+  final HubConnection conn = HubConnection(
+    baseUrl: 'demo://local',
+    wsUrl: 'demo://local',
+    token: 'demo',
+    fingerprint: '',
+    hubName: 'Specrails Demo',
+    hubInstanceId: 'demo',
+    deviceId: 'demo',
+  );
+
+  static const _pid = 'demo-project';
+
+  // ─── Reads (fake data) ────────────────────────────────────────────────────
+
+  @override
+  Future<List<Project>> listProjects() async => [
+        Project(id: _pid, name: 'acme-storefront', providers: ['claude', 'codex']),
+      ];
+
+  @override
+  Future<List<Ticket>> tickets(String pid) async => [
+        Ticket(
+          id: 12,
+          title: 'Add dark mode toggle to the settings page',
+          description: '## Goal\n\nLet users switch between light and dark themes.\n\n'
+              '## Acceptance criteria\n\n- Toggle persisted per user\n- Respects system preference by default\n- No flash of wrong theme on load',
+          status: 'todo',
+          priority: 'high',
+          labels: ['frontend', 'ux'],
+        ),
+        Ticket(
+          id: 14,
+          title: 'Rate-limit the password reset endpoint',
+          description: 'Add a sliding-window rate limit (5 requests / 15 min per IP) to `POST /auth/reset`. '
+              'Return `429` with a `Retry-After` header.\n\n- Cover with integration tests\n- Log limited attempts',
+          status: 'todo',
+          priority: 'medium',
+          labels: ['security', 'backend'],
+        ),
+        Ticket(
+          id: 15,
+          title: 'Fix cart badge not updating after checkout',
+          description: 'After a successful checkout the cart badge in the navbar keeps the old count until a full reload. '
+              'Invalidate the cart query on the `order.completed` event.',
+          status: 'in_progress',
+          priority: 'high',
+          labels: ['bug'],
+        ),
+        Ticket(
+          id: 16,
+          title: 'Add Apple Pay to the checkout flow',
+          description: '## Goal\n\nOffer Apple Pay as a one-tap payment option at checkout.\n\n'
+              '## Acceptance criteria\n\n- Apple Pay button on the payment step\n- Falls back gracefully when unavailable\n- Covered by checkout integration tests',
+          status: 'todo',
+          priority: 'high',
+          labels: ['checkout', 'payments'],
+        ),
+        Ticket(
+          id: 17,
+          title: 'Search: typo tolerance for product names',
+          description: 'Enable fuzzy matching (max edit distance 2) in the product search index so '
+              '"snekers" still finds "sneakers". Keep exact matches ranked first.',
+          status: 'todo',
+          priority: 'medium',
+          labels: ['search', 'ux'],
+        ),
+        Ticket(
+          id: 18,
+          title: 'Nightly job to prune abandoned carts',
+          description: 'Carts untouched for 30 days should be archived by a scheduled job. '
+              'Emit a metric with the number of pruned carts per run.',
+          status: 'todo',
+          priority: 'low',
+          labels: ['backend'],
+        ),
+        Ticket(
+          id: 7,
+          title: 'Migrate product images to WebP',
+          description: 'Convert the catalog images to WebP with JPEG fallback. Saved ~38% bandwidth in the spike.',
+          status: 'done',
+          priority: 'medium',
+          labels: ['performance'],
+        ),
+        Ticket(
+          id: 9,
+          title: 'Add CSV export to the orders dashboard',
+          description: 'Export the filtered order list as CSV. Includes date range and status filters.',
+          status: 'done',
+          priority: 'low',
+          labels: ['dashboard'],
+        ),
+        Ticket(
+          id: 11,
+          title: 'Checkout: validate postal codes per country',
+          description: 'Postal code validation rules per shipping country, with inline errors.',
+          status: 'done',
+          priority: 'medium',
+          labels: ['checkout'],
+        ),
+      ];
+
+  @override
+  Future<List<Map<String, dynamic>>> rails(String pid) async => [
+        {
+          'railIndex': 0,
+          'ticketIds': [12],
+          'mode': 'implement',
+          'profileName': null,
+          'aiEngine': 'claude',
+          'name': 'Frontend',
+        },
+        {
+          'railIndex': 1,
+          'ticketIds': [14],
+          'mode': 'implement',
+          'profileName': null,
+          'aiEngine': null,
+          'name': null,
+          // Folded-in running state (matches HubRepository.rails behavior).
+          'jobId': 'demo-job-2',
+          'status': 'running',
+        },
+        {
+          'railIndex': 2,
+          'ticketIds': <int>[],
+          'mode': 'implement',
+          'profileName': null,
+          'aiEngine': null,
+          'name': null,
+        },
+      ];
+
+  static final _jobs = [
+    Job(
+      id: 'demo-job-2',
+      command: '/specrails:implement #14 --yes',
+      status: 'running',
+      startedAt: DateTime.now().subtract(const Duration(minutes: 4)).toIso8601String(),
+      model: 'claude-sonnet-4-6',
+      numTurns: 18,
+      tokensIn: 412000,
+      tokensOut: 9800,
+    ),
+    Job(
+      id: 'demo-job-1',
+      command: '/specrails:implement #15 --yes',
+      status: 'completed',
+      startedAt: DateTime.now().subtract(const Duration(hours: 3)).toIso8601String(),
+      finishedAt: DateTime.now().subtract(const Duration(hours: 2, minutes: 38)).toIso8601String(),
+      costUsd: 1.83,
+      model: 'claude-sonnet-4-6',
+      durationMs: 22 * 60 * 1000,
+      numTurns: 64,
+      tokensIn: 1480000,
+      tokensOut: 38200,
+    ),
+    Job(
+      id: 'demo-job-0',
+      command: '/specrails:implement #7 --yes',
+      status: 'completed',
+      startedAt: DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
+      finishedAt: DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
+      costUsd: 2.41,
+      model: 'claude-opus-4-8',
+      durationMs: 31 * 60 * 1000,
+      numTurns: 81,
+    ),
+    Job(
+      id: 'demo-job-f',
+      command: '/specrails:implement #9 --yes',
+      status: 'failed',
+      startedAt: DateTime.now().subtract(const Duration(days: 2)).toIso8601String(),
+      finishedAt: DateTime.now().subtract(const Duration(days: 2)).toIso8601String(),
+      costUsd: 0.34,
+      model: 'claude-sonnet-4-6',
+      durationMs: 6 * 60 * 1000,
+      numTurns: 12,
+    ),
+  ];
+
+  @override
+  Future<List<Job>> jobs(String pid) async => _jobs;
+
+  @override
+  Future<Job?> job(String pid, String jid) async =>
+      _jobs.where((j) => j.id == jid).firstOrNull;
+
+  @override
+  Future<({Job? job, List<JobEvent> events})> jobDetail(String pid, String jid) async {
+    final j = await job(pid, jid);
+    return (
+      job: j,
+      events: [
+        JobEvent(seq: 1, type: 'assistant', text: "I'll start by reading the spec and locating the affected modules.\n\n## Plan\n\n1. Reproduce the failing flow\n2. Patch the event handler\n3. Add a regression test"),
+        JobEvent(seq: 2, type: 'log', text: '[tool: Read] {"file_path":"src/cart/badge.ts"}'),
+        JobEvent(seq: 3, type: 'log', text: '[tool: Grep] {"pattern":"order.completed"}'),
+        JobEvent(seq: 4, type: 'assistant', text: 'Found it — the `order.completed` listener updates the store but never invalidates the `cartCount` query. Applying the fix with `queryClient.invalidateQueries([\'cartCount\'])` and adding a test that asserts the badge re-renders.'),
+        JobEvent(seq: 5, type: 'log', text: '[exec] → exit 0 npm test -- cart-badge'),
+        JobEvent(seq: 6, type: 'result', text: '✅ **Done.** Cart badge now refreshes on checkout.\n\n- `src/cart/badge.ts` — invalidate on `order.completed`\n- `src/cart/__tests__/badge.test.tsx` — regression test\n\nAll 214 tests pass.'),
+      ],
+    );
+  }
+
+  @override
+  Future<QueueSnapshot> queue(String pid) async =>
+      QueueSnapshot(jobs: _jobs, paused: false, activeJobId: 'demo-job-2');
+
+  @override
+  Future<List<Map<String, dynamic>>> activity(String pid) async => const [];
+
+  @override
+  Future<SpendingSummary> spending(String pid, {String? provider}) async {
+    final now = DateTime.now();
+    final daily = List.generate(14, (i) {
+      final d = now.subtract(Duration(days: 13 - i));
+      final cost = [0.0, 1.2, 0.4, 2.8, 0.0, 1.9, 3.1, 0.6, 0.0, 2.2, 1.4, 0.8, 2.4, 1.1][i];
+      return DailyPoint(date: '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}', costUsd: cost);
+    });
+    return SpendingSummary(
+      totalCostUsd: 17.9,
+      totalRuns: 23,
+      totalTokens: 8400000,
+      failureRate: 0.087,
+      avgCostPerRun: 0.78,
+      deltaPct: 12.4,
+      bySurface: [
+        SurfaceSpend(surface: 'job', count: 9, costUsd: 11.2),
+        SurfaceSpend(surface: 'quick-spec', count: 6, costUsd: 2.9),
+        SurfaceSpend(surface: 'explore-spec', count: 5, costUsd: 2.6),
+        SurfaceSpend(surface: 'ai-edit', count: 3, costUsd: 1.2),
+      ],
+      byModel: [
+        SurfaceSpend(surface: 'claude-sonnet-4-6', count: 14, costUsd: 9.8),
+        SurfaceSpend(surface: 'claude-opus-4-8', count: 5, costUsd: 6.7),
+        SurfaceSpend(surface: 'claude-haiku-4-5', count: 4, costUsd: 1.4),
+      ],
+      daily: daily,
+    );
+  }
+
+  @override
+  Future<DefaultSpecModel> defaultSpecModel(String pid, {String? provider}) async => DefaultSpecModel(
+        model: 'sonnet',
+        allowed: [
+          SpecModelOption(value: 'haiku', label: 'Haiku — fastest'),
+          SpecModelOption(value: 'sonnet', label: 'Sonnet — balanced'),
+          SpecModelOption(value: 'opus', label: 'Opus — deepest'),
+        ],
+        providers: ['claude', 'codex'],
+      );
+
+  @override
+  Future<SpecDraft?> specDraft(String pid, String cid) async => null;
+
+  // ─── Mutations: all blocked in demo mode ─────────────────────────────────
+
+  @override
+  Future<bool> patchTicket(String pid, int tid, {String? status, String? priority, String? title}) async => false;
+
+  @override
+  Future<bool> deleteTicket(String pid, int tid) async => false;
+
+  @override
+  Future<({bool ok, String? error})> launchRail(String pid, int railIndex,
+          {required String mode, String? profileName, String? aiEngine, String? model}) async =>
+      (ok: false, error: _demoNotice);
+
+  @override
+  Future<bool> setRailEngine(String pid, int railIndex, String? engine) async => false;
+
+  @override
+  Future<bool> setRailName(String pid, int railIndex, String? name) async => false;
+
+  @override
+  Future<bool> stopRail(String pid, int railIndex) async => false;
+
+  @override
+  Future<bool> setRailTickets(String pid, int railIndex, List<int> ticketIds) async => false;
+
+  @override
+  Future<bool> cancelJob(String pid, String jid) async => false;
+
+  @override
+  Future<bool> pauseQueue(String pid) async => false;
+
+  @override
+  Future<bool> resumeQueue(String pid) async => false;
+
+  @override
+  Future<({bool ok, String? error})> quickSpec(String pid, String prompt, {bool contractRefine = false}) async =>
+      (ok: false, error: _demoNotice);
+
+  @override
+  Future<({bool ok, String? error})> rawSpec(String pid, String prompt, {String? title}) async =>
+      (ok: false, error: _demoNotice);
+
+  @override
+  Future<({bool ok, String? error, String? requestId})> quickSpecScoped(
+    String pid,
+    String idea, {
+    required String model,
+    required ContextScope scope,
+    String? engine,
+  }) async =>
+      (ok: false, error: _demoNotice, requestId: null);
+
+  @override
+  Future<({String? id, String? error})> createConversation(String pid,
+          {required String model, required ContextScope scope, String? engine}) async =>
+      (id: null, error: _demoNotice);
+
+  @override
+  Future<({bool ok, String? error})> sendMessage(String pid, String cid, String text) async =>
+      (ok: false, error: _demoNotice);
+
+  @override
+  Future<void> interruptStream(String pid, String cid) async {}
+
+  @override
+  Future<({bool ok, String? error})> commitFromDraft(
+    String pid, {
+    required String conversationId,
+    required String title,
+    String? description,
+    String priority = 'medium',
+    List<String> labels = const [],
+    List<String> acceptanceCriteria = const [],
+  }) async =>
+      (ok: false, error: _demoNotice);
+}

@@ -1,0 +1,102 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme.dart';
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../widgets/common.dart';
+import '../project/project_shell.dart';
+import '../settings/settings_screen.dart';
+
+/// Landing screen: a cross-project glance (running jobs + today's spend per
+/// project). Tap a project to enter it.
+class HubHomeScreen extends ConsumerWidget {
+  const HubHomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final projects = ref.watch(projectsProvider);
+    final hub = ref.watch(hubProvider);
+    final demo = ref.watch(demoModeProvider);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(demo ? 'Specrails Demo' : (hub?.hubName ?? 'Specrails Desktop')),
+        actions: [
+          const LinkPill(),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+          ),
+        ],
+      ),
+      body: AsyncList<Project>(
+        value: projects,
+        onRefresh: () async => ref.invalidate(projectsProvider),
+        emptyIcon: Icons.folder_open,
+        emptyMessage: 'No projects on this desktop yet',
+        builder: (items) => ListView.builder(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          itemCount: items.length,
+          itemBuilder: (_, i) => _ProjectCard(project: items[i]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProjectCard extends ConsumerWidget {
+  final Project project;
+  const _ProjectCard({required this.project});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final queue = ref.watch(queueProvider(project.id));
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          ref.read(activeProjectProvider.notifier).set(project.id);
+          Navigator.push(context, MaterialPageRoute(builder: (_) => ProjectShell(projectId: project.id, projectName: project.name)));
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(project.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    queue.when(
+                      loading: () => const Text('…', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                      error: (_, _) => const Text('offline', style: TextStyle(color: AppColors.danger, fontSize: 12)),
+                      data: (q) {
+                        final running = q.jobs.where((j) => j.status == 'running').length;
+                        final queued = q.jobs.where((j) => j.status == 'queued').length;
+                        return Row(children: [
+                          _Dot(running > 0 ? AppColors.info : AppColors.textMuted),
+                          const SizedBox(width: 6),
+                          Text('$running running · $queued queued${q.paused ? ' · paused' : ''}',
+                              style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                        ]);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.textMuted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Dot extends StatelessWidget {
+  final Color color;
+  const _Dot(this.color);
+  @override
+  Widget build(BuildContext context) =>
+      Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle));
+}
