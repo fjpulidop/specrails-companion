@@ -110,6 +110,13 @@ void main() {
       expect(await DesktopConnectionStore(storage).load(), isNull);
     });
 
+    test('corrupt JSON under the legacy key does not crash load', () async {
+      final storage = _FakeSecureStorage({legacyKey: 'not json'});
+      expect(await DesktopConnectionStore(storage).load(), isNull);
+      expect(storage.data.containsKey(legacyKey), isFalse,
+          reason: 'legacy entry is still dropped during migration');
+    });
+
     test('save writes under the new key, round-trips, and clear removes both keys', () async {
       final storage = _FakeSecureStorage({legacyKey: sampleJson});
       final store = DesktopConnectionStore(storage);
