@@ -89,8 +89,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           }
         },
       );
-      await ref.read(hubProvider.notifier).setConnection(conn);
-      // The gate below swaps to HubHomeScreen on hubProvider change; when this
+      await ref.read(desktopProvider.notifier).setConnection(conn);
+      // The gate below swaps to HomeScreen on desktopProvider change; when this
       // screen was pushed from Welcome, also pop back down to that gate.
       if (mounted && widget.canGoBack) Navigator.of(context).popUntil((r) => r.isFirst);
     } catch (e) {

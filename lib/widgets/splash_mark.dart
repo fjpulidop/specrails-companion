@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-/// The animated Specrails mark, a faithful port of the desktop hub's inline
+/// The animated Specrails mark, a faithful port of Specrails Desktop's inline
 /// HTML splash (client/index.html): two muted rails pulsing, and a gradient
 /// pill that fades in from the left, rests in the centre (~0.5s) and shoots
-/// off to the right — on a 2.4s loop. Colors are the hub's `specrails` theme.
+/// off to the right — on a 2.4s loop. Colors are the desktop app's `specrails` theme.
 class SplashMark extends StatefulWidget {
-  /// Width of the mark; height derives from the hub SVG viewBox (384:182).
+  /// Width of the mark; height derives from the desktop SVG viewBox (384:182).
   final double width;
   final bool animate;
   const SplashMark({super.key, this.width = 136, this.animate = true});
@@ -44,7 +44,7 @@ class _SplashMarkState extends State<SplashMark> with SingleTickerProviderStateM
   }
 }
 
-/// Hub `specrails` theme splash palette (client/index.html).
+/// Desktop `specrails` theme splash palette (client/index.html).
 class SplashPalette {
   static const bg = Color(0xFF08070F);
   static const primary = Color(0xFF00C3D2);
@@ -60,13 +60,13 @@ class _MarkPainter extends CustomPainter {
   // visually for the bar pulse and the pill entry.
   static double _easeInOut(double x) => Curves.easeInOut.transform(x.clamp(0, 1));
 
-  // The exit easing from the hub splash: cubic-bezier(0.6, 0, 0.85, 0.15) —
+  // The exit easing from the desktop splash: cubic-bezier(0.6, 0, 0.85, 0.15) —
   // a hard accelerating curve. Cubic.transform matches CSS exactly.
   static const _exit = Cubic(0.6, 0, 0.85, 0.15);
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Hub SVG viewBox is 384x182 (origin 64,166 normalized away).
+    // Desktop SVG viewBox is 384x182 (origin 64,166 normalized away).
     final s = size.width / 384;
     canvas.scale(s);
 
@@ -140,7 +140,7 @@ class _MarkPainter extends CustomPainter {
   bool shouldRepaint(_MarkPainter old) => old.t != t;
 }
 
-/// Full-screen splash background: the hub's radial gradients + breathing glow.
+/// Full-screen splash background: the desktop app's radial gradients + breathing glow.
 /// Wraps [child] (typically a [SplashMark] + caption) centered on screen.
 class SplashBackdrop extends StatelessWidget {
   final Widget child;

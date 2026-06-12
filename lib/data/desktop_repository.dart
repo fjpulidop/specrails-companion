@@ -1,13 +1,13 @@
-import '../core/hub_connection.dart';
+import '../core/desktop_connection.dart';
 import '../core/pinned_http.dart';
 import 'models.dart';
 
 /// Typed access to the gateway's /v1 allow-list. Every call carries the device
-/// token via the pinned client. Reads tolerate the hub's existing JSON shapes;
+/// token via the pinned client. Reads tolerate the desktop app's existing JSON shapes;
 /// actions return success booleans.
-class HubRepository {
-  final HubConnection conn;
-  HubRepository(this.conn);
+class DesktopRepository {
+  final DesktopConnection conn;
+  DesktopRepository(this.conn);
 
   PinnedHttp get _http => PinnedHttp(fingerprint: conn.fingerprint, token: conn.token);
   String get _b => '${conn.baseUrl}/v1';
@@ -115,7 +115,7 @@ class HubRepository {
     return r.ok;
   }
 
-  /// Set a rail's display name (synced to the desktop hub). `name: null` or an
+  /// Set a rail's display name (synced to Specrails Desktop). `name: null` or an
   /// empty string clears it back to the default "Rail N" label.
   Future<bool> setRailName(String pid, int railIndex, String? name) async {
     final r = await _http.putJson('${_p(pid)}/rails/$railIndex/name', {'name': name});
@@ -140,7 +140,7 @@ class HubRepository {
   Future<bool> pauseQueue(String pid) async => (await _http.postJson('${_p(pid)}/queue/pause')).ok;
   Future<bool> resumeQueue(String pid) async => (await _http.postJson('${_p(pid)}/queue/resume')).ok;
 
-  /// Quick spec spawns an AI generation on the hub, which can take well over the
+  /// Quick spec spawns an AI generation on the desktop, which can take well over the
   /// default request timeout — give it a generous window and surface the real
   /// server error (e.g. an invalid model) instead of a generic failure.
   Future<({bool ok, String? error})> quickSpec(String pid, String prompt, {bool contractRefine = false}) async {
@@ -160,7 +160,7 @@ class HubRepository {
     return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
   }
 
-  /// Quick spec is fire-and-forget on the hub: the POST returns 202 + a
+  /// Quick spec is fire-and-forget on the desktop: the POST returns 202 + a
   /// requestId immediately; the real ticket arrives later via the spec_gen_done
   /// WS event (or spec_gen_error). The caller should track that requestId.
   Future<({bool ok, String? error, String? requestId})> quickSpecScoped(

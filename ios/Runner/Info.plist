@@ -19,6 +19,7 @@
 	<string>Scan the pairing QR shown by Specrails Desktop.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to Specrails Desktop running on this Wi-Fi network.</string>
+	<!-- FROZEN: mDNS service type — desktop pairing wire contract, do not rename -->
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_specrailshub._tcp</string>

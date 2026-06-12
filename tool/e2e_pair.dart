@@ -26,7 +26,7 @@ Future<void> main() async {
 
   // 2. Approve on the "desktop" via the loopback admin API (plain HTTP).
   final admin = HttpClient();
-  final areq = await admin.postUrl(Uri.parse('$adminUrl/api/hub/mobile/pairing-session/approve'));
+  final areq = await admin.postUrl(Uri.parse('$adminUrl/api/mobile/pairing-session/approve'));
   areq.headers.set('authorization', 'Bearer $adminToken');
   final aresp = await areq.close();
   _assert(aresp.statusCode == 200, 'approve should be 200, got ${aresp.statusCode}');

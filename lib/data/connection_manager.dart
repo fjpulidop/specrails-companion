@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:web_socket_channel/io.dart';
-import '../core/hub_connection.dart';
+import '../core/desktop_connection.dart';
 import '../core/pinned_http.dart';
 
 enum LinkState { connecting, online, offline, revoked }
@@ -10,7 +10,7 @@ enum LinkState { connecting, online, offline, revoked }
 /// (re)connect, exponential backoff. Exposes a broadcast stream of decoded
 /// gateway messages and a link-state stream the UI surfaces as a status pill.
 class ConnectionManager {
-  final HubConnection conn;
+  final DesktopConnection conn;
   ConnectionManager(this.conn);
 
   static const _backoff = [1, 2, 4, 8, 16];

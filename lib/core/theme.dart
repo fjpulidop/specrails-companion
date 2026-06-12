@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// The hub's `specrails` theme (the default), faithfully ported: near-black
+/// The desktop app's `specrails` theme (the default), faithfully ported: near-black
 /// background with a saturated-cyan primary. Single source of colour truth.
 class AppColors {
   static const background = Color(0xFF07070E); // near-black #06060c

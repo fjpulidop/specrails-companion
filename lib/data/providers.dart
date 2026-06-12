@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../core/hub_connection.dart';
+import '../core/desktop_connection.dart';
 import 'connection_manager.dart';
 import 'demo_repository.dart';
-import 'hub_repository.dart';
+import 'desktop_repository.dart';
 import 'models.dart';
 
 /// Demo mode: the whole app runs against [DemoRepository] fake data with all
@@ -16,19 +16,19 @@ class DemoModeNotifier extends Notifier<bool> {
 
 final demoModeProvider = NotifierProvider<DemoModeNotifier, bool>(DemoModeNotifier.new);
 
-/// Secure-storage-backed hub connection. Loaded once at startup; set on pairing,
+/// Secure-storage-backed Specrails Desktop connection. Loaded once at startup; set on pairing,
 /// cleared on unpair.
-class HubNotifier extends Notifier<HubConnection?> {
-  final _store = HubConnectionStore();
+class DesktopNotifier extends Notifier<DesktopConnection?> {
+  final _store = DesktopConnectionStore();
 
   @override
-  HubConnection? build() => null;
+  DesktopConnection? build() => null;
 
   Future<void> loadFromStore() async {
     state = await _store.load();
   }
 
-  Future<void> setConnection(HubConnection conn) async {
+  Future<void> setConnection(DesktopConnection conn) async {
     await _store.save(conn);
     state = conn;
   }
@@ -39,17 +39,17 @@ class HubNotifier extends Notifier<HubConnection?> {
   }
 }
 
-final hubProvider = NotifierProvider<HubNotifier, HubConnection?>(HubNotifier.new);
+final desktopProvider = NotifierProvider<DesktopNotifier, DesktopConnection?>(DesktopNotifier.new);
 
-final repoProvider = Provider<HubRepository?>((ref) {
+final repoProvider = Provider<DesktopRepository?>((ref) {
   if (ref.watch(demoModeProvider)) return DemoRepository();
-  final conn = ref.watch(hubProvider);
-  return conn == null ? null : HubRepository(conn);
+  final conn = ref.watch(desktopProvider);
+  return conn == null ? null : DesktopRepository(conn);
 });
 
 /// One ConnectionManager per connection; disposed when the connection changes.
 final connectionManagerProvider = Provider<ConnectionManager?>((ref) {
-  final conn = ref.watch(hubProvider);
+  final conn = ref.watch(desktopProvider);
   if (conn == null) return null;
   final mgr = ConnectionManager(conn);
   mgr.connect();

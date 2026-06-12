@@ -6,7 +6,7 @@ import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 
-/// Explore Spec as a conversational agent — the mobile twin of the hub's Explore
+/// Explore Spec as a conversational agent — the mobile twin of the desktop app's Explore
 /// chat. Streams the assistant over WS, surfaces the live structured spec-draft,
 /// and commits it to a ticket.
 class ExploreChatScreen extends ConsumerStatefulWidget {

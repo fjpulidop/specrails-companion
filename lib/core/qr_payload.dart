@@ -38,6 +38,7 @@ class QrPayload {
       if (m['fp'] == null || m['secret'] == null || m['claimId'] == null) return null;
       return QrPayload(
         v: (m['v'] ?? 1) as int,
+        // FROZEN: 'hub'/'name' QR payload field names — desktop pairing wire contract, do not rename
         hubInstanceId: (m['hub'] ?? '') as String,
         hubName: (m['name'] ?? 'Specrails Desktop') as String,
         addrs: ((m['addrs'] ?? []) as List).map((e) => e.toString()).toList(),

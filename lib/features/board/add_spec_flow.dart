@@ -9,7 +9,7 @@ import 'spec_minigames.dart';
 
 enum SpecMode { quick, explore, raw }
 
-/// Stepped Add-Spec flow, faithful to the hub: mode → (model) → (context) →
+/// Stepped Add-Spec flow, faithful to the desktop app: mode → (model) → (context) →
 /// input. Raw skips model/context. Explore hands off to a conversational agent.
 class AddSpecFlow extends ConsumerStatefulWidget {
   final String projectId;
@@ -122,7 +122,7 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
     if (repo == null) return;
     setState(() => _phase = _Phase.creating);
 
-    // Raw is synchronous on the hub — the ticket exists when the POST returns.
+    // Raw is synchronous on the desktop — the ticket exists when the POST returns.
     if (_mode == SpecMode.raw) {
       final res = await repo.rawSpec(widget.projectId, text);
       if (!mounted) return;
@@ -383,7 +383,7 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
 
   Widget _textStep() {
     return Column(children: [
-      // Raw is AI-free by design (mirrors the hub: the desktop modal hides the
+      // Raw is AI-free by design (mirrors Specrails Desktop: its Add Spec modal hides the
       // engine/model selectors too). Say so, instead of leaving the user to
       // wonder where the model picker went.
       if (_mode == SpecMode.raw)

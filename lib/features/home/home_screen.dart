@@ -9,17 +9,17 @@ import '../settings/settings_screen.dart';
 
 /// Landing screen: a cross-project glance (running jobs + today's spend per
 /// project). Tap a project to enter it.
-class HubHomeScreen extends ConsumerWidget {
-  const HubHomeScreen({super.key});
+class HomeScreen extends ConsumerWidget {
+  const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final projects = ref.watch(projectsProvider);
-    final hub = ref.watch(hubProvider);
+    final desktop = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
     return Scaffold(
       appBar: AppBar(
-        title: Text(demo ? 'Specrails Demo' : (hub?.hubName ?? 'Specrails Desktop')),
+        title: Text(demo ? 'Specrails Demo' : (desktop?.hubName ?? 'Specrails Desktop')),
         actions: [
           const LinkPill(),
           IconButton(

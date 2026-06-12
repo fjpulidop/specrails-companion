@@ -18,7 +18,7 @@ class CompanionApp extends StatelessWidget {
       title: 'Specrails',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
-      // Splash (hub loading animation) → Welcome (Pairing | Demo) / Home.
+      // Splash (desktop loading animation) → Welcome (Pairing | Demo) / Home.
       home: const SplashGate(),
     );
   }

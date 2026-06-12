@@ -6,6 +6,7 @@ void main() {
   group('QrPayload.tryParse', () {
     final sample = {
       'v': 1,
+      // FROZEN: 'hub'/'name' QR payload field names — desktop pairing wire contract
       'hub': 'hub-1',
       'name': 'Mac',
       'addrs': ['192.168.1.10', '10.0.0.5'],

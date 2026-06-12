@@ -59,7 +59,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     _sub = mgr.messages.listen((m) {
       final type = (m['type'] ?? '').toString();
       if (type == 'log_batch' && m['jobId'] == widget.jobId) {
-        // Live tail: each line is the display text the hub extracted from the
+        // Live tail: each line is the display text the desktop extracted from the
         // stream. Assistant turns render as markdown; tool/exec summaries
         // (`[tool: …]` / `[exec…]`) go to the dim log style.
         final lines = ((m['lines'] ?? const []) as List)
@@ -80,7 +80,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   }
 
   /// Map historical events to entries, dropping the `log` rows that duplicate
-  /// the preceding assistant event (the hub persists the display text twice:
+  /// the preceding assistant event (the desktop persists the display text twice:
   /// once as the parsed assistant event, once as a log line).
   List<_LogEntry> _fromEvents(List<JobEvent> events) {
     final out = <_LogEntry>[];

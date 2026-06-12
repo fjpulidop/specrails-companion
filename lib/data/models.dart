@@ -1,5 +1,5 @@
 // Hand-written DTOs for v1. The drift-proof generator (scripts/generate-mobile-
-// types.mjs in the hub repo) will replace these from server/types.ts later; the
+// types.mjs in the desktop repo) will replace these from server/types.ts later; the
 // parsers are deliberately tolerant of camelCase/snake_case + missing fields so a
 // schema tweak never crashes the app.
 import 'dart:convert';
@@ -250,7 +250,7 @@ class ContextScope {
       };
 }
 
-/// The 6 preset stops of the hub's Context Awareness slider (Minimal→Hub).
+/// The 6 preset stops of the desktop app's Context Awareness slider (Minimal→Desktop).
 /// Quick mode is capped at index 4 (Max); Explore allows all 6.
 class ScopePreset {
   final String id;
@@ -265,7 +265,7 @@ const kScopePresets = <ScopePreset>[
   ScopePreset('Standard', '1.6× · Specrails + OpenSpec', ContextScope(specrails: true, openspec: true)),
   ScopePreset('Rich', '2× · full repo read', ContextScope(specrails: true, openspec: true, full: true)),
   ScopePreset('Max', '4× · read + Contract Layer', ContextScope(specrails: true, openspec: true, full: true, contractRefine: true)),
-  ScopePreset('Hub', '4–6× · all + MCPs', ContextScope(specrails: true, openspec: true, full: true, mcp: true, contractRefine: true, userMcp: true)),
+  ScopePreset('Desktop', '4–6× · all + MCPs', ContextScope(specrails: true, openspec: true, full: true, mcp: true, contractRefine: true, userMcp: true)),
 ];
 
 class ChatMessage {
