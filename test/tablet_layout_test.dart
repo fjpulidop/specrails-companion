@@ -79,4 +79,27 @@ void main() {
       expect(find.byType(TabletProjectShell), findsNothing);
     });
   });
+
+  group('drag-and-drop (wide tablet)', () {
+    testWidgets('wide layout makes spec tiles draggable + shows the Done bucket', (tester) async {
+      await _setSize(tester, const Size(1366, 1024));
+      await tester.pumpWidget(_app(const TabletProjectShell(projectId: 'p1', projectName: 'My Project')));
+      await tester.pump(); // build
+      await tester.pump(const Duration(milliseconds: 150)); // demo futures resolve
+
+      expect(find.byType(LongPressDraggable<int>), findsWidgets);
+      expect(find.byType(DragTarget<int>), findsWidgets);
+      expect(find.text('Drop here to mark Done'), findsOneWidget);
+    });
+
+    testWidgets('portrait (single zone) does NOT enable cross-zone drag', (tester) async {
+      await _setSize(tester, const Size(744, 1133));
+      await tester.pumpWidget(_app(const TabletProjectShell(projectId: 'p1', projectName: 'My Project')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.byType(LongPressDraggable<int>), findsNothing);
+      expect(find.text('Drop here to mark Done'), findsNothing);
+    });
+  });
 }

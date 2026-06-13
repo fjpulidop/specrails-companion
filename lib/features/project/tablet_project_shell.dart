@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/breakpoints.dart';
 import '../../core/theme.dart';
@@ -67,12 +68,13 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
   Widget _wide(double totalWidth) {
     final leftFlex = (_ratio * 1000).round();
     final rightFlex = ((1 - _ratio) * 1000).round();
+    // Both zones are visible → cross-zone drag is meaningful here.
     return Row(children: [
-      Expanded(flex: leftFlex, child: _specsPane()),
+      Expanded(flex: leftFlex, child: _specsPane(drag: true)),
       _SplitHandle(
         onDelta: (dx) => setState(() => _ratio = (_ratio + dx / totalWidth).clamp(0.3, 0.7)),
       ),
-      Expanded(flex: rightFlex, child: _railsPane()),
+      Expanded(flex: rightFlex, child: _railsPane(drag: true)),
     ]);
   }
 
@@ -100,7 +102,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
   }
 
   // ── Zones ──────────────────────────────────────────────────────────────────
-  Widget _specsPane() {
+  Widget _specsPane({bool drag = false}) {
     final tickets = ref.watch(ticketsProvider(_pid)).maybeWhen(data: (l) => l, orElse: () => const <Ticket>[]);
     final onRail = ref.watch(railsProvider(_pid)).maybeWhen(
           data: (rails) => {
@@ -123,11 +125,16 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
           ));
         },
       ),
-      child: SpecsZone(projectId: _pid),
+      child: SpecsZone(
+        projectId: _pid,
+        dragWrap: drag ? _specDragWrap : null,
+        doneDropBucket: drag ? _statusBucket('done', 'Drop here to mark Done', Icons.check_circle_outline, AppColors.success) : null,
+        todoDropBucket: drag ? _statusBucket('todo', 'Drop here to move back to To Do', Icons.undo, AppColors.info) : null,
+      ),
     );
   }
 
-  Widget _railsPane() {
+  Widget _railsPane({bool drag = false}) {
     final running = ref.watch(railsProvider(_pid)).maybeWhen(
           data: (rails) => rails.where((r) => (r['status'] ?? r['state']) == 'running' || r['jobId'] != null).length,
           orElse: () => 0,
@@ -151,11 +158,122 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
         },
         child: ListView(
           padding: const EdgeInsets.only(bottom: 24),
-          children: [RailsZone(projectId: _pid, showInlineHeader: false)],
+          children: [RailsZone(projectId: _pid, showInlineHeader: false, railDropWrap: drag ? _railDropWrap : null)],
         ),
       ),
     );
   }
+
+  // ── Drag-and-drop layer (wide tablet only) ──────────────────────────────────
+
+  /// Wrap a spec tile so a long-press lifts it (long-press, not plain drag, so
+  /// the list still scrolls on touch). Ghost follows the finger across panes.
+  Widget _specDragWrap(BuildContext context, Ticket t, Widget child) {
+    return LongPressDraggable<int>(
+      data: t.id,
+      delay: const Duration(milliseconds: 180),
+      onDragStarted: () => HapticFeedback.mediumImpact(),
+      feedback: _DragGhost(label: '#${t.id} · ${t.title}'),
+      childWhenDragging: Opacity(opacity: 0.35, child: child),
+      child: child,
+    );
+  }
+
+  /// Wrap a rail tile as a drop target. Accepts a spec unless the rail is running
+  /// or already holds it; highlights primary (accept) or red (reject-on-running).
+  Widget _railDropWrap(BuildContext context, int railIndex, Map<String, dynamic> rail, Widget child) {
+    final running = (rail['status'] ?? rail['state']) == 'running' || rail['jobId'] != null;
+    final ids = railTicketIds(rail);
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (d) => !running && !ids.contains(d.data),
+      onAcceptWithDetails: (d) => _dropOnRail(railIndex, d.data),
+      builder: (ctx, candidate, rejected) {
+        final ok = candidate.isNotEmpty;
+        final bad = rejected.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            color: ok
+                ? AppColors.primary.withValues(alpha: 0.10)
+                : (bad ? AppColors.danger.withValues(alpha: 0.10) : Colors.transparent),
+          ),
+          child: child,
+        );
+      },
+    );
+  }
+
+  Future<void> _dropOnRail(int railIndex, int ticketId) async {
+    if (demoGuard(context, ref)) return;
+    HapticFeedback.selectionClick();
+    final rails = ref.read(railsProvider(_pid)).asData?.value ?? const <Map<String, dynamic>>[];
+    if (railIndex >= rails.length) return;
+    final ok = await assignTicketToRail(ref, pid: _pid, target: railIndex, ticketId: ticketId, rails: rails);
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Moved #$ticketId to ${railLabel(rails[railIndex], railIndex)}')),
+      );
+    }
+  }
+
+  /// A drop bucket pinned in a spec list that flips a dragged spec's status.
+  Widget _statusBucket(String targetStatus, String label, IconData icon, Color color) {
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (_) => true,
+      onAcceptWithDetails: (d) async {
+        if (demoGuard(context, ref)) return;
+        HapticFeedback.selectionClick();
+        await ref.read(repoProvider)?.patchTicket(_pid, d.data, status: targetStatus);
+        ref.invalidate(ticketsProvider(_pid));
+      },
+      builder: (ctx, candidate, rejected) {
+        final hot = candidate.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          margin: const EdgeInsets.fromLTRB(12, 6, 12, 16),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            color: hot ? color.withValues(alpha: 0.16) : AppColors.surfaceAlt.withValues(alpha: 0.35),
+            border: Border.all(color: hot ? color : Colors.transparent, width: 1.5),
+          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, size: 18, color: hot ? color : AppColors.textMuted),
+            const SizedBox(width: 8),
+            Text(label, style: TextStyle(color: hot ? color : AppColors.textMuted, fontSize: 13, fontWeight: FontWeight.w600)),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+/// The feedback widget that follows the finger during a spec drag.
+class _DragGhost extends StatelessWidget {
+  final String label;
+  const _DragGhost({required this.label});
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: Transform.scale(
+          scale: 1.04,
+          child: Opacity(
+            opacity: 0.92,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 280),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.4), blurRadius: 16, offset: const Offset(0, 6))],
+              ),
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ),
+      );
 }
 
 /// A board zone: a sticky header (title + count + action) over a body.
