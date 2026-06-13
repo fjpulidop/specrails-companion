@@ -57,6 +57,16 @@ final connectionManagerProvider = Provider<ConnectionManager?>((ref) {
   return mgr;
 });
 
+/// The live link state as a provider so screens can `ref.listen` for the
+/// reconnect edge and re-fetch data that errored while the link was down (after
+/// an app/desktop restart the WS may briefly fail before the gateway is up;
+/// without this, a once-errored `projectsProvider` would never re-fetch).
+final linkStateProvider = StreamProvider<LinkState>((ref) {
+  final mgr = ref.watch(connectionManagerProvider);
+  if (mgr == null) return const Stream<LinkState>.empty();
+  return mgr.linkState;
+});
+
 /// The project the user is currently viewing.
 class ActiveProjectNotifier extends Notifier<String?> {
   @override

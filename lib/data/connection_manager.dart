@@ -20,6 +20,10 @@ class ConnectionManager {
   Timer? _retryTimer;
   int _attempt = 0;
   bool _disposed = false;
+  // True while a connect cycle is live (between connect() and the first drop).
+  // Makes _onDrop idempotent — `ready` failing and the stream erroring can both
+  // fire for the same channel, and we must only schedule one retry.
+  bool _active = false;
 
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
   final _link = StreamController<LinkState>.broadcast();
@@ -43,6 +47,7 @@ class ConnectionManager {
 
   void connect() {
     if (_disposed) return;
+    _active = true;
     _setLink(LinkState.connecting);
     try {
       final client = PinnedHttp(fingerprint: conn.fingerprint).newClient();
@@ -53,18 +58,33 @@ class ConnectionManager {
         pingInterval: const Duration(seconds: 20),
       );
       _channel = channel;
-      _setLink(LinkState.online);
-      _attempt = 0;
-      _resubscribe();
+      // IOWebSocketChannel.connect() returns a channel SYNCHRONOUSLY, before the
+      // TLS/HTTP upgrade + device-token auth at /mws complete. We must NOT
+      // declare online here — doing so (the old behaviour) painted a false
+      // "Live" on every attempt and, combined with the early `_attempt = 0`
+      // reset, defeated the backoff so any failure flapped Live/Offline at ~1s
+      // forever. Instead wait for the PROVEN-connected edge: `channel.ready`
+      // completes (or, belt-and-suspenders, the first inbound frame arrives).
+      channel.ready.then(
+        (_) {
+          if (_disposed || !identical(_channel, channel)) return;
+          _markOnline();
+        },
+        onError: (Object _) {
+          if (_disposed || !identical(_channel, channel)) return;
+          _onDrop(channel.closeCode);
+        },
+      );
       _sub = channel.stream.listen(
         (data) {
+          _markOnline(); // first frame = proven live (idempotent with `ready`)
           try {
             final m = jsonDecode(data as String) as Map<String, dynamic>;
             _messages.add(m);
           } catch (_) {/* ignore non-JSON */}
         },
         onDone: () => _onDrop(channel.closeCode),
-        onError: (_) => _onDrop(null),
+        onError: (_) => _onDrop(channel.closeCode),
         cancelOnError: true,
       );
     } catch (_) {
@@ -72,7 +92,19 @@ class ConnectionManager {
     }
   }
 
+  /// Flip to online only on a PROVEN-good connection. Resets the backoff (so it
+  /// only ever resets after a real success — letting consecutive failures climb
+  /// 1→2→4→8→16s) and (re)sends subscriptions on a live sink.
+  void _markOnline() {
+    if (_disposed || _current == LinkState.online) return;
+    _setLink(LinkState.online);
+    _attempt = 0;
+    _resubscribe();
+  }
+
   void _onDrop(int? closeCode) {
+    if (!_active) return; // already handled this cycle's failure
+    _active = false;
     _sub?.cancel();
     _sub = null;
     _channel = null;
@@ -132,6 +164,7 @@ class ConnectionManager {
 
   void dispose() {
     _disposed = true;
+    _active = false;
     _retryTimer?.cancel();
     _sub?.cancel();
     _channel?.sink.close();
