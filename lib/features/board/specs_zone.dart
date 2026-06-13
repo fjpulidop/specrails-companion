@@ -249,12 +249,24 @@ class SpecTicketTile extends ConsumerWidget {
             const SizedBox(height: 4),
             RailAssign(projectId: projectId, ticketId: ticket.id, onClose: () => Navigator.pop(ctx)),
             const SizedBox(height: 10),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-              icon: const Icon(Icons.delete_outline, size: 18),
-              label: const Text('Delete spec'),
-              onPressed: () => _confirmDelete(ctx, ref),
-            ),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Edit'),
+                  onPressed: () => _editTicket(ctx, ref),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: const Text('Delete'),
+                  onPressed: () => _confirmDelete(ctx, ref),
+                ),
+              ),
+            ]),
             const Divider(height: 28),
             MarkdownBody(data: ticket.description.isEmpty ? '_No description_' : ticket.description),
           ]),
@@ -283,6 +295,61 @@ class SpecTicketTile extends ConsumerWidget {
     if (context.mounted) {
       Navigator.pop(context); // close the detail sheet
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(deleted ? 'Spec deleted' : 'Delete failed')));
+    }
+  }
+
+  /// Inline edit of title + priority — both already accepted by the gateway's
+  /// PATCH allow-list, so this needs no server change and works on phone and
+  /// tablet alike. (Editing description/labels would need an additive widen of
+  /// the gateway PATCH narrowing — deferred.)
+  Future<void> _editTicket(BuildContext context, WidgetRef ref) async {
+    if (demoGuard(context, ref)) return;
+    final controller = TextEditingController(text: ticket.title);
+    String priority = ticket.priority ?? 'medium';
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => StatefulBuilder(
+        builder: (dctx, setLocal) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: const Text('Edit spec'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Title'),
+            ),
+            const SizedBox(height: 16),
+            const Align(alignment: Alignment.centerLeft, child: Text('Priority', style: TextStyle(color: AppColors.textMuted, fontSize: 12))),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [
+              for (final p in const ['critical', 'high', 'medium', 'low'])
+                ChoiceChip(
+                  label: Text(p),
+                  selected: priority == p,
+                  onSelected: (_) => setLocal(() => priority = p),
+                ),
+            ]),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dctx, true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    final title = controller.text.trim();
+    final ok = await ref.read(repoProvider)?.patchTicket(
+              projectId,
+              ticket.id,
+              title: title.isEmpty ? null : title,
+              priority: priority,
+            ) ??
+        false;
+    ref.invalidate(ticketsProvider(projectId));
+    if (context.mounted) {
+      Navigator.pop(context); // close the (now-stale) detail sheet
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'Spec updated' : 'Update failed')));
     }
   }
 }
