@@ -1,0 +1,18 @@
+# Upload-key credentials for Play Store release signing.
+#
+# Setup:
+#   1. Create the keystore (see README / keytool command below).
+#   2. Copy this file to android/key.properties and fill in the real values.
+#   3. NEVER commit android/key.properties or the .jks — both are gitignored.
+#
+# keytool command (run once, keep the password somewhere safe — losing it means
+# you can only update the app via Play's upload-key reset):
+#   keytool -genkey -v -keystore ~/keystores/specrails-upload.jks \
+#     -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+#
+# storeFile must be an ABSOLUTE path (keep the keystore OUTSIDE this repo).
+
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=upload
+storeFile=/Users/javi/keystores/specrails-upload.jks
