@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/notifications.dart';
+import '../../data/connection_manager.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
 import '../board/board_screen.dart';
@@ -22,6 +23,7 @@ class ProjectShell extends ConsumerStatefulWidget {
 
 class _ProjectShellState extends ConsumerState<ProjectShell> {
   StreamSubscription? _sub;
+  StreamSubscription? _linkSub;
 
   @override
   void initState() {
@@ -36,6 +38,19 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
     final mgr = ref.read(connectionManagerProvider);
     if (mgr == null) return;
     mgr.subscribe({widget.projectId}, {'queue', 'tickets', 'rails', 'phase', 'spending', 'activity', 'alerts', 'chat'});
+    // Re-fetch this project's snapshot on the (re)connect edge — the data
+    // fetched at mount can fail before the gateway is reachable after a restart,
+    // and the WS only delivers DELTAS, not a fresh snapshot.
+    LinkState lastLink = mgr.currentLink;
+    _linkSub = mgr.linkState.listen((s) {
+      if (s == LinkState.online && lastLink != LinkState.online) {
+        ref.invalidate(ticketsProvider(widget.projectId));
+        ref.invalidate(railsProvider(widget.projectId));
+        ref.invalidate(queueProvider(widget.projectId));
+        ref.invalidate(jobsProvider(widget.projectId));
+      }
+      lastLink = s;
+    });
     _sub = mgr.messages.listen((m) {
       final pid = m['projectId'];
       final type = (m['type'] ?? '').toString();
@@ -66,6 +81,7 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
   @override
   void dispose() {
     _sub?.cancel();
+    _linkSub?.cancel();
     super.dispose();
   }
 

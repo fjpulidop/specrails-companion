@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
+import '../../data/connection_manager.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
@@ -14,6 +15,17 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Re-fetch the project list whenever the link (re)connects. After an app or
+    // desktop restart the first /v1/projects fetch can fail before the gateway
+    // is reachable, leaving projectsProvider in a terminal AsyncError; without
+    // this it would never reload even once the link comes back. Fires only on
+    // the offline/connecting → online edge, so steady-state is untouched.
+    ref.listen(linkStateProvider, (prev, next) {
+      final was = prev?.asData?.value;
+      if (next.asData?.value == LinkState.online && was != LinkState.online) {
+        ref.invalidate(projectsProvider);
+      }
+    });
     final projects = ref.watch(projectsProvider);
     final desktop = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
