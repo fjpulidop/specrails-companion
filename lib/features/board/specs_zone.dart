@@ -1,0 +1,417 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+import '../../core/theme.dart';
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../widgets/common.dart';
+
+// ─── Rail-membership helpers (shared by the picker sheet and drag-drop) ───────
+
+int railTicketCount(Map<String, dynamic> rail) => ((rail['ticketIds'] ?? const []) as List).length;
+List<int> railTicketIds(Map<String, dynamic> rail) =>
+    ((rail['ticketIds'] ?? const []) as List).map((e) => (e as num).toInt()).toList();
+
+/// The single sanctioned path to assign a spec to a rail: add to the target
+/// (dedup) and strip from any other rail (move semantics), then invalidate.
+/// BOTH the "Move to Rail" sheet and the drag-and-drop drop target funnel
+/// through here so the two interactions can never diverge.
+Future<bool> assignTicketToRail(
+  WidgetRef ref, {
+  required String pid,
+  required int target,
+  required int ticketId,
+  required List<Map<String, dynamic>> rails,
+}) async {
+  final repo = ref.read(repoProvider);
+  if (repo == null) return false;
+  final targetIds = {...railTicketIds(rails[target]), ticketId}.toList();
+  await repo.setRailTickets(pid, target, targetIds);
+  for (var i = 0; i < rails.length; i++) {
+    if (i == target) continue;
+    final ids = railTicketIds(rails[i]);
+    if (ids.contains(ticketId)) {
+      await repo.setRailTickets(pid, i, ids.where((x) => x != ticketId).toList());
+    }
+  }
+  ref.invalidate(railsProvider(pid));
+  return true;
+}
+
+/// Show the "Move to which rail?" picker and assign the spec to the chosen rail.
+/// Returns the target index (or null if cancelled). Shared a11y/non-drag path.
+Future<int?> pickRailAndAssign(
+  BuildContext context,
+  WidgetRef ref,
+  String pid,
+  int ticketId,
+  List<Map<String, dynamic>> rails,
+) async {
+  if (demoGuard(context, ref)) return null;
+  final target = await showModalBottomSheet<int>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    builder: (ctx) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Padding(padding: EdgeInsets.all(16), child: Text('Move to which rail?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+        for (var i = 0; i < rails.length; i++)
+          ListTile(
+            leading: const Icon(Icons.alt_route, color: AppColors.primary),
+            title: Text(railLabel(rails[i], i)),
+            subtitle: Text('${rails[i]['mode'] ?? 'implement'} · ${railTicketCount(rails[i])} spec(s)', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+            onTap: () => Navigator.pop(ctx, i),
+          ),
+      ]),
+    ),
+  );
+  if (target == null) return null;
+  final ok = await assignTicketToRail(ref, pid: pid, target: target, ticketId: ticketId, rails: rails);
+  if (ok && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Moved to ${railLabel(rails[target], target)}')));
+  }
+  return ok ? target : null;
+}
+
+/// The SPECS surface body — a To Do / Done tabbed list of spec tiles. Embedded
+/// unchanged by the phone [BoardScreen] (inside a Scaffold + FAB) and by the
+/// tablet shell's left zone (under a zone header). Owns no Scaffold so it
+/// composes anywhere.
+class SpecsZone extends ConsumerWidget {
+  final String projectId;
+
+  /// When non-null, each spec tile becomes draggable and is wrapped via this
+  /// builder (the tablet drag layer supplies it; phone passes null = no drag).
+  final Widget Function(BuildContext context, Ticket ticket, Widget child)? dragWrap;
+
+  /// Optional drop target pinned below the To Do list (the tablet "drop to mark
+  /// done" bucket); phone passes null.
+  final Widget? doneDropBucket;
+
+  /// Optional drop target pinned below the Done list (drag a done spec back to
+  /// To Do); phone passes null.
+  final Widget? todoDropBucket;
+
+  const SpecsZone({
+    super.key,
+    required this.projectId,
+    this.dragWrap,
+    this.doneDropBucket,
+    this.todoDropBucket,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tickets = ref.watch(ticketsProvider(projectId));
+    // Specs assigned to a rail live on the Rails surface — hide them from To Do
+    // until removed from the rail (mirrors the desktop board).
+    final onRail = ref.watch(railsProvider(projectId)).maybeWhen(
+          data: (rails) => {
+            for (final r in rails)
+              for (final id in (r['ticketIds'] ?? const []) as List) (id as num).toInt(),
+          },
+          orElse: () => const <int>{},
+        );
+    final all = tickets.maybeWhen(data: (l) => l, orElse: () => const <Ticket>[]);
+    final pendingCount = all.where((t) => t.status != 'done' && !onRail.contains(t.id)).length;
+    final doneCount = all.where((t) => t.status == 'done').length;
+    return DefaultTabController(
+      length: 2,
+      child: Column(children: [
+        TabBar(
+          labelColor: AppColors.primary,
+          unselectedLabelColor: AppColors.textMuted,
+          indicatorColor: AppColors.primary,
+          tabs: [
+            Tab(child: _TabLabel(label: 'To Do', count: pendingCount)),
+            Tab(child: _TabLabel(label: 'Done', count: doneCount)),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(children: [
+            AsyncList<Ticket>(
+              value: tickets,
+              onRefresh: () async {
+                ref.invalidate(ticketsProvider(projectId));
+                ref.invalidate(railsProvider(projectId));
+              },
+              emptyIcon: Icons.task_alt,
+              emptyMessage: 'No specs yet',
+              builder: (items) {
+                final pending = items.where((t) => t.status != 'done' && !onRail.contains(t.id)).toList();
+                if (pending.isEmpty) {
+                  return ListView(children: [
+                    const SizedBox(height: 120),
+                    const EmptyState(icon: Icons.task_alt, message: 'No pending specs — all on rails or done'),
+                    ?doneDropBucket,
+                  ]);
+                }
+                return ListView(
+                  padding: const EdgeInsets.only(bottom: 90, top: 8),
+                  children: [
+                    for (final t in pending) _wrapTile(context, t),
+                    ?doneDropBucket,
+                  ],
+                );
+              },
+            ),
+            AsyncList<Ticket>(
+              value: tickets,
+              onRefresh: () async => ref.invalidate(ticketsProvider(projectId)),
+              emptyIcon: Icons.check_circle_outline,
+              emptyMessage: 'No implemented specs yet',
+              builder: (items) {
+                final done = items.where((t) => t.status == 'done').toList();
+                if (done.isEmpty) {
+                  return ListView(children: [
+                    const SizedBox(height: 120),
+                    const EmptyState(icon: Icons.check_circle_outline, message: 'No implemented specs yet'),
+                    ?todoDropBucket,
+                  ]);
+                }
+                return ListView(
+                  padding: const EdgeInsets.only(bottom: 90, top: 8),
+                  children: [
+                    for (final t in done) _wrapTile(context, t),
+                    ?todoDropBucket,
+                  ],
+                );
+              },
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _wrapTile(BuildContext context, Ticket t) {
+    final tile = SpecTicketTile(projectId: projectId, ticket: t);
+    return dragWrap == null ? tile : dragWrap!(context, t, tile);
+  }
+}
+
+/// Tab label with a count chip ("To Do (3)").
+class _TabLabel extends StatelessWidget {
+  final String label;
+  final int count;
+  const _TabLabel({required this.label, required this.count});
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(label),
+        const SizedBox(width: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+        ),
+      ]);
+}
+
+class SpecTicketTile extends ConsumerWidget {
+  final String projectId;
+  final Ticket ticket;
+  const SpecTicketTile({super.key, required this.projectId, required this.ticket});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Card(
+      child: ListTile(
+        title: Text('#${ticket.id} · ${ticket.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: ticket.priority == null ? null : Text(ticket.priority!, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+        trailing: StatusPill(ticket.status),
+        onTap: () => _openDetail(context, ref),
+      ),
+    );
+  }
+
+  void _openDetail(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        maxChildSize: 0.95,
+        builder: (ctx, scroll) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: ListView(controller: scroll, children: [
+            Text('#${ticket.id} · ${ticket.title}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Row(children: [
+              StatusPill(ticket.status),
+              const SizedBox(width: 8),
+              if (ticket.priority != null) Text(ticket.priority!, style: const TextStyle(color: AppColors.textMuted)),
+            ]),
+            const SizedBox(height: 12),
+            const SizedBox(height: 4),
+            RailAssign(projectId: projectId, ticketId: ticket.id, onClose: () => Navigator.pop(ctx)),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Edit'),
+                  onPressed: () => _editTicket(ctx, ref),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: const Text('Delete'),
+                  onPressed: () => _confirmDelete(ctx, ref),
+                ),
+              ),
+            ]),
+            const Divider(height: 28),
+            MarkdownBody(data: ticket.description.isEmpty ? '_No description_' : ticket.description),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    if (demoGuard(context, ref)) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Delete spec?'),
+        content: Text('#${ticket.id} · ${ticket.title}\n\nThis permanently removes the spec.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dctx, false), child: const Text('Cancel')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.danger), onPressed: () => Navigator.pop(dctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final deleted = await ref.read(repoProvider)?.deleteTicket(projectId, ticket.id) ?? false;
+    ref.invalidate(ticketsProvider(projectId));
+    if (context.mounted) {
+      Navigator.pop(context); // close the detail sheet
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(deleted ? 'Spec deleted' : 'Delete failed')));
+    }
+  }
+
+  /// Inline edit of title + priority — both already accepted by the gateway's
+  /// PATCH allow-list, so this needs no server change and works on phone and
+  /// tablet alike. (Editing description/labels would need an additive widen of
+  /// the gateway PATCH narrowing — deferred.)
+  Future<void> _editTicket(BuildContext context, WidgetRef ref) async {
+    if (demoGuard(context, ref)) return;
+    final controller = TextEditingController(text: ticket.title);
+    String priority = ticket.priority ?? 'medium';
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => StatefulBuilder(
+        builder: (dctx, setLocal) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: const Text('Edit spec'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Title'),
+            ),
+            const SizedBox(height: 16),
+            const Align(alignment: Alignment.centerLeft, child: Text('Priority', style: TextStyle(color: AppColors.textMuted, fontSize: 12))),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [
+              for (final p in const ['critical', 'high', 'medium', 'low'])
+                ChoiceChip(
+                  label: Text(p),
+                  selected: priority == p,
+                  onSelected: (_) => setLocal(() => priority = p),
+                ),
+            ]),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dctx, true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    final title = controller.text.trim();
+    final ok = await ref.read(repoProvider)?.patchTicket(
+              projectId,
+              ticket.id,
+              title: title.isEmpty ? null : title,
+              priority: priority,
+            ) ??
+        false;
+    ref.invalidate(ticketsProvider(projectId));
+    if (context.mounted) {
+      Navigator.pop(context); // close the (now-stale) detail sheet
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'Spec updated' : 'Update failed')));
+    }
+  }
+}
+
+/// "Move to Rail" when the spec isn't on a rail; "Go to Rail" once it is —
+/// assigning a spec to a rail makes it executable from the Rails surface.
+class RailAssign extends ConsumerWidget {
+  final String projectId;
+  final int ticketId;
+  final VoidCallback onClose;
+  const RailAssign({super.key, required this.projectId, required this.ticketId, required this.onClose});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rails = ref.watch(railsProvider(projectId));
+    return rails.maybeWhen(
+      data: (list) {
+        int? assigned;
+        for (var i = 0; i < list.length; i++) {
+          if (railTicketIds(list[i]).contains(ticketId)) { assigned = i; break; }
+        }
+        if (assigned != null) {
+          final idx = assigned;
+          return Row(children: [
+            Expanded(
+              child: FilledButton.icon(
+                icon: const Icon(Icons.play_circle_outline),
+                label: Text('Go to ${railLabel(list[idx], idx)}'),
+                onPressed: () {
+                  onClose();
+                  ref.read(projectTabProvider.notifier).set(1); // Rails surface (phone)
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+              icon: const Icon(Icons.remove_circle_outline, size: 18),
+              label: const Text('Remove'),
+              onPressed: () async {
+                if (demoGuard(context, ref)) return;
+                final repo = ref.read(repoProvider);
+                final ids = railTicketIds(list[idx]).where((x) => x != ticketId).toList();
+                await repo?.setRailTickets(projectId, idx, ids);
+                ref.invalidate(railsProvider(projectId));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Removed from ${railLabel(list[idx], idx)}')));
+                }
+              },
+            ),
+          ]);
+        }
+        return SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.alt_route),
+            label: const Text('Move to Rail'),
+            onPressed: () => pickRailAndAssign(context, ref, projectId, ticketId, list),
+          ),
+        );
+      },
+      orElse: () => const SizedBox.shrink(),
+    );
+  }
+}

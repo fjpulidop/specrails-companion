@@ -1,0 +1,22 @@
+import 'package:flutter/widgets.dart';
+
+/// Responsive breakpoints for the tablet/iPad adaptive layout.
+///
+/// `shortestSide` is used (not width) so a PORTRAIT iPad still gets the tablet
+/// shell — the desktop-like two-zone experience — while phones (and a phone in
+/// landscape) keep the bottom-tab layout.
+class Breakpoints {
+  Breakpoints._();
+
+  /// iPad threshold. ≥ this on the shortest side → tablet shell.
+  static const double tabletShortestSide = 600;
+
+  /// Above this available width the SPECS and RAILS zones sit side-by-side;
+  /// below it (portrait iPad, Split View slide-over) they share one pane via a
+  /// Specs|Rails segmented selector.
+  static const double specsRailsSideBySide = 820;
+
+  /// True when the device should use the tablet shell.
+  static bool isTablet(BuildContext context) =>
+      MediaQuery.of(context).size.shortestSide >= tabletShortestSide;
+}

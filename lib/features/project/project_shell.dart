@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/breakpoints.dart';
 import '../../core/notifications.dart';
 import '../../data/connection_manager.dart';
 import '../../data/providers.dart';
@@ -8,6 +9,8 @@ import '../../widgets/common.dart';
 import '../board/board_screen.dart';
 import '../jobs/jobs_screen.dart';
 import '../analytics/analytics_tab.dart';
+import 'right_panel_drawer.dart';
+import 'tablet_project_shell.dart';
 
 /// Per-project container: subscribes the live WS link to this project's topics
 /// and invalidates the relevant data providers as events arrive, so every tab
@@ -87,6 +90,17 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
 
   @override
   Widget build(BuildContext context) {
+    // The live WS wiring above is layout-agnostic and shared. Only the visible
+    // shell forks: iPad/tablet gets the two-zone desktop-like canvas; phone
+    // keeps its bottom-tab layout (well-honed) and gains the same options panel
+    // as a swipe-in endDrawer, adapted to the phone's navigation.
+    if (Breakpoints.isTablet(context)) {
+      return TabletProjectShell(projectId: widget.projectId, projectName: widget.projectName);
+    }
+    return _phoneShell(context);
+  }
+
+  Widget _phoneShell(BuildContext context) {
     final tabs = [
       BoardScreen(projectId: widget.projectId, projectName: widget.projectName),
       JobsScreen(projectId: widget.projectId),
@@ -96,11 +110,21 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.projectName),
-        actions: const [LinkPill()],
+        actions: [
+          const LinkPill(),
+          Builder(
+            builder: (ctx) => IconButton(
+              tooltip: 'Project options',
+              icon: const Icon(Icons.menu_open),
+              onPressed: () => Scaffold.of(ctx).openEndDrawer(),
+            ),
+          ),
+        ],
       ),
+      endDrawer: RightPanelDrawer(projectId: widget.projectId, projectName: widget.projectName, isTablet: false),
       body: IndexedStack(index: index, children: tabs),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
+        selectedIndex: index.clamp(0, 2),
         onDestinationSelected: (i) => ref.read(projectTabProvider.notifier).set(i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment), label: 'Specs'),

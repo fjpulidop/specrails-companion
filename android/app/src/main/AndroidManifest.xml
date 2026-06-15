@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required for release builds: the LAN gateway connection (wss/https) needs
+         network access. Flutter only injects this into debug/profile manifests,
+         so release builds must declare it here or networking is silently stripped. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Specrails"
         android:name="${applicationName}"
