@@ -1,9 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/desktop_connection.dart';
+import '../core/platform.dart';
 import 'connection_manager.dart';
 import 'demo_repository.dart';
 import 'desktop_repository.dart';
 import 'models.dart';
+import 'rpc_channel.dart';
+import 'signaling_reconnect.dart';
+import 'webrtc_transport.dart';
 
 /// Demo mode: the whole app runs against [DemoRepository] fake data with all
 /// actions guarded. Ephemeral — not persisted, so a fresh launch always lands
@@ -16,8 +20,8 @@ class DemoModeNotifier extends Notifier<bool> {
 
 final demoModeProvider = NotifierProvider<DemoModeNotifier, bool>(DemoModeNotifier.new);
 
-/// Secure-storage-backed Specrails Desktop connection. Loaded once at startup; set on pairing,
-/// cleared on unpair.
+/// Secure-storage-backed Specrails Desktop identity. Loaded once at startup; set
+/// on pairing, cleared on unpair.
 class DesktopNotifier extends Notifier<DesktopConnection?> {
   final _store = DesktopConnectionStore();
 
@@ -28,33 +32,84 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
     state = await _store.load();
   }
 
+  /// Complete a pairing: adopt the live WebRTC transport into the app session,
+  /// persist the identity, and flip the app to paired.
+  Future<void> pair(DesktopConnection conn, WebRtcTransport transport) async {
+    ref.read(desktopSessionProvider).adopt(transport);
+    await _store.save(conn);
+    state = conn;
+  }
+
   Future<void> setConnection(DesktopConnection conn) async {
     await _store.save(conn);
     state = conn;
   }
 
   Future<void> unpair() async {
+    ref.read(desktopSessionProvider).reset();
     await _store.clear();
     state = null;
+  }
+
+  /// Silently re-establish the live link via the signaling mailbox (after a
+  /// reload / app resume), re-using the stored device token. No-op if not paired
+  /// or already online; on failure the app stays on cached data + offline.
+  Future<void> tryReconnect() async {
+    final conn = state;
+    if (conn == null || conn.deviceId.isEmpty) return;
+    final session = ref.read(desktopSessionProvider);
+    // Already live or already trying → don't stack a second attempt.
+    if (session.currentLink == LinkState.online || session.currentLink == LinkState.reconnecting) return;
+    session.markReconnecting();
+    final recon = SignalingReconnect(
+      room: conn.deviceId,
+      deviceName: deviceLabel(),
+      platform: platformName(),
+      token: conn.token,
+    );
+    try {
+      final transport = await recon.attempt();
+      if (transport != null) {
+        session.adopt(transport);
+      } else {
+        session.markOffline();
+      }
+    } catch (_) {
+      session.markOffline();
+    } finally {
+      recon.close();
+    }
   }
 }
 
 final desktopProvider = NotifierProvider<DesktopNotifier, DesktopConnection?>(DesktopNotifier.new);
 
+/// App-level live link. A single [ConnectionManager] that survives the
+/// pairing→home transition (the handshake hands it a transport via adopt()).
+/// Disposed only when the app shuts down.
+/// Read-through RPC cache (browser storage on web). Overridden in `main()` once
+/// the platform store is ready; null in tests / before init.
+final rpcCacheProvider = Provider<RpcReadCache?>((ref) => null);
+
+final desktopSessionProvider = Provider<ConnectionManager>((ref) {
+  final mgr = ConnectionManager(cache: ref.watch(rpcCacheProvider));
+  ref.onDispose(mgr.dispose);
+  return mgr;
+});
+
 final repoProvider = Provider<DesktopRepository?>((ref) {
   if (ref.watch(demoModeProvider)) return DemoRepository();
   final conn = ref.watch(desktopProvider);
-  return conn == null ? null : DesktopRepository(conn);
+  if (conn == null) return null;
+  return DesktopRepository(ref.watch(desktopSessionProvider).rpc);
 });
 
-/// One ConnectionManager per connection; disposed when the connection changes.
+/// The live manager, or null when not paired (screens skip live wiring and the
+/// LinkPill hides). Returns the app session once a desktop is paired.
 final connectionManagerProvider = Provider<ConnectionManager?>((ref) {
   final conn = ref.watch(desktopProvider);
   if (conn == null) return null;
-  final mgr = ConnectionManager(conn);
-  mgr.connect();
-  ref.onDispose(mgr.dispose);
-  return mgr;
+  return ref.watch(desktopSessionProvider);
 });
 
 /// The live link state as a provider so screens can `ref.listen` for the

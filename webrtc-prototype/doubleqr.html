@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Specrails · Double-QR P2P prototype</title>
+<style>
+  :root{ --bg:#0d0d14; --surface:#16161f; --line:#262633; --text:#e7e7f0; --muted:#9292ab; --cyan:#00c6e0; --ok:#34d399; --bad:#f87171; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  .wrap{ max-width:560px; margin:0 auto; padding:20px 16px 60px; }
+  h1{ font-size:19px; margin:0 0 2px; }
+  .sub{ color:var(--muted); font-size:13px; margin:0 0 18px; }
+  .card{ background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px; margin:12px 0; }
+  .rolePick{ display:flex; gap:10px; }
+  button{ font:inherit; font-weight:600; border:0; border-radius:10px; padding:11px 14px; cursor:pointer; color:#04141a; background:var(--cyan); }
+  button.ghost{ background:transparent; color:var(--cyan); border:1px solid var(--cyan); }
+  button:disabled{ opacity:.4; cursor:not-allowed; }
+  .rolePick button{ flex:1; }
+  .step{ display:none; }
+  .step.on{ display:block; }
+  label.lbl{ display:block; font-size:12px; color:var(--muted); margin:14px 0 5px; text-transform:uppercase; letter-spacing:.04em; }
+  textarea{ width:100%; min-height:64px; background:#0a0a10; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px; font:12px/1.4 ui-monospace,Menlo,monospace; resize:vertical; }
+  .qrbox{ text-align:center; margin:12px 0; }
+  .qrbox img{ width:248px; height:248px; image-rendering:pixelated; background:#fff; border-radius:10px; padding:8px; }
+  .sizes{ font-size:12px; color:var(--muted); text-align:center; margin-top:6px; }
+  video{ width:100%; max-height:300px; background:#000; border-radius:10px; display:none; }
+  video.on{ display:block; }
+  .status{ display:flex; align-items:center; gap:8px; font-weight:600; }
+  .dot{ width:10px; height:10px; border-radius:50%; background:var(--muted); }
+  .dot.ok{ background:var(--ok); } .dot.bad{ background:var(--bad); } .dot.wait{ background:var(--cyan); }
+  pre.log{ background:#0a0a10; border:1px solid var(--line); border-radius:10px; padding:10px; font:11px/1.45 ui-monospace,Menlo,monospace; color:var(--muted); max-height:150px; overflow:auto; white-space:pre-wrap; }
+  .row{ display:flex; gap:8px; flex-wrap:wrap; }
+  .row > *{ flex:1; }
+  .mirror input{ width:100%; background:#0a0a10; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px; font:inherit; }
+  .feed{ min-height:60px; }
+  .feed div{ padding:4px 0; border-bottom:1px solid var(--line); }
+  .me{ color:var(--cyan); } .them{ color:var(--ok); }
+  .hint{ font-size:12px; color:var(--muted); margin:8px 0 0; }
+  a{ color:var(--cyan); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Specrails · Double-QR P2P</h1>
+  <p class="sub">Prueba de concepto: WebRTC peer-to-peer con señalización por dos QR. <b>Sin server.</b> Una vez conectado, los datos van directos y cifrados por tu LAN.</p>
+
+  <div class="card">
+    <label class="lbl">Elige rol (uno por dispositivo)</label>
+    <div class="rolePick">
+      <button id="bDesktop">Soy el Desktop · empiezo</button>
+      <button class="ghost" id="bPhone">Soy el Phone · me uno</button>
+    </div>
+    <p class="hint">El que "empieza" genera el QR de oferta. El que "se une" lo escanea y devuelve un QR de respuesta, que el primero escanea. Listo.</p>
+  </div>
+
+  <!-- DESKTOP / OFFERER -->
+  <div class="card step" id="dStep">
+    <div class="status"><span class="dot" id="dDot"></span><span id="dState">Desktop · genera la oferta</span></div>
+    <button id="dGen" style="margin-top:12px">1 · Generar QR de oferta</button>
+    <div class="qrbox" id="dQrBox" style="display:none">
+      <img id="dQr" alt="offer QR" />
+      <div class="sizes" id="dSizes"></div>
+      <label class="lbl">…o copia el texto (fallback sin cámara)</label>
+      <textarea id="dOfferTxt" readonly></textarea>
+    </div>
+    <button id="dScan" class="ghost" style="margin-top:12px; display:none">2 · Escanear QR de respuesta del Phone</button>
+    <video id="dVideo" playsinline></video>
+    <label class="lbl" style="display:none" id="dPasteLbl">…o pega la respuesta del Phone aquí</label>
+    <textarea id="dAnswerIn" placeholder="pega aquí la respuesta del Phone y pulsa Conectar" style="display:none"></textarea>
+    <button id="dConnect" style="margin-top:8px; display:none">Conectar con respuesta pegada</button>
+  </div>
+
+  <!-- PHONE / ANSWERER -->
+  <div class="card step" id="pStep">
+    <div class="status"><span class="dot" id="pDot"></span><span id="pState">Phone · escanea la oferta</span></div>
+    <button id="pScan" style="margin-top:12px">1 · Escanear QR de oferta del Desktop</button>
+    <video id="pVideo" playsinline></video>
+    <label class="lbl" id="pPasteLbl">…o pega la oferta del Desktop</label>
+    <textarea id="pOfferIn" placeholder="pega aquí la oferta del Desktop y pulsa Generar respuesta"></textarea>
+    <button id="pMakeAnswer" class="ghost" style="margin-top:8px">Generar respuesta desde texto pegado</button>
+    <div class="qrbox" id="pQrBox" style="display:none">
+      <label class="lbl">2 · Enseña este QR al Desktop</label>
+      <img id="pQr" alt="answer QR" />
+      <div class="sizes" id="pSizes"></div>
+      <label class="lbl">…o copia el texto</label>
+      <textarea id="pAnswerTxt" readonly></textarea>
+    </div>
+  </div>
+
+  <!-- CONNECTED / MIRROR -->
+  <div class="card" id="mirror" style="display:none">
+    <div class="status"><span class="dot ok"></span><span>✅ P2P conectado — sin server en medio</span></div>
+    <div class="mirror" style="margin-top:12px">
+      <input id="mIn" placeholder="escribe algo y Enter — aparece en el otro dispositivo" />
+      <div class="feed" id="mFeed"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <label class="lbl">Log</label>
+    <pre class="log" id="log"></pre>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const log = m => { const el=$('log'); el.textContent += m+'\n'; el.scrollTop=el.scrollHeight; };
+let pc=null, channel=null, role=null, scanStop=null;
+
+// ---- SDP <-> compact base64url (deflate-raw, with graceful fallback) ----
+const b64u = {
+  enc: bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),
+  dec: s => { s=s.replace(/-/g,'+').replace(/_/g,'/'); const bin=atob(s); return Uint8Array.from(bin,c=>c.charCodeAt(0)); }
+};
+async function deflate(str, fmt){ const cs=new CompressionStream(fmt); const buf=await new Response(new Blob([new TextEncoder().encode(str)]).stream().pipeThrough(cs)).arrayBuffer(); return new Uint8Array(buf); }
+async function inflate(bytes, fmt){ const ds=new DecompressionStream(fmt); const buf=await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer(); return new TextDecoder().decode(buf); }
+async function encodeSdp(sdp){
+  try { return 'D'+b64u.enc(await deflate(sdp,'deflate-raw')); }
+  catch(_){ try { return 'G'+b64u.enc(await deflate(sdp,'gzip')); } catch(__){ return 'R'+b64u.enc(new TextEncoder().encode(sdp)); } }
+}
+async function decodeSdp(blob){
+  const tag=blob[0], body=b64u.dec(blob.slice(1));
+  if(tag==='D') return await inflate(body,'deflate-raw');
+  if(tag==='G') return await inflate(body,'gzip');
+  return new TextDecoder().decode(body);
+}
+
+function makeQR(text, imgEl, sizeEl, sdpLen){
+  try {
+    const qr = qrcode(0,'L'); qr.addData(text); qr.make();
+    imgEl.src = qr.createDataURL(5,8);
+    sizeEl.textContent = `SDP ${sdpLen} B → QR payload ${text.length} chars`;
+    sizeEl.style.color = text.length>2200 ? 'var(--bad)' : 'var(--muted)';
+    if(text.length>2200) log('⚠ payload grande ('+text.length+'). Si el QR no escanea, usa el fallback de texto.');
+  } catch(e){ sizeEl.textContent='QR demasiado grande — usa el texto'; log('QR error: '+e.message); }
+}
+
+function newPeer(){
+  // No iceServers: en la misma LAN bastan los host candidates → SDP mínimo y datos directos.
+  const p = new RTCPeerConnection({ iceServers: [] });
+  p.oniceconnectionstatechange = ()=> log('ice: '+p.iceConnectionState);
+  p.onconnectionstatechange = ()=>{ log('conn: '+p.connectionState); if(p.connectionState==='connected') setConnected(); };
+  return p;
+}
+function wireChannel(dc){
+  channel=dc;
+  dc.onopen = ()=>{ log('DataChannel OPEN'); setConnected(); };
+  dc.onclose = ()=> log('DataChannel closed');
+  dc.onmessage = e=> addFeed(e.data,'them');
+}
+function setConnected(){ $('mirror').style.display='block'; }
+function addFeed(text, who){ const d=document.createElement('div'); d.className=who; d.textContent=(who==='me'?'tú · ':'otro · ')+text; $('mFeed').prepend(d); }
+
+function waitIce(p){
+  return new Promise(res=>{
+    if(p.iceGatheringState==='complete') return res();
+    const t=setTimeout(res,2500); // vanilla ICE: si tarda, mandamos lo que haya
+    p.addEventListener('icegatheringstatechange',function h(){ if(p.iceGatheringState==='complete'){ clearTimeout(t); p.removeEventListener('icegatheringstatechange',h); res(); } });
+  });
+}
+
+// ---- camera scan (jsQR, funciona en iPhone Safari) ----
+async function startScan(videoEl, onFound){
+  if(!navigator.mediaDevices?.getUserMedia){ log('Sin cámara en este contexto. ¿HTTPS o localhost? Usa el fallback de texto.'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' } });
+    videoEl.srcObject=stream; videoEl.classList.add('on'); await videoEl.play();
+    const cv=document.createElement('canvas'); const ctx=cv.getContext('2d',{willReadFrequently:true});
+    let raf; const tick=()=>{
+      if(videoEl.videoWidth){ cv.width=videoEl.videoWidth; cv.height=videoEl.videoHeight; ctx.drawImage(videoEl,0,0);
+        const img=ctx.getImageData(0,0,cv.width,cv.height); const code=jsQR(img.data,img.width,img.height);
+        if(code){ stopScan(videoEl,stream,raf); onFound(code.data); return; } }
+      raf=requestAnimationFrame(tick);
+    };
+    raf=requestAnimationFrame(tick);
+    scanStop=()=>stopScan(videoEl,stream,raf);
+  } catch(e){ log('getUserMedia falló: '+e.message+'. Usa el fallback de texto.'); }
+}
+function stopScan(videoEl,stream,raf){ cancelAnimationFrame(raf); stream?.getTracks().forEach(t=>t.stop()); videoEl.classList.remove('on'); videoEl.srcObject=null; }
+
+// ================= ROLES =================
+$('bDesktop').onclick = ()=>{ role='desktop'; $('dStep').classList.add('on'); $('pStep').classList.remove('on'); $('bDesktop').disabled=$('bPhone').disabled=true; log('Rol: DESKTOP (offerer)'); };
+$('bPhone').onclick   = ()=>{ role='phone';   $('pStep').classList.add('on'); $('dStep').classList.remove('on'); $('bDesktop').disabled=$('bPhone').disabled=true; log('Rol: PHONE (answerer)'); };
+
+// ---- DESKTOP: generar oferta ----
+$('dGen').onclick = async ()=>{
+  $('dGen').disabled=true; $('dDot').className='dot wait'; $('dState').textContent='Generando oferta…';
+  pc=newPeer(); wireChannel(pc.createDataChannel('mirror'));
+  const offer=await pc.createOffer(); await pc.setLocalDescription(offer); await waitIce(pc);
+  const sdp=pc.localDescription.sdp; const blob=await encodeSdp(sdp);
+  $('dQrBox').style.display='block'; $('dOfferTxt').value=blob; makeQR(blob,$('dQr'),$('dSizes'),sdp.length);
+  $('dScan').style.display='inline-block'; $('dPasteLbl').style.display='block'; $('dAnswerIn').style.display='block'; $('dConnect').style.display='inline-block';
+  $('dState').textContent='Enseña el QR al Phone, luego escanea su respuesta'; log('Oferta lista.');
+};
+$('dScan').onclick = ()=> startScan($('dVideo'), async data=>{ log('Respuesta escaneada.'); await applyAnswer(data); });
+$('dConnect').onclick = async ()=>{ const t=$('dAnswerIn').value.trim(); if(t) await applyAnswer(t); };
+async function applyAnswer(blob){
+  try { const sdp=await decodeSdp(blob.trim()); await pc.setRemoteDescription({type:'answer',sdp}); $('dDot').className='dot ok'; $('dState').textContent='Respuesta aplicada — estableciendo P2P…'; log('setRemoteDescription(answer) OK'); }
+  catch(e){ $('dDot').className='dot bad'; log('Error aplicando respuesta: '+e.message); }
+}
+
+// ---- PHONE: escanear oferta -> generar respuesta ----
+$('pScan').onclick = ()=> startScan($('pVideo'), async data=>{ log('Oferta escaneada.'); await makeAnswer(data); });
+$('pMakeAnswer').onclick = async ()=>{ const t=$('pOfferIn').value.trim(); if(t) await makeAnswer(t); };
+async function makeAnswer(blob){
+  try {
+    $('pDot').className='dot wait'; $('pState').textContent='Generando respuesta…';
+    const offerSdp=await decodeSdp(blob.trim());
+    pc=newPeer(); pc.ondatachannel=e=>wireChannel(e.channel);
+    await pc.setRemoteDescription({type:'offer',sdp:offerSdp});
+    const answer=await pc.createAnswer(); await pc.setLocalDescription(answer); await waitIce(pc);
+    const sdp=pc.localDescription.sdp; const out=await encodeSdp(sdp);
+    $('pQrBox').style.display='block'; $('pAnswerTxt').value=out; makeQR(out,$('pQr'),$('pSizes'),sdp.length);
+    $('pDot').className='dot ok'; $('pState').textContent='Enseña este QR al Desktop'; log('Respuesta lista.');
+  } catch(e){ $('pDot').className='dot bad'; log('Error generando respuesta: '+e.message); }
+}
+
+// ---- mirror input ----
+$('mIn').addEventListener('keydown', e=>{ if(e.key==='Enter' && channel?.readyState==='open'){ channel.send($('mIn').value); addFeed($('mIn').value,'me'); $('mIn').value=''; } });
+
+log('Listo. Elige rol. (Cámara necesita HTTPS o localhost; si no, usa los textareas.)');
+</script>
+</body>
+</html>

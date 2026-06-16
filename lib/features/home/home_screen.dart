@@ -5,6 +5,7 @@ import '../../data/connection_manager.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
+import '../../widgets/install_hint.dart';
 import '../project/project_shell.dart';
 import '../settings/settings_screen.dart';
 
@@ -40,16 +41,23 @@ class HomeScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: AsyncList<Project>(
-        value: projects,
-        onRefresh: () async => ref.invalidate(projectsProvider),
-        emptyIcon: Icons.folder_open,
-        emptyMessage: 'No projects on this desktop yet',
-        builder: (items) => ListView.builder(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          itemCount: items.length,
-          itemBuilder: (_, i) => _ProjectCard(project: items[i]),
-        ),
+      body: Column(
+        children: [
+          const InstallHint(),
+          Expanded(
+            child: AsyncList<Project>(
+              value: projects,
+              onRefresh: () async => ref.invalidate(projectsProvider),
+              emptyIcon: Icons.folder_open,
+              emptyMessage: 'No projects on this desktop yet',
+              builder: (items) => ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                itemCount: items.length,
+                itemBuilder: (_, i) => _ProjectCard(project: items[i]),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

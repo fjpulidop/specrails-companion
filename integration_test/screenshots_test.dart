@@ -19,7 +19,7 @@ import 'package:specrails_companion/main.dart';
 /// Run: flutter drive \
 ///   --driver=test_driver/integration_test.dart \
 ///   --target=integration_test/screenshots_test.dart \
-///   -d <ios-sim-udid>
+///   -d `<ios-sim-udid>`
 Future<void> main() async {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
