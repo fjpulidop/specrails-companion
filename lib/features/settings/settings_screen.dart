@@ -17,9 +17,8 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           _section('Specrails Desktop'),
           _row('Name', demo ? 'Specrails Demo' : (desktop?.hubName ?? '—')),
-          _row('Address', demo ? 'sample data — no desktop' : (desktop?.baseUrl ?? '—')),
-          _row('Fingerprint', demo ? '—' : _shortFp(desktop?.fingerprint)),
-          _row('Device id', demo ? '—' : (desktop?.deviceId ?? '—')),
+          _row('Instance', demo ? '—' : _short(desktop?.hubInstanceId)),
+          _row('Device id', demo ? '—' : _short(desktop?.deviceId)),
           const SizedBox(height: 24),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -83,9 +82,10 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  static String _shortFp(String? fp) {
-    if (fp == null || fp.length < 16) return fp ?? '—';
-    return '${fp.substring(0, 8)}…${fp.substring(fp.length - 8)}';
+  static String _short(String? v) {
+    if (v == null || v.isEmpty) return '—';
+    if (v.length < 16) return v;
+    return '${v.substring(0, 8)}…${v.substring(v.length - 8)}';
   }
 
   static Widget _section(String t) => Padding(

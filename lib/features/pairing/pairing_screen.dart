@@ -1,19 +1,26 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import '../../core/qr_payload.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import '../../core/platform.dart';
+import '../../core/signaling.dart';
 import '../../core/theme.dart';
 import '../../data/pairing_service.dart';
 import '../../data/providers.dart';
 
-/// First-run screen: scan the desktop QR (or paste it), then pair.
+/// The pairing flow has three steps, driven by the serverless double-QR
+/// handshake: scan the desktop's offer, show our answer back, then connect.
+enum _Phase { scan, answer, connecting }
+
+/// First-run screen: scan Specrails Desktop's offer QR, show the answer QR back
+/// (the desktop scans it with its webcam), and the WebRTC DataChannel opens —
+/// no server, no LAN host, no certificates.
 class PairingScreen extends ConsumerStatefulWidget {
-  /// True when pushed from the Welcome screen (shows the back button and pops
-  /// itself after a successful pairing so the gate below can show Home).
+  /// True when pushed from Welcome (shows a back button and pops itself after a
+  /// successful pairing so the gate below can show Home).
   final bool canGoBack;
   const PairingScreen({super.key, this.canGoBack = false});
   @override
@@ -21,107 +28,102 @@ class PairingScreen extends ConsumerStatefulWidget {
 }
 
 class _PairingScreenState extends ConsumerState<PairingScreen> {
-  bool _busy = false;
-  String? _statusText;
+  _Phase _phase = _Phase.scan;
   String? _error;
+  String? _statusText;
+  String? _answerToken;
   bool _handled = false;
+  PairingSession? _session;
   final _appLinks = AppLinks();
   StreamSubscription<Uri>? _linkSub;
 
   @override
   void initState() {
     super.initState();
-    // Deep-link pairing: tapping (or `openurl`-ing) a `specrails://pair?d=…`
-    // link pairs with zero typing — works on a simulator with no camera too.
+    // Deep-link pairing: an `specrails://pair?o=…` link (or env seed for headless
+    // automation) starts the handshake with zero typing.
     _appLinks.getInitialLink().then(_onLink).catchError((_) {});
     _linkSub = _appLinks.uriLinkStream.listen(_onLink, onError: (_) {});
-    // Test/automation seam: a pairing code passed via env auto-pairs on launch
-    // (no QR, no deep-link prompt). Used to drive the simulator headlessly.
-    final envLink = const String.fromEnvironment('SPECRAILS_PAIR').isNotEmpty
-        ? const String.fromEnvironment('SPECRAILS_PAIR')
-        : (Platform.environment['SPECRAILS_PAIR'] ?? '');
+    const envLink = String.fromEnvironment('SPECRAILS_PAIR');
     if (envLink.isNotEmpty) {
-      final qr = QrPayload.tryParse(envLink);
-      if (qr != null) {
+      final offer = OfferPayload.tryParse(envLink);
+      if (offer != null) {
         _handled = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _pair(qr));
+        WidgetsBinding.instance.addPostFrameCallback((_) => _start(offer));
       }
     }
   }
 
   void _onLink(Uri? uri) {
-    if (uri == null || _handled || _busy) return;
-    final qr = QrPayload.tryParse(uri.toString());
-    if (qr != null) {
+    if (uri == null || _handled) return;
+    final offer = OfferPayload.tryParse(uri.toString());
+    if (offer != null) {
       _handled = true;
-      _pair(qr);
+      _start(offer);
     }
   }
 
   @override
   void dispose() {
     _linkSub?.cancel();
+    _session?.abort();
     super.dispose();
   }
 
-  String _platform() {
-    try {
-      if (Platform.isAndroid) return 'android';
-    } catch (_) {/* web */}
-    return 'ios';
-  }
-
-  Future<void> _pair(QrPayload qr) async {
-    if (_busy) return;
+  Future<void> _start(OfferPayload offer) async {
+    if (_session != null) return;
+    final session = PairingSession(
+      offer: offer,
+      deviceName: deviceLabel(),
+      platform: platformName(),
+    );
+    _session = session;
     setState(() {
-      _busy = true;
+      _phase = _Phase.answer;
       _error = null;
-      _statusText = 'Connecting to ${qr.hubName}…';
+      _statusText = null;
+      _answerToken = null;
     });
     try {
-      final conn = await PairingService().pair(
-        qr,
-        deviceName: _deviceName(),
-        platform: _platform(),
-        onStatus: (s) {
-          if (s == 'waiting' && mounted) {
-            setState(() => _statusText = 'Waiting for approval on your Mac…');
-          }
-        },
-      );
-      await ref.read(desktopProvider.notifier).setConnection(conn);
-      // The gate below swaps to HomeScreen on desktopProvider change; when this
-      // screen was pushed from Welcome, also pop back down to that gate.
-      if (mounted && widget.canGoBack) Navigator.of(context).popUntil((r) => r.isFirst);
+      final token = await session.createAnswer();
+      if (!mounted) return;
+      setState(() => _answerToken = token);
+      // Phase 2: the desktop scans this answer QR → channel opens → welcome.
+      final conn = await session.awaitWelcome();
+      if (!mounted) return;
+      setState(() {
+        _phase = _Phase.connecting;
+        _statusText = 'Connecting to ${conn.hubName}…';
+      });
+      // Ownership of the live transport moves to the app session here.
+      await ref.read(desktopProvider.notifier).pair(conn, session.transport);
+      _session = null;
+      if (mounted && widget.canGoBack) {
+        Navigator.of(context).popUntil((r) => r.isFirst);
+      }
     } catch (e) {
+      await session.abort();
+      _session = null;
       if (mounted) {
         setState(() {
+          _phase = _Phase.scan;
           _error = e.toString();
-          _busy = false;
-          _statusText = null;
           _handled = false;
+          _answerToken = null;
         });
       }
     }
   }
 
-  String _deviceName() {
-    try {
-      return Platform.localHostname;
-    } catch (_) {
-      return 'Mobile device';
-    }
-  }
-
   void _onDetect(BarcodeCapture capture) {
-    if (_handled || _busy) return;
+    if (_handled || _phase != _Phase.scan) return;
     for (final b in capture.barcodes) {
       final raw = b.rawValue;
       if (raw == null) continue;
-      final qr = QrPayload.tryParse(raw);
-      if (qr != null) {
+      final offer = OfferPayload.tryParse(raw);
+      if (offer != null) {
         _handled = true;
-        _pair(qr);
+        _start(offer);
         return;
       }
     }
@@ -129,14 +131,9 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
 
   Future<void> _manualEntry() async {
     final controller = TextEditingController();
-    // Auto-fill from the clipboard so the user doesn't have to fight the
-    // simulator's paste menu (Flutter's Clipboard API works where long-press
-    // does not).
     final clip = await Clipboard.getData(Clipboard.kTextPlain);
     final clipText = clip?.text ?? '';
-    if (clipText.contains('specrails://pair') || clipText.contains('"claimId"')) {
-      controller.text = clipText.trim();
-    }
+    if (OfferPayload.tryParse(clipText) != null) controller.text = clipText.trim();
     if (!mounted) return;
     final raw = await showDialog<String>(
       context: context,
@@ -150,7 +147,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
             TextField(
               controller: controller,
               maxLines: 4,
-              decoration: const InputDecoration(hintText: 'specrails://pair?d=… or the JSON'),
+              decoration: const InputDecoration(hintText: 'paste the code from Specrails Desktop'),
             ),
             const SizedBox(height: 8),
             TextButton.icon(
@@ -170,86 +167,196 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       ),
     );
     if (raw == null || raw.trim().isEmpty) return;
-    final qr = QrPayload.tryParse(raw);
-    if (qr == null) {
-      setState(() => _error = 'That does not look like a SpecRails pairing code.');
+    final offer = OfferPayload.tryParse(raw);
+    if (offer == null) {
+      setState(() => _error = 'That does not look like a Specrails pairing code.');
       return;
     }
-    _pair(qr);
+    _start(offer);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Pair with Specrails Desktop')),
-      body: Column(
+      body: switch (_phase) {
+        _Phase.scan => _buildScan(),
+        _Phase.answer => _buildAnswer(),
+        _Phase.connecting => _buildConnecting(),
+      },
+    );
+  }
+
+  Widget _buildScan() {
+    return Column(
+      children: [
+        Expanded(child: _ScannerOrFallback(onDetect: _onDetect)),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              const Text(
+                'On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.danger, fontSize: 13)),
+              ],
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: _manualEntry,
+                icon: const Icon(Icons.keyboard),
+                label: const Text('Enter code manually'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAnswer() {
+    final token = _answerToken;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Show this QR to Specrails Desktop',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'On the desktop, point its camera at this code to finish pairing.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+            ),
+            const SizedBox(height: 24),
+            if (token == null)
+              const Padding(
+                padding: EdgeInsets.all(48),
+                child: CircularProgressIndicator(),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                child: QrImageView(
+                  data: token,
+                  version: QrVersions.auto,
+                  size: 248,
+                  backgroundColor: Colors.white,
+                ),
+              ),
+            const SizedBox(height: 24),
+            const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                SizedBox(width: 10),
+                Text('Waiting for the desktop to scan…', style: TextStyle(color: AppColors.textMuted)),
+              ],
+            ),
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: () async {
+                await _session?.abort();
+                _session = null;
+                if (mounted) setState(() => _phase = _Phase.scan);
+              },
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConnecting() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _ScannerOrFallback(onDetect: _onDetect),
-                if (_busy)
-                  Container(
-                    color: Colors.black.withValues(alpha: 0.7),
-                    child: Center(
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        const CircularProgressIndicator(),
-                        const SizedBox(height: 16),
-                        Text(_statusText ?? 'Pairing…', style: const TextStyle(color: Colors.white)),
-                      ]),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                const Text(
-                  'On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 10),
-                  Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.danger, fontSize: 13)),
-                ],
-                const SizedBox(height: 12),
-                TextButton.icon(
-                  onPressed: _busy ? null : _manualEntry,
-                  icon: const Icon(Icons.keyboard),
-                  label: const Text('Enter code manually'),
-                ),
-              ],
-            ),
-          ),
+          const CircularProgressIndicator(),
+          const SizedBox(height: 16),
+          Text(_statusText ?? 'Connecting…', style: const TextStyle(color: AppColors.textMuted)),
         ],
       ),
     );
   }
 }
 
-/// MobileScanner only builds on iOS/Android. On other targets (macOS/web used
-/// for quick checks) it throws, so we show a manual-entry prompt instead.
-class _ScannerOrFallback extends StatelessWidget {
+/// MobileScanner builds on iOS, Android and web (browser camera). Elsewhere
+/// (e.g. desktop) it isn't available, so we show a manual-entry prompt instead.
+/// We own an explicit [MobileScannerController] so we can restart the camera on
+/// resume (the plugin's own resume handler stays gated on a stale permission
+/// flag after a denial) and surface the real error code with a Retry.
+class _ScannerOrFallback extends StatefulWidget {
   final void Function(BarcodeCapture) onDetect;
   const _ScannerOrFallback({required this.onDetect});
   @override
-  Widget build(BuildContext context) {
-    bool cameraCapable = false;
-    try {
-      cameraCapable = Platform.isIOS || Platform.isAndroid;
-    } catch (_) {
-      cameraCapable = false;
+  State<_ScannerOrFallback> createState() => _ScannerOrFallbackState();
+}
+
+class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBindingObserver {
+  MobileScannerController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    if (cameraScanSupported) {
+      _controller = MobileScannerController(autoStart: false);
+      WidgetsBinding.instance.addObserver(this);
+      _start();
     }
-    if (!cameraCapable) {
+  }
+
+  Future<void> _start() async {
+    try {
+      await _controller?.start();
+    } catch (_) {
+      // Surfaced by errorBuilder; nothing to do here.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final c = _controller;
+    if (c == null) return;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _start();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
+        unawaited(c.stop());
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_controller != null) {
+      WidgetsBinding.instance.removeObserver(this);
+      _controller?.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _controller;
+    if (c == null) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
-            'Camera scanning is available on iOS and Android.\nUse "Enter code manually" below.',
+            'Camera scanning is available on iOS, Android and the web.\nUse "Enter code manually" below.',
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.textMuted),
           ),
@@ -257,15 +364,51 @@ class _ScannerOrFallback extends StatelessWidget {
       );
     }
     return MobileScanner(
-      onDetect: onDetect,
-      errorBuilder: (context, error) => const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Camera unavailable here.\nUse "Enter code manually" below.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textMuted),
-          ),
+      controller: c,
+      onDetect: widget.onDetect,
+      errorBuilder: (context, error) => _CameraError(error: error, onRetry: _start),
+    );
+  }
+}
+
+/// Shown when the camera fails to start — surfaces the real error code (a
+/// generic message hides whether it's a denied permission, no camera, or the
+/// camera being held by another app) and offers a retry.
+class _CameraError extends StatelessWidget {
+  final MobileScannerException error;
+  final Future<void> Function() onRetry;
+  const _CameraError({required this.error, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
+    final message = denied
+        ? 'Camera permission is off. Allow it for this site, then tap Retry — or use "Enter code manually" below.'
+        : 'Camera unavailable (${error.errorCode.name}). Tap Retry, or use "Enter code manually" below.';
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.no_photography_outlined, color: AppColors.textMuted, size: 40),
+            const SizedBox(height: 12),
+            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textMuted)),
+            if ((error.errorDetails?.message ?? '').isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                error.errorDetails!.message!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+              ),
+            ],
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            ),
+          ],
         ),
       ),
     );

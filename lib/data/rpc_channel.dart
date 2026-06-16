@@ -1,0 +1,113 @@
+import 'dart:async';
+import 'dart:convert';
+
+/// A read-through cache for RPC GETs (browser/OS storage). Lets a paired
+/// companion keep showing its last-synced data across a page reload — before the
+/// WebRTC link is re-established — instead of a blank/offline screen.
+abstract class RpcReadCache {
+  String? read(String key);
+  void write(String key, String value);
+}
+
+/// Result of an RPC call over the DataChannel. Deliberately mirrors the old
+/// `HttpResult` surface (`status`, `json`, `map`, `ok`) so [DesktopRepository]
+/// reads the same way whether the transport was pinned HTTPS or WebRTC.
+class RpcResult {
+  final int status;
+  final dynamic json;
+  RpcResult(this.status, this.json);
+
+  bool get ok => status >= 200 && status < 300;
+  Map<String, dynamic> get map =>
+      json is Map<String, dynamic> ? json as Map<String, dynamic> : <String, dynamic>{};
+}
+
+/// Request/response RPC multiplexed over the single WebRTC DataChannel. Replaces
+/// the desktop's `/v1` REST allow-list: each call is sent as
+/// `{type:'rpc', id, method, path, body}` and answered with
+/// `{type:'rpc_result', id, status, json}`. Correlated by a monotonic id.
+class RpcChannel {
+  final void Function(Map<String, dynamic> frame) _send;
+  final RpcReadCache? _cache;
+  final bool Function()? _connected;
+  // ignore: prefer_initializing_formals — keep the public named params `cache`/`connected`.
+  RpcChannel(this._send, {RpcReadCache? cache, bool Function()? connected}) : _cache = cache, _connected = connected;
+
+  int _seq = 0;
+  final _pending = <String, Completer<RpcResult>>{};
+
+  Future<RpcResult> request(
+    String method,
+    String path, {
+    Object? body,
+    Duration timeout = const Duration(seconds: 15),
+  }) {
+    // Offline (no live DataChannel) → fail fast instead of waiting out the
+    // timeout, so a getJson can fall straight back to its cached value.
+    if (_connected != null && !_connected()) {
+      return Future.value(RpcResult(0, {'error': 'offline'}));
+    }
+    final id = 'r${_seq++}';
+    final c = Completer<RpcResult>();
+    _pending[id] = c;
+    _send({
+      'type': 'rpc',
+      'id': id,
+      'method': method,
+      'path': path,
+      'body': ?body,
+    });
+    return c.future.timeout(timeout, onTimeout: () {
+      _pending.remove(id);
+      return RpcResult(408, {'error': 'timeout'});
+    });
+  }
+
+  /// Routes an incoming `rpc_result` frame to its waiting caller.
+  void complete(Map<String, dynamic> frame) {
+    final id = frame['id'] as String?;
+    if (id == null) return;
+    final c = _pending.remove(id);
+    if (c == null || c.isCompleted) return;
+    c.complete(RpcResult((frame['status'] ?? 0) as int, frame['json']));
+  }
+
+  /// Fails every in-flight call (e.g. on disconnect) so awaiting futures resolve
+  /// instead of hanging until timeout.
+  void failAll() {
+    for (final c in _pending.values) {
+      if (!c.isCompleted) c.complete(RpcResult(0, {'error': 'disconnected'}));
+    }
+    _pending.clear();
+  }
+
+  // ── PinnedHttp-compatible verb helpers ─────────────────────────────────────
+
+  /// GET with an offline read-through cache: a successful response is persisted
+  /// and replayed when the channel is down (e.g. right after a page reload,
+  /// before reconnecting), so the UI shows last-synced data instead of blanking.
+  Future<RpcResult> getJson(String p) async {
+    final res = await request('GET', p);
+    final cache = _cache;
+    if (cache == null) return res;
+    if (res.ok && res.json != null) {
+      try {
+        cache.write(p, jsonEncode(res.json));
+      } catch (_) {/* best-effort */}
+      return res;
+    }
+    final cached = cache.read(p);
+    if (cached != null) {
+      try {
+        return RpcResult(200, jsonDecode(cached));
+      } catch (_) {/* corrupt entry → fall through to the live (failed) result */}
+    }
+    return res;
+  }
+
+  Future<RpcResult> postJson(String p, [Object? body]) =>
+      request('POST', p, body: body ?? const <String, dynamic>{});
+  Future<RpcResult> patchJson(String p, Object body) => request('PATCH', p, body: body);
+  Future<RpcResult> putJson(String p, Object body) => request('PUT', p, body: body);
+  Future<RpcResult> deleteJson(String p) => request('DELETE', p);
+}

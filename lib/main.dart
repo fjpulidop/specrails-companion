@@ -2,13 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme.dart';
 import 'core/notifications.dart';
+import 'data/prefs_cache.dart';
 import 'data/providers.dart';
+import 'data/rpc_channel.dart';
 import 'features/welcome/welcome_flow.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   NotificationService.instance.init();
-  runApp(const ProviderScope(child: CompanionApp()));
+  // Read-through cache so a reload keeps the last-synced desktop data on screen
+  // (best-effort — the app still works if the store is unavailable).
+  RpcReadCache? cache;
+  try {
+    cache = await PrefsCache.create();
+  } catch (_) {/* ignore */}
+  runApp(ProviderScope(
+    overrides: [if (cache != null) rpcCacheProvider.overrideWithValue(cache)],
+    child: const CompanionApp(),
+  ));
 }
 
 class CompanionApp extends ConsumerStatefulWidget {
@@ -28,7 +39,9 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
     // the missing caller for ConnectionManager.kick() — without it a phone that
     // was backgrounded across a desktop restart never re-attempts promptly.
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.read(connectionManagerProvider)?.kick(),
+      // On resume (e.g. back from background), silently re-establish the live
+      // link via the signaling mailbox.
+      onResume: () => ref.read(desktopProvider.notifier).tryReconnect().ignore(),
     );
   }
 

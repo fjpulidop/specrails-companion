@@ -1,4 +1,3 @@
-import '../core/desktop_connection.dart';
 import 'desktop_repository.dart';
 import 'models.dart';
 
@@ -8,17 +7,6 @@ const _demoNotice = 'Demo mode — pair with Specrails Desktop to run real actio
 /// mode: realistic fake data, zero network. Every mutation fails with a
 /// demo-mode notice (the UI also guards actions up-front via `demoGuard`).
 class DemoRepository implements DesktopRepository {
-  @override
-  final DesktopConnection conn = DesktopConnection(
-    baseUrl: 'demo://local',
-    wsUrl: 'demo://local',
-    token: 'demo',
-    fingerprint: '',
-    hubName: 'Specrails Demo',
-    hubInstanceId: 'demo',
-    deviceId: 'demo',
-  );
-
   static const _pid = 'demo-project';
 
   // ─── Reads (fake data) ────────────────────────────────────────────────────

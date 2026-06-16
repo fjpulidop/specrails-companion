@@ -1,0 +1,119 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'webrtc_transport.dart';
+
+/// The public signaling mailbox (companion-signal.php on specrails.dev). It only
+/// relays the ~5s WebRTC handshake; it never sees app data.
+const kSignalBase = 'https://specrails.dev/companion-signal.php';
+
+/// Re-establishes the WebRTC link to a paired desktop after a reload / cold
+/// start, WITHOUT re-scanning a QR. Drops a "reconnect request" in the mailbox,
+/// waits for the desktop's fresh offer, answers it, and authenticates with the
+/// stored device token (re-using the existing device — no new pairing). Returns
+/// a connected transport (the caller adopts it), or null if the desktop didn't
+/// answer in time (it's off / not reachable).
+class SignalingReconnect {
+  final String signalBase;
+  final String room; // = deviceId
+  final String deviceName;
+  final String platform;
+  final String token;
+  final http.Client _client;
+
+  SignalingReconnect({
+    required this.room,
+    required this.deviceName,
+    required this.platform,
+    required this.token,
+    this.signalBase = kSignalBase,
+    http.Client? client,
+  }) : _client = client ?? http.Client();
+
+  Uri _uri(String slot) => Uri.parse('$signalBase?room=${Uri.encodeQueryComponent(room)}&slot=$slot');
+
+  Future<String?> _get(String slot) async {
+    try {
+      final r = await _client.get(_uri(slot)).timeout(const Duration(seconds: 8));
+      return r.statusCode == 200 && r.body.isNotEmpty ? r.body : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _post(String slot, String body) async {
+    try {
+      await _client.post(_uri(slot), body: body).timeout(const Duration(seconds: 8));
+    } catch (_) {/* best-effort */}
+  }
+
+  Future<WebRtcTransport?> attempt({Duration timeout = const Duration(seconds: 20)}) async {
+    await _post('req', '1');
+
+    Map<String, dynamic>? offer;
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      final body = await _get('offer');
+      if (body != null) {
+        try {
+          final m = jsonDecode(body);
+          if (m is Map<String, dynamic> && m['sdp'] is String) {
+            offer = m;
+            break;
+          }
+        } catch (_) {/* malformed — keep polling */}
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1000));
+    }
+    if (offer == null) return null; // desktop didn't answer → stay offline (cached)
+
+    final transport = WebRtcTransport();
+    try {
+      final answerSdp = await transport.accept(offer['sdp'] as String);
+      await _post('answer', jsonEncode({'sdp': answerSdp}));
+      final ok = await _awaitWelcome(transport, (offer['sec'] ?? '') as String);
+      if (!ok) {
+        await transport.dispose();
+        return null;
+      }
+      return transport;
+    } catch (_) {
+      await transport.dispose();
+      return null;
+    }
+  }
+
+  Future<bool> _awaitWelcome(WebRtcTransport t, String sec) async {
+    final completer = Completer<bool>();
+    var helloSent = false;
+    void trySendHello() {
+      if (helloSent || !t.isOpen) return;
+      helloSent = true;
+      t.send({
+        'type': 'hello',
+        'sec': sec,
+        'token': token, // re-auth: re-use the existing device, don't create a new one
+        'deviceName': deviceName,
+        'platform': platform,
+      });
+    }
+
+    final msgSub = t.messages.listen((m) {
+      if (m['type'] == 'welcome' && !completer.isCompleted) completer.complete(true);
+      if (m['type'] == 'pair_denied' && !completer.isCompleted) completer.complete(false);
+    });
+    final stateSub = t.state.listen((s) {
+      if (s == PeerState.connected) trySendHello();
+    });
+    trySendHello();
+
+    try {
+      return await completer.future.timeout(const Duration(seconds: 15), onTimeout: () => false);
+    } finally {
+      await msgSub.cancel();
+      await stateSub.cancel();
+    }
+  }
+
+  void close() => _client.close();
+}

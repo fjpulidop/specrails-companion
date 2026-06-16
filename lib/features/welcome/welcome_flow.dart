@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/device.dart';
 import '../../core/theme.dart';
 import '../../data/providers.dart';
+import '../../widgets/install_hint.dart';
 import '../../widgets/splash_mark.dart';
 import '../home/home_screen.dart';
+import '../landing/desktop_landing.dart';
 import '../pairing/pairing_screen.dart';
 
 /// Boot gate: shows the Specrails splash (the desktop app's exact loading animation)
@@ -30,11 +33,17 @@ class _SplashGateState extends ConsumerState<SplashGate> {
         Future.delayed(const Duration(milliseconds: 2600)),
       ]);
       if (mounted) setState(() => _ready = true);
+      // If we're paired, silently reconnect via the signaling mailbox — cached
+      // data shows meanwhile, and it flips to Live if the desktop answers.
+      ref.read(desktopProvider.notifier).tryReconnect().ignore();
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    // A desktop browser can't use the companion (pairing is from a phone) —
+    // show the explainer landing + download link instead of the app.
+    if (isDesktopWeb) return const DesktopLandingScreen();
     final conn = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
     final Widget screen;
@@ -82,6 +91,7 @@ class WelcomeScreen extends ConsumerWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    const InstallHint(),
                     const Spacer(flex: 2),
                     const SplashMark(width: 120),
                     const SizedBox(height: 18),

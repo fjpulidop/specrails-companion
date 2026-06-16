@@ -1,6 +1,7 @@
+import 'dart:async';
 import '../core/desktop_connection.dart';
-import '../core/pinned_http.dart';
-import '../core/qr_payload.dart';
+import '../core/signaling.dart';
+import 'webrtc_transport.dart';
 
 class PairingException implements Exception {
   final String message;
@@ -9,62 +10,91 @@ class PairingException implements Exception {
   String toString() => message;
 }
 
-/// Drives the QR pairing handshake: pin the cert, claim the secret on the first
-/// reachable address, then poll until the desktop approves (or denies/expires).
-class PairingService {
-  Future<DesktopConnection> pair(
-    QrPayload qr, {
-    required String deviceName,
-    required String platform,
-    void Function(String status)? onStatus,
-    int pollAttempts = 90,
-  }) async {
-    if (qr.addrs.isEmpty) throw PairingException('QR carried no addresses');
+/// Drives one serverless, double-QR WebRTC pairing handshake:
+///  1. [createAnswer] accepts the desktop's scanned offer and produces the
+///     answer SDP to render as the second QR (which the desktop scans back).
+///  2. [awaitWelcome] waits for the DataChannel to open, sends our hello, and
+///     resolves with the paired identity the desktop issues. The live
+///     [transport] is then adopted into the app session (via
+///     `desktopProvider.notifier.pair`).
+class PairingSession {
+  final OfferPayload offer;
+  final String deviceName;
+  final String platform;
+  final WebRtcTransport transport = WebRtcTransport();
 
-    Object? lastError;
-    for (final addr in qr.addrs) {
-      final base = 'https://$addr:${qr.port}';
-      final http = PinnedHttp(fingerprint: qr.fingerprint);
-      try {
-        final claim = await http.postJson('$base/pair/claim', {
-          'secret': qr.secret,
-          'deviceName': deviceName,
-          'platform': platform,
-        });
-        if (claim.status == 403) throw PairingException('Wrong pairing code');
-        if (!claim.ok) {
-          lastError = PairingException('Specrails Desktop rejected the claim (${claim.status})');
-          continue; // try next address
-        }
-        onStatus?.call('waiting');
+  PairingSession({required this.offer, required this.deviceName, required this.platform});
 
-        for (var i = 0; i < pollAttempts; i++) {
-          await Future<void>.delayed(const Duration(seconds: 2));
-          final st = await http.getJson('$base/pair/status?claimId=${Uri.encodeComponent(qr.claimId)}');
-          final m = st.map;
-          if (m['approved'] == true && (m['deviceToken'] as String?)?.isNotEmpty == true) {
-            return DesktopConnection(
-              baseUrl: base,
-              wsUrl: 'wss://$addr:${qr.port}/mws',
-              token: m['deviceToken'] as String,
-              fingerprint: qr.fingerprint,
-              // FROZEN: 'hubName'/'hubInstanceId' response field names — desktop pairing wire contract, do not rename
-              hubName: (m['hubName'] ?? qr.hubName).toString(),
-              hubInstanceId: (m['hubInstanceId'] ?? qr.hubInstanceId).toString(),
-              deviceId: (m['deviceId'] ?? '').toString(),
-            );
-          }
-          final status = m['status']?.toString();
-          if (status == 'denied') throw PairingException('Pairing denied on the desktop');
-          if (status == 'expired') throw PairingException('Pairing expired — generate a new QR');
-        }
-        throw PairingException('Timed out waiting for desktop approval');
-      } on PairingException {
-        rethrow;
-      } catch (e) {
-        lastError = e; // connection failure → try the next address
-      }
-    }
-    throw PairingException('Could not reach Specrails Desktop. ${lastError ?? ''}'.trim());
+  String? answerToken;
+
+  /// Phase 1 — build the answer QR token for the desktop to scan.
+  Future<String> createAnswer() async {
+    final answerSdp = await transport.accept(offer.sdp);
+    final token = AnswerPayload(
+      sdp: answerSdp,
+      deviceName: deviceName,
+      platform: platform,
+      secret: offer.secret,
+    ).encode();
+    answerToken = token;
+    return token;
   }
+
+  /// Phase 2 — once the desktop scans the answer and the channel opens, send our
+  /// hello and await the desktop's welcome (deviceId + device token).
+  Future<DesktopConnection> awaitWelcome({Duration timeout = const Duration(seconds: 90)}) async {
+    final completer = Completer<DesktopConnection>();
+    var helloSent = false;
+
+    void trySendHello() {
+      if (helloSent || !transport.isOpen) return;
+      helloSent = true;
+      transport.send({
+        'type': 'hello',
+        'sec': offer.secret,
+        'deviceName': deviceName,
+        'platform': platform,
+      });
+    }
+
+    final msgSub = transport.messages.listen((m) {
+      switch (m['type']) {
+        case 'welcome':
+          if (!completer.isCompleted) {
+            completer.complete(DesktopConnection(
+              token: (m['token'] ?? '') as String,
+              // FROZEN: 'hubName'/'hubInstanceId' response field names — desktop pairing contract.
+              hubName: (m['hubName'] ?? offer.hubName).toString(),
+              hubInstanceId: (m['hubInstanceId'] ?? offer.hubInstanceId).toString(),
+              deviceId: (m['deviceId'] ?? '').toString(),
+              secret: offer.secret,
+            ));
+          }
+        case 'pair_denied':
+          if (!completer.isCompleted) {
+            completer.completeError(PairingException('Pairing was declined on the desktop'));
+          }
+      }
+    });
+    final stateSub = transport.state.listen((s) {
+      if (s == PeerState.connected) trySendHello();
+      if (s == PeerState.failed && !completer.isCompleted) {
+        completer.completeError(PairingException('Could not establish the peer connection'));
+      }
+    });
+    trySendHello();
+
+    try {
+      return await completer.future.timeout(
+        timeout,
+        onTimeout: () => throw PairingException('Timed out waiting for the desktop to confirm'),
+      );
+    } finally {
+      await msgSub.cancel();
+      await stateSub.cancel();
+    }
+  }
+
+  /// Discard the half-open peer connection (user cancelled / error).
+  Future<void> abort() => transport.dispose();
 }

@@ -64,6 +64,7 @@ class LinkPill extends ConsumerWidget {
         final (color, label) = switch (s) {
           LinkState.online => (AppColors.success, 'Live'),
           LinkState.connecting => (AppColors.warning, 'Connecting'),
+          LinkState.reconnecting => (AppColors.warning, 'Reconnecting'),
           LinkState.offline => (AppColors.danger, 'Offline'),
           LinkState.revoked => (AppColors.danger, 'Revoked'),
         };

@@ -58,46 +58,39 @@ class _FakeSecureStorage implements FlutterSecureStorage {
 
 void main() {
   const newKey = 'specrails-companion.desktop';
-  const legacyKey = 'specrails-companion.hub'; // legacy pre-rebrand key
 
   // FROZEN: persisted field names (hubName, hubInstanceId) — desktop pairing contract
   final sampleJson = jsonEncode({
-    'baseUrl': 'https://192.168.1.10:4202',
-    'wsUrl': 'wss://192.168.1.10:4202/mws',
     'token': 'tok',
-    'fingerprint': 'abcdef',
     'hubName': 'Mac',
     'hubInstanceId': 'hub-1',
     'deviceId': 'dev-1',
+    'secret': 'sec',
   });
 
   group('DesktopConnectionStore', () {
-    test('loads from the new key when present', () async {
+    test('loads a WebRTC (v2) pairing from the key', () async {
       final storage = _FakeSecureStorage({newKey: sampleJson});
       final conn = await DesktopConnectionStore(storage).load();
       expect(conn, isNotNull);
       expect(conn!.hubName, 'Mac');
       expect(conn.hubInstanceId, 'hub-1');
-      expect(storage.data.containsKey(legacyKey), isFalse);
+      expect(conn.token, 'tok');
+      expect(conn.secret, 'sec');
     });
 
-    test('migrates a legacy pre-rebrand pairing to the new key', () async {
-      final storage = _FakeSecureStorage({legacyKey: sampleJson});
-      final conn = await DesktopConnectionStore(storage).load();
-      expect(conn, isNotNull, reason: 'a v1 pairing must keep working');
-      expect(conn!.token, 'tok');
-      expect(storage.data[newKey], sampleJson, reason: 'rewritten under the new key');
-      expect(storage.data.containsKey(legacyKey), isFalse, reason: 'legacy entry deleted');
-    });
-
-    test('prefers the new key over a stale legacy entry', () async {
-      final newer = jsonEncode({
-        ...jsonDecode(sampleJson) as Map<String, dynamic>,
-        'hubName': 'Mac Studio',
+    test('treats a legacy cert-pinned (v1) pairing as not-paired so the user re-pairs', () async {
+      final v1 = jsonEncode({
+        'baseUrl': 'https://192.168.1.10:4202',
+        'wsUrl': 'wss://192.168.1.10:4202/mws',
+        'token': 'tok',
+        'fingerprint': 'abcdef',
+        'hubName': 'Mac',
+        'hubInstanceId': 'hub-1',
+        'deviceId': 'dev-1',
       });
-      final storage = _FakeSecureStorage({newKey: newer, legacyKey: sampleJson});
-      final conn = await DesktopConnectionStore(storage).load();
-      expect(conn!.hubName, 'Mac Studio');
+      final storage = _FakeSecureStorage({newKey: v1});
+      expect(await DesktopConnectionStore(storage).load(), isNull);
     });
 
     test('returns null when nothing is stored', () async {
@@ -110,15 +103,8 @@ void main() {
       expect(await DesktopConnectionStore(storage).load(), isNull);
     });
 
-    test('corrupt JSON under the legacy key does not crash load', () async {
-      final storage = _FakeSecureStorage({legacyKey: 'not json'});
-      expect(await DesktopConnectionStore(storage).load(), isNull);
-      expect(storage.data.containsKey(legacyKey), isFalse,
-          reason: 'legacy entry is still dropped during migration');
-    });
-
-    test('save writes under the new key, round-trips, and clear removes both keys', () async {
-      final storage = _FakeSecureStorage({legacyKey: sampleJson});
+    test('save writes under the key, round-trips, and clear removes it', () async {
+      final storage = _FakeSecureStorage();
       final store = DesktopConnectionStore(storage);
       final conn = DesktopConnection.fromJson(jsonDecode(sampleJson) as Map<String, dynamic>);
       await store.save(conn);
