@@ -75,6 +75,21 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
             body: '${widget.projectName} · job ${(m['jobId'] ?? '').toString()}',
           );
         }
+      } else if (type.startsWith('loop.run_')) {
+        // rails-as-loops: a rail running a Loop reports via loop.run_* (no jobId,
+        // mapped onto the 'rails' topic). Refresh rails/jobs the same as rail.*;
+        // notify on completion. NOTE: 'max-iterations' is a SUCCESSFUL terminal
+        // state, not a failure — treat it (and 'success') as ok.
+        ref.invalidate(railsProvider(widget.projectId));
+        ref.invalidate(jobsProvider(widget.projectId));
+        if (type == 'loop.run_completed') {
+          final status = (m['status'] ?? '').toString();
+          final ok = status == 'success' || status == 'max-iterations';
+          NotificationService.instance.jobOutcome(
+            title: ok ? '✅ Loop finished' : '⚠️ Loop ${status.isEmpty ? 'ended' : status}',
+            body: '${widget.projectName} · ${(m['loopRunId'] ?? '').toString()}',
+          );
+        }
       } else if (type == 'spending.invalidated') {
         ref.invalidate(spendingProvider); // whole family (all engine filters)
       }

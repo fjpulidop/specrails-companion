@@ -14,17 +14,32 @@ class DesktopRepository {
 
   Future<List<Project>> listProjects() async {
     final r = await _rpc.getJson('$_b/projects');
+    _ensureOk(r, 'projects');
     return extractList(r.json, 'projects').map(Project.fromJson).toList();
   }
 
   Future<List<Ticket>> tickets(String pid) async {
     final r = await _rpc.getJson('${_p(pid)}/tickets');
+    _ensureOk(r, 'tickets');
     return extractList(r.json, 'tickets').map(Ticket.fromJson).toList();
   }
 
   Future<List<Job>> jobs(String pid) async {
     final r = await _rpc.getJson('${_p(pid)}/jobs');
+    _ensureOk(r, 'jobs');
     return extractList(r.json, 'jobs').map(Job.fromJson).toList();
+  }
+
+  /// A failed RPC (timeout / disconnect / server error) must surface as an error
+  /// so the UI shows "Could not load" — not a silent empty list that reads as
+  /// "no items". `getJson` already replays a cached value as `ok` when one
+  /// exists, so this only throws on a genuine, uncached failure.
+  void _ensureOk(RpcResult r, String what) {
+    if (r.ok) return;
+    final detail = (r.json is Map && (r.json as Map)['error'] != null)
+        ? (r.json as Map)['error']
+        : 'status ${r.status}';
+    throw Exception('Failed to load $what ($detail)');
   }
 
   Future<Job?> job(String pid, String jid) async {
@@ -69,7 +84,48 @@ class DesktopRepository {
         }
       }
     }
+    // rails-as-loops: a rail running a Loop reports via `activeLoopRuns` (not
+    // `activeJobs`) — fold it in too, otherwise a loop-running rail shows idle.
+    // The entries carry the loop identity + resolved provider/model so the UI can
+    // label the run instead of showing the stale persisted `mode`/null engine.
+    final alr = r.map['activeLoopRuns'];
+    if (alr is Map) {
+      for (final rail in rails) {
+        final idx = rail['railIndex'];
+        final active = alr['$idx'] ?? alr[idx];
+        if (active is Map) {
+          rail['status'] = 'running';
+          rail['loopRunId'] = active['loopRunId'];
+          if (active['loopId'] != null) rail['loopId'] = active['loopId'];
+          if (active['loopName'] != null) rail['loopName'] = active['loopName'];
+          if (active['provider'] != null) rail['loopProvider'] = active['provider'];
+          if (active['model'] != null) rail['loopModel'] = active['model'];
+          if (active['iteration'] != null) rail['iteration'] = active['iteration'];
+        }
+      }
+    }
     return rails;
+  }
+
+  /// The global Loop catalog (published custom loops) for the rail Loop picker.
+  /// Returns `[]` when Loops are disabled on the desktop (the route 404s).
+  Future<List<Map<String, dynamic>>> loops() async {
+    final r = await _rpc.getJson('$_b/loops');
+    return r.ok ? extractList(r.json, 'loops') : const [];
+  }
+
+  /// The built-in "factory" loops (Implement / Batch / Ultracode).
+  Future<List<Map<String, dynamic>>> factoryLoops() async {
+    final r = await _rpc.getJson('$_b/loops/factory');
+    return r.ok ? extractList(r.json, 'factoryLoops') : const [];
+  }
+
+  /// A single loop run's live/terminal state — the running surface for a
+  /// loop-backed rail (a loop run has no jobId, so it can't be tailed via /jobs).
+  Future<Map<String, dynamic>?> loopRun(String pid, String id) async {
+    final r = await _rpc.getJson('${_p(pid)}/loop-runs/${Uri.encodeComponent(id)}');
+    final lr = r.map['loopRun'];
+    return r.ok && lr is Map ? Map<String, dynamic>.from(lr) : null;
   }
 
   Future<List<Map<String, dynamic>>> activity(String pid) async {
@@ -98,11 +154,25 @@ class DesktopRepository {
     return r.ok;
   }
 
-  Future<({bool ok, String? error})> launchRail(String pid, int railIndex, {required String mode, String? profileName, String? aiEngine, String? model}) async {
+  Future<({bool ok, String? error})> launchRail(
+    String pid,
+    int railIndex, {
+    required String mode,
+    String? profileName,
+    String? aiEngine,
+    String? model,
+    String? loopId,
+    String? reasoningEffort,
+  }) async {
+    // The frozen path is bare `{mode}` (a v1 desktop maps factory modes back).
+    // When a Loop is picked, also send `loopId`: a rails-as-loops desktop runs it
+    // via the LoopRunManager; an older desktop simply ignores the stripped field.
     final body = <String, dynamic>{'mode': mode};
     if (profileName != null) body['profileName'] = profileName;
     if (aiEngine != null) body['aiEngine'] = aiEngine;
     if (model != null) body['model'] = model; // ultracode model
+    if (loopId != null) body['loopId'] = loopId;
+    if (reasoningEffort != null) body['reasoning_effort'] = reasoningEffort;
     final r = await _rpc.postJson('${_p(pid)}/rails/$railIndex/launch', body);
     return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
   }

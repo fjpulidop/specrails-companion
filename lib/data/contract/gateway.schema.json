@@ -190,6 +190,54 @@
           "type": "boolean"
         }
       }
+    },
+    "Rail": {
+      "type": "object",
+      "description": "A rail row. Consumed as an untyped map; loop* fields are folded in from the rails snapshot's activeLoopRuns when the rail is running a Loop (rails-as-loops).",
+      "required": ["railIndex", "ticketIds"],
+      "properties": {
+        "railIndex": { "type": "integer" },
+        "ticketIds": { "type": "array", "items": { "type": "integer" } },
+        "mode": { "type": "string", "description": "Legacy/derived mode: implement | batch-implement | ultracode | loop" },
+        "profileName": { "type": ["string", "null"] },
+        "aiEngine": { "type": ["string", "null"], "description": "Configured per-rail provider override" },
+        "name": { "type": ["string", "null"] },
+        "jobId": { "type": ["string", "null"], "description": "Folded from activeJobs — a queue-backed run" },
+        "loopRunId": { "type": ["string", "null"], "description": "Folded from activeLoopRuns — a Loop run (no jobId)" },
+        "loopId": { "type": ["string", "null"] },
+        "loopName": { "type": ["string", "null"] },
+        "loopProvider": { "type": ["string", "null"], "description": "Resolved provider the loop run actually used" },
+        "loopModel": { "type": ["string", "null"] },
+        "iteration": { "type": ["integer", "null"] }
+      }
+    },
+    "Loop": {
+      "type": "object",
+      "description": "A catalog loop (custom published, or built-in factory).",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "status": { "type": "string" },
+        "mode": { "type": "string" },
+        "claudeOnly": { "type": "boolean" }
+      }
+    },
+    "LoopRun": {
+      "type": "object",
+      "description": "A single loop run's live/terminal state (the running surface — a loop run has no jobId).",
+      "required": ["id", "loop_id", "status"],
+      "properties": {
+        "id": { "type": "string" },
+        "loop_id": { "type": "string" },
+        "loop_name": { "type": ["string", "null"] },
+        "rail_index": { "type": ["integer", "null"] },
+        "provider": { "type": ["string", "null"] },
+        "model": { "type": ["string", "null"] },
+        "status": { "type": "string", "description": "running | success | max-iterations | stopped | failed (success + max-iterations are successful terminal states)" },
+        "iteration_count": { "type": "integer" },
+        "iteration_limit": { "type": "integer" }
+      }
     }
   }
 }

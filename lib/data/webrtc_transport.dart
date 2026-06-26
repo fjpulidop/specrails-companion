@@ -4,6 +4,51 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 enum PeerState { connecting, connected, closed, failed }
 
+// A WebRTC DataChannel caps per-message size (oversized sends throw / are
+// dropped). A large rpc_result — e.g. a JIRA-backed project's full ticket list —
+// exceeds it, which previously surfaced as a timeout and an empty "0 tickets"
+// list. Frames over this size are split into ordered `__chunk` envelopes and
+// reassembled on arrival. The channel is ordered+reliable, so chunks come in
+// order; `g` (group id) keeps concurrent large messages from interleaving.
+const _chunkSize = 16000;
+
+/// Buffers inbound `__chunk` frames and yields the reassembled payload once a
+/// group is complete. Non-chunk frames pass straight through.
+class _ChunkReassembler {
+  final _groups = <int, _ChunkGroup>{};
+
+  /// Returns the JSON string to handle (the frame itself, or a completed
+  /// reassembly), or null while more chunks of the group are still pending.
+  String? push(String data) {
+    if (!data.startsWith('{"type":"__chunk"')) return data;
+    Map<String, dynamic> p;
+    try {
+      p = jsonDecode(data) as Map<String, dynamic>;
+    } catch (_) {
+      return data;
+    }
+    if (p['type'] != '__chunk') return data;
+    final g = p['g'] as int;
+    final i = p['i'] as int;
+    final n = p['n'] as int;
+    final grp = _groups.putIfAbsent(g, () => _ChunkGroup(n));
+    if (grp.parts[i] == null) {
+      grp.parts[i] = p['d'] as String;
+      grp.got++;
+    }
+    if (grp.got < grp.n) return null;
+    _groups.remove(g);
+    return grp.parts.join();
+  }
+}
+
+class _ChunkGroup {
+  _ChunkGroup(this.n) : parts = List<String?>.filled(n, null);
+  final int n;
+  int got = 0;
+  final List<String?> parts;
+}
+
 /// The transport surface [ConnectionManager] depends on. Abstracted so the
 /// session logic can be unit-tested with a fake (the real one needs a browser /
 /// native WebRTC stack).
@@ -23,6 +68,8 @@ class WebRtcTransport implements PeerTransport {
   RTCPeerConnection? _pc;
   RTCDataChannel? _dc;
   bool _open = false;
+  int _chunkGroup = 0;
+  final _reasm = _ChunkReassembler();
 
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
   final _state = StreamController<PeerState>.broadcast();
@@ -92,8 +139,10 @@ class WebRtcTransport implements PeerTransport {
     };
     channel.onMessage = (msg) {
       if (msg.isBinary || _messages.isClosed) return;
+      final full = _reasm.push(msg.text);
+      if (full == null) return; // chunk buffered; await the rest
       try {
-        _messages.add(jsonDecode(msg.text) as Map<String, dynamic>);
+        _messages.add(jsonDecode(full) as Map<String, dynamic>);
       } catch (_) {/* ignore non-JSON */}
     };
   }
@@ -104,7 +153,20 @@ class WebRtcTransport implements PeerTransport {
   void send(Map<String, dynamic> msg) {
     final dc = _dc;
     if (dc == null || !_open) return;
-    dc.send(RTCDataChannelMessage(jsonEncode(msg)));
+    final data = jsonEncode(msg);
+    if (data.length <= _chunkSize) {
+      dc.send(RTCDataChannelMessage(data));
+      return;
+    }
+    final g = _chunkGroup++;
+    final n = (data.length / _chunkSize).ceil();
+    for (var i = 0; i < n; i++) {
+      final start = i * _chunkSize;
+      final end = start + _chunkSize < data.length ? start + _chunkSize : data.length;
+      dc.send(RTCDataChannelMessage(
+        jsonEncode({'type': '__chunk', 'g': g, 'i': i, 'n': n, 'd': data.substring(start, end)}),
+      ));
+    }
   }
 
   /// Vanilla ICE: wait for gathering to complete so the answer SDP carries all

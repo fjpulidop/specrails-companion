@@ -121,13 +121,47 @@ class DemoRepository implements DesktopRepository {
         },
         {
           'railIndex': 2,
-          'ticketIds': <int>[],
+          'ticketIds': [15],
           'mode': 'implement',
           'profileName': null,
           'aiEngine': null,
-          'name': null,
+          'name': 'Quality',
+          // rails-as-loops: a rail running a custom Loop (folded from activeLoopRuns).
+          'status': 'running',
+          'loopRunId': 'demo-loop-run-1',
+          'loopId': 'loop-coverage',
+          'loopName': 'Coverage Climb',
+          'loopProvider': 'claude',
+          'loopModel': 'claude-sonnet-4-6',
+          'iteration': 3,
         },
       ];
+
+  @override
+  Future<List<Map<String, dynamic>>> loops() async => [
+        {'id': 'loop-coverage', 'name': 'Coverage Climb', 'status': 'published'},
+        {'id': 'loop-ship', 'name': 'Ship & Green', 'status': 'published'},
+      ];
+
+  @override
+  Future<List<Map<String, dynamic>>> factoryLoops() async => [
+        {'id': 'factory:implement', 'name': 'Implement', 'mode': 'implement'},
+        {'id': 'factory:batch', 'name': 'Batch Implement', 'mode': 'batch-implement'},
+        {'id': 'factory:ultracode', 'name': 'Ultracode', 'mode': 'ultracode', 'claudeOnly': true},
+      ];
+
+  @override
+  Future<Map<String, dynamic>?> loopRun(String pid, String id) async => {
+        'id': id,
+        'loop_id': 'loop-coverage',
+        'loop_name': 'Coverage Climb',
+        'rail_index': 2,
+        'provider': 'claude',
+        'model': 'claude-sonnet-4-6',
+        'status': 'running',
+        'iteration_count': 3,
+        'iteration_limit': 10,
+      };
 
   static final _jobs = [
     Job(
@@ -261,7 +295,7 @@ class DemoRepository implements DesktopRepository {
 
   @override
   Future<({bool ok, String? error})> launchRail(String pid, int railIndex,
-          {required String mode, String? profileName, String? aiEngine, String? model}) async =>
+          {required String mode, String? profileName, String? aiEngine, String? model, String? loopId, String? reasoningEffort}) async =>
       (ok: false, error: _demoNotice);
 
   @override

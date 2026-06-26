@@ -69,9 +69,14 @@ class _RailTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = (rail['status'] ?? rail['state'] ?? 'idle').toString();
-    final running = status == 'running' || rail['jobId'] != null;
-    final mode = (rail['mode'] ?? 'implement').toString();
-    final engine = (rail['aiEngine'] ?? 'default').toString();
+    // rails-as-loops: a loop-backed rail is running with a loopRunId (no jobId).
+    final running = status == 'running' || rail['jobId'] != null || rail['loopRunId'] != null;
+    // Prefer the loop identity + the run's resolved provider over the stale
+    // persisted `mode`/null engine when the rail is running a Loop.
+    final label = (rail['loopName'] ?? rail['mode'] ?? 'implement').toString();
+    final engine = (rail['loopProvider'] ?? rail['aiEngine'] ?? 'default').toString();
+    final iteration = rail['iteration'];
+    final iterationSuffix = (running && iteration is num) ? ' · iter ${iteration.toInt()}' : '';
     final ticketIds = ((rail['ticketIds'] ?? const []) as List).map((e) => (e as num).toInt()).toList();
     return Card(
       child: InkWell(
@@ -84,7 +89,7 @@ class _RailTile extends ConsumerWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(railLabel(rail, index), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text('$mode · $engine${running ? ' · $status' : ''}', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                  Text('$label · $engine${running ? ' · $status$iterationSuffix' : ''}', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
                 ]),
               ),
               running
@@ -147,10 +152,14 @@ class _RailDetailSheet extends ConsumerWidget {
           }
           final rail = list[railIndex];
           final status = (rail['status'] ?? rail['state'] ?? 'idle').toString();
-          final running = status == 'running' || rail['jobId'] != null;
-          final mode = (rail['mode'] ?? 'implement').toString();
-          final engine = rail['aiEngine'] as String?;
+          final loopRunId = rail['loopRunId'] as String?;
+          final running = status == 'running' || rail['jobId'] != null || loopRunId != null;
+          // Show the Loop name + the run's resolved provider when running a Loop;
+          // fall back to the persisted mode / configured engine otherwise.
+          final mode = (rail['loopName'] ?? rail['mode'] ?? 'implement').toString();
+          final engine = (rail['loopProvider'] ?? rail['aiEngine']) as String?;
           final jobId = rail['jobId'] as String?;
+          final iteration = rail['iteration'];
           Future<void> rename() async {
             if (demoGuard(ctx, ref)) return;
             final current = (rail['name'] as String?)?.trim() ?? '';
@@ -278,6 +287,22 @@ class _RailDetailSheet extends ConsumerWidget {
                       ),
                       label: const Text('View running job log'),
                     ),
+                  )
+                // A loop run has no tailable job log — surface its live heartbeat
+                // (iteration / current node) from the loop.run_progress stream.
+                else if (loopRunId != null)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(10)),
+                    child: Row(children: [
+                      const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(
+                        iteration is num ? 'Loop running · iteration ${iteration.toInt()}' : 'Loop running…',
+                        style: const TextStyle(color: AppColors.textMuted),
+                      )),
+                    ]),
                   ),
                 const SizedBox(height: 10),
                 SizedBox(
@@ -304,29 +329,57 @@ class _RailDetailSheet extends ConsumerWidget {
   }
 }
 
-/// Pick a launch mode and launch a rail. Shared by the rail card + detail sheet.
+/// Pick a launch target (a built-in mode or a custom Loop) and launch a rail.
+/// Shared by the rail card + detail sheet.
+///
+/// rails-as-loops: the three built-in entries send a bare `mode` (works on every
+/// desktop — a rails-as-loops desktop maps the factory loop back to that mode).
+/// A custom published Loop sends `loopId` (an older desktop strips it and falls
+/// back to `implement`, so the picker only lists custom loops when the desktop's
+/// loop catalog endpoint returns them — graceful degrade to modes-only).
 Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String projectId, int railIndex) async {
   if (demoGuard(context, ref)) return;
-  final mode = await showModalBottomSheet<String>(
+  // Load the custom loop catalog up front (empty on a pre-loops desktop / no loops).
+  final customLoops = await ref.read(repoProvider)?.loops() ?? const [];
+  if (!context.mounted) return;
+  // Picked value: a bare mode, or `loop:<id>` for a custom loop.
+  final picked = await showModalBottomSheet<String>(
     context: context,
     backgroundColor: AppColors.surface,
     builder: (ctx) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.all(16), child: Text('Launch mode', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-        // Values must match the desktop's VALID_MODES exactly ('batch' alone 400s).
-        for (final (value, label) in const [('implement', 'implement'), ('batch-implement', 'batch'), ('ultracode', 'ultracode')])
+      child: ListView(shrinkWrap: true, children: [
+        const Padding(padding: EdgeInsets.all(16), child: Text('Launch', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+        // Built-in modes — values must match the desktop's VALID_MODES exactly.
+        for (final (value, label) in const [('implement', 'Implement'), ('batch-implement', 'Batch Implement'), ('ultracode', 'Ultracode')])
           ListTile(
+            leading: const Icon(Icons.bolt_outlined, size: 20),
             title: Text(label),
-            subtitle: value == 'ultracode' ? const Text('Higher cost — runs the deep multi-agent pipeline', style: TextStyle(fontSize: 12, color: AppColors.warning)) : null,
+            subtitle: value == 'ultracode' ? const Text('Higher cost — deep multi-agent pipeline', style: TextStyle(fontSize: 12, color: AppColors.warning)) : null,
             onTap: () => Navigator.pop(ctx, value),
           ),
+        if (customLoops.isNotEmpty) ...[
+          const Divider(),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 4), child: Text('CUSTOM LOOPS', style: TextStyle(fontSize: 11, letterSpacing: 1, color: AppColors.textMuted))),
+          for (final loop in customLoops)
+            ListTile(
+              leading: const Icon(Icons.all_inclusive, size: 20, color: AppColors.primary),
+              title: Text((loop['name'] ?? 'Loop').toString()),
+              onTap: () => Navigator.pop(ctx, 'loop:${loop['id']}'),
+            ),
+        ],
       ]),
     ),
   );
-  if (mode == null) return;
-  // Ultracode is the one mode with a single per-launch model (haiku/sonnet/opus).
+  if (picked == null) return;
+
+  String mode = picked;
+  String? loopId;
   String? model;
-  if (mode == 'ultracode' && context.mounted) {
+  if (picked.startsWith('loop:')) {
+    loopId = picked.substring(5);
+    mode = 'implement'; // the server routes by loopId; mode is just the legacy default
+  } else if (picked == 'ultracode' && context.mounted) {
+    // Ultracode is the one mode with a single per-launch model (haiku/sonnet/opus).
     model = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -340,13 +393,12 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     );
     if (model == null) return; // cancelled the model pick
   }
-  final result = await ref.read(repoProvider)?.launchRail(projectId, railIndex, mode: mode, model: model);
+  final result = await ref.read(repoProvider)?.launchRail(projectId, railIndex, mode: mode, model: model, loopId: loopId);
   final ok = result?.ok ?? false;
   if (context.mounted) {
+    final what = loopId != null ? 'loop' : '$mode${model != null ? ' · $model' : ''}';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok
-          ? 'Rail launched ($mode${model != null ? ' · $model' : ''})'
-          : 'Launch failed: ${result?.error ?? 'no connection'}'),
+      content: Text(ok ? 'Rail launched ($what)' : 'Launch failed: ${result?.error ?? 'no connection'}'),
     ));
   }
   ref.invalidate(railsProvider(projectId));
