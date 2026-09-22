@@ -95,6 +95,34 @@ void main() {
     },
   );
 
+  testWidgets(
+    'one slow health request during launch does not tear down the channel',
+    (tester) async {
+      final session = ConnectionManager();
+      final transport = FakeTransport();
+      session.adopt(transport);
+      var probes = 0;
+      var reconnects = 0;
+      final controller = ReconnectController(
+        session: session,
+        cancel: () {},
+        checkHealth: () async => ++probes > 1,
+        connect: () async {
+          reconnects++;
+          return FakeTransport();
+        },
+      );
+      await controller.retryNow(verify: true);
+      expect(probes, 2);
+      expect(reconnects, 0);
+      expect(session.isOnline, isTrue);
+      expect(transport.disposed, isFalse);
+      controller.dispose();
+      session.dispose();
+      await tester.pump();
+    },
+  );
+
   testWidgets('revoked credentials stop retries until a new pairing', (
     tester,
   ) async {
@@ -135,7 +163,9 @@ void main() {
         },
       );
       final checking = controller.retryNow(verify: true);
-      expect(old.sent.last['path'], '/v1/projects');
+      expect(old.sent.last['path'], '/v1/capabilities');
+      await tester.pump(const Duration(seconds: 5));
+      expect(old.disposed, isFalse);
       await tester.pump(const Duration(seconds: 5));
       await checking;
       expect(attempts, 1);

@@ -28,6 +28,7 @@ class _Repository extends MissionRepository {
   bool failSend = false, failEdit = false, failProcesses = false;
   String? steered, removed;
   String? createdProvider, createdModel;
+  int? createdTier;
   @override
   Future<Map<String, dynamic>> models(String provider) async => {
     'models': [
@@ -41,6 +42,7 @@ class _Repository extends MissionRepository {
     String? model,
     int tier = 0,
   }) async {
+    createdTier = tier;
     createdProvider = provider;
     createdModel = model;
     return 'a';
@@ -196,6 +198,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.createdProvider, 'claude');
     expect(repository.createdModel, 'claude-custom');
+    expect(repository.createdTier, 3);
     expect(find.text('Answer for a'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

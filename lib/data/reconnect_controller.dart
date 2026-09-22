@@ -89,6 +89,11 @@ class ReconnectController {
         final healthy = await (checkHealth?.call() ?? _probe());
         if (_disposed || !_active || epoch != _epoch) return;
         if (healthy) return;
+        // A rail startup can delay an RPC without breaking WebRTC. Confirm
+        // silence before disposing the channel and failing in-flight launches.
+        final confirmedHealthy = await (checkHealth?.call() ?? _probe());
+        if (_disposed || !_active || epoch != _epoch) return;
+        if (confirmedHealthy) return;
         session.reset();
       }
       session.markReconnecting();
@@ -126,7 +131,7 @@ class ReconnectController {
     // request bypasses the offline read cache: cached data isn't proof of life.
     final result = await session.rpc.request(
       'GET',
-      '/v1/projects',
+      '/v1/capabilities',
       timeout: const Duration(seconds: 5),
     );
     if (result.status == 401) throw ReconnectDenied();
