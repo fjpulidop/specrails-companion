@@ -31,6 +31,7 @@ class ProjectShell extends ConsumerStatefulWidget {
 
 class _ProjectShellState extends ConsumerState<ProjectShell> {
   StreamSubscription? _sub;
+  double _navigationDrag = 0;
   StreamSubscription? _linkSub;
 
   @override
@@ -222,25 +223,37 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
       ),
       bottomNavigationBar: tablet
           ? null
-          : NavigationBar(
-              selectedIndex: selected,
-              onDestinationSelected: navigate,
-              destinations: [
-                NavigationDestination(
-                  icon: Icon(Icons.chat_bubble_outline),
-                  selectedIcon: Icon(Icons.chat_bubble),
-                  label: context.tr('Missions'),
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.view_kanban_outlined),
-                  selectedIcon: Icon(Icons.view_kanban),
-                  label: context.tr('Board'),
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.insights_outlined),
-                  label: context.tr('Analytics'),
-                ),
-              ],
+          : GestureDetector(
+              onHorizontalDragStart: (_) => _navigationDrag = 0,
+              onHorizontalDragUpdate: (d) =>
+                  _navigationDrag += d.primaryDelta ?? 0,
+              onHorizontalDragEnd: (_) {
+                if (_navigationDrag.abs() > 45) {
+                  navigate(
+                    (selected + (_navigationDrag < 0 ? 1 : -1)).clamp(0, 2),
+                  );
+                }
+              },
+              child: NavigationBar(
+                selectedIndex: selected,
+                onDestinationSelected: navigate,
+                destinations: [
+                  NavigationDestination(
+                    icon: Icon(Icons.chat_bubble_outline),
+                    selectedIcon: Icon(Icons.chat_bubble),
+                    label: context.tr('Missions'),
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.view_kanban_outlined),
+                    selectedIcon: Icon(Icons.view_kanban),
+                    label: context.tr('Board'),
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.insights_outlined),
+                    label: context.tr('Analytics'),
+                  ),
+                ],
+              ),
             ),
     );
   }

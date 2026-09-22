@@ -74,6 +74,7 @@ class MissionMessage {
   final String id, role, content, receipt;
   final String? status;
   final Map<String, dynamic>? card;
+  final List<Map<String, dynamic>> intents;
   const MissionMessage({
     required this.id,
     required this.role,
@@ -81,6 +82,7 @@ class MissionMessage {
     this.receipt = 'sent',
     this.status,
     this.card,
+    this.intents = const [],
   });
   factory MissionMessage.fromJson(Map<String, dynamic> json) => MissionMessage(
     id: '${json['id'] ?? ''}',
@@ -88,6 +90,7 @@ class MissionMessage {
     content: '${json['content'] ?? ''}',
     receipt: '${json['delivery_receipt'] ?? 'sent'}',
     status: json['delivery_status']?.toString(),
+    intents: missionRows(json['intents']),
     card: json['card'] is Map
         ? Map<String, dynamic>.from(json['card'] as Map)
         : null,

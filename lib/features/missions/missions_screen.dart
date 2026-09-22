@@ -1,3 +1,7 @@
+import '../../widgets/edge_navigation.dart';
+import 'mission_rail_card.dart';
+import 'mission_cards.dart';
+import 'mission_protocol.dart';
 import '../../core/localization.dart';
 import 'dart:async';
 import 'dart:math';
@@ -41,12 +45,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       }
     });
   }
+
   MobileCapabilities? _capabilities;
   List<Mission> _missions = [];
   List<ProjectRepositoryInfo> _repositories = [];
   List<MissionProcess> _processes = [];
   MissionSnapshot? _snapshot;
   String? _selected, _error, _tool;
+  String? _forwardMission;
   final _attempts = <String, ({String id, String text, String mode})>{};
   bool _loading = true, _acting = false;
   final _drafts = <String, String>{};
@@ -77,6 +83,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       _epoch++;
       _snapshotVersion++;
       _selected = null;
+      _forwardMission = null;
       _snapshot = null;
       _missions = [];
       _processes = [];
@@ -210,6 +217,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     _snapshotVersion++;
     setState(() {
       _selected = null;
+      _forwardMission = null;
       _snapshot = null;
       _missions = [];
       _processes = [];
@@ -223,7 +231,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   }
 
   void _select(String? id) {
-    _followLatest = false;
+    if (id == null && _selected != null) _forwardMission = _selected;
+    if (id != null) _forwardMission = null;
+    _followLatest = id != null;
     if (_selected != null) _drafts[_selected!] = _draft.text;
     _draft.text = id == null ? '' : (_drafts[id] ?? '');
     _snapshotVersion++;
@@ -421,16 +431,28 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             child: LayoutBuilder(
               builder: (context, size) {
                 final wide = size.maxWidth >= 900;
-                return Row(
-                  children: [
-                    if (wide || _selected == null)
-                      SizedBox(
-                        width: wide ? 300 : size.maxWidth,
-                        child: _list(),
-                      ),
-                    if (wide) const VerticalDivider(width: 1),
-                    if (wide || _selected != null) Expanded(child: _detail()),
-                  ],
+                return EdgeNavigation(
+                  onBack: !wide && _selected != null
+                      ? () => _select(null)
+                      : null,
+                  onForward:
+                      !wide &&
+                          _selected == null &&
+                          _forwardMission != null &&
+                          _missions.any((m) => m.id == _forwardMission)
+                      ? () => _select(_forwardMission)
+                      : null,
+                  child: Row(
+                    children: [
+                      if (wide || _selected == null)
+                        SizedBox(
+                          width: wide ? 300 : size.maxWidth,
+                          child: _list(),
+                        ),
+                      if (wide) const VerticalDivider(width: 1),
+                      if (wide || _selected != null) Expanded(child: _detail()),
+                    ],
+                  ),
                 );
               },
             ),
@@ -466,6 +488,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_forwardMission != null &&
+                _missions.any((m) => m.id == _forwardMission))
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  tooltip: context.tr('Forward'),
+                  onPressed: () => _select(_forwardMission),
+                  icon: const Icon(Icons.arrow_forward),
+                ),
+              ),
             AppText(
               'MISSIONS',
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
@@ -539,7 +571,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   Widget _detail() {
     if (_selected == null) {
       return const Center(
-        child: AppText('Select a mission to see the conversation and live work.'),
+        child: AppText(
+          'Select a mission to see the conversation and live work.',
+        ),
       );
     }
     final snapshot = _snapshot;
@@ -569,7 +603,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      '${snapshot.mission.provider} · ${snapshot.mission.model ?? 'Default model'} · ${snapshot.running ? 'Working' : 'Ready for a message'}',
+                      '${snapshot.mission.provider} · ${snapshot.mission.model ?? 'Default model'} · ${context.tr(snapshot.running ? 'Working' : 'Ready for a message')}',
                       style: TextStyle(
                         fontSize: 11,
                         color: context.colors.textMuted,
@@ -586,7 +620,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                               repository.abort(widget.projectId, _selected!),
                         )
                       : null,
-                  tooltip: context.tr('Stop mission and cancel queued messages'),
+                  tooltip: context.tr(
+                    'Stop mission and cancel queued messages',
+                  ),
                   icon: Icon(
                     Icons.stop_circle_outlined,
                     color: context.colors.danger,
@@ -625,166 +661,168 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         Expanded(
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
-              if (notification is ScrollUpdateNotification && notification.dragDetails != null) {
+              if (notification is ScrollUpdateNotification &&
+                  notification.dragDetails != null) {
                 _followLatest = notification.metrics.extentAfter < 80;
               }
               return false;
             },
             child: ListView(
-            key: const ValueKey('mission-conversation'),
-            controller: _conversationScroll,
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (snapshot.truncated)
-                AppText(
-                  'Showing recent conversation excerpts. Open Desktop for the complete history.',
-                  style: TextStyle(color: context.colors.textMuted),
-                ),
-              ...snapshot.messages.map(_message),
-              if (snapshot.running)
-                _bubble(
-                  snapshot.streamingText.isEmpty
-                      ? (_tool == null
-                            ? 'Working on the mission…'
-                            : 'Using $_tool…')
-                      : snapshot.streamingText,
-                  live: true,
-                ),
-              if (snapshot.messages.isEmpty && !snapshot.running)
-                Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Text(
-                    'Describe what you want to build. Reference a spec with # and include the repositories it affects.',
-                    textAlign: TextAlign.center,
+              key: const ValueKey('mission-conversation'),
+              controller: _conversationScroll,
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (snapshot.truncated)
+                  AppText(
+                    'Showing recent conversation excerpts. Open Desktop for the complete history.',
                     style: TextStyle(color: context.colors.textMuted),
                   ),
-                ),
-              ...snapshot.pending.map(
-                (message) => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          message.mode == 'steer'
-                              ? 'Pending steering'
-                              : 'Queued for the next turn',
-                          style: TextStyle(
-                            color: context.colors.warning,
-                            fontSize: 11,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(message.text),
-                        if (message.truncated)
+                ...snapshot.messages.map(_message),
+                if (snapshot.running)
+                  _bubble(
+                    snapshot.streamingText.isEmpty
+                        ? (_tool == null
+                              ? 'Working on the mission…'
+                              : 'Using $_tool…')
+                        : snapshot.streamingText,
+                    live: true,
+                  ),
+                if (snapshot.messages.isEmpty && !snapshot.running)
+                  Padding(
+                    padding: EdgeInsets.symmetric(vertical: 40),
+                    child: Text(
+                      'Describe what you want to build. Reference a spec with # and include the repositories it affects.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: context.colors.textMuted),
+                    ),
+                  ),
+                ...snapshot.pending.map(
+                  (message) => Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                           Text(
-                            'Long message preview · edit the complete text on Desktop.',
+                            message.mode == 'steer'
+                                ? 'Pending steering'
+                                : 'Queued for the next turn',
                             style: TextStyle(
+                              color: context.colors.warning,
                               fontSize: 11,
-                              color: context.colors.textMuted,
                             ),
                           ),
-                        Wrap(
-                          alignment: WrapAlignment.end,
-                          children: [
-                            TextButton(
-                              onPressed: _canControl && !message.truncated
-                                  ? () => _edit(message)
-                                  : null,
-                              child: const AppText('Edit'),
+                          const SizedBox(height: 6),
+                          Text(message.text),
+                          if (message.truncated)
+                            Text(
+                              'Long message preview · edit the complete text on Desktop.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: context.colors.textMuted,
+                              ),
                             ),
-                            TextButton(
-                              onPressed: _canControl
-                                  ? () => _act(
-                                      (repository) => repository.steer(
-                                        widget.projectId,
-                                        _selected!,
-                                        message.id,
-                                      ),
-                                    )
-                                  : null,
-                              child: const AppText('Steer now'),
-                            ),
-                            IconButton(
-                              onPressed: _canControl
-                                  ? () => _act(
-                                      (repository) => repository.remove(
-                                        widget.projectId,
-                                        _selected!,
-                                        message.id,
-                                      ),
-                                    )
-                                  : null,
-                              tooltip: context.tr('Remove queued message'),
-                              icon: const Icon(Icons.close),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              if (_processes.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.only(top: 16, bottom: 8),
-                  child: Text(
-                    'APPS & PROCESS HISTORY',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: context.colors.textMuted,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                ),
-              ..._processes.map(
-                (process) => Card(
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.terminal,
-                      color: process.status == 'running'
-                          ? context.colors.primary
-                          : context.colors.textMuted,
-                    ),
-                    title: Text(
-                      process.command,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      '${process.repositoryName ?? 'Project'} · ${process.status}${process.error == null ? '' : '\n${process.error}'}',
-                    ),
-                    onTap: () => showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      builder: (_) => _ProcessLogs(
-                        repository: _repo!,
-                        pid: widget.projectId,
-                        cid: _selected!,
-                        process: process,
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            children: [
+                              TextButton(
+                                onPressed: _canControl && !message.truncated
+                                    ? () => _edit(message)
+                                    : null,
+                                child: const AppText('Edit'),
+                              ),
+                              TextButton(
+                                onPressed: _canControl
+                                    ? () => _act(
+                                        (repository) => repository.steer(
+                                          widget.projectId,
+                                          _selected!,
+                                          message.id,
+                                        ),
+                                      )
+                                    : null,
+                                child: const AppText('Steer now'),
+                              ),
+                              IconButton(
+                                onPressed: _canControl
+                                    ? () => _act(
+                                        (repository) => repository.remove(
+                                          widget.projectId,
+                                          _selected!,
+                                          message.id,
+                                        ),
+                                      )
+                                    : null,
+                                tooltip: context.tr('Remove queued message'),
+                                icon: const Icon(Icons.close),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                    trailing: process.canStop
-                        ? IconButton(
-                            onPressed: _canControl
-                                ? () => _act(
-                                    (repository) => repository.stopProcess(
-                                      widget.projectId,
-                                      _selected!,
-                                      process,
-                                    ),
-                                  )
-                                : null,
-                            tooltip: context.tr('Stop this process'),
-                            icon: const Icon(Icons.stop_circle_outlined),
-                          )
-                        : const Icon(Icons.chevron_right),
                   ),
                 ),
-              ),
-            ],
-          )),
+                if (_processes.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(top: 16, bottom: 8),
+                    child: Text(
+                      'APPS & PROCESS HISTORY',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: context.colors.textMuted,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ),
+                ..._processes.map(
+                  (process) => Card(
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.terminal,
+                        color: process.status == 'running'
+                            ? context.colors.primary
+                            : context.colors.textMuted,
+                      ),
+                      title: Text(
+                        process.command,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        '${process.repositoryName ?? 'Project'} · ${process.status}${process.error == null ? '' : '\n${process.error}'}',
+                      ),
+                      onTap: () => showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => _ProcessLogs(
+                          repository: _repo!,
+                          pid: widget.projectId,
+                          cid: _selected!,
+                          process: process,
+                        ),
+                      ),
+                      trailing: process.canStop
+                          ? IconButton(
+                              onPressed: _canControl
+                                  ? () => _act(
+                                      (repository) => repository.stopProcess(
+                                        widget.projectId,
+                                        _selected!,
+                                        process,
+                                      ),
+                                    )
+                                  : null,
+                              tooltip: context.tr('Stop this process'),
+                              icon: const Icon(Icons.stop_circle_outlined),
+                            )
+                          : const Icon(Icons.chevron_right),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
         SafeArea(
           top: false,
@@ -872,64 +910,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     );
   }
 
-  String _deliveryLabel(dynamic status) => switch (status) {
-    'building' => 'In progress',
-    'on_review' => 'Ready for review',
-    'accepted' || 'merged' || 'integrated' => 'Integrated',
-    'implementation_failed' || 'failed' => 'Needs attention',
-    'rejected' || 'discarded' => 'Declined',
-    'cancelled' || 'canceled' => 'Cancelled',
-    'no_changes' => 'No changes needed',
-    'partially_integrated' => 'Partially integrated',
-    'pending' => 'Pending',
-    _ => 'Check delivery on Desktop',
-  };
-
   Widget _message(MissionMessage message) {
     if (message.role == 'system') {
       final card = message.card;
       if (card == null) return const SizedBox.shrink();
-      final tickets = card['ticketIds'] is List
-          ? (card['ticketIds'] as List).map((id) => '#$id').join(', ')
-          : '';
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.view_kanban_outlined,
-                    color: context.colors.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Delivery · $tickets',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(_deliveryLabel(card['decision'])),
-              if (card['statusDetail'] is String)
-                Text(card['statusDetail'] as String),
-              ...missionRows(card['repositoryDeliveries']).map(
-                (repo) => Text(
-                  '${repo['repositoryName'] ?? repo['repositoryId']} · ${_deliveryLabel(repo['decision'])}',
-                ),
-              ),
-              const SizedBox(height: 8),
-              AppText(
-                'Delivery state reported by Desktop. Review and integration remain on Desktop.',
-                style: TextStyle(fontSize: 11, color: context.colors.textMuted),
-              ),
-            ],
-          ),
-        ),
+      return MissionRailCard(
+        key: ValueKey('delivery:${widget.projectId}:$_selected:${message.id}'),
+        part: MissionPart('delivery', data: card),
+        projectId: widget.projectId,
+        conversationId: _selected ?? '',
+        enabled: _canControl,
       );
     }
     return Column(
@@ -937,7 +927,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       children: [
-        _bubble(message.content, user: message.role == 'user', actionable: message.role == 'assistant' && _snapshot?.messages.lastOrNull?.id == message.id),
+        _bubble(
+          message.content,
+          message: message,
+          user: message.role == 'user',
+          actionable:
+              message.role == 'assistant' &&
+              _snapshot?.messages.lastOrNull?.id == message.id,
+        ),
         if (message.role == 'user')
           Padding(
             padding: const EdgeInsets.only(right: 8, bottom: 12),
@@ -968,7 +965,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     );
   }
 
-  Widget _bubble(String text, {bool user = false, bool live = false, bool actionable = false}) => Align(
+  Widget _bubble(
+    String text, {
+    bool user = false,
+    bool live = false,
+    bool actionable = false,
+    MissionMessage? message,
+  }) => Align(
     alignment: user ? Alignment.centerRight : Alignment.centerLeft,
     child: Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -983,14 +986,54 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             ? Border.all(color: context.colors.primary.withValues(alpha: .35))
             : null,
       ),
-      child: MissionContent(text: text, user: user, live: live, onChoose: actionable && _canControl && !_acting ? (choice) {
-        // Put the choice in the composer for review; never send or erase a draft implicitly.
-        if (_draft.text.trim().isNotEmpty) {
-          _draft.text = '${_draft.text}\n$choice';
-        } else { _draft.text = choice; }
-        _draft.selection = TextSelection.collapsed(offset: _draft.text.length);
-        setState(() {});
-      } : null),
+      child: MissionContent(
+        text: text,
+        user: user,
+        live: live,
+        cardBuilder: (part) => part.kind == 'rail-launch'
+            ? MissionRailCard(
+                part: part,
+                projectId: widget.projectId,
+                conversationId: _selected ?? '',
+                enabled: _canControl && !live,
+                canLaunch: actionable,
+                key: ValueKey(
+                  'proposal:$_selected:${message?.id}:${part.proposalIndex}',
+                ),
+                messageId: message?.id,
+                intent: message?.intents
+                    .where((i) => i['proposalIndex'] == part.proposalIndex)
+                    .firstOrNull,
+              )
+            : MissionCard(
+                part: part,
+                onChoose: actionable && _canControl && !live
+                    ? (choice) {
+                        _draft.text = _draft.text.trim().isEmpty
+                            ? choice
+                            : '${_draft.text}\n$choice';
+                        _draft.selection = TextSelection.collapsed(
+                          offset: _draft.text.length,
+                        );
+                        setState(() {});
+                      }
+                    : null,
+              ),
+        onChoose: actionable && _canControl && !_acting
+            ? (choice) {
+                // Put the choice in the composer for review; never send or erase a draft implicitly.
+                if (_draft.text.trim().isNotEmpty) {
+                  _draft.text = '${_draft.text}\n$choice';
+                } else {
+                  _draft.text = choice;
+                }
+                _draft.selection = TextSelection.collapsed(
+                  offset: _draft.text.length,
+                );
+                setState(() {});
+              }
+            : null,
+      ),
     ),
   );
 }

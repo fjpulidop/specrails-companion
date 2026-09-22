@@ -14,9 +14,9 @@ class _DemoOn extends DemoModeNotifier {
 }
 
 Widget _app(Widget home) => ProviderScope(
-      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
-      child: MaterialApp(theme: buildAppTheme(), home: home),
-    );
+  overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+  child: MaterialApp(theme: buildAppTheme(), home: home),
+);
 
 Future<void> _setSize(WidgetTester tester, Size logical) async {
   tester.view.devicePixelRatio = 1.0;
@@ -26,28 +26,41 @@ Future<void> _setSize(WidgetTester tester, Size logical) async {
 }
 
 void main() {
-  testWidgets('selected mission survives phone/tablet resizing and Board navigation', (tester) async {
-    await _setSize(tester, const Size(390, 844));
-    await tester.pumpWidget(_app(const ProjectShell(projectId: 'p1', projectName: 'My Project')));
-    await tester.pump(); await tester.pump();
-    await tester.tap(find.text('Checkout across web and API'));
-    await tester.pump(); await tester.pump();
-    expect(find.text('Implement #16 across Storefront and Checkout API.'), findsOneWidget);
-    tester.view.physicalSize = const Size(1366, 1024);
-    await tester.pump();
-    expect(find.text('Implement #16 across Storefront and Checkout API.'), findsOneWidget);
-    await tester.tap(find.text('Board').first);
-    await tester.pump();
-    await tester.tap(find.text('Missions').first);
-    await tester.pump();
-    expect(find.text('Implement #16 across Storefront and Checkout API.'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'selected mission survives phone/tablet resizing and Board navigation',
+    (tester) async {
+      await _setSize(tester, const Size(390, 844));
+      await tester.pumpWidget(
+        _app(const ProjectShell(projectId: 'p1', projectName: 'My Project')),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Checkout across web and API'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+      tester.view.physicalSize = const Size(1366, 1024);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+      await tester.tap(find.text('Board').first);
+      await tester.pump();
+      await tester.tap(find.text('Missions').first);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   group('TabletProjectShell', () {
-    testWidgets('landscape iPad shows SPECS + RAILS zones side-by-side', (tester) async {
+    testWidgets('landscape iPad shows SPECS + RAILS zones side-by-side', (
+      tester,
+    ) async {
       await _setSize(tester, const Size(1366, 1024));
-      await tester.pumpWidget(_app(const TabletProjectShell(projectId: 'p1', projectName: 'My Project')));
+      await tester.pumpWidget(
+        _app(
+          const TabletProjectShell(projectId: 'p1', projectName: 'My Project'),
+        ),
+      );
       await tester.pump();
 
       expect(find.text('SPECS'), findsOneWidget);
@@ -58,20 +71,36 @@ void main() {
       expect(find.byType(SegmentedButton<int>), findsNothing);
     });
 
-    testWidgets('portrait iPad (< sideBySide width) uses the Specs|Rails segmented selector', (tester) async {
-      await _setSize(tester, const Size(744, 1133));
-      await tester.pumpWidget(_app(const TabletProjectShell(projectId: 'p1', projectName: 'My Project')));
-      await tester.pump();
+    testWidgets(
+      'portrait iPad (< sideBySide width) uses the Specs|Rails segmented selector',
+      (tester) async {
+        await _setSize(tester, const Size(744, 1133));
+        await tester.pumpWidget(
+          _app(
+            const TabletProjectShell(
+              projectId: 'p1',
+              projectName: 'My Project',
+            ),
+          ),
+        );
+        await tester.pump();
 
-      expect(find.byType(SegmentedButton<int>), findsOneWidget);
-      // Only one zone is shown at a time in narrow mode (Specs by default).
-      expect(find.text('SPECS'), findsOneWidget);
-      expect(find.text('RAILS'), findsNothing);
-    });
+        expect(find.byType(SegmentedButton<int>), findsOneWidget);
+        // Only one zone is shown at a time in narrow mode (Specs by default).
+        expect(find.text('SPECS'), findsOneWidget);
+        expect(find.text('RAILS'), findsNothing);
+      },
+    );
 
-    testWidgets('opening the right panel reveals the project options', (tester) async {
+    testWidgets('opening the right panel reveals the project options', (
+      tester,
+    ) async {
       await _setSize(tester, const Size(1366, 1024));
-      await tester.pumpWidget(_app(const TabletProjectShell(projectId: 'p1', projectName: 'My Project')));
+      await tester.pumpWidget(
+        _app(
+          const TabletProjectShell(projectId: 'p1', projectName: 'My Project'),
+        ),
+      );
       await tester.pump();
 
       await tester.tap(find.byIcon(Icons.menu_open));
@@ -85,45 +114,69 @@ void main() {
   });
 
   group('phone ProjectShell', () {
-    testWidgets('keeps the bottom NavigationBar and gains the options endDrawer trigger', (tester) async {
-      await _setSize(tester, const Size(390, 844)); // iPhone logical
-      await tester.pumpWidget(_app(const ProjectShell(projectId: 'p1', projectName: 'My Project')));
-      await tester.pump(); // first frame
-      await tester.pump(); // postFrameCallback (tab init / WS wiring no-op in demo)
+    testWidgets(
+      'keeps the bottom NavigationBar and gains the options endDrawer trigger',
+      (tester) async {
+        await _setSize(tester, const Size(390, 844)); // iPhone logical
+        await tester.pumpWidget(
+          _app(const ProjectShell(projectId: 'p1', projectName: 'My Project')),
+        );
+        await tester.pump(); // first frame
+        await tester
+            .pump(); // postFrameCallback (tab init / WS wiring no-op in demo)
 
-      expect(find.byType(NavigationBar), findsOneWidget);
-      expect(find.byIcon(Icons.menu_open), findsOneWidget);
-      // Missions is primary; Board retains the earlier Specs/Rails workspace.
-      expect(find.text('What shall we work on?'), findsOneWidget);
-      await tester.tap(find.text('Board'));
-      await tester.pump();
-      expect(find.byType(SegmentedButton<int>), findsOneWidget);
-      expect(find.text('SPECS'), findsOneWidget);
-      await tester.tap(find.text('Rails'));
-      await tester.pump();
-      expect(find.text('RAILS'), findsOneWidget);
-      await tester.tap(find.text('Missions'));
-      await tester.pump();
-      expect(find.text('What shall we work on?'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        expect(find.byType(NavigationBar), findsOneWidget);
+        expect(find.byIcon(Icons.menu_open), findsOneWidget);
+        // Missions is primary; Board retains the earlier Specs/Rails workspace.
+        expect(find.text('What shall we work on?'), findsOneWidget);
+        await tester.tap(find.text('Board'));
+        await tester.pump();
+        expect(find.byType(SegmentedButton<int>), findsOneWidget);
+        expect(find.text('SPECS'), findsOneWidget);
+        await tester.tap(find.text('Rails'));
+        await tester.pump();
+        expect(find.text('RAILS'), findsOneWidget);
+        await tester.tap(find.text('Missions'));
+        await tester.pump();
+        expect(find.text('What shall we work on?'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('drag-and-drop (wide tablet)', () {
-    testWidgets('wide layout makes spec tiles draggable + shows the Done bucket', (tester) async {
-      await _setSize(tester, const Size(1366, 1024));
-      await tester.pumpWidget(_app(const TabletProjectShell(projectId: 'p1', projectName: 'My Project')));
-      await tester.pump(); // build
-      await tester.pump(const Duration(milliseconds: 150)); // demo futures resolve
+    testWidgets(
+      'wide layout makes spec tiles draggable + shows the Done bucket',
+      (tester) async {
+        await _setSize(tester, const Size(1366, 1024));
+        await tester.pumpWidget(
+          _app(
+            const TabletProjectShell(
+              projectId: 'p1',
+              projectName: 'My Project',
+            ),
+          ),
+        );
+        await tester.pump(); // build
+        await tester.pump(
+          const Duration(milliseconds: 150),
+        ); // demo futures resolve
 
-      expect(find.byType(LongPressDraggable<int>), findsWidgets);
-      expect(find.byType(DragTarget<int>), findsWidgets);
-      expect(find.text('Drop here to mark Done'), findsOneWidget);
-    });
+        expect(find.byType(LongPressDraggable<int>), findsWidgets);
+        expect(find.byType(DragTarget<int>), findsWidgets);
+        expect(find.text('Drop here to mark Done'), findsOneWidget);
+      },
+    );
 
-    testWidgets('portrait (single zone) does NOT enable cross-zone drag', (tester) async {
+    testWidgets('portrait (single zone) does NOT enable cross-zone drag', (
+      tester,
+    ) async {
       await _setSize(tester, const Size(744, 1133));
-      await tester.pumpWidget(_app(const TabletProjectShell(projectId: 'p1', projectName: 'My Project')));
+      await tester.pumpWidget(
+        _app(
+          const TabletProjectShell(projectId: 'p1', projectName: 'My Project'),
+        ),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
 
