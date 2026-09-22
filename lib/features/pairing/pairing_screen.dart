@@ -1,3 +1,4 @@
+import '../../core/localization.dart';
 import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
@@ -97,6 +98,9 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       });
       // Ownership of the live transport moves to the app session here.
       await ref.read(desktopProvider.notifier).pair(conn, session.transport);
+      if (offer.language != null && mounted) {
+        await ref.read(languageProvider.notifier).set(offer.language!);
+      }
       _session = null;
       if (mounted && widget.canGoBack) {
         Navigator.of(context).popUntil((r) => r.isFirst);
@@ -138,8 +142,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     final raw = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Paste pairing code'),
+        backgroundColor: context.colors.surface,
+        title: const AppText('Paste pairing code'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -152,7 +156,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
             const SizedBox(height: 8),
             TextButton.icon(
               icon: const Icon(Icons.content_paste, size: 18),
-              label: const Text('Paste from clipboard'),
+              label: const AppText('Paste from clipboard'),
               onPressed: () async {
                 final c = await Clipboard.getData(Clipboard.kTextPlain);
                 if (c?.text != null) controller.text = c!.text!.trim();
@@ -161,8 +165,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('Pair')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const AppText('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const AppText('Pair')),
         ],
       ),
     );
@@ -178,7 +182,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Pair with Specrails Desktop')),
+      appBar: AppBar(title: const AppText('Pair with Specrails Desktop')),
       body: switch (_phase) {
         _Phase.scan => _buildScan(),
         _Phase.answer => _buildAnswer(),
@@ -195,20 +199,20 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              const Text(
+              AppText(
                 'On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                style: TextStyle(color: context.colors.textMuted, fontSize: 13),
               ),
               if (_error != null) ...[
                 const SizedBox(height: 10),
-                Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.danger, fontSize: 13)),
+                Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: context.colors.danger, fontSize: 13)),
               ],
               const SizedBox(height: 12),
               TextButton.icon(
                 onPressed: _manualEntry,
                 icon: const Icon(Icons.keyboard),
-                label: const Text('Enter code manually'),
+                label: const AppText('Enter code manually'),
               ),
             ],
           ),
@@ -225,16 +229,16 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
+            const AppText(
               'Show this QR to Specrails Desktop',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            const Text(
+            AppText(
               'On the desktop, point its camera at this code to finish pairing.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+              style: TextStyle(color: context.colors.textMuted, fontSize: 13),
             ),
             const SizedBox(height: 24),
             if (token == null)
@@ -254,12 +258,12 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                 ),
               ),
             const SizedBox(height: 24),
-            const Row(
+            Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                 SizedBox(width: 10),
-                Text('Waiting for the desktop to scan…', style: TextStyle(color: AppColors.textMuted)),
+                AppText('Waiting for the desktop to scan…', style: TextStyle(color: context.colors.textMuted)),
               ],
             ),
             const SizedBox(height: 16),
@@ -269,7 +273,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                 _session = null;
                 if (mounted) setState(() => _phase = _Phase.scan);
               },
-              child: const Text('Cancel'),
+              child: const AppText('Cancel'),
             ),
           ],
         ),
@@ -284,7 +288,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         children: [
           const CircularProgressIndicator(),
           const SizedBox(height: 16),
-          Text(_statusText ?? 'Connecting…', style: const TextStyle(color: AppColors.textMuted)),
+          Text(_statusText ?? 'Connecting…', style: TextStyle(color: context.colors.textMuted)),
         ],
       ),
     );
@@ -352,13 +356,13 @@ class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBind
   Widget build(BuildContext context) {
     final c = _controller;
     if (c == null) {
-      return const Center(
+      return Center(
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
             'Camera scanning is available on iOS, Android and the web.\nUse "Enter code manually" below.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textMuted),
+            style: TextStyle(color: context.colors.textMuted),
           ),
         ),
       );
@@ -391,22 +395,22 @@ class _CameraError extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.no_photography_outlined, color: AppColors.textMuted, size: 40),
+            Icon(Icons.no_photography_outlined, color: context.colors.textMuted, size: 40),
             const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textMuted)),
+            Text(message, textAlign: TextAlign.center, style: TextStyle(color: context.colors.textMuted)),
             if ((error.errorDetails?.message ?? '').isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
                 error.errorDetails!.message!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+                style: TextStyle(color: context.colors.textMuted, fontSize: 11),
               ),
             ],
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
+              label: const AppText('Retry'),
             ),
           ],
         ),

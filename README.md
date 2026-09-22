@@ -3,11 +3,11 @@
 
   # SpecRails Companion
 
-  **Your local AI development pipeline, in your pocket.**
+  **Your missions, within reach.**
 
-  Monitor projects, manage specs, control rails, and follow live activity from
-  your phone. SpecRails Companion connects directly to SpecRails Desktop over
-  your local network. No cloud relay. No account required.
+  Follow missions, steer ongoing work, manage specs and inspect live apps from
+  your phone or tablet. Pair with SpecRails Desktop over an encrypted WebRTC
+  connection. No Companion account required.
 
   [![Flutter](https://img.shields.io/badge/Flutter-iOS%20%7C%20Android-02569B?logo=flutter&logoColor=white)](https://flutter.dev/)
   [![Local-first](https://img.shields.io/badge/architecture-local--first-7C3AED)](#privacy-and-security)
@@ -22,40 +22,45 @@
 
 SpecRails Companion is the mobile control surface for
 [SpecRails Desktop](https://github.com/fjpulidop/specrails-desktop). It gives you a
-clear, live view of the AI coding pipelines running on your computer, without
-sending project data through a third-party service.
+clear, live view of the missions and implementation pipelines running on your
+computer. Desktop owns execution; Companion provides an approved control surface.
 
 Use it to check progress away from your desk, act on the queue, and keep an eye
 on spending and job outcomes while SpecRails Desktop continues doing the work.
 
 > [!IMPORTANT]
 > SpecRails Companion does not run AI agents on your phone. A paired SpecRails
-> Desktop instance must be running and reachable on the same local network.
+> Desktop instance must be running and reachable. Network restrictions can
+> prevent the WebRTC peers from connecting.
+
+Missions is the default workspace. Switch to **Board** for the Specs/Rails interface, or **Analytics** for spending. The web app works on phones, tablets and desktop browsers at [specrails.dev/companion-app/](https://specrails.dev/companion-app/).
 
 ## Highlights
 
 | Capability | What you can do |
 |---|---|
+| **Appearance** | Light, dark and system themes aligned with specrails.dev, with a saved preference |
+| **Missions** | Create a mission, follow its conversation, send or queue messages, steer current work and stop a turn |
+| **Repositories & apps** | Read shared-project repository context, delivery summaries, process history and bounded logs |
 | **Specs board** | Browse specs, inspect details, create specs, and update ticket status |
 | **Rails control** | Launch and stop rails, pause or resume the queue, and cancel jobs |
-| **Live activity** | Follow job logs and project changes through real-time WebSocket updates |
+| **Live activity** | Follow job logs and project changes through encrypted live events |
 | **Analytics** | Review pipeline activity and spending at a glance |
 | **Local alerts** | Receive job outcome notifications while the app is active |
 | **Built-in demo** | Explore the complete interface with sample data before pairing |
 
 ## Privacy and security
 
-SpecRails Companion is local-first by design:
+The phone communicates with the approved Desktop through an encrypted WebRTC data channel. A short-lived signaling mailbox exchanges connection information; it does not proxy mission RPCs or transcripts. Whether the peers can connect depends on the network and its ICE/firewall restrictions.
 
-- Your phone connects directly to SpecRails Desktop over your LAN.
-- Pairing starts from a short-lived QR code and requires desktop approval.
-- Traffic is encrypted with TLS and protected by certificate pinning.
-- The device token is stored using the platform's secure storage.
-- There is no SpecRails cloud relay and no Companion account.
-- Unpairing removes the saved connection from the device.
+- Pairing starts from a short-lived QR/code and requires Desktop approval.
+- Desktop validates the device bearer token and current project grants on RPCs and events.
+- Device credentials use the platform secure storage (Keychain/Keystore on native platforms; the storage plugin's WebCrypto-backed storage on web).
+- Specs/Rails reads may be cached in local browser/native preferences for offline browsing. Unpairing, changing Desktop identity or a permission denial clears these cached reads.
+- Mission transcripts use live snapshots and are not added to that persistent read cache. In-memory mission state is cleared on revocation or a Desktop change.
+- **Mission access requires an all-projects device grant.** A mission's pinned project is context, not a security sandbox: its agent can work across projects. Devices restricted to selected projects retain their permitted Specs and Rails, but cannot read or control missions.
 
-The phone and desktop must be on a network where they can reach each other.
-Guest Wi-Fi networks and client-isolation settings may block local connections.
+Only pair devices you trust. Mission text and process logs can contain project information. The gateway drops known credential/path metadata and raw provider tool payloads; it cannot guarantee that arbitrary prose or application output contains no sensitive content.
 
 ## Getting started
 
@@ -83,9 +88,11 @@ your project overview on future launches.
 ## Explore without a desktop
 
 Select **Demo** on the welcome screen to explore SpecRails Companion with
-realistic sample projects, specs, rails, jobs, and analytics.
+realistic sample missions, multi-repository context, process output, specs, rails, jobs, and analytics.
 
 Demo mode is read-only. Actions that would change a real project are disabled.
+
+See [Mission control](docs/missions.md) for capabilities, compatibility and the current mobile boundaries.
 
 ## Development
 

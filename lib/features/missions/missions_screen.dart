@@ -1,0 +1,1290 @@
+import '../../core/localization.dart';
+import 'dart:async';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import 'mission_content.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme.dart';
+import '../../data/connection_manager.dart';
+import '../../data/mission_models.dart';
+import '../../data/mission_providers.dart';
+import '../../data/mission_repository.dart';
+import '../../data/providers.dart';
+
+/// Snapshot-driven mission workspace. Events invalidate the current view;
+/// reconnect never reconstructs a transcript from missed token deltas.
+class MissionsScreen extends ConsumerStatefulWidget {
+  final String projectId, projectName;
+  const MissionsScreen({
+    super.key,
+    required this.projectId,
+    required this.projectName,
+  });
+  @override
+  ConsumerState<MissionsScreen> createState() => _MissionsScreenState();
+}
+
+class _MissionsScreenState extends ConsumerState<MissionsScreen> {
+  final _draft = TextEditingController();
+  final _conversationScroll = ScrollController();
+  bool _followLatest = false;
+  void _scrollToLatest({bool force = false, int passes = 5}) {
+    if (!force && !_followLatest) return;
+    if (force) _followLatest = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_conversationScroll.hasClients || !_followLatest) return;
+      _conversationScroll.jumpTo(_conversationScroll.position.maxScrollExtent);
+      // Lazy list layout refines its extent as later markdown cards mount.
+      if (passes > 0) {
+        _scrollToLatest(passes: passes - 1);
+        WidgetsBinding.instance.scheduleFrame();
+      }
+    });
+  }
+  MobileCapabilities? _capabilities;
+  List<Mission> _missions = [];
+  List<ProjectRepositoryInfo> _repositories = [];
+  List<MissionProcess> _processes = [];
+  MissionSnapshot? _snapshot;
+  String? _selected, _error, _tool;
+  final _attempts = <String, ({String id, String text, String mode})>{};
+  bool _loading = true, _acting = false;
+  final _drafts = <String, String>{};
+  int _epoch = 0, _snapshotVersion = 0;
+  Timer? _refreshTimer;
+  StreamSubscription? _messages, _link;
+  String _mode = 'queue';
+  MissionRepository? get _repo => ref.read(missionRepositoryProvider);
+  bool get _online =>
+      ref.read(connectionManagerProvider)?.isOnline ?? _repo != null;
+  bool get _canControl => _capabilities?.control == true && _online && !_acting;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _wire();
+        _load();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(MissionsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.projectId != widget.projectId) {
+      _epoch++;
+      _snapshotVersion++;
+      _selected = null;
+      _snapshot = null;
+      _missions = [];
+      _processes = [];
+      _draft.clear();
+      _attempts.clear();
+      _drafts.clear();
+      _acting = false;
+      _load();
+    }
+  }
+
+  void _wire() {
+    final manager = ref.read(connectionManagerProvider);
+    _messages = manager?.messages.listen((event) {
+      if (event['type'] != 'mission.updated' ||
+          event['projectId'] != widget.projectId) {
+        return;
+      }
+      if (event['conversationId'] == _selected &&
+          event['tool'] is String &&
+          mounted) {
+        setState(() => _tool = event['tool'] as String);
+      }
+      _refreshTimer ??= Timer(const Duration(milliseconds: 500), () {
+        _refreshTimer = null;
+        if (mounted) _refresh();
+      });
+    });
+    _link = manager?.linkState.listen((state) {
+      if (!mounted) return;
+      if (state == LinkState.revoked) {
+        _forgetMission('Device access was revoked. Pair with Desktop again.');
+        return;
+      }
+      setState(() {});
+      if (state == LinkState.online) _load();
+    });
+  }
+
+  Future<void> _load() async {
+    final repository = _repo;
+    if (repository == null) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Pair with Desktop to open missions.';
+        });
+      }
+      return;
+    }
+    final epoch = ++_epoch;
+    try {
+      final capabilities = await repository.capabilities();
+      if (!mounted || epoch != _epoch) return;
+      setState(() {
+        _capabilities = capabilities;
+        _error = null;
+        if (!capabilities.missions) {
+          _snapshot = null;
+          _missions = [];
+          _processes = [];
+          _draft.clear();
+          _drafts.clear();
+          _attempts.clear();
+        }
+      });
+      if (capabilities.repositories) {
+        final repositories = await repository.repositories(widget.projectId);
+        if (!mounted || epoch != _epoch) return;
+        setState(() => _repositories = repositories);
+      }
+      if (capabilities.missions) await _refresh(epoch: epoch);
+    } catch (error) {
+      if (mounted && epoch == _epoch) setState(() => _error = '$error');
+    } finally {
+      if (mounted && epoch == _epoch) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _refresh({int? epoch}) async {
+    final repository = _repo;
+    if (repository == null || _capabilities?.missions != true) return;
+    final current = epoch ?? _epoch,
+        version = ++_snapshotVersion,
+        selected = _selected;
+    try {
+      final missions = await repository.missions(widget.projectId);
+      MissionSnapshot? snapshot;
+      List<MissionProcess> processes = [];
+      String? processError;
+      if (selected != null) {
+        snapshot = await repository.snapshot(widget.projectId, selected);
+        if (_capabilities?.processes == true) {
+          try {
+            processes = await repository.processes(widget.projectId, selected);
+          } catch (error) {
+            if (error is MissionRequestException &&
+                (error.status == 401 || error.status == 403)) {
+              rethrow;
+            }
+            processError = 'Process history could not refresh: $error';
+          }
+        }
+      }
+      if (!mounted ||
+          current != _epoch ||
+          version != _snapshotVersion ||
+          selected != _selected) {
+        return;
+      }
+      setState(() {
+        _missions = missions;
+        _snapshot = snapshot;
+        _processes = processes;
+        _error = processError;
+        if (snapshot?.running != true) _tool = null;
+      });
+    } catch (error) {
+      if (!mounted || current != _epoch || version != _snapshotVersion) return;
+      if (error is MissionRequestException &&
+          (error.status == 401 || error.status == 403)) {
+        _forgetMission('$error');
+        return;
+      }
+      setState(() => _error = '$error');
+    }
+  }
+
+  void _forgetMission(String reason) {
+    _epoch++;
+    _snapshotVersion++;
+    setState(() {
+      _selected = null;
+      _snapshot = null;
+      _missions = [];
+      _processes = [];
+      _repositories = [];
+      _draft.clear();
+      _drafts.clear();
+      _attempts.clear();
+      _acting = false;
+      _capabilities = MobileCapabilities(reason: reason);
+    });
+  }
+
+  void _select(String? id) {
+    _followLatest = false;
+    if (_selected != null) _drafts[_selected!] = _draft.text;
+    _draft.text = id == null ? '' : (_drafts[id] ?? '');
+    _snapshotVersion++;
+    setState(() {
+      _selected = id;
+      _snapshot = null;
+      _processes = [];
+      _tool = null;
+      _error = null;
+    });
+    _refresh();
+  }
+
+  Future<void> _act(
+    Future<void> Function(MissionRepository repository) action,
+  ) async {
+    if (!_canControl || _repo == null) return;
+    final epoch = _epoch;
+    setState(() {
+      _acting = true;
+      _error = null;
+    });
+    try {
+      await action(_repo!);
+      if (mounted && epoch == _epoch) await _refresh();
+    } catch (error) {
+      if (mounted && epoch == _epoch) {
+        if (error is MissionRequestException &&
+            (error.status == 401 || error.status == 403)) {
+          _forgetMission('$error');
+        } else {
+          setState(() => _error = '$error');
+        }
+      }
+    } finally {
+      if (mounted && epoch == _epoch) setState(() => _acting = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final cid = _selected, text = _draft.text.trim();
+    if (cid == null || text.isEmpty || !_canControl) return;
+    // A timeout is ambiguous. Keep the same key when retrying identical text so
+    // the durable Desktop inbox can acknowledge it without a second AI turn.
+    var attempt = _attempts[cid];
+    if (attempt == null || attempt.text != text) {
+      attempt = (
+        id: List.generate(
+          16,
+          (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+        ).join(),
+        text: text,
+        mode: _mode,
+      );
+      _attempts[cid] = attempt;
+    }
+    _scrollToLatest(force: true);
+    final request = attempt;
+    await _act((repository) async {
+      await repository.send(
+        widget.projectId,
+        cid,
+        text,
+        request.id,
+        mode: request.mode,
+      );
+      _attempts.remove(cid);
+      _drafts.remove(cid);
+      if (mounted && _selected == cid && _draft.text.trim() == text) {
+        _draft.clear();
+      }
+    });
+  }
+
+  Future<void> _newMission() async {
+    if (!_canControl || _repo == null) return;
+    final providers =
+        ref
+            .read(projectsProvider)
+            .asData
+            ?.value
+            .where((project) => project.id == widget.projectId)
+            .firstOrNull
+            ?.providers ??
+        ['claude', 'codex'];
+    final choice =
+        await showDialog<({String provider, String? model, int tier})>(
+          context: context,
+          builder: (context) => _NewMissionDialog(
+            repository: _repo!,
+            providers: providers.isEmpty ? ['claude'] : providers,
+          ),
+        );
+    if (choice == null || !mounted) return;
+    final projectId = widget.projectId;
+    await _act((repository) async {
+      final id = await repository.create(
+        projectId,
+        provider: choice.provider,
+        model: choice.model,
+        tier: choice.tier,
+      );
+      if (mounted && widget.projectId == projectId) _select(id);
+    });
+  }
+
+  Future<void> _edit(PendingMissionMessage message) async {
+    final edited = await showDialog<String>(
+      context: context,
+      builder: (context) => _EditQueuedDialog(initialText: message.text),
+    );
+    if (edited != null &&
+        edited.trim().isNotEmpty &&
+        mounted &&
+        _selected != null) {
+      final cid = _selected!;
+      await _act((repository) async {
+        try {
+          await repository.edit(widget.projectId, cid, message.id, edited);
+        } catch (_) {
+          // A provider may claim the queued input while the edit dialog is open.
+          // Keep the user's revision as a new draft instead of silently losing it.
+          _drafts[cid] = edited;
+          if (mounted && _selected == cid) _draft.text = edited;
+          rethrow;
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _epoch++;
+    _messages?.cancel();
+    _link?.cancel();
+    _refreshTimer?.cancel();
+    _conversationScroll.dispose();
+    _draft.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(desktopProvider, (previous, next) {
+      if (previous?.hubInstanceId != next?.hubInstanceId ||
+          previous?.deviceId != next?.deviceId ||
+          previous?.token != next?.token) {
+        _messages?.cancel();
+        _link?.cancel();
+        _forgetMission('Connection changed. Checking mission access…');
+        _wire();
+        _load();
+      }
+    });
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    return Column(
+      children: [
+        if (_error != null) _notice(_error!, error: true, action: _load),
+        if (!_online)
+          _notice(
+            'Disconnected · showing the last received state. Controls resume after reconnect.',
+          ),
+        if (_capabilities?.reason != null) _notice(_capabilities!.reason!),
+        if (_capabilities?.missions != true)
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.lock_outline,
+                      size: 42,
+                      color: context.colors.textMuted,
+                    ),
+                    const SizedBox(height: 16),
+                    const AppText(
+                      'Missions are not available on this connection',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _load,
+                      icon: const Icon(Icons.refresh),
+                      label: const AppText('Check again'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, size) {
+                final wide = size.maxWidth >= 900;
+                return Row(
+                  children: [
+                    if (wide || _selected == null)
+                      SizedBox(
+                        width: wide ? 300 : size.maxWidth,
+                        child: _list(),
+                      ),
+                    if (wide) const VerticalDivider(width: 1),
+                    if (wide || _selected != null) Expanded(child: _detail()),
+                  ],
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _notice(String text, {bool error = false, VoidCallback? action}) =>
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        color: (error ? context.colors.danger : context.colors.info).withValues(
+          alpha: .1,
+        ),
+        child: Row(
+          children: [
+            Expanded(child: Text(text, style: const TextStyle(fontSize: 12))),
+            if (action != null)
+              IconButton(
+                onPressed: action,
+                tooltip: context.tr('Retry'),
+                icon: const Icon(Icons.refresh),
+              ),
+          ],
+        ),
+      );
+  Widget _list() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppText(
+              'MISSIONS',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: context.colors.primary,
+                letterSpacing: 1.8,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const AppText(
+              'What shall we work on?',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _repositories.isEmpty
+                  ? 'Talk to your missions. Desktop handles the work.'
+                  : '${_repositories.length} repositories · one shared backlog',
+              style: TextStyle(color: context.colors.textMuted),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: _canControl ? _newMission : null,
+              icon: const Icon(Icons.add),
+              label: const AppText('New mission'),
+            ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              if (_missions.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: AppText(
+                    'Start a mission to discuss a spec, plan changes or follow an implementation.',
+                  ),
+                ),
+              ..._missions.map(
+                (mission) => ListTile(
+                  selected: mission.id == _selected,
+                  leading: Icon(
+                    mission.running
+                        ? Icons.motion_photos_on
+                        : Icons.chat_bubble_outline,
+                    color: mission.running
+                        ? context.colors.primary
+                        : context.colors.textMuted,
+                  ),
+                  title: Text(
+                    mission.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    '${mission.provider} · ${context.tr(mission.running ? 'Working' : 'Conversation')}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () => _select(mission.id),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+  Widget _detail() {
+    if (_selected == null) {
+      return const Center(
+        child: AppText('Select a mission to see the conversation and live work.'),
+      );
+    }
+    final snapshot = _snapshot;
+    _scrollToLatest();
+    if (snapshot == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 12, 8),
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: () => _select(null),
+                tooltip: context.tr('All missions'),
+                icon: const Icon(Icons.arrow_back),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      snapshot.mission.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      '${snapshot.mission.provider} · ${snapshot.mission.model ?? 'Default model'} · ${snapshot.running ? 'Working' : 'Ready for a message'}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: context.colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (snapshot.running)
+                IconButton(
+                  onPressed: _canControl
+                      ? () => _act(
+                          (repository) =>
+                              repository.abort(widget.projectId, _selected!),
+                        )
+                      : null,
+                  tooltip: context.tr('Stop mission and cancel queued messages'),
+                  icon: Icon(
+                    Icons.stop_circle_outlined,
+                    color: context.colors.danger,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (_repositories.isNotEmpty)
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: _repositories
+                  .map(
+                    (repository) => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Chip(
+                        label: Text(
+                          repository.name,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        avatar: Icon(
+                          repository.kind == 'git'
+                              ? Icons.account_tree_outlined
+                              : Icons.folder_outlined,
+                          size: 14,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        Expanded(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification is ScrollUpdateNotification && notification.dragDetails != null) {
+                _followLatest = notification.metrics.extentAfter < 80;
+              }
+              return false;
+            },
+            child: ListView(
+            key: const ValueKey('mission-conversation'),
+            controller: _conversationScroll,
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (snapshot.truncated)
+                AppText(
+                  'Showing recent conversation excerpts. Open Desktop for the complete history.',
+                  style: TextStyle(color: context.colors.textMuted),
+                ),
+              ...snapshot.messages.map(_message),
+              if (snapshot.running)
+                _bubble(
+                  snapshot.streamingText.isEmpty
+                      ? (_tool == null
+                            ? 'Working on the mission…'
+                            : 'Using $_tool…')
+                      : snapshot.streamingText,
+                  live: true,
+                ),
+              if (snapshot.messages.isEmpty && !snapshot.running)
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Text(
+                    'Describe what you want to build. Reference a spec with # and include the repositories it affects.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.colors.textMuted),
+                  ),
+                ),
+              ...snapshot.pending.map(
+                (message) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          message.mode == 'steer'
+                              ? 'Pending steering'
+                              : 'Queued for the next turn',
+                          style: TextStyle(
+                            color: context.colors.warning,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(message.text),
+                        if (message.truncated)
+                          Text(
+                            'Long message preview · edit the complete text on Desktop.',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: context.colors.textMuted,
+                            ),
+                          ),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: _canControl && !message.truncated
+                                  ? () => _edit(message)
+                                  : null,
+                              child: const AppText('Edit'),
+                            ),
+                            TextButton(
+                              onPressed: _canControl
+                                  ? () => _act(
+                                      (repository) => repository.steer(
+                                        widget.projectId,
+                                        _selected!,
+                                        message.id,
+                                      ),
+                                    )
+                                  : null,
+                              child: const AppText('Steer now'),
+                            ),
+                            IconButton(
+                              onPressed: _canControl
+                                  ? () => _act(
+                                      (repository) => repository.remove(
+                                        widget.projectId,
+                                        _selected!,
+                                        message.id,
+                                      ),
+                                    )
+                                  : null,
+                              tooltip: context.tr('Remove queued message'),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (_processes.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.only(top: 16, bottom: 8),
+                  child: Text(
+                    'APPS & PROCESS HISTORY',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: context.colors.textMuted,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+              ..._processes.map(
+                (process) => Card(
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.terminal,
+                      color: process.status == 'running'
+                          ? context.colors.primary
+                          : context.colors.textMuted,
+                    ),
+                    title: Text(
+                      process.command,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      '${process.repositoryName ?? 'Project'} · ${process.status}${process.error == null ? '' : '\n${process.error}'}',
+                    ),
+                    onTap: () => showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      builder: (_) => _ProcessLogs(
+                        repository: _repo!,
+                        pid: widget.projectId,
+                        cid: _selected!,
+                        process: process,
+                      ),
+                    ),
+                    trailing: process.canStop
+                        ? IconButton(
+                            onPressed: _canControl
+                                ? () => _act(
+                                    (repository) => repository.stopProcess(
+                                      widget.projectId,
+                                      _selected!,
+                                      process,
+                                    ),
+                                  )
+                                : null,
+                            tooltip: context.tr('Stop this process'),
+                            icon: const Icon(Icons.stop_circle_outlined),
+                          )
+                        : const Icon(Icons.chevron_right),
+                  ),
+                ),
+              ),
+            ],
+          )),
+        ),
+        SafeArea(
+          top: false,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: context.colors.surfaceAlt)),
+            ),
+            child: Column(
+              children: [
+                if (snapshot.running)
+                  Row(
+                    children: [
+                      AppText(
+                        'Follow-up',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.colors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: DropdownButton<String>(
+                          isExpanded: true,
+                          value: _mode,
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'queue',
+                              child: AppText('Queue next turn'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'steer',
+                              child: AppText('Steer current work'),
+                            ),
+                          ],
+                          onChanged: _canControl
+                              ? (value) => setState(() => _mode = value!)
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('mission-composer'),
+                        controller: _draft,
+                        enabled: _capabilities?.control == true,
+                        minLines: 1,
+                        maxLines: 5,
+                        maxLength: 40000,
+                        decoration: InputDecoration(
+                          hintText: context.tr('Message the mission…'),
+                          counterText: '',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      onPressed: _canControl && _draft.text.trim().isNotEmpty
+                          ? _send
+                          : null,
+                      tooltip: snapshot.running && _mode == 'queue'
+                          ? context.tr('Queue message')
+                          : context.tr('Send message'),
+                      icon: _acting
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.arrow_upward),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _deliveryLabel(dynamic status) => switch (status) {
+    'building' => 'In progress',
+    'on_review' => 'Ready for review',
+    'accepted' || 'merged' || 'integrated' => 'Integrated',
+    'implementation_failed' || 'failed' => 'Needs attention',
+    'rejected' || 'discarded' => 'Declined',
+    'cancelled' || 'canceled' => 'Cancelled',
+    'no_changes' => 'No changes needed',
+    'partially_integrated' => 'Partially integrated',
+    'pending' => 'Pending',
+    _ => 'Check delivery on Desktop',
+  };
+
+  Widget _message(MissionMessage message) {
+    if (message.role == 'system') {
+      final card = message.card;
+      if (card == null) return const SizedBox.shrink();
+      final tickets = card['ticketIds'] is List
+          ? (card['ticketIds'] as List).map((id) => '#$id').join(', ')
+          : '';
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.view_kanban_outlined,
+                    color: context.colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Delivery · $tickets',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(_deliveryLabel(card['decision'])),
+              if (card['statusDetail'] is String)
+                Text(card['statusDetail'] as String),
+              ...missionRows(card['repositoryDeliveries']).map(
+                (repo) => Text(
+                  '${repo['repositoryName'] ?? repo['repositoryId']} · ${_deliveryLabel(repo['decision'])}',
+                ),
+              ),
+              const SizedBox(height: 8),
+              AppText(
+                'Delivery state reported by Desktop. Review and integration remain on Desktop.',
+                style: TextStyle(fontSize: 11, color: context.colors.textMuted),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: message.role == 'user'
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        _bubble(message.content, user: message.role == 'user', actionable: message.role == 'assistant' && _snapshot?.messages.lastOrNull?.id == message.id),
+        if (message.role == 'user')
+          Padding(
+            padding: const EdgeInsets.only(right: 8, bottom: 12),
+            child: Tooltip(
+              message:
+                  message.status == 'interrupted' ||
+                      message.status == 'cancelled'
+                  ? 'Message ${message.status}'
+                  : 'Message ${message.receipt}',
+              child: Icon(
+                message.status == 'cancelled' || message.status == 'interrupted'
+                    ? Icons.error_outline
+                    : message.receipt == 'read' || message.receipt == 'received'
+                    ? Icons.done_all
+                    : Icons.check,
+                size: 14,
+                color:
+                    message.status == 'cancelled' ||
+                        message.status == 'interrupted'
+                    ? context.colors.warning
+                    : message.receipt == 'read'
+                    ? context.colors.success
+                    : context.colors.textMuted,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _bubble(String text, {bool user = false, bool live = false, bool actionable = false}) => Align(
+    alignment: user ? Alignment.centerRight : Alignment.centerLeft,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      constraints: const BoxConstraints(maxWidth: 760),
+      decoration: BoxDecoration(
+        color: user
+            ? context.colors.primary.withValues(alpha: .1)
+            : context.colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: live
+            ? Border.all(color: context.colors.primary.withValues(alpha: .35))
+            : null,
+      ),
+      child: MissionContent(text: text, user: user, live: live, onChoose: actionable && _canControl && !_acting ? (choice) {
+        // Put the choice in the composer for review; never send or erase a draft implicitly.
+        if (_draft.text.trim().isNotEmpty) {
+          _draft.text = '${_draft.text}\n$choice';
+        } else { _draft.text = choice; }
+        _draft.selection = TextSelection.collapsed(offset: _draft.text.length);
+        setState(() {});
+      } : null),
+    ),
+  );
+}
+
+class _EditQueuedDialog extends StatefulWidget {
+  final String initialText;
+  const _EditQueuedDialog({required this.initialText});
+  @override
+  State<_EditQueuedDialog> createState() => _EditQueuedDialogState();
+}
+
+class _EditQueuedDialogState extends State<_EditQueuedDialog> {
+  late final text = TextEditingController(text: widget.initialText);
+  @override
+  void dispose() {
+    text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const AppText('Edit queued message'),
+    content: TextField(controller: text, maxLines: 5, maxLength: 40000),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const AppText('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, text.text),
+        child: const AppText('Save'),
+      ),
+    ],
+  );
+}
+
+class _NewMissionDialog extends StatefulWidget {
+  final List<String> providers;
+  final MissionRepository repository;
+  const _NewMissionDialog({required this.providers, required this.repository});
+  @override
+  State<_NewMissionDialog> createState() => _NewMissionDialogState();
+}
+
+class _NewMissionDialogState extends State<_NewMissionDialog> {
+  late String provider = widget.providers.first;
+  int tier = 0;
+  String? model, modelError;
+  List<Map<String, dynamic>> models = [];
+  bool loading = true;
+  int request = 0;
+  @override
+  void initState() {
+    super.initState();
+    _loadModels();
+  }
+
+  Future<void> _loadModels() async {
+    final current = ++request;
+    setState(() {
+      loading = true;
+      model = null;
+      models = [];
+      modelError = null;
+    });
+    try {
+      final catalog = await widget.repository.models(provider);
+      if (!mounted || current != request) return;
+      setState(
+        () => models = missionRows(
+          catalog['models'],
+        ).where((row) => row['value'] is String).toList(),
+      );
+    } catch (_) {
+      if (mounted && current == request) {
+        setState(
+          () => modelError =
+              'Models unavailable. Desktop will use the provider default.',
+        );
+      }
+    } finally {
+      if (mounted && current == request) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const AppText('New mission'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButton<String>(
+            isExpanded: true,
+            value: provider,
+            items: widget.providers
+                .map(
+                  (value) => DropdownMenuItem(value: value, child: Text(value)),
+                )
+                .toList(),
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => provider = value);
+              _loadModels();
+            },
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            key: ValueKey('model-$provider-$request'),
+            initialValue: model ?? '',
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'Model',
+              helperText: loading ? 'Loading models…' : modelError,
+              helperMaxLines: 3,
+            ),
+            items: [
+              const DropdownMenuItem(
+                value: '',
+                child: AppText('Provider default'),
+              ),
+              for (final entry in models)
+                DropdownMenuItem(
+                  value: entry['value'] as String,
+                  child: Text(
+                    '${entry['label'] ?? entry['name'] ?? entry['value']}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: loading
+                ? null
+                : (value) => setState(() => model = value == '' ? null : value),
+          ),
+          const SizedBox(height: 12),
+          DropdownButton<int>(
+            isExpanded: true,
+            value: tier,
+            items: const [
+              DropdownMenuItem(
+                value: 0,
+                child: Text('Observe · read project context'),
+              ),
+              DropdownMenuItem(
+                value: 1,
+                child: Text('Edit · create and refine specs'),
+              ),
+              DropdownMenuItem(
+                value: 2,
+                child: Text('Operate · launch implementations'),
+              ),
+              DropdownMenuItem(
+                value: 3,
+                child: Text('Autonomous · all agent actions'),
+              ),
+            ],
+            onChanged: (value) => setState(() => tier = value!),
+          ),
+          const SizedBox(height: 12),
+          AppText(
+            'Work starts only after you send a message.',
+            style: TextStyle(fontSize: 12, color: context.colors.textMuted),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const AppText('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, (
+          provider: provider,
+          model: model,
+          tier: tier,
+        )),
+        child: const AppText('Create'),
+      ),
+    ],
+  );
+}
+
+class _ProcessLogs extends StatefulWidget {
+  final MissionRepository repository;
+  final String pid, cid;
+  final MissionProcess process;
+  const _ProcessLogs({
+    required this.repository,
+    required this.pid,
+    required this.cid,
+    required this.process,
+  });
+  @override
+  State<_ProcessLogs> createState() => _ProcessLogsState();
+}
+
+class _ProcessLogsState extends State<_ProcessLogs> {
+  Map<String, dynamic>? logs;
+  String? error;
+  Timer? timer;
+  bool loading = false;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    timer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (widget.process.canStop) _load();
+    });
+  }
+
+  Future<void> _load() async {
+    if (loading) return;
+    loading = true;
+    try {
+      final value = await widget.repository.logs(
+        widget.pid,
+        widget.cid,
+        widget.process,
+      );
+      if (mounted) {
+        setState(() {
+          logs = value;
+          error = null;
+        });
+      }
+    } catch (failure) {
+      if (mounted) setState(() => error = '$failure');
+    } finally {
+      loading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * .8,
+      child: Column(
+        children: [
+          ListTile(
+            title: const AppText('Process output'),
+            subtitle: Text(widget.process.command, maxLines: 2),
+            trailing: IconButton(
+              onPressed: () => Navigator.pop(context),
+              tooltip: context.tr('Close logs'),
+              icon: const Icon(Icons.close),
+            ),
+          ),
+          if (error != null)
+            ListTile(
+              title: Text(
+                error!,
+                style: TextStyle(color: context.colors.danger),
+              ),
+              trailing: IconButton(
+                onPressed: _load,
+                tooltip: context.tr('Retry logs'),
+                icon: const Icon(Icons.refresh),
+              ),
+            ),
+          if (logs?['truncated'] == true)
+            const AppText('Earlier output was truncated.'),
+          Expanded(
+            child: logs == null
+                ? const Center(child: CircularProgressIndicator())
+                : SelectionArea(
+                    child: ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: missionRows(logs!['lines'])
+                          .map(
+                            (row) => Text(
+                              '${row['source'] ?? ''}  ${row['line'] ?? row['text'] ?? ''}',
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 12,
+                                color: row['source'] == 'stderr'
+                                    ? context.colors.warning
+                                    : context.colors.textPrimary,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    ),
+  );
+}

@@ -1,3 +1,4 @@
+import '../../core/localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -122,25 +123,25 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
         actions: [
           if (canCancel)
             TextButton(
-              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+              style: TextButton.styleFrom(foregroundColor: context.colors.danger),
               onPressed: _cancel,
-              child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
+              child: const AppText('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
             ),
         ],
       ),
       body: Column(
         children: [
           if (job != null) _MetaCard(job: job),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Align(alignment: Alignment.centerLeft, child: Text('LOG', style: TextStyle(color: AppColors.textMuted, fontSize: 12, letterSpacing: 1))),
+            child: Align(alignment: Alignment.centerLeft, child: Text('LOG', style: TextStyle(color: context.colors.textMuted, fontSize: 12, letterSpacing: 1))),
           ),
           Expanded(
             child: Container(
               margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(12)),
               child: _log.isEmpty
-                  ? const Center(child: Text('Waiting for output…', style: TextStyle(color: AppColors.textMuted)))
+                  ? Center(child: Text('Waiting for output…', style: TextStyle(color: context.colors.textMuted)))
                   : ListView.builder(
                       controller: _scroll,
                       padding: const EdgeInsets.all(12),
@@ -176,7 +177,7 @@ class _LogBlock extends StatelessWidget {
     final text = entry.text.length > _clip ? '${entry.text.substring(0, _clip)}…' : entry.text;
 
     if (entry.kind == 'assistant' || entry.kind == 'result') {
-      final accent = entry.kind == 'result' ? AppColors.success : AppColors.primary;
+      final accent = entry.kind == 'result' ? context.colors.success : context.colors.primary;
       return Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.only(left: 10),
@@ -187,14 +188,14 @@ class _LogBlock extends StatelessWidget {
           softLineBreak: true,
           selectable: true,
           styleSheet: MarkdownStyleSheet(
-            p: const TextStyle(fontSize: 13, height: 1.45, color: AppColors.textPrimary),
-            code: TextStyle(fontSize: 12, fontFamily: 'monospace', color: AppColors.info, backgroundColor: Colors.white.withValues(alpha: 0.06)),
+            p: TextStyle(fontSize: 13, height: 1.45, color: context.colors.textPrimary),
+            code: TextStyle(fontSize: 12, fontFamily: 'monospace', color: context.colors.info, backgroundColor: Colors.white.withValues(alpha: 0.06)),
             codeblockDecoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(8)),
-            h1: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-            h2: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-            h3: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-            listBullet: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
-            blockquote: const TextStyle(fontSize: 13, color: AppColors.textMuted, fontStyle: FontStyle.italic),
+            h1: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: context.colors.textPrimary),
+            h2: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: context.colors.textPrimary),
+            h3: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: context.colors.textPrimary),
+            listBullet: TextStyle(fontSize: 13, color: context.colors.textPrimary),
+            blockquote: TextStyle(fontSize: 13, color: context.colors.textMuted, fontStyle: FontStyle.italic),
             horizontalRuleDecoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.12)))),
           ),
         ),
@@ -206,7 +207,7 @@ class _LogBlock extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
         text,
-        style: const TextStyle(fontFamily: 'monospace', fontSize: 11, height: 1.4, color: AppColors.textMuted),
+        style: TextStyle(fontFamily: 'monospace', fontSize: 11, height: 1.4, color: context.colors.textMuted),
       ),
     );
   }
@@ -231,18 +232,18 @@ class _MetaCard extends StatelessWidget {
           Row(children: [Expanded(child: Text(job.command, style: const TextStyle(fontWeight: FontWeight.w600))), StatusPill(job.status)]),
           const SizedBox(height: 12),
           Wrap(spacing: 18, runSpacing: 8, children: [
-            _stat('Cost', shortCost(job.costUsd)),
-            _stat('Turns', '${job.numTurns ?? '—'}'),
-            _stat('Duration', dur()),
-            _stat('Model', job.model ?? '—'),
+            _stat(context, 'Cost', shortCost(job.costUsd)),
+            _stat(context, 'Turns', '${job.numTurns ?? '—'}'),
+            _stat(context, 'Duration', dur()),
+            _stat(context, 'Model', job.model ?? '—'),
           ]),
         ]),
       ),
     );
   }
 
-  Widget _stat(String k, String v) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(k, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+  Widget _stat(BuildContext context, String k, String v) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(k, style: TextStyle(color: context.colors.textMuted, fontSize: 11)),
         Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
       ]);
 }

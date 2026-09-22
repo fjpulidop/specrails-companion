@@ -1,3 +1,4 @@
+import '../../core/localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -98,7 +99,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
         final err = (m['error'] ?? '').toString();
         setState(() => _streaming = false);
         if (err != 'aborted' && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Agent error: $err'), backgroundColor: AppColors.danger));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Agent error: $err'), backgroundColor: context.colors.danger));
         }
         break;
     }
@@ -116,7 +117,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
     ref.read(repoProvider)?.sendMessage(widget.projectId, _cid!, t).then((res) {
       if (!res.ok && mounted) {
         setState(() => _streaming = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Send failed: ${res.error}'), backgroundColor: AppColors.danger));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Send failed: ${res.error}'), backgroundColor: context.colors.danger));
       }
     });
   }
@@ -146,7 +147,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
     final ok = res?.ok ?? false;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(ok ? 'Spec created from conversation' : 'Commit failed: ${res?.error ?? 'unknown'}'),
-      backgroundColor: ok ? null : AppColors.danger,
+      backgroundColor: ok ? null : context.colors.danger,
     ));
     if (ok) Navigator.of(context).pop();
   }
@@ -169,8 +170,8 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
   Widget build(BuildContext context) {
     if (_fatalError != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Explore')),
-        body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_fatalError!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.danger)))),
+        appBar: AppBar(title: const AppText('Explore')),
+        body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_fatalError!, textAlign: TextAlign.center, style: TextStyle(color: context.colors.danger)))),
       );
     }
     final d = _draft;
@@ -231,7 +232,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
           ),
           const SizedBox(width: 6),
           _streaming
-              ? IconButton.filled(onPressed: _interrupt, icon: const Icon(Icons.stop), style: IconButton.styleFrom(backgroundColor: AppColors.danger))
+              ? IconButton.filled(onPressed: _interrupt, icon: const Icon(Icons.stop), style: IconButton.styleFrom(backgroundColor: context.colors.danger))
               : IconButton.filled(onPressed: () => _send(_input.text), icon: const Icon(Icons.arrow_upward)),
         ]),
       ),
@@ -252,7 +253,7 @@ class _Bubble extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
         decoration: BoxDecoration(
-          color: isUser ? AppColors.primary.withValues(alpha: 0.18) : AppColors.surface,
+          color: isUser ? context.colors.primary.withValues(alpha: 0.18) : context.colors.surface,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(16),
             topRight: const Radius.circular(16),
@@ -263,7 +264,7 @@ class _Bubble extends StatelessWidget {
         child: isUser
             ? Text(msg.text)
             : (msg.text.isEmpty && msg.streaming
-                ? const SizedBox(width: 28, child: Text('…', style: TextStyle(color: AppColors.textMuted)))
+                ? SizedBox(width: 28, child: Text('…', style: TextStyle(color: context.colors.textMuted)))
                 : MarkdownBody(data: msg.text, shrinkWrap: true, softLineBreak: true)),
       ),
     );
@@ -280,26 +281,26 @@ class _DraftPanel extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
+        color: context.colors.surfaceAlt,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+        border: Border.all(color: context.colors.primary.withValues(alpha: 0.3)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Icon(Icons.description_outlined, size: 16, color: AppColors.primary),
+          Icon(Icons.description_outlined, size: 16, color: context.colors.primary),
           const SizedBox(width: 6),
-          const Text('LIVE DRAFT', style: TextStyle(fontSize: 10, letterSpacing: 1, color: AppColors.textMuted)),
+          Text('LIVE DRAFT', style: TextStyle(fontSize: 10, letterSpacing: 1, color: context.colors.textMuted)),
           const Spacer(),
           if (draft.ready)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
-              child: const Text('ready', style: TextStyle(color: AppColors.success, fontSize: 11)),
+              decoration: BoxDecoration(color: context.colors.success.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
+              child: Text('ready', style: TextStyle(color: context.colors.success, fontSize: 11)),
             ),
         ]),
         const SizedBox(height: 6),
         Text(draft.title ?? '(untitled)', style: const TextStyle(fontWeight: FontWeight.w700)),
-        if ((draft.priority ?? '').isNotEmpty) Text(draft.priority!, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+        if ((draft.priority ?? '').isNotEmpty) Text(draft.priority!, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
       ]),
     );
   }

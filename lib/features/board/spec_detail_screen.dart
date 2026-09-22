@@ -1,9 +1,12 @@
+import 'spec_status_control.dart';
+import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/mission_providers.dart';
 import '../../widgets/common.dart';
 
 /// Full-screen spec/ticket detail with a back button. Reached by tapping a spec
@@ -18,12 +21,12 @@ class SpecDetailScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Delete spec?'),
+        backgroundColor: context.colors.surface,
+        title: const AppText('Delete spec?'),
         content: Text('#${ticket.id} · ${ticket.title}\n\nThis permanently removes the spec.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.danger), onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const AppText('Cancel')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: context.colors.danger), onPressed: () => Navigator.pop(ctx, true), child: const AppText('Delete')),
         ],
       ),
     );
@@ -31,7 +34,7 @@ class SpecDetailScreen extends ConsumerWidget {
     final deleted = await ref.read(repoProvider)?.deleteTicket(projectId, ticket.id) ?? false;
     ref.invalidate(ticketsProvider(projectId));
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(deleted ? 'Spec deleted' : 'Delete failed'), backgroundColor: deleted ? null : AppColors.danger));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(deleted ? 'Spec deleted' : 'Delete failed'), backgroundColor: deleted ? null : context.colors.danger));
       if (deleted) Navigator.of(context).pop();
     }
   }
@@ -39,11 +42,12 @@ class SpecDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ticket;
+    final repositories = t.repositoryIds.isEmpty ? null : ref.watch(missionRepositoriesProvider(projectId)).asData?.value;
     return Scaffold(
       appBar: AppBar(
         title: Text('#${t.id}'),
         actions: [
-          IconButton(icon: const Icon(Icons.delete_outline, color: AppColors.danger), tooltip: 'Delete spec', onPressed: () => _delete(context, ref)),
+          IconButton(icon: Icon(Icons.delete_outline, color: context.colors.danger), tooltip: context.tr('Delete spec'), onPressed: () => _delete(context, ref)),
         ],
       ),
       body: ListView(
@@ -52,10 +56,15 @@ class SpecDetailScreen extends ConsumerWidget {
           Text(t.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           Row(children: [
-            StatusPill(t.status),
+            SpecStatusControl(projectId: projectId, ticketId: t.id, status: t.status),
             const SizedBox(width: 8),
-            if (t.priority != null) Text(t.priority!, style: const TextStyle(color: AppColors.textMuted)),
+            if (t.priority != null) Text(t.priority!, style: TextStyle(color: context.colors.textMuted)),
           ]),
+          if (t.repositoryIds.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('REPOSITORY SCOPE', style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+            Wrap(spacing: 6, children: t.repositoryIds.map((id) => Chip(avatar: const Icon(Icons.account_tree_outlined, size: 14), label: Text(repositories?.where((repo) => repo.id == id).firstOrNull?.name ?? id))).toList()),
+          ],
           if (t.labels.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(spacing: 6, runSpacing: 6, children: [for (final l in t.labels) Chip(label: Text(l), visualDensity: VisualDensity.compact)]),

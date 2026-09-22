@@ -1,3 +1,4 @@
+import '../../core/localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,11 +7,11 @@ import '../../core/notifications.dart';
 import '../../data/connection_manager.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
-import '../board/board_screen.dart';
-import '../jobs/jobs_screen.dart';
+import '../../core/theme_preference.dart';
 import '../analytics/analytics_tab.dart';
 import 'right_panel_drawer.dart';
 import 'tablet_project_shell.dart';
+import '../missions/missions_screen.dart';
 
 /// Per-project container: subscribes the live WS link to this project's topics
 /// and invalidates the relevant data providers as events arrive, so every tab
@@ -18,7 +19,11 @@ import 'tablet_project_shell.dart';
 class ProjectShell extends ConsumerStatefulWidget {
   final String projectId;
   final String projectName;
-  const ProjectShell({super.key, required this.projectId, required this.projectName});
+  const ProjectShell({
+    super.key,
+    required this.projectId,
+    required this.projectName,
+  });
 
   @override
   ConsumerState<ProjectShell> createState() => _ProjectShellState();
@@ -32,15 +37,47 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(projectTabProvider.notifier).set(0); // start on Specs
+      if (!mounted) return;
+      ref
+          .read(projectTabProvider.notifier)
+          .set(
+            3,
+          ); // Missions is the primary workspace; legacy tab indices stay stable
       _wireLiveUpdates();
     });
+  }
+
+  @override
+  void didUpdateWidget(ProjectShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.projectId != widget.projectId) {
+      _sub?.cancel();
+      _linkSub?.cancel();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(projectTabProvider.notifier).set(3);
+        _wireLiveUpdates();
+      });
+    }
   }
 
   void _wireLiveUpdates() {
     final mgr = ref.read(connectionManagerProvider);
     if (mgr == null) return;
-    mgr.subscribe({widget.projectId}, {'queue', 'tickets', 'rails', 'phase', 'spending', 'activity', 'alerts', 'chat'});
+    mgr.subscribe(
+      {widget.projectId},
+      {
+        'queue',
+        'tickets',
+        'rails',
+        'phase',
+        'spending',
+        'activity',
+        'alerts',
+        'chat',
+        'missions',
+      },
+    );
     // Re-fetch this project's snapshot on the (re)connect edge — the data
     // fetched at mount can fail before the gateway is reachable after a restart,
     // and the WS only delivers DELTAS, not a fresh snapshot.
@@ -58,7 +95,9 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
       final pid = m['projectId'];
       final type = (m['type'] ?? '').toString();
       // FROZEN: hub.* WS types — desktop gateway v1 wire contract
-      if (pid != null && pid != widget.projectId && !type.startsWith('hub.')) return;
+      if (pid != null && pid != widget.projectId && !type.startsWith('hub.')) {
+        return;
+      }
       if (type == 'queue') {
         ref.invalidate(queueProvider(widget.projectId));
         ref.invalidate(jobsProvider(widget.projectId));
@@ -71,8 +110,11 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
           final status = (m['status'] ?? '').toString();
           final ok = status == 'completed';
           NotificationService.instance.jobOutcome(
-            title: ok ? '✅ Rail finished' : '⚠️ Rail ${status.isEmpty ? 'ended' : status}',
-            body: '${widget.projectName} · job ${(m['jobId'] ?? '').toString()}',
+            title: ok
+                ? '✅ Rail finished'
+                : '⚠️ Rail ${status.isEmpty ? 'ended' : status}',
+            body:
+                '${widget.projectName} · job ${(m['jobId'] ?? '').toString()}',
           );
         }
       } else if (type.startsWith('loop.run_')) {
@@ -86,8 +128,11 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
           final status = (m['status'] ?? '').toString();
           final ok = status == 'success' || status == 'max-iterations';
           NotificationService.instance.jobOutcome(
-            title: ok ? '✅ Loop finished' : '⚠️ Loop ${status.isEmpty ? 'ended' : status}',
-            body: '${widget.projectName} · ${(m['loopRunId'] ?? '').toString()}',
+            title: ok
+                ? '✅ Loop finished'
+                : '⚠️ Loop ${status.isEmpty ? 'ended' : status}',
+            body:
+                '${widget.projectName} · ${(m['loopRunId'] ?? '').toString()}',
           );
         }
       } else if (type == 'spending.invalidated') {
@@ -105,48 +150,98 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
 
   @override
   Widget build(BuildContext context) {
-    // The live WS wiring above is layout-agnostic and shared. Only the visible
-    // shell forks: iPad/tablet gets the two-zone desktop-like canvas; phone
-    // keeps its bottom-tab layout (well-honed) and gains the same options panel
-    // as a swipe-in endDrawer, adapted to the phone's navigation.
-    if (Breakpoints.isTablet(context)) {
-      return TabletProjectShell(projectId: widget.projectId, projectName: widget.projectName);
-    }
-    return _phoneShell(context);
-  }
-
-  Widget _phoneShell(BuildContext context) {
-    final tabs = [
-      BoardScreen(projectId: widget.projectId, projectName: widget.projectName),
-      JobsScreen(projectId: widget.projectId),
-      AnalyticsTab(projectId: widget.projectId),
-    ];
-    final index = ref.watch(projectTabProvider);
+    final tab = ref.watch(projectTabProvider).clamp(0, 3);
+    final selected = tab == 3
+        ? 0
+        : tab == 2
+        ? 2
+        : 1;
+    void navigate(int value) =>
+        ref.read(projectTabProvider.notifier).set(const [3, 0, 2][value]);
+    final tablet = Breakpoints.isTablet(context);
+    final workspace = IndexedStack(
+      index: selected,
+      children: [
+        MissionsScreen(
+          projectId: widget.projectId,
+          projectName: widget.projectName,
+        ),
+        TabletProjectShell(
+          projectId: widget.projectId,
+          projectName: widget.projectName,
+          embedded: true,
+        ),
+        AnalyticsTab(projectId: widget.projectId),
+      ],
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.projectName),
         actions: [
           const LinkPill(),
+          const ThemeToggle(),
           Builder(
             builder: (ctx) => IconButton(
-              tooltip: 'Project options',
+              tooltip: context.tr('Project options'),
               icon: const Icon(Icons.menu_open),
               onPressed: () => Scaffold.of(ctx).openEndDrawer(),
             ),
           ),
         ],
       ),
-      endDrawer: RightPanelDrawer(projectId: widget.projectId, projectName: widget.projectName, isTablet: false),
-      body: IndexedStack(index: index, children: tabs),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index.clamp(0, 2),
-        onDestinationSelected: (i) => ref.read(projectTabProvider.notifier).set(i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment), label: 'Specs'),
-          NavigationDestination(icon: Icon(Icons.play_circle_outline), selectedIcon: Icon(Icons.play_circle), label: 'Rails'),
-          NavigationDestination(icon: Icon(Icons.insights_outlined), selectedIcon: Icon(Icons.insights), label: 'Analytics'),
+      endDrawer: RightPanelDrawer(
+        projectId: widget.projectId,
+        projectName: widget.projectName,
+        isTablet: tablet,
+      ),
+      body: Row(
+        children: [
+          if (tablet)
+            NavigationRail(
+              selectedIndex: selected,
+              onDestinationSelected: navigate,
+              labelType: NavigationRailLabelType.all,
+              destinations: [
+                NavigationRailDestination(
+                  icon: Icon(Icons.chat_bubble_outline),
+                  label: AppText('Missions'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.view_kanban_outlined),
+                  label: AppText('Board'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.insights_outlined),
+                  label: AppText('Analytics'),
+                ),
+              ],
+            ),
+          if (tablet) const VerticalDivider(width: 1),
+          Expanded(key: const ValueKey('workspace'), child: workspace),
         ],
       ),
+      bottomNavigationBar: tablet
+          ? null
+          : NavigationBar(
+              selectedIndex: selected,
+              onDestinationSelected: navigate,
+              destinations: [
+                NavigationDestination(
+                  icon: Icon(Icons.chat_bubble_outline),
+                  selectedIcon: Icon(Icons.chat_bubble),
+                  label: context.tr('Missions'),
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.view_kanban_outlined),
+                  selectedIcon: Icon(Icons.view_kanban),
+                  label: context.tr('Board'),
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.insights_outlined),
+                  label: context.tr('Analytics'),
+                ),
+              ],
+            ),
     );
   }
 }

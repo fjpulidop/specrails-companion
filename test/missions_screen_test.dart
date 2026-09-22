@@ -1,0 +1,368 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/mission_models.dart';
+import 'package:specrails_companion/data/mission_providers.dart';
+import 'package:specrails_companion/data/mission_repository.dart';
+import 'package:specrails_companion/data/rpc_channel.dart';
+import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/data/connection_manager.dart';
+import 'package:specrails_companion/data/webrtc_transport.dart';
+import 'connection_manager_test.dart' show FakeTransport;
+import 'package:specrails_companion/features/missions/missions_screen.dart';
+
+class _Repository extends MissionRepository {
+  _Repository() : super(RpcChannel((_) {}));
+  MobileCapabilities caps = const MobileCapabilities(
+    version: 2,
+    missions: true,
+    control: true,
+    repositories: true,
+    processes: true,
+  );
+  final sends = <({String text, String id, String mode})>[];
+  final delayed = <String, Completer<MissionSnapshot>>{};
+  bool longTranscript = false;
+  bool failSend = false, failEdit = false, failProcesses = false;
+  String? steered, removed;
+  String? createdProvider, createdModel;
+  @override
+  Future<Map<String, dynamic>> models(String provider) async => {
+    'models': [{'value': '$provider-custom', 'label': 'Current model'}],
+  };
+  @override
+  Future<String> create(String pid, {required String provider, String? model, int tier = 0}) async {
+    createdProvider = provider; createdModel = model; return 'a';
+  }
+
+  int snapshotCalls = 0;
+  bool denied = false;
+  @override
+  Future<MobileCapabilities> capabilities() async => caps;
+  @override
+  Future<List<Mission>> missions(String pid) async => const [
+    Mission(id: 'a', title: 'Mission A', running: true),
+    Mission(id: 'b', title: 'Mission B'),
+  ];
+  @override
+  Future<List<ProjectRepositoryInfo>> repositories(String pid) async => const [
+    ProjectRepositoryInfo(id: 'web', name: 'Storefront'),
+    ProjectRepositoryInfo(id: 'api', name: 'Checkout API'),
+  ];
+  @override
+  Future<MissionSnapshot> snapshot(String pid, String cid) async {
+    snapshotCalls++;
+    if (denied) {
+      throw MissionRequestException(
+        403,
+        'Missions require all-projects access',
+      );
+    }
+    if (delayed[cid] case final pending?) return pending.future;
+    return value(cid);
+  }
+
+  MissionSnapshot value(String cid) => MissionSnapshot(
+    mission: Mission(id: cid, title: 'Mission ${cid.toUpperCase()}'),
+    running: true,
+    messages: [
+      if (longTranscript) ...List.generate(20, (i) => MissionMessage(id: 'history-$i', role: 'assistant', content: 'History message $i')),
+      MissionMessage(
+        id: 'm-$cid',
+        role: 'assistant',
+        content: 'Answer for $cid',
+      ),
+    ],
+    pending: const [PendingMissionMessage(id: 'q', text: 'Queued revision')],
+  );
+  @override
+  Future<List<MissionProcess>> processes(String pid, String cid) async {
+    if (failProcesses) throw Exception('Logs unavailable');
+    return [];
+  }
+
+  @override
+  Future<void> send(
+    String pid,
+    String cid,
+    String text,
+    String queueId, {
+    String mode = 'queue',
+  }) async {
+    sends.add((text: text, id: queueId, mode: mode));
+    if (failSend) throw Exception('Response timed out');
+  }
+
+  @override
+  Future<void> edit(String pid, String cid, String id, String text) async {
+    if (failEdit) throw Exception('Already entered the provider');
+  }
+
+  @override
+  Future<void> steer(String pid, String cid, String id) async {
+    steered = id;
+  }
+
+  @override
+  Future<void> remove(String pid, String cid, String id) async {
+    removed = id;
+  }
+}
+
+Widget app(MissionRepository repository, {String pid = 'p'}) => ProviderScope(
+  overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+  child: MaterialApp(
+    theme: buildAppTheme(),
+    home: Scaffold(
+      body: MissionsScreen(projectId: pid, projectName: 'Checkout'),
+    ),
+  ),
+);
+Future<void> size(WidgetTester tester, Size value) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = value;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 100));
+}
+
+void main() {
+  testWidgets('sending follows the latest message without pulling readers down later', (tester) async {
+    await size(tester, const Size(390, 844));
+    final repository = _Repository()..longTranscript = true;
+    await tester.pumpWidget(app(repository)); await settle(tester);
+    await tester.tap(find.text('Mission A')); await settle(tester);
+    final list = find.byKey(const ValueKey('mission-conversation'));
+    final controller = tester.widget<ListView>(list).controller!;
+    expect(controller.offset, 0);
+    await tester.enterText(find.byType(TextField).first, 'Next step');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Queue message'));
+    await tester.pumpAndSettle();
+    expect(controller.position.extentAfter, lessThan(2));
+    await tester.drag(list, const Offset(0, 350)); await tester.pumpAndSettle();
+    final offset = controller.offset;
+    expect(controller.position.extentAfter, greaterThan(80));
+    await tester.enterText(find.byType(TextField).first, 'Draft'); await settle(tester);
+    expect(controller.offset, closeTo(offset, 1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('new mission selects a model from the Desktop catalog', (tester) async {
+    await size(tester, const Size(390, 844));
+    final repository = _Repository();
+    await tester.pumpWidget(app(repository));
+    await settle(tester);
+    await tester.tap(find.text('New mission'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Provider default'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Current model').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(repository.createdProvider, 'claude');
+    expect(repository.createdModel, 'claude-custom');
+    expect(find.text('Answer for a'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'phone shows repository context and queues retries with one stable input identity',
+    (tester) async {
+      await size(tester, const Size(390, 844));
+      final repository = _Repository()..failSend = true;
+      await tester.pumpWidget(app(repository));
+      await settle(tester);
+      expect(find.text('2 repositories · one shared backlog'), findsOneWidget);
+      await tester.tap(find.text('Mission A'));
+      await settle(tester);
+      expect(find.text('Storefront'), findsOneWidget);
+      expect(find.text('Checkout API'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('mission-composer')),
+        'Implement #17',
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Queue message'));
+      await settle(tester);
+      expect(find.textContaining('Response timed out'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('mission-composer')))
+            .controller!
+            .text,
+        'Implement #17',
+      );
+      repository.failSend = false;
+      await tester.tap(find.byTooltip('Queue message'));
+      await settle(tester);
+      expect(repository.sends, hasLength(2));
+      expect(repository.sends[0].id, repository.sends[1].id);
+      expect(repository.sends.last.mode, 'queue');
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('mission-composer')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'tablet ignores a late snapshot after switching missions and retains conversation if logs fail',
+    (tester) async {
+      await size(tester, const Size(1280, 900));
+      final repository = _Repository()..failProcesses = true;
+      final slow = Completer<MissionSnapshot>();
+      repository.delayed['a'] = slow;
+      await tester.pumpWidget(app(repository));
+      await settle(tester);
+      await tester.tap(find.text('Mission A'));
+      await settle(tester);
+      await tester.tap(find.text('Mission B'));
+      await settle(tester);
+      expect(find.text('Answer for b'), findsOneWidget);
+      slow.complete(repository.value('a'));
+      await settle(tester);
+      expect(find.text('Answer for a'), findsNothing);
+      expect(find.text('Answer for b'), findsOneWidget);
+      expect(
+        find.textContaining('Process history could not refresh'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'queue edit conflict preserves the revision as a draft, then steer/remove use queue ID',
+    (tester) async {
+      await size(tester, const Size(1280, 900));
+      final repository = _Repository()..failEdit = true;
+      await tester.pumpWidget(app(repository));
+      await settle(tester);
+      await tester.tap(find.text('Mission A'));
+      await settle(tester);
+      await tester.tap(find.text('Edit'));
+      await settle(tester);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Preserve this revision',
+      );
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('mission-composer')))
+            .controller!
+            .text,
+        'Preserve this revision',
+      );
+      expect(
+        find.textContaining('Already entered the provider'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Steer now'));
+      await settle(tester);
+      expect(repository.steered, 'q');
+      await tester.tap(find.byTooltip('Remove queued message'));
+      await settle(tester);
+      expect(repository.removed, 'q');
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'restricted grants explain unavailable missions and render no transcript or composer',
+    (tester) async {
+      final repository = _Repository()
+        ..caps = const MobileCapabilities(
+          reason:
+              'Missions require an all-projects device grant. Specs and Rails remain available.',
+        );
+      await tester.pumpWidget(app(repository));
+      await settle(tester);
+      expect(find.textContaining('all-projects'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(repository.snapshotCalls, 0);
+    },
+  );
+  testWidgets(
+    'reconnect obtains an authoritative snapshot and a revoked grant erases visible mission data',
+    (tester) async {
+      await size(tester, const Size(1280, 900));
+      final repository = _Repository(),
+          manager = ConnectionManager(),
+          transport = FakeTransport();
+      manager.adopt(transport);
+      addTearDown(manager.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            missionRepositoryProvider.overrideWithValue(repository),
+            connectionManagerProvider.overrideWithValue(manager),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: const Scaffold(
+              body: MissionsScreen(projectId: 'p', projectName: 'Checkout'),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Mission A'));
+      await settle(tester);
+      final before = repository.snapshotCalls;
+      transport.emitState(PeerState.closed);
+      await settle(tester);
+      expect(find.textContaining('Disconnected'), findsOneWidget);
+      transport.emitState(PeerState.connected);
+      await settle(tester);
+      expect(repository.snapshotCalls, greaterThan(before));
+      expect(find.text('Answer for a'), findsOneWidget);
+      repository.denied = true;
+      transport.emit({
+        'type': 'mission.updated',
+        'projectId': 'p',
+        'conversationId': 'a',
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(find.text('Answer for a'), findsNothing);
+      expect(find.byKey(const ValueKey('mission-composer')), findsNothing);
+      expect(find.textContaining('all-projects access'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('demo renders real phone mission view without enabling control', (
+    tester,
+  ) async {
+    await size(tester, const Size(390, 844));
+    await tester.pumpWidget(app(DemoMissionRepository()));
+    await settle(tester);
+    await tester.tap(find.text('Checkout across web and API'));
+    await settle(tester);
+    expect(find.textContaining('Demo · observation only'), findsOneWidget);
+    final composer = tester.widget<TextField>(
+      find.byKey(const ValueKey('mission-composer')),
+    );
+    expect(composer.enabled, isFalse);
+    expect(find.text('read'), findsNothing);
+    expect(find.byTooltip('Message read'), findsOneWidget);
+    expect(find.text('In progress'), findsOneWidget);
+    expect(find.text('Checkout API · Ready for review'), findsOneWidget);
+    expect(find.textContaining('on_review'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}

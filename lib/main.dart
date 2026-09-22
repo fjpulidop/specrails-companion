@@ -1,6 +1,12 @@
+import 'dart:async';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'core/localization.dart';
+import 'core/site_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme.dart';
+import 'core/theme_preference.dart';
+import 'core/theme_store.dart';
 import 'core/notifications.dart';
 import 'data/prefs_cache.dart';
 import 'data/providers.dart';
@@ -15,11 +21,26 @@ Future<void> main() async {
   RpcReadCache? cache;
   try {
     cache = await PrefsCache.create();
-  } catch (_) {/* ignore */}
-  runApp(ProviderScope(
-    overrides: [if (cache != null) rpcCacheProvider.overrideWithValue(cache)],
-    child: const CompanionApp(),
-  ));
+  } catch (_) {
+    /* ignore */
+  }
+  ThemeMode initialTheme = ThemeMode.system;
+  try {
+    initialTheme = parseThemeMode(await readThemePreference());
+  } catch (_) {}
+  String? savedLanguage;
+  try { savedLanguage = await readSitePreference(languageKey); } catch (_) {}
+  final language = resolveLanguage(savedLanguage, WidgetsBinding.instance.platformDispatcher.locales);
+  runApp(
+    ProviderScope(
+      overrides: [
+        initialThemeModeProvider.overrideWithValue(initialTheme),
+        initialLanguageProvider.overrideWithValue(language),
+        if (cache != null) rpcCacheProvider.overrideWithValue(cache),
+      ],
+      child: const CompanionApp(),
+    ),
+  );
 }
 
 class CompanionApp extends ConsumerStatefulWidget {
@@ -30,33 +51,50 @@ class CompanionApp extends ConsumerStatefulWidget {
 
 class _CompanionAppState extends ConsumerState<CompanionApp> {
   late final AppLifecycleListener _lifecycle;
+  StreamSubscription<void>? _preferences;
+  Future<void> _syncPreferences() async {
+    try {
+      final theme = await readThemePreference();
+      final language = await readSitePreference(languageKey);
+      if (!mounted) return;
+      ref.read(themeModeProvider.notifier).sync(parseThemeMode(theme));
+      ref.read(languageProvider.notifier).sync(resolveLanguage(language, WidgetsBinding.instance.platformDispatcher.locales));
+    } catch (_) {}
+  }
 
   @override
   void initState() {
     super.initState();
-    // iOS suspends LAN sockets in the background; when the user returns, force an
-    // immediate reconnect instead of waiting out the WS backoff timer. This is
-    // the missing caller for ConnectionManager.kick() — without it a phone that
-    // was backgrounded across a desktop restart never re-attempts promptly.
+    _preferences = sitePreferenceChanges().listen((_) => _syncPreferences());
+    // Pause retries while hidden; verify the live channel on foreground return.
     _lifecycle = AppLifecycleListener(
       // On resume (e.g. back from background), silently re-establish the live
       // link via the signaling mailbox.
-      onResume: () => ref.read(desktopProvider.notifier).tryReconnect().ignore(),
+      onResume: () { _syncPreferences(); ref.read(reconnectControllerProvider)?.resume(); },
+      onHide: () => ref.read(reconnectControllerProvider)?.suspend(),
+      onPause: () => ref.read(reconnectControllerProvider)?.suspend(),
     );
   }
 
   @override
   void dispose() {
+    _preferences?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(reconnectControllerProvider);
     return MaterialApp(
-      title: 'Specrails',
+      title: 'Specrails Companion',
+      locale: Locale(ref.watch(languageProvider)),
+      supportedLocales: languageNames.keys.map(Locale.new).toList(),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
+      theme: buildAppTheme(brightness: Brightness.light),
+      darkTheme: buildAppTheme(),
+      themeMode: ref.watch(themeModeProvider),
       // Splash (desktop loading animation) → Welcome (Pairing | Demo) / Home.
       home: const SplashGate(),
     );

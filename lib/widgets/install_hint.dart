@@ -47,17 +47,17 @@ class _InstallHintState extends State<InstallHint> {
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
       padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.10),
+        color: context.colors.primary.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
+        border: Border.all(color: context.colors.primary.withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.add_to_home_screen_rounded, color: AppColors.primary, size: 22),
+          Icon(Icons.add_to_home_screen_rounded, color: context.colors.primary, size: 22),
           const SizedBox(width: 12),
           Expanded(child: Text(text, style: const TextStyle(fontSize: 13, height: 1.35))),
           IconButton(
-            icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.textMuted),
+            icon: Icon(Icons.close_rounded, size: 18, color: context.colors.textMuted),
             visualDensity: VisualDensity.compact,
             tooltip: 'Dismiss',
             onPressed: _dismiss,

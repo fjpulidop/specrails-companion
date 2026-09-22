@@ -1,3 +1,4 @@
+import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
@@ -89,14 +90,14 @@ class _RailTile extends ConsumerWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(railLabel(rail, index), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text('$label · $engine${running ? ' · $status$iterationSuffix' : ''}', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                  Text('$label · $engine${running ? ' · $status$iterationSuffix' : ''}', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
                 ]),
               ),
               running
                   ? OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.danger)),
+                      style: OutlinedButton.styleFrom(foregroundColor: context.colors.danger, side: BorderSide(color: context.colors.danger)),
                       icon: const Icon(Icons.stop, size: 18),
-                      label: const Text('Cancel'),
+                      label: const AppText('Cancel'),
                       onPressed: () async {
                         if (demoGuard(context, ref)) return;
                         await ref.read(repoProvider)?.stopRail(projectId, index);
@@ -110,7 +111,7 @@ class _RailTile extends ConsumerWidget {
             ]),
             const SizedBox(height: 10),
             if (ticketIds.isEmpty)
-              const Text('No specs assigned — add one from Specs → Move to Rail', style: TextStyle(fontSize: 12, color: AppColors.textMuted))
+              Text('No specs assigned — add one from Specs → Move to Rail', style: TextStyle(fontSize: 12, color: context.colors.textMuted))
             else
               Wrap(spacing: 6, runSpacing: 6, children: [for (final id in ticketIds) SpecChip(id: id)]),
           ]),
@@ -122,7 +123,7 @@ class _RailTile extends ConsumerWidget {
   void _openDetail(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.surface,
       isScrollControlled: true,
       builder: (ctx) => _RailDetailSheet(projectId: projectId, railIndex: index),
     );
@@ -167,7 +168,7 @@ class _RailDetailSheet extends ConsumerWidget {
             final picked = await showDialog<String>(
               context: ctx,
               builder: (dctx) => AlertDialog(
-                backgroundColor: AppColors.surface,
+                backgroundColor: context.colors.surface,
                 title: const Text('Rename rail'),
                 content: TextField(
                   controller: controller,
@@ -177,8 +178,8 @@ class _RailDetailSheet extends ConsumerWidget {
                   onSubmitted: (v) => Navigator.pop(dctx, v),
                 ),
                 actions: [
-                  TextButton(onPressed: () => Navigator.pop(dctx), child: const Text('Cancel')),
-                  FilledButton(onPressed: () => Navigator.pop(dctx, controller.text), child: const Text('Save')),
+                  TextButton(onPressed: () => Navigator.pop(dctx), child: const AppText('Cancel')),
+                  FilledButton(onPressed: () => Navigator.pop(dctx, controller.text), child: const AppText('Save')),
                 ],
               ),
             );
@@ -198,13 +199,13 @@ class _RailDetailSheet extends ConsumerWidget {
             if (demoGuard(ctx, ref)) return;
             final picked = await showModalBottomSheet<String>(
               context: ctx,
-              backgroundColor: AppColors.surface,
+              backgroundColor: context.colors.surface,
               builder: (bctx) => SafeArea(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Padding(padding: EdgeInsets.all(16), child: Text('AI engine for this rail', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-                  ListTile(title: const Text('Project default'), trailing: engine == null ? const Icon(Icons.check, color: AppColors.primary) : null, onTap: () => Navigator.pop(bctx, '__default__')),
+                  ListTile(title: const Text('Project default'), trailing: engine == null ? Icon(Icons.check, color: context.colors.primary) : null, onTap: () => Navigator.pop(bctx, '__default__')),
                   for (final p in providers)
-                    ListTile(title: Text(p == 'claude' ? 'Claude' : (p == 'codex' ? 'Codex' : p)), trailing: engine == p ? const Icon(Icons.check, color: AppColors.primary) : null, onTap: () => Navigator.pop(bctx, p)),
+                    ListTile(title: Text(p == 'claude' ? 'Claude' : (p == 'codex' ? 'Codex' : p)), trailing: engine == p ? Icon(Icons.check, color: context.colors.primary) : null, onTap: () => Navigator.pop(bctx, p)),
                 ]),
               ),
             );
@@ -219,27 +220,27 @@ class _RailDetailSheet extends ConsumerWidget {
                 Expanded(child: Text(railLabel(rail, railIndex), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
                 IconButton(
                   tooltip: 'Rename rail',
-                  icon: const Icon(Icons.edit_outlined, size: 20, color: AppColors.textMuted),
+                  icon: Icon(Icons.edit_outlined, size: 20, color: context.colors.textMuted),
                   onPressed: rename,
                 ),
               ]),
               const SizedBox(height: 4),
-              Text('Mode: $mode${running ? ' · $status' : ''}', style: const TextStyle(color: AppColors.textMuted)),
+              Text('Mode: $mode${running ? ' · $status' : ''}', style: TextStyle(color: context.colors.textMuted)),
               const SizedBox(height: 12),
               Row(children: [
-                const Icon(Icons.smart_toy_outlined, size: 16, color: AppColors.primary),
+                Icon(Icons.smart_toy_outlined, size: 16, color: context.colors.primary),
                 const SizedBox(width: 6),
-                const Text('Engine: ', style: TextStyle(color: AppColors.textMuted)),
+                Text('Engine: ', style: TextStyle(color: context.colors.textMuted)),
                 Text(engine == null ? 'project default' : (engine == 'claude' ? 'Claude' : (engine == 'codex' ? 'Codex' : engine)), style: const TextStyle(fontWeight: FontWeight.w600)),
                 const Spacer(),
                 if (providers.length > 1 && !running)
                   TextButton.icon(icon: const Icon(Icons.edit, size: 15), label: const Text('Change'), onPressed: changeEngine),
               ]),
               const Divider(height: 28),
-              Text('ASSIGNED SPECS (${ticketIds.length})', style: const TextStyle(fontSize: 11, letterSpacing: 1, color: AppColors.textMuted)),
+              Text('ASSIGNED SPECS (${ticketIds.length})', style: TextStyle(fontSize: 11, letterSpacing: 1, color: context.colors.textMuted)),
               const SizedBox(height: 6),
               if (ticketIds.isEmpty)
-                const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No specs on this rail yet. Open a spec → Move to Rail.', style: TextStyle(color: AppColors.textMuted)))
+                Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No specs on this rail yet. Open a spec → Move to Rail.', style: TextStyle(color: context.colors.textMuted)))
               else
                 for (final id in ticketIds)
                   Row(children: [
@@ -255,14 +256,14 @@ class _RailDetailSheet extends ConsumerWidget {
                             SpecChip(id: id),
                             const SizedBox(width: 8),
                             Expanded(child: Text(ticketById[id]?.title ?? 'spec #$id', maxLines: 2, overflow: TextOverflow.ellipsis)),
-                            if (ticketById[id] != null) const Icon(Icons.chevron_right, size: 18, color: AppColors.textMuted),
+                            if (ticketById[id] != null) Icon(Icons.chevron_right, size: 18, color: context.colors.textMuted),
                           ]),
                         ),
                       ),
                     ),
                     IconButton(
                       tooltip: 'Remove from rail',
-                      icon: const Icon(Icons.remove_circle_outline, size: 20, color: AppColors.textMuted),
+                      icon: Icon(Icons.remove_circle_outline, size: 20, color: context.colors.textMuted),
                       onPressed: running ? null : () => remove(id),
                     ),
                   ]),
@@ -294,13 +295,13 @@ class _RailDetailSheet extends ConsumerWidget {
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(10)),
+                    decoration: BoxDecoration(color: context.colors.surface, borderRadius: BorderRadius.circular(10)),
                     child: Row(children: [
                       const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                       const SizedBox(width: 10),
                       Expanded(child: Text(
                         iteration is num ? 'Loop running · iteration ${iteration.toInt()}' : 'Loop running…',
-                        style: const TextStyle(color: AppColors.textMuted),
+                        style: TextStyle(color: context.colors.textMuted),
                       )),
                     ]),
                   ),
@@ -308,7 +309,7 @@ class _RailDetailSheet extends ConsumerWidget {
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.danger)),
+                    style: OutlinedButton.styleFrom(foregroundColor: context.colors.danger, side: BorderSide(color: context.colors.danger)),
                     icon: const Icon(Icons.stop),
                     onPressed: () async {
                       if (demoGuard(ctx, ref)) return;
@@ -316,7 +317,7 @@ class _RailDetailSheet extends ConsumerWidget {
                       await ref.read(repoProvider)?.stopRail(projectId, railIndex);
                       ref.invalidate(railsProvider(projectId));
                     },
-                    label: const Text('Cancel'),
+                    label: const AppText('Cancel'),
                   ),
                 ),
               ],
@@ -345,7 +346,7 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
   // Picked value: a bare mode, or `loop:<id>` for a custom loop.
   final picked = await showModalBottomSheet<String>(
     context: context,
-    backgroundColor: AppColors.surface,
+    backgroundColor: context.colors.surface,
     builder: (ctx) => SafeArea(
       child: ListView(shrinkWrap: true, children: [
         const Padding(padding: EdgeInsets.all(16), child: Text('Launch', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
@@ -354,15 +355,15 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
           ListTile(
             leading: const Icon(Icons.bolt_outlined, size: 20),
             title: Text(label),
-            subtitle: value == 'ultracode' ? const Text('Higher cost — deep multi-agent pipeline', style: TextStyle(fontSize: 12, color: AppColors.warning)) : null,
+            subtitle: value == 'ultracode' ? Text('Higher cost — deep multi-agent pipeline', style: TextStyle(fontSize: 12, color: context.colors.warning)) : null,
             onTap: () => Navigator.pop(ctx, value),
           ),
         if (customLoops.isNotEmpty) ...[
           const Divider(),
-          const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 4), child: Text('CUSTOM LOOPS', style: TextStyle(fontSize: 11, letterSpacing: 1, color: AppColors.textMuted))),
+          Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 4), child: Text('CUSTOM LOOPS', style: TextStyle(fontSize: 11, letterSpacing: 1, color: context.colors.textMuted))),
           for (final loop in customLoops)
             ListTile(
-              leading: const Icon(Icons.all_inclusive, size: 20, color: AppColors.primary),
+              leading: Icon(Icons.all_inclusive, size: 20, color: context.colors.primary),
               title: Text((loop['name'] ?? 'Loop').toString()),
               onTap: () => Navigator.pop(ctx, 'loop:${loop['id']}'),
             ),
@@ -382,7 +383,7 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     // Ultracode is the one mode with a single per-launch model (haiku/sonnet/opus).
     model = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.surface,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Padding(padding: EdgeInsets.all(16), child: Text('Ultracode model', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
@@ -412,11 +413,11 @@ class SpecChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.16),
+          color: context.colors.primary.withValues(alpha: 0.16),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+          border: Border.all(color: context.colors.primary.withValues(alpha: 0.4)),
         ),
-        child: Text('#$id', style: const TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.w600)),
+        child: Text('#$id', style: TextStyle(color: context.colors.primary, fontSize: 12, fontWeight: FontWeight.w600)),
       );
 }
 
@@ -426,6 +427,6 @@ class _RailsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
-        child: Text(label.toUpperCase(), style: const TextStyle(color: AppColors.textMuted, fontSize: 12, letterSpacing: 1, fontWeight: FontWeight.w700)),
+        child: Text(label.toUpperCase(), style: TextStyle(color: context.colors.textMuted, fontSize: 12, letterSpacing: 1, fontWeight: FontWeight.w700)),
       );
 }

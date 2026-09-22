@@ -1,74 +1,116 @@
 import 'package:flutter/material.dart';
 
-/// The desktop app's `specrails` theme (the default), faithfully ported: near-black
-/// background with a saturated-cyan primary. Single source of colour truth.
-class AppColors {
-  static const background = Color(0xFF07070E); // near-black #06060c
-  static const surface = Color(0xFF0E0E1B); // card
-  static const surfaceAlt = Color(0xFF141524); // elevated surface
-  static const backgroundDeep = Color(0xFF030307);
-  static const primary = Color(0xFF00C6E0); // saturated cyan
-  static const secondary = Color(0xFFAD72CA); // violet
-  static const info = Color(0xFF1DD3FC); // electric cyan
-  static const success = Color(0xFF1BDA81); // emerald
-  static const warning = Color(0xFFF6BB31); // amber
-  static const danger = Color(0xFFE85530);
-  static const highlight = Color(0xFF7D6CEA); // indigo
-  static const textPrimary = Color(0xFFF0F0F5);
-  static const textMuted = Color(0xFF9292AB);
+/// Role-based tokens shared with specrails.dev. Every widget resolves its
+/// palette through Theme, including overlays and independently mounted screens.
+class AppPalette {
+  final bool light;
+  const AppPalette(this.light);
+  Color get background =>
+      light ? const Color(0xFFFCFCFD) : const Color(0xFF06070E);
+  Color get surface => light ? Colors.white : const Color(0xFF0C0E18);
+  Color get surfaceAlt =>
+      light ? const Color(0xFFF2F4F7) : const Color(0xFF151929);
+  Color get backgroundDeep =>
+      light ? const Color(0xFFF2F4F7) : const Color(0xFF06070E);
+  Color get primary =>
+      light ? const Color(0xFF047D95) : const Color(0xFF25CAE4);
+  Color get secondary =>
+      light ? const Color(0xFF7132BC) : const Color(0xFFA578D9);
+  Color get highlight => secondary;
+  Color get info => primary;
+  Color get success =>
+      light ? const Color(0xFF178249) : const Color(0xFF29BC73);
+  Color get warning =>
+      light ? const Color(0xFFBA7008) : const Color(0xFFF6AA23);
+  Color get danger => light ? const Color(0xFFC11F1F) : const Color(0xFFE14747);
+  Color get textPrimary =>
+      light ? const Color(0xFF181B25) : const Color(0xFFEFEFF6);
+  Color get textMuted =>
+      light ? const Color(0xFF575B6B) : const Color(0xFF9B9BAC);
+  Color get border => light ? const Color(0xFFD6D8E1) : const Color(0xFF212432);
 }
 
-ThemeData buildAppTheme() {
-  final base = ThemeData.dark(useMaterial3: true);
+extension CompanionPalette on BuildContext {
+  AppPalette get colors =>
+      AppPalette(Theme.of(this).brightness == Brightness.light);
+}
+
+ThemeData buildAppTheme({Brightness brightness = Brightness.dark}) {
+  final c = AppPalette(brightness == Brightness.light);
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: c.primary,
+        brightness: brightness,
+      ).copyWith(
+        primary: c.primary,
+        secondary: c.secondary,
+        surface: c.surface,
+        onSurface: c.textPrimary,
+        onSurfaceVariant: c.textMuted,
+        error: c.danger,
+        onPrimary: c.light ? Colors.white : c.background,
+        outline: c.border,
+        surfaceContainerHighest: c.surfaceAlt,
+      );
+  final base = ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    brightness: brightness,
+  );
   return base.copyWith(
-    scaffoldBackgroundColor: AppColors.background,
-    colorScheme: const ColorScheme.dark(
-      surface: AppColors.surface,
-      primary: AppColors.primary,
-      secondary: AppColors.highlight,
-      error: AppColors.danger,
-      onPrimary: Color(0xFF1A1B26),
-      onSurface: AppColors.textPrimary,
-    ),
-    cardTheme: const CardThemeData(
-      color: AppColors.surface,
+    scaffoldBackgroundColor: c.background,
+    cardTheme: CardThemeData(
+      color: c.surface,
       elevation: 0,
-      margin: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: c.border),
+      ),
     ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.background,
-      foregroundColor: AppColors.textPrimary,
+    appBarTheme: AppBarTheme(
+      backgroundColor: c.background,
+      foregroundColor: c.textPrimary,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
       centerTitle: false,
     ),
     textTheme: base.textTheme.apply(
-      bodyColor: AppColors.textPrimary,
-      displayColor: AppColors.textPrimary,
+      bodyColor: c.textPrimary,
+      displayColor: c.textPrimary,
     ),
-    dividerColor: AppColors.surfaceAlt,
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.primary),
+    dividerColor: c.border,
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: c.surfaceAlt,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: c.border),
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: c.surface,
+      indicatorColor: c.primary.withValues(alpha: .12),
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: c.background,
+      indicatorColor: c.primary.withValues(alpha: .12),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: c.surface,
+      surfaceTintColor: Colors.transparent,
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: c.primary),
   );
 }
 
-/// Status → colour, shared across job/ticket chips.
-Color statusColor(String status) {
-  switch (status) {
-    case 'completed':
-    case 'done':
-      return AppColors.success;
-    case 'running':
-    case 'in_progress':
-      return AppColors.info;
-    case 'failed':
-      return AppColors.danger;
-    case 'queued':
-    case 'todo':
-      return AppColors.textMuted;
-    case 'canceled':
-    case 'cancelled':
-      return AppColors.warning;
-    default:
-      return AppColors.textMuted;
-  }
+Color statusColor(BuildContext context, String status) {
+  final c = context.colors;
+  return switch (status) {
+    'completed' || 'done' => c.success,
+    'running' || 'in_progress' => c.info,
+    'failed' => c.danger,
+    'canceled' || 'cancelled' => c.warning,
+    _ => c.textMuted,
+  };
 }

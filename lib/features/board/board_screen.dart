@@ -1,3 +1,4 @@
+import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../widgets/common.dart';
@@ -25,7 +26,7 @@ class BoardScreen extends ConsumerWidget {
           ));
         },
         icon: const Icon(Icons.add),
-        label: const Text('Add spec'),
+        label: const AppText('Add spec'),
       ),
     );
   }

@@ -103,7 +103,7 @@ class _BubblePopGameState extends State<BubblePopGame> {
   @override
   Widget build(BuildContext context) {
     return Column(children: [
-      _scoreBar(_score, _best, 'Pop cyan · avoid red ✕'),
+      _scoreBar(context, _score, _best, 'Pop cyan · avoid red ✕'),
       Expanded(
         child: LayoutBuilder(
           builder: (context, c) => Stack(
@@ -127,8 +127,8 @@ class _BubblePopGameState extends State<BubblePopGame> {
                           shape: BoxShape.circle,
                           gradient: RadialGradient(
                             colors: b.bad
-                                ? [AppColors.danger.withValues(alpha: 0.9), AppColors.danger.withValues(alpha: 0.45)]
-                                : [AppColors.info.withValues(alpha: 0.9), AppColors.primary.withValues(alpha: 0.4)],
+                                ? [context.colors.danger.withValues(alpha: 0.9), context.colors.danger.withValues(alpha: 0.45)]
+                                : [context.colors.info.withValues(alpha: 0.9), context.colors.primary.withValues(alpha: 0.4)],
                           ),
                           border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
                         ),
@@ -187,7 +187,7 @@ class _WeightLiftGameState extends State<WeightLiftGame> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     return Column(children: [
-      _scoreBar(_score, _best, 'Level $_level · $_kg kg'),
+      _scoreBar(context, _score, _best, 'Level $_level · $_kg kg'),
       Expanded(
         child: GestureDetector(
           onTap: _tap,
@@ -201,7 +201,7 @@ class _WeightLiftGameState extends State<WeightLiftGame> with SingleTickerProvid
                   final dy = -36 * sin(t * pi); // up then down
                   return Transform.translate(offset: Offset(0, dy), child: child);
                 },
-                child: Icon(Icons.fitness_center, size: 96, color: AppColors.primary),
+                child: Icon(Icons.fitness_center, size: 96, color: context.colors.primary),
               ),
               const SizedBox(height: 28),
               SizedBox(
@@ -211,13 +211,13 @@ class _WeightLiftGameState extends State<WeightLiftGame> with SingleTickerProvid
                   child: LinearProgressIndicator(
                     value: _reps / _repsNeeded,
                     minHeight: 12,
-                    backgroundColor: AppColors.surfaceAlt,
-                    color: AppColors.success,
+                    backgroundColor: context.colors.surfaceAlt,
+                    color: context.colors.success,
                   ),
                 ),
               ),
               const SizedBox(height: 8),
-              Text('$_reps / $_repsNeeded reps', style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+              Text('$_reps / $_repsNeeded reps', style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
               const SizedBox(height: 16),
               const Text('TAP to lift! 💪', style: TextStyle(fontWeight: FontWeight.w700)),
             ]),
@@ -230,13 +230,13 @@ class _WeightLiftGameState extends State<WeightLiftGame> with SingleTickerProvid
 
 // ─── Shared score bar ────────────────────────────────────────────────────────
 
-Widget _scoreBar(int score, int best, String hint) => Padding(
+Widget _scoreBar(BuildContext context, int score, int best, String hint) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(children: [
-        Text('Score $score', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+        Text('Score $score', style: TextStyle(fontWeight: FontWeight.w700, color: context.colors.primary)),
         const SizedBox(width: 12),
-        Text('Best $best', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+        Text('Best $best', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
         const Spacer(),
-        Flexible(child: Text(hint, textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, color: AppColors.textMuted), overflow: TextOverflow.ellipsis)),
+        Flexible(child: Text(hint, textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: context.colors.textMuted), overflow: TextOverflow.ellipsis)),
       ]),
     );
