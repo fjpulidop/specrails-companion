@@ -1,6 +1,30 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Launch confirmation was lost. Check the rail or mission log before launching again.":
+        "Launch confirmation was lost. Check the rail or mission log before launching again.",
+    "Advanced options": "Advanced options",
+    "Code": "Code",
+    "Repository": "Repository",
+    "Find a file": "Find a file",
+    "Search": "Search",
+    "Read only": "Read only",
+    "Copy page": "Copy page",
+    "Previous": "Previous",
+    "Load more": "Load more",
+    "No files found": "No files found",
+    "More files exist. Refine your search.":
+        "More files exist. Refine your search.",
+    "Could not load code": "Could not load code",
+    "This file is not accessible": "This file is not accessible",
+    "This file cannot be displayed as text":
+        "This file cannot be displayed as text",
+    "Code explorer is unavailable on this Desktop":
+        "Code explorer is unavailable on this Desktop",
+    "The file changed. Reload to continue.":
+        "The file changed. Reload to continue.",
+    "Desktop is offline": "Desktop is offline",
+    "Refresh": "Refresh",
     "Language": "Language",
     "Settings": "Settings",
     "Appearance": "Appearance",
@@ -239,6 +263,30 @@ const translations = <String, Map<String, String>>{
     "Forward": "Forward",
   },
   "es": {
+    "Launch confirmation was lost. Check the rail or mission log before launching again.":
+        "Se perdió la confirmación del lanzamiento. Revisa el rail o el registro de la misión antes de volver a lanzarlo.",
+    "Advanced options": "Opciones avanzadas",
+    "Code": "Código",
+    "Repository": "Repositorio",
+    "Find a file": "Buscar un archivo",
+    "Search": "Buscar",
+    "Read only": "Solo lectura",
+    "Copy page": "Copiar página",
+    "Previous": "Anterior",
+    "Load more": "Cargar más",
+    "No files found": "No se encontraron archivos",
+    "More files exist. Refine your search.":
+        "Hay más archivos. Afina la búsqueda.",
+    "Could not load code": "No se pudo cargar el código",
+    "This file is not accessible": "No se puede acceder a este archivo",
+    "This file cannot be displayed as text":
+        "Este archivo no se puede mostrar como texto",
+    "Code explorer is unavailable on this Desktop":
+        "El explorador de código no está disponible en este Desktop",
+    "The file changed. Reload to continue.":
+        "El archivo ha cambiado. Recarga para continuar.",
+    "Desktop is offline": "Desktop está desconectado",
+    "Refresh": "Actualizar",
     "Language": "Idioma",
     "Settings": "Ajustes",
     "Appearance": "Apariencia",
@@ -477,6 +525,30 @@ const translations = <String, Map<String, String>>{
     "Forward": "Adelante",
   },
   "fr": {
+    "Launch confirmation was lost. Check the rail or mission log before launching again.":
+        "La confirmation du lancement a été perdue. Vérifiez le rail ou le journal de la mission avant de relancer.",
+    "Advanced options": "Options avancées",
+    "Code": "Code",
+    "Repository": "Dépôt",
+    "Find a file": "Rechercher un fichier",
+    "Search": "Rechercher",
+    "Read only": "Lecture seule",
+    "Copy page": "Copier la page",
+    "Previous": "Précédent",
+    "Load more": "Charger plus",
+    "No files found": "Aucun fichier trouvé",
+    "More files exist. Refine your search.":
+        "Il existe d’autres fichiers. Affinez la recherche.",
+    "Could not load code": "Impossible de charger le code",
+    "This file is not accessible": "Ce fichier n’est pas accessible",
+    "This file cannot be displayed as text":
+        "Ce fichier ne peut pas être affiché comme texte",
+    "Code explorer is unavailable on this Desktop":
+        "L’explorateur de code est indisponible sur ce Desktop",
+    "The file changed. Reload to continue.":
+        "Le fichier a changé. Rechargez pour continuer.",
+    "Desktop is offline": "Desktop est hors ligne",
+    "Refresh": "Actualiser",
     "Language": "Langue",
     "Settings": "Paramètres",
     "Appearance": "Apparence",
@@ -715,6 +787,30 @@ const translations = <String, Map<String, String>>{
     "Forward": "Suivant",
   },
   "de": {
+    "Launch confirmation was lost. Check the rail or mission log before launching again.":
+        "Die Startbestätigung ging verloren. Prüfe den Rail oder das Missionsprotokoll vor einem erneuten Start.",
+    "Advanced options": "Erweiterte Optionen",
+    "Code": "Code",
+    "Repository": "Repository",
+    "Find a file": "Datei suchen",
+    "Search": "Suchen",
+    "Read only": "Schreibgeschützt",
+    "Copy page": "Seite kopieren",
+    "Previous": "Zurück",
+    "Load more": "Mehr laden",
+    "No files found": "Keine Dateien gefunden",
+    "More files exist. Refine your search.":
+        "Weitere Dateien vorhanden. Suche eingrenzen.",
+    "Could not load code": "Code konnte nicht geladen werden",
+    "This file is not accessible": "Diese Datei ist nicht zugänglich",
+    "This file cannot be displayed as text":
+        "Diese Datei kann nicht als Text angezeigt werden",
+    "Code explorer is unavailable on this Desktop":
+        "Der Code-Explorer ist auf diesem Desktop nicht verfügbar",
+    "The file changed. Reload to continue.":
+        "Die Datei wurde geändert. Zum Fortfahren neu laden.",
+    "Desktop is offline": "Desktop ist offline",
+    "Refresh": "Aktualisieren",
     "Language": "Sprache",
     "Settings": "Einstellungen",
     "Appearance": "Darstellung",
@@ -954,6 +1050,30 @@ const translations = <String, Map<String, String>>{
     "Forward": "Vorwärts",
   },
   "pt": {
+    "Launch confirmation was lost. Check the rail or mission log before launching again.":
+        "A confirmação do lançamento foi perdida. Verifique o rail ou o registo da missão antes de lançar novamente.",
+    "Advanced options": "Opções avançadas",
+    "Code": "Código",
+    "Repository": "Repositório",
+    "Find a file": "Procurar um ficheiro",
+    "Search": "Procurar",
+    "Read only": "Só de leitura",
+    "Copy page": "Copiar página",
+    "Previous": "Anterior",
+    "Load more": "Carregar mais",
+    "No files found": "Nenhum ficheiro encontrado",
+    "More files exist. Refine your search.":
+        "Existem mais ficheiros. Refine a pesquisa.",
+    "Could not load code": "Não foi possível carregar o código",
+    "This file is not accessible": "Este ficheiro não está acessível",
+    "This file cannot be displayed as text":
+        "Este ficheiro não pode ser apresentado como texto",
+    "Code explorer is unavailable on this Desktop":
+        "O explorador de código não está disponível neste Desktop",
+    "The file changed. Reload to continue.":
+        "O ficheiro mudou. Recarregue para continuar.",
+    "Desktop is offline": "O Desktop está offline",
+    "Refresh": "Atualizar",
     "Language": "Idioma",
     "Settings": "Definições",
     "Appearance": "Aparência",
@@ -1191,6 +1311,30 @@ const translations = <String, Map<String, String>>{
     "Forward": "Avançar",
   },
   "it": {
+    "Launch confirmation was lost. Check the rail or mission log before launching again.":
+        "La conferma di avvio è andata persa. Controlla il rail o il registro della missione prima di riavviare.",
+    "Advanced options": "Opzioni avanzate",
+    "Code": "Codice",
+    "Repository": "Repository",
+    "Find a file": "Cerca un file",
+    "Search": "Cerca",
+    "Read only": "Sola lettura",
+    "Copy page": "Copia pagina",
+    "Previous": "Precedente",
+    "Load more": "Carica altro",
+    "No files found": "Nessun file trovato",
+    "More files exist. Refine your search.":
+        "Ci sono altri file. Affina la ricerca.",
+    "Could not load code": "Impossibile caricare il codice",
+    "This file is not accessible": "Questo file non è accessibile",
+    "This file cannot be displayed as text":
+        "Questo file non può essere visualizzato come testo",
+    "Code explorer is unavailable on this Desktop":
+        "Esplora codice non è disponibile su questo Desktop",
+    "The file changed. Reload to continue.":
+        "Il file è cambiato. Ricarica per continuare.",
+    "Desktop is offline": "Desktop è offline",
+    "Refresh": "Aggiorna",
     "Language": "Lingua",
     "Settings": "Impostazioni",
     "Appearance": "Aspetto",
@@ -1429,6 +1573,26 @@ const translations = <String, Map<String, String>>{
     "Forward": "Avanti",
   },
   "zh": {
+    "Launch confirmation was lost. Check the rail or mission log before launching again.":
+        "启动确认丢失。再次启动前，请检查轨道或任务日志。",
+    "Advanced options": "高级选项",
+    "Code": "代码",
+    "Repository": "代码仓库",
+    "Find a file": "查找文件",
+    "Search": "搜索",
+    "Read only": "只读",
+    "Copy page": "复制此页",
+    "Previous": "上一页",
+    "Load more": "加载更多",
+    "No files found": "未找到文件",
+    "More files exist. Refine your search.": "还有更多文件，请缩小搜索范围。",
+    "Could not load code": "无法加载代码",
+    "This file is not accessible": "无法访问此文件",
+    "This file cannot be displayed as text": "此文件无法以文本显示",
+    "Code explorer is unavailable on this Desktop": "此 Desktop 暂不支持代码浏览器",
+    "The file changed. Reload to continue.": "文件已更改，请重新加载后继续。",
+    "Desktop is offline": "Desktop 已离线",
+    "Refresh": "刷新",
     "Language": "语言",
     "Settings": "设置",
     "Appearance": "外观",
@@ -1657,6 +1821,27 @@ const translations = <String, Map<String, String>>{
     "Forward": "前进",
   },
   "ja": {
+    "Launch confirmation was lost. Check the rail or mission log before launching again.":
+        "起動の確認が失われました。再起動する前にレールまたはミッションのログを確認してください。",
+    "Advanced options": "詳細オプション",
+    "Code": "コード",
+    "Repository": "リポジトリ",
+    "Find a file": "ファイルを検索",
+    "Search": "検索",
+    "Read only": "読み取り専用",
+    "Copy page": "ページをコピー",
+    "Previous": "前へ",
+    "Load more": "さらに読み込む",
+    "No files found": "ファイルが見つかりません",
+    "More files exist. Refine your search.": "他にもファイルがあります。検索を絞り込んでください。",
+    "Could not load code": "コードを読み込めませんでした",
+    "This file is not accessible": "このファイルにはアクセスできません",
+    "This file cannot be displayed as text": "このファイルはテキストで表示できません",
+    "Code explorer is unavailable on this Desktop":
+        "この Desktop ではコードエクスプローラーを利用できません",
+    "The file changed. Reload to continue.": "ファイルが変更されました。再読み込みしてください。",
+    "Desktop is offline": "Desktop はオフラインです",
+    "Refresh": "更新",
     "Language": "言語",
     "Settings": "設定",
     "Appearance": "外観",

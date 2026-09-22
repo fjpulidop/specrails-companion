@@ -69,7 +69,7 @@ class MissionRepository {
     String pid, {
     required String provider,
     String? model,
-    int tier = 0,
+    int tier = 3,
   }) async {
     final result = await _call('POST', _base(pid), {
       'provider': provider,
@@ -263,7 +263,7 @@ class DemoMissionRepository extends MissionRepository {
     String pid, {
     required String provider,
     String? model,
-    int tier = 0,
+    int tier = 3,
   }) async => _readOnly();
   @override
   Future<void> send(

@@ -6,11 +6,13 @@ import 'mission_content.dart';
 class MissionCard extends StatelessWidget {
   final MissionPart part;
   final bool showDesktopHint;
+  final Widget? configuration;
   final ValueChanged<String>? onChoose;
   const MissionCard({
     super.key,
     required this.part,
     this.showDesktopHint = true,
+    this.configuration,
     this.onChoose,
   });
 
@@ -326,7 +328,9 @@ class MissionCard extends StatelessWidget {
                         const SizedBox(height: 12),
                         prose(cardString(d['rationale'])),
                       ],
-                      if (kind == 'rail-launch') ...[
+                      if (kind == 'rail-launch' && configuration != null)
+                        configuration!,
+                      if (kind == 'rail-launch' && configuration == null) ...[
                         const SizedBox(height: 12),
                         tags([
                           for (final key in [

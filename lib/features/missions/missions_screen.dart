@@ -1080,7 +1080,7 @@ class _NewMissionDialog extends StatefulWidget {
 
 class _NewMissionDialogState extends State<_NewMissionDialog> {
   late String provider = widget.providers.first;
-  int tier = 0;
+  int tier = 3;
   String? model, modelError;
   List<Map<String, dynamic>> models = [];
   bool loading = true;

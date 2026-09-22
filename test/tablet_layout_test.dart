@@ -109,7 +109,7 @@ void main() {
 
       expect(find.text('PROJECT CONTROLS'), findsOneWidget);
       expect(find.text('Queue'), findsOneWidget);
-      expect(find.text('Agents'), findsOneWidget); // locked parity row
+      expect(find.text('Agents'), findsNothing); // locked parity row
     });
   });
 

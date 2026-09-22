@@ -11,6 +11,7 @@ import 'connection_manager_test.dart' show FakeTransport;
 class ReplyTransport extends FakeTransport {
   String currentRun = 'run-1';
   bool rejectLaunch = false;
+  int launchStatus = 200;
   @override
   void send(Map<String, dynamic> frame) {
     super.send(frame);
@@ -48,7 +49,7 @@ class ReplyTransport extends FakeTransport {
     }
     if (path.contains('mission-models')) {
       json = {
-        'models': [
+        'allowed': [
           {'value': 'sonnet', 'label': 'Sonnet'},
         ],
         'efforts': ['low', 'high'],
@@ -56,7 +57,7 @@ class ReplyTransport extends FakeTransport {
     }
     if (path.contains('/profiles?')) json = {'profiles': []};
     if (path.endsWith('/launch')) {
-      status = rejectLaunch ? 409 : 200;
+      status = rejectLaunch ? 409 : launchStatus;
       json = rejectLaunch
           ? {'error': 'Rail already running'}
           : {
@@ -85,22 +86,42 @@ void main() {
         ProviderScope(
           overrides: [desktopSessionProvider.overrideWithValue(session)],
           child: MaterialApp(
-            home: MissionRailEditor(
-              projectId: 'p',
-              conversationId: 'mission',
-              messageId: 'message',
-              proposal: {
-                'railIndex': 0,
-                'ticketIds': [1],
-                'mode': 'implement',
-                'aiEngine': 'claude',
-              },
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: MissionRailCard(
+                  projectId: 'p',
+                  conversationId: 'mission',
+                  messageId: 'message',
+                  enabled: true,
+                  canLaunch: true,
+                  part: const MissionPart(
+                    'rail-launch',
+                    data: {
+                      'railIndex': 0,
+                      'ticketIds': [1],
+                      'mode': 'implement',
+                      'aiEngine': 'claude',
+                    },
+                  ),
+                ),
+              ),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Assigned specs'), findsOneWidget);
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Configure rail'), findsNothing);
+      final model = find.byWidgetPredicate(
+        (w) =>
+            w is DropdownButtonFormField<String> &&
+            w.decoration.labelText == 'Model',
+      );
+      await tester.ensureVisible(model);
+      await tester.tap(model);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('sonnet').last);
+      await tester.pumpAndSettle();
       final launch = find.text('Launch rail');
       await tester.scrollUntilVisible(
         launch,
@@ -115,6 +136,8 @@ void main() {
           .where((r) => (r['path'] as String).endsWith('/launch'))
           .toList();
       expect(launches, hasLength(1));
+      expect(launches.single['body'], containsPair('model', 'sonnet'));
+      expect(find.text('View log'), findsOneWidget);
       expect(
         launches.single['body'],
         containsPair('originConversationId', 'mission'),
@@ -126,6 +149,58 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'a lost launch reply blocks replay and explains the uncertain result',
+    (tester) async {
+      final transport = ReplyTransport()..launchStatus = 502;
+      final session = ConnectionManager()..adopt(transport);
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [desktopSessionProvider.overrideWithValue(session)],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: MissionRailCard(
+                  projectId: 'p',
+                  conversationId: 'mission',
+                  messageId: 'message',
+                  enabled: true,
+                  canLaunch: true,
+                  part: MissionPart(
+                    'rail-launch',
+                    data: {
+                      'railIndex': 0,
+                      'ticketIds': [1],
+                      'mode': 'implement',
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Launch rail'));
+      await tester.tap(find.text('Launch rail'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Launch confirmation was lost'),
+        findsOneWidget,
+      );
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Launch rail'),
+      );
+      expect(button.onPressed, isNull);
+      expect(
+        transport.sent.where((r) => '${r['path']}'.endsWith('/launch')),
+        hasLength(1),
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets(
     'historical cards offer logs but cannot stop a different execution',
     (tester) async {

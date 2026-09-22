@@ -8,6 +8,14 @@ import '../jobs/job_detail_screen.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
 
+class RailRequestFailure implements Exception {
+  final int status;
+  final String message;
+  const RailRequestFailure(this.status, this.message);
+  @override
+  String toString() => message;
+}
+
 Future<Map<String, dynamic>> railRequest(
   WidgetRef ref,
   String method,
@@ -24,7 +32,10 @@ Future<Map<String, dynamic>> railRequest(
     timeout: const Duration(seconds: 30),
   );
   if (!result.ok) {
-    throw Exception(result.map['error'] ?? 'HTTP ${result.status}');
+    throw RailRequestFailure(
+      result.status,
+      '${result.map['error'] ?? 'HTTP ${result.status}'}',
+    );
   }
   return result.map;
 }
@@ -99,24 +110,6 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
     }
   }
 
-  Future<void> _configure() async {
-    final result = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(
-        builder: (_) => MissionRailEditor(
-          projectId: widget.projectId,
-          conversationId: widget.conversationId,
-          proposal: widget.part.data,
-          messageId: widget.messageId,
-          proposalIndex: widget.part.proposalIndex,
-        ),
-      ),
-    );
-    if (result != null && mounted) {
-      setState(() => _launch = result);
-      await _refresh();
-    }
-  }
-
   Future<void> _stop() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -186,17 +179,28 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        MissionCard(part: widget.part, showDesktopHint: false),
-        if (widget.part.kind == 'rail-launch' &&
-            _launch == null &&
-            widget.intent == null)
-          FilledButton.icon(
-            onPressed: widget.enabled && widget.canLaunch && !_busy
-                ? _configure
-                : null,
-            icon: const Icon(Icons.play_arrow),
-            label: const AppText('Configure rail'),
-          ),
+        MissionCard(
+          part: widget.part,
+          showDesktopHint: false,
+          configuration:
+              widget.part.kind == 'rail-launch' &&
+                  _launch == null &&
+                  widget.intent == null
+              ? MissionRailEditor(
+                  projectId: widget.projectId,
+                  conversationId: widget.conversationId,
+                  proposal: widget.part.data,
+                  messageId: widget.messageId,
+                  proposalIndex: widget.part.proposalIndex,
+                  embedded: true,
+                  enabled: widget.enabled && widget.canLaunch,
+                  onLaunched: (result) {
+                    setState(() => _launch = result);
+                    _refresh();
+                  },
+                )
+              : null,
+        ),
         for (var i = 0; i < _visibleRuns.length; i++)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -238,6 +242,8 @@ class MissionRailEditor extends ConsumerStatefulWidget {
   final Map<String, dynamic> proposal;
   final String? messageId;
   final int proposalIndex;
+  final bool embedded, enabled;
+  final ValueChanged<Map<String, dynamic>>? onLaunched;
   const MissionRailEditor({
     super.key,
     required this.projectId,
@@ -245,6 +251,9 @@ class MissionRailEditor extends ConsumerStatefulWidget {
     required this.proposal,
     this.messageId,
     this.proposalIndex = 0,
+    this.embedded = false,
+    this.enabled = true,
+    this.onLaunched,
   });
   @override
   ConsumerState<MissionRailEditor> createState() => _MissionRailEditorState();
@@ -267,7 +276,10 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       _profile = '',
       _loop = '';
   Set<int> _selected = {};
-  bool _loading = true, _busy = false;
+  bool _loading = true,
+      _busy = false,
+      _catalogBusy = false,
+      _launchUncertain = false;
   String? _error;
   int _catalogEpoch = 0;
   String get _base => '/v1/projects/${Uri.encodeComponent(widget.projectId)}';
@@ -360,6 +372,7 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
   Future<void> _catalog() async {
     final epoch = ++_catalogEpoch;
     if (_provider.isEmpty) return;
+    setState(() => _catalogBusy = true);
     final values = await Future.wait([
       railRequest(
         ref,
@@ -374,6 +387,7 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
     ]);
     if (!mounted || epoch != _catalogEpoch) return;
     setState(() {
+      _catalogBusy = false;
       _models = missionRows(
         values[0]['allowed'],
       ).map((m) => '${m['value']}').toList();
@@ -414,7 +428,7 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
             ),
           )
           .toList(),
-      onChanged: _busy
+      onChanged: _busy || !widget.enabled
           ? null
           : (v) {
               if (v != null) setState(() => change(v));
@@ -452,11 +466,9 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       await railRequest(ref, 'PUT', '$_base/rails/$_rail/tickets', {
         'ticketIds': _selected.toList(),
       });
-      final result = await railRequest(
-        ref,
-        'POST',
-        '$_base/rails/$_rail/launch',
-        {
+      Map<String, dynamic> result;
+      try {
+        result = await railRequest(ref, 'POST', '$_base/rails/$_rail/launch', {
           'mode': _mode,
           'originConversationId': widget.conversationId,
           if (_provider.isNotEmpty) 'aiEngine': _provider,
@@ -467,8 +479,19 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
           if (_branch.text.trim().isNotEmpty) 'baseBranch': _branch.text.trim(),
           if (_pr.text.trim().isNotEmpty)
             'targetPrNumber': int.parse(_pr.text.trim()),
-        },
-      );
+        });
+      } on RailRequestFailure catch (e) {
+        if (e.status == 0 || e.status == 408 || e.status >= 500) {
+          _launchUncertain = true;
+          if (!mounted) return;
+          throw StateError(
+            context.tr(
+              'Launch confirmation was lost. Check the rail or mission log before launching again.',
+            ),
+          );
+        }
+        rethrow;
+      }
       final ids = [
         ...cardStrings(result['loopRunIds']),
         ...cardStrings(result['jobIds']),
@@ -495,14 +518,19 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       }
       ref.invalidate(railsProvider(widget.projectId));
       if (mounted) {
-        Navigator.pop(context, {
+        final launchResult = <String, dynamic>{
           'railIndex': int.parse(_rail),
           'runIds': [
             ...cardStrings(result['loopRunIds']),
             ...cardStrings(result['jobIds']),
             if (result['jobId'] is String) result['jobId'],
           ],
-        });
+        };
+        if (widget.embedded) {
+          widget.onLaunched?.call(launchResult);
+        } else {
+          Navigator.pop(context, launchResult);
+        }
       }
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -512,154 +540,175 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const AppText('Configure rail')),
-    body: _loading
-        ? const Center(child: CircularProgressIndicator())
-        : ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              _select('Rail', _rail, {
-                'new': context.tr('New rail'),
-                for (final r in _rails)
-                  '${r['railIndex']}':
-                      '${r['name'] ?? 'Rail ${(r['railIndex'] as num).toInt() + 1}'}',
-              }, (v) => _rail = v),
-              TextField(
-                controller: _name,
-                enabled: !_busy,
-                maxLength: 60,
-                decoration: InputDecoration(
-                  labelText: context.tr('Rail name'),
-                  border: const OutlineInputBorder(),
+  Widget build(BuildContext context) {
+    final content = _form(context);
+    if (widget.embedded) {
+      return Padding(padding: const EdgeInsets.only(top: 16), child: content);
+    }
+    return Scaffold(
+      appBar: AppBar(title: const AppText('Configure rail')),
+      body: content,
+    );
+  }
+
+  Widget _form(BuildContext context) => _loading
+      ? const Center(child: CircularProgressIndicator())
+      : ListView(
+          shrinkWrap: widget.embedded,
+          physics: widget.embedded
+              ? const NeverScrollableScrollPhysics()
+              : null,
+          padding: EdgeInsets.all(widget.embedded ? 0 : 20),
+          children: [
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
-              const SizedBox(height: 12),
-              const AppText(
-                'Assigned specs',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              ..._tickets.map(
-                (t) => CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('#${t['id']} · ${t['title']}'),
-                  value: _selected.contains(t['id']),
-                  onChanged: _busy
-                      ? null
-                      : (v) => setState(() {
-                          if (v == true) {
-                            _selected.add(t['id'] as int);
-                          } else {
-                            _selected.remove(t['id']);
-                          }
-                        }),
-                ),
-              ),
-              const SizedBox(height: 16),
+            _select('Rail', _rail, {
+              'new': context.tr('New rail'),
+              for (final r in _rails)
+                '${r['railIndex']}':
+                    '${r['name'] ?? 'Rail ${(r['railIndex'] as num).toInt() + 1}'}',
+            }, (v) => _rail = v),
+            _select(
+              'Mode',
+              _mode,
+              {
+                for (final m in [
+                  'implement',
+                  'batch-implement',
+                  'freestyle',
+                  'loop',
+                ])
+                  m: m,
+              },
+              (v) {
+                _mode = v;
+                _loop = '';
+              },
+            ),
+            _select(
+              'Loop',
+              _loop,
+              {
+                '': context.tr('Default'),
+                for (final l in _loops) '${l['id']}': '${l['name'] ?? l['id']}',
+              },
+              (v) {
+                _loop = v;
+              },
+            ),
+            if (_providers.isNotEmpty)
               _select(
-                'Mode',
-                _mode,
-                {
-                  for (final m in [
-                    'implement',
-                    'batch-implement',
-                    'freestyle',
-                    'loop',
-                  ])
-                    m: m,
-                },
+                'Provider',
+                _provider,
+                {for (final p in _providers) p: p},
                 (v) {
-                  _mode = v;
-                  _loop = '';
-                },
-              ),
-              _select(
-                'Loop',
-                _loop,
-                {
-                  '': context.tr('Default'),
-                  for (final l in _loops)
-                    '${l['id']}': '${l['name'] ?? l['id']}',
-                },
-                (v) {
-                  _loop = v;
-                },
-              ),
-              if (_providers.isNotEmpty)
-                _select(
-                  'Provider',
-                  _provider,
-                  {for (final p in _providers) p: p},
-                  (v) {
-                    _provider = v;
-                    _model = '';
-                    _effort = '';
-                    _profile = '';
-                    _catalog().catchError((Object e) {
-                      if (mounted) setState(() => _error = '$e');
-                    });
-                  },
-                ),
-              _select(
-                'Model',
-                _model,
-                {'': context.tr('Default'), for (final m in _models) m: m},
-                (v) {
-                  _model = v;
+                  _provider = v;
+                  _model = '';
                   _effort = '';
+                  _profile = '';
                   _catalog().catchError((Object e) {
                     if (mounted) setState(() => _error = '$e');
                   });
                 },
               ),
-              _select('Reasoning effort', _effort, {
-                '': context.tr('Default'),
-                for (final e in _efforts) e: e,
-              }, (v) => _effort = v),
-              _select('Profile', _profile, {
-                '': context.tr('Default'),
-                for (final p in _profiles) '${p['name']}': '${p['name']}',
-              }, (v) => _profile = v),
-              TextField(
-                controller: _branch,
-                enabled: !_busy,
-                decoration: InputDecoration(
-                  labelText: context.tr('Base branch'),
-                  border: const OutlineInputBorder(),
+            _select(
+              'Model',
+              _model,
+              {'': context.tr('Default'), for (final m in _models) m: m},
+              (v) {
+                _model = v;
+                _effort = '';
+                _catalog().catchError((Object e) {
+                  if (mounted) setState(() => _error = '$e');
+                });
+              },
+            ),
+            _select('Reasoning effort', _effort, {
+              '': context.tr('Default'),
+              for (final e in _efforts) e: e,
+            }, (v) => _effort = v),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const AppText('Advanced options'),
+              children: [
+                TextField(
+                  controller: _name,
+                  enabled: !_busy,
+                  maxLength: 60,
+                  decoration: InputDecoration(
+                    labelText: context.tr('Rail name'),
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _pr,
-                enabled: !_busy,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: context.tr('Target PR'),
-                  border: const OutlineInputBorder(),
+                const SizedBox(height: 12),
+                const AppText(
+                  'Assigned specs',
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
+                ..._tickets.map(
+                  (t) => CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('#${t['id']} · ${t['title']}'),
+                    value: _selected.contains(t['id']),
+                    onChanged: _busy || !widget.enabled
+                        ? null
+                        : (v) => setState(() {
+                            if (v == true) {
+                              _selected.add(t['id'] as int);
+                            } else {
+                              _selected.remove(t['id']);
+                            }
+                          }),
+                  ),
                 ),
-                onPressed: _busy || _selected.isEmpty || _providers.isEmpty
-                    ? null
-                    : _launch,
-                icon: Icon(_busy ? Icons.hourglass_top : Icons.play_arrow),
-                label: const AppText('Launch rail'),
+                const SizedBox(height: 16),
+                _select('Profile', _profile, {
+                  '': context.tr('Default'),
+                  for (final p in _profiles) '${p['name']}': '${p['name']}',
+                }, (v) => _profile = v),
+                TextField(
+                  controller: _branch,
+                  enabled: !_busy,
+                  decoration: InputDecoration(
+                    labelText: context.tr('Base branch'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _pr,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: context.tr('Target PR'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
               ),
-            ],
-          ),
-  );
+              onPressed:
+                  !widget.enabled ||
+                      _launchUncertain ||
+                      _catalogBusy ||
+                      _busy ||
+                      _selected.isEmpty ||
+                      _providers.isEmpty
+                  ? null
+                  : _launch,
+              icon: Icon(_busy ? Icons.hourglass_top : Icons.play_arrow),
+              label: const AppText('Launch rail'),
+            ),
+          ],
+        );
 }
