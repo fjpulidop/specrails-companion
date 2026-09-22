@@ -30,11 +30,20 @@ class _Repository extends MissionRepository {
   String? createdProvider, createdModel;
   @override
   Future<Map<String, dynamic>> models(String provider) async => {
-    'models': [{'value': '$provider-custom', 'label': 'Current model'}],
+    'models': [
+      {'value': '$provider-custom', 'label': 'Current model'},
+    ],
   };
   @override
-  Future<String> create(String pid, {required String provider, String? model, int tier = 0}) async {
-    createdProvider = provider; createdModel = model; return 'a';
+  Future<String> create(
+    String pid, {
+    required String provider,
+    String? model,
+    int tier = 0,
+  }) async {
+    createdProvider = provider;
+    createdModel = model;
+    return 'a';
   }
 
   int snapshotCalls = 0;
@@ -68,7 +77,15 @@ class _Repository extends MissionRepository {
     mission: Mission(id: cid, title: 'Mission ${cid.toUpperCase()}'),
     running: true,
     messages: [
-      if (longTranscript) ...List.generate(20, (i) => MissionMessage(id: 'history-$i', role: 'assistant', content: 'History message $i')),
+      if (longTranscript)
+        ...List.generate(
+          20,
+          (i) => MissionMessage(
+            id: 'history-$i',
+            role: 'assistant',
+            content: 'History message $i',
+          ),
+        ),
       MissionMessage(
         id: 'm-$cid',
         role: 'assistant',
@@ -133,28 +150,38 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('sending follows the latest message without pulling readers down later', (tester) async {
-    await size(tester, const Size(390, 844));
-    final repository = _Repository()..longTranscript = true;
-    await tester.pumpWidget(app(repository)); await settle(tester);
-    await tester.tap(find.text('Mission A')); await settle(tester);
-    final list = find.byKey(const ValueKey('mission-conversation'));
-    final controller = tester.widget<ListView>(list).controller!;
-    expect(controller.offset, 0);
-    await tester.enterText(find.byType(TextField).first, 'Next step');
-    await tester.pump();
-    await tester.tap(find.byTooltip('Queue message'));
-    await tester.pumpAndSettle();
-    expect(controller.position.extentAfter, lessThan(2));
-    await tester.drag(list, const Offset(0, 350)); await tester.pumpAndSettle();
-    final offset = controller.offset;
-    expect(controller.position.extentAfter, greaterThan(80));
-    await tester.enterText(find.byType(TextField).first, 'Draft'); await settle(tester);
-    expect(controller.offset, closeTo(offset, 1));
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'sending follows the latest message without pulling readers down later',
+    (tester) async {
+      await size(tester, const Size(390, 844));
+      final repository = _Repository()..longTranscript = true;
+      await tester.pumpWidget(app(repository));
+      await settle(tester);
+      await tester.tap(find.text('Mission A'));
+      await settle(tester);
+      final list = find.byKey(const ValueKey('mission-conversation'));
+      final controller = tester.widget<ListView>(list).controller!;
+      await tester.pumpAndSettle();
+      expect(controller.position.extentAfter, lessThan(2));
+      await tester.enterText(find.byType(TextField).first, 'Next step');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Queue message'));
+      await tester.pumpAndSettle();
+      expect(controller.position.extentAfter, lessThan(2));
+      await tester.drag(list, const Offset(0, 350));
+      await tester.pumpAndSettle();
+      final offset = controller.offset;
+      expect(controller.position.extentAfter, greaterThan(80));
+      await tester.enterText(find.byType(TextField).first, 'Draft');
+      await settle(tester);
+      expect(controller.offset, closeTo(offset, 1));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('new mission selects a model from the Desktop catalog', (tester) async {
+  testWidgets('new mission selects a model from the Desktop catalog', (
+    tester,
+  ) async {
     await size(tester, const Size(390, 844));
     final repository = _Repository();
     await tester.pumpWidget(app(repository));
@@ -184,7 +211,7 @@ void main() {
       await tester.tap(find.text('Mission A'));
       await settle(tester);
       expect(find.text('Storefront'), findsOneWidget);
-      expect(find.text('Checkout API'), findsOneWidget);
+      expect(find.text('Checkout API'), findsWidgets);
       await tester.enterText(
         find.byKey(const ValueKey('mission-composer')),
         'Implement #17',
@@ -359,9 +386,21 @@ void main() {
     );
     expect(composer.enabled, isFalse);
     expect(find.text('read'), findsNothing);
+    final list = find.byKey(const ValueKey('mission-conversation'));
+    await tester.pumpAndSettle();
+    await tester.drag(list, const Offset(0, 2000));
+    await tester.pumpAndSettle();
     expect(find.byTooltip('Message read'), findsOneWidget);
-    expect(find.text('In progress'), findsOneWidget);
-    expect(find.text('Checkout API · Ready for review'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Checkout API').last,
+      180,
+      scrollable: find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first,
+    );
+    expect(find.text('In progress'), findsWidgets);
+    expect(find.text('Checkout API'), findsWidgets);
+    expect(find.text('Ready for review'), findsOneWidget);
     expect(find.textContaining('on_review'), findsNothing);
     expect(tester.takeException(), isNull);
   });

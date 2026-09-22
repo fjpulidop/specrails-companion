@@ -66,3 +66,36 @@ Security: these UI changes do not establish cryptographic identity pinning for
 reconnection. Browser credentials and the website share an origin; ordinary read
 cache is not encrypted by the application. Do not describe the app as audited or
 as storing all data exclusively on the phone.
+
+## Mission cards and mobile navigation
+
+Problem framing, spec drafts and rail launch proposals render as structured cards,
+including recognized protocol-shaped JSON fences. Incomplete streamed cards show
+an explicit loading state; malformed cards retain their source in Details.
+Framing choices prepare a reply rather than sending it automatically.
+
+A Desktop advertising `missionRailCards` supplies rail configuration and durable
+run IDs. Configure an existing/new rail, its specs, mode/loop, provider, model,
+reasoning effort, profile, base branch and target PR before pressing Launch.
+Desktop validates the request; launch errors remain visible. Run IDs open the
+existing live/historical log viewer. Stop targets the actual execution ID, so an
+old card cannot stop a new run which reused its rail. Local PR review/integration
+still happens on Desktop.
+
+Opening a mission and sending a message follow the end of the conversation.
+Dragging upward disengages follow mode. Swipe inward from the left edge to leave
+a mission; from the right edge to revisit it (also available through Forward).
+Swipe the bottom navigation bar to switch sections. Existing route-back gestures
+and pull-to-refresh remain available; chart gestures and text selection retain
+the center of the screen.
+
+Analytics has a mobile KPI grid and a daily chart with tap/drag selection and an
+accessible slider. No activity produces an empty state rather than invented data.
+
+Reconnect requests/offers/answers carry an attempt ID on upgraded peers, keeping
+stale browser-refresh answers from completing a different handshake. The web
+mailbox serializes reads and writes to avoid deleting a newer answer. This is
+correlation, not cryptographic peer authentication. The iOS installed shell uses
+a reserved status bar instead of drawing under a translucent bar; physical-device
+checks after keyboard dismissal, background/foreground and refresh are still
+required before claiming the touch/reconnect issues resolved on a given iPhone.

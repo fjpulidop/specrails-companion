@@ -1,0 +1,166 @@
+import 'dart:convert';
+
+class MissionPart {
+  final String kind, text;
+  final int proposalIndex;
+  final Map<String, dynamic> data;
+  const MissionPart(
+    this.kind, {
+    this.text = '',
+    this.data = const {},
+    this.proposalIndex = 0,
+  });
+}
+
+String cardString(dynamic value) => value is String ? value : '';
+List<String> cardStrings(dynamic value) =>
+    value is List ? value.whereType<String>().toList() : [];
+
+String? _shape(dynamic v) {
+  if (v is! Map<String, dynamic>) return null;
+  if (v['restated'] is Map &&
+      v['alternative'] is Map &&
+      v['discriminator'] is String) {
+    return 'problem-frame';
+  }
+  if (v['title'] is String &&
+      v['description'] is String &&
+      ['acceptanceCriteria', 'labels', 'priority'].any(v.containsKey)) {
+    return 'spec-draft';
+  }
+  if ((v['ticketIds'] ?? v['specs'] ?? v['tickets']) is List &&
+      [
+        'railIndex',
+        'newRail',
+        'mode',
+        'loopId',
+        'aiEngine',
+        'railName',
+      ].any(v.containsKey)) {
+    return 'rail-launch';
+  }
+  return null;
+}
+
+bool _valid(String kind, Map<String, dynamic> v) {
+  switch (kind) {
+    case 'problem-frame':
+      final a = v['restated'], b = v['alternative'];
+      return a is Map &&
+          b is Map &&
+          cardString(a['reading']).trim().isNotEmpty &&
+          cardString(b['reading']).trim().isNotEmpty &&
+          cardString(a['reading']).trim() != cardString(b['reading']).trim() &&
+          cardString(v['discriminator']).trim().isNotEmpty;
+    case 'spec-draft':
+      return cardString(v['title']).trim().isNotEmpty ||
+          cardString(v['description']).trim().isNotEmpty;
+    case 'rail-launch':
+      final tickets = v['ticketIds'] ?? v['specs'] ?? v['tickets'];
+      final version = v['version'] ?? v['blueprintVersion'];
+      return (version == null || '$version' == '1') &&
+          tickets is List &&
+          tickets.any(
+            (id) => (int.tryParse('$id'.replaceFirst('#', '')) ?? 0) > 0,
+          ) &&
+          [
+            null,
+            'implement',
+            'batch',
+            'batch-implement',
+            'batch_implement',
+            'freestyle',
+            'loop',
+          ].contains(v['mode']);
+    default:
+      return false;
+  }
+}
+
+/// Fences are scanned as Markdown blocks, so quoted/long code examples are not
+/// accidentally promoted. Generic JSON is promoted only for a recognized shape.
+List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
+  final parts = <MissionPart>[];
+  final lines = content.split('\n');
+  final prose = <String>[];
+  void flush() {
+    if (prose.join('\n').trim().isNotEmpty) {
+      parts.add(MissionPart('markdown', text: prose.join('\n')));
+    }
+    prose.clear();
+  }
+
+  for (var i = 0; i < lines.length; i++) {
+    final opening = RegExp(
+      r'^ {0,3}(`{3,}|~{3,})([^\s]*)\s*$',
+    ).firstMatch(lines[i]);
+    if (opening == null) {
+      prose.add(lines[i]);
+      continue;
+    }
+    final marker = opening[1]!, tag = opening[2]!;
+    var end = i + 1;
+    final close = RegExp(
+      '^ {0,3}${RegExp.escape(marker[0])}{${marker.length},}\\s*\$',
+    );
+    while (end < lines.length && !close.hasMatch(lines[end])) {
+      end++;
+    }
+    final closed = end < lines.length;
+    final body = lines.sublist(i + 1, end).join('\n');
+    final explicit = [
+      'problem-frame',
+      'spec-draft',
+      'rail-launch',
+    ].contains(tag);
+    final generic = ['', 'json', 'jsonc', 'JSON'].contains(tag);
+    dynamic decoded;
+    if (marker == '```' && (explicit || generic)) {
+      try {
+        decoded = jsonDecode(body);
+      } catch (_) {
+        /* Streaming or malformed. */
+      }
+    }
+    final kind = marker == '```'
+        ? (explicit
+              ? tag
+              : generic
+              ? _shape(decoded)
+              : null)
+        : null;
+    // While a generic protocol payload streams, only suppress it once its
+    // distinctive root keys are visible; ordinary code remains ordinary code.
+    final likely =
+        marker == '```' &&
+        generic &&
+        RegExp(r'"(restated|acceptanceCriteria|ticketIds)"\s*:').hasMatch(body);
+    if (kind != null || (!closed && live && likely)) {
+      flush();
+      if (!closed && live) {
+        parts.add(const MissionPart('pending'));
+      } else if (kind != null &&
+          decoded is Map<String, dynamic> &&
+          _valid(kind, decoded)) {
+        // Framing and draft blocks are snapshots; Desktop uses the last valid.
+        if (kind != 'rail-launch') {
+          parts.removeWhere((part) => part.kind == kind);
+        }
+        parts.add(
+          MissionPart(
+            kind,
+            data: decoded,
+            proposalIndex: parts.where((p) => p.kind == 'rail-launch').length,
+          ),
+        );
+      } else {
+        parts.add(MissionPart('invalid', text: body));
+      }
+    } else {
+      prose.addAll(lines.sublist(i, closed ? end + 1 : end));
+    }
+    i = end;
+  }
+  flush();
+  return parts;
+}

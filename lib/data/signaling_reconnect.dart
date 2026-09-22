@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'webrtc_transport.dart';
 import 'reconnect_controller.dart';
@@ -61,7 +62,11 @@ class SignalingReconnect {
   Future<WebRtcTransport?> attempt({
     Duration timeout = const Duration(seconds: 20),
   }) async {
-    await _post('req', '1');
+    final requestId = List.generate(
+      18,
+      (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    await _post('req', jsonEncode({'requestId': requestId}));
 
     Map<String, dynamic>? offer;
     final deadline = DateTime.now().add(timeout);
@@ -70,7 +75,9 @@ class SignalingReconnect {
       if (body != null) {
         try {
           final m = jsonDecode(body);
-          if (m is Map<String, dynamic> && m['sdp'] is String) {
+          if (m is Map<String, dynamic> &&
+              m['sdp'] is String &&
+              (m['requestId'] == null || m['requestId'] == requestId)) {
             offer = m;
             break;
           }
@@ -92,7 +99,10 @@ class SignalingReconnect {
         await transport.dispose();
         return null;
       }
-      await _post('answer', jsonEncode({'sdp': answerSdp}));
+      await _post(
+        'answer',
+        jsonEncode({'sdp': answerSdp, 'requestId': requestId}),
+      );
       final ok = await _awaitWelcome(transport, (offer['sec'] ?? '') as String);
       if (!ok) {
         await transport.dispose();
