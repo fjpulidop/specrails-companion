@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/device.dart';
 import '../../core/theme.dart';
+import '../../core/theme_preference.dart';
 import '../../widgets/splash_mark.dart';
 
 /// Shown when specrails.dev/companion-app is opened on a desktop browser. The
@@ -24,6 +25,7 @@ class DesktopLandingScreen extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    const Align(alignment: Alignment.centerRight, child: ThemeToggle()),
                     const SplashMark(width: 84),
                     const SizedBox(height: 22),
                     const _GradientText(
@@ -31,10 +33,10 @@ class DesktopLandingScreen extends StatelessWidget {
                       style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, letterSpacing: -1),
                     ),
                     const SizedBox(height: 14),
-                    const Text(
-                      'Control your AI pipeline from your phone — paired peer-to-peer with\nSpecrails Desktop. No cloud, no accounts, nothing leaves your network.',
+                    Text(
+                      'Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textMuted, fontSize: 16, height: 1.55),
+                      style: TextStyle(color: context.colors.textMuted, fontSize: 16, height: 1.55),
                     ),
                     const SizedBox(height: 40),
                     const _Steps(),
@@ -53,7 +55,7 @@ class DesktopLandingScreen extends StatelessWidget {
                     Text(
                       'Already running Specrails Desktop? Open this page on your phone to pair.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textMuted.withValues(alpha: 0.8), fontSize: 13),
+                      style: TextStyle(color: context.colors.textMuted.withValues(alpha: 0.8), fontSize: 13),
                     ),
                   ],
                 ),
@@ -85,7 +87,7 @@ class _Steps extends StatelessWidget {
       (
         Icons.phone_iphone_rounded,
         'Scan from your phone',
-        'Open this page on your phone, scan the QR, then point the desktop camera at your phone’s reply.',
+        'Open this page on your phone, scan the QR and approve the connection in Desktop.',
       ),
     ];
     return LayoutBuilder(
@@ -131,9 +133,9 @@ class _StepCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.7),
+        color: context.colors.surface.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        border: Border.all(color: context.colors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,21 +146,21 @@ class _StepCard extends StatelessWidget {
                 width: 34,
                 height: 34,
                 alignment: Alignment.center,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: LinearGradient(colors: [AppColors.primary, AppColors.secondary]),
+                  gradient: LinearGradient(colors: [context.colors.primary, context.colors.secondary]),
                 ),
                 child: Text('$index',
-                    style: const TextStyle(color: Color(0xFF04141A), fontWeight: FontWeight.w800)),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontWeight: FontWeight.w800)),
               ),
               const SizedBox(width: 12),
-              Icon(icon, color: AppColors.info, size: 22),
+              Icon(icon, color: context.colors.info, size: 22),
             ],
           ),
           const SizedBox(height: 14),
           Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          Text(body, style: const TextStyle(color: AppColors.textMuted, height: 1.5, fontSize: 13.5)),
+          Text(body, style: TextStyle(color: context.colors.textMuted, height: 1.5, fontSize: 13.5)),
         ],
       ),
     );
@@ -174,23 +176,23 @@ class _DownloadButton extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        gradient: const LinearGradient(colors: [AppColors.primary, AppColors.secondary]),
-        boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 8))],
+        gradient: LinearGradient(colors: [context.colors.primary, context.colors.secondary]),
+        boxShadow: [BoxShadow(color: context.colors.primary.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 8))],
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: onTap,
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.download_rounded, color: Color(0xFF04141A), size: 20),
+                Icon(Icons.download_rounded, color: Theme.of(context).colorScheme.onPrimary, size: 20),
                 SizedBox(width: 10),
                 Text('Download Specrails Desktop',
-                    style: TextStyle(color: Color(0xFF04141A), fontWeight: FontWeight.w800, fontSize: 15)),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontWeight: FontWeight.w800, fontSize: 15)),
               ],
             ),
           ),
@@ -208,15 +210,15 @@ class _PhoneHint extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        border: Border.all(color: context.colors.border),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.phone_iphone_rounded, color: AppColors.textMuted, size: 18),
+          Icon(Icons.phone_iphone_rounded, color: context.colors.textMuted, size: 18),
           SizedBox(width: 8),
           Text('Open on your phone to use the app',
-              style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600, fontSize: 13.5)),
+              style: TextStyle(color: context.colors.textMuted, fontWeight: FontWeight.w600, fontSize: 13.5)),
         ],
       ),
     );
@@ -231,8 +233,8 @@ class _GradientText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ShaderMask(
-      shaderCallback: (bounds) => const LinearGradient(
-        colors: [AppColors.textPrimary, AppColors.info],
+      shaderCallback: (bounds) => LinearGradient(
+        colors: [context.colors.textPrimary, context.colors.info],
       ).createShader(bounds),
       child: Text(text, textAlign: TextAlign.center, style: style.copyWith(color: Colors.white)),
     );

@@ -1,0 +1,181 @@
+/// Additive mobile protocol v2. Unknown/missing fields stay unavailable rather
+/// than implying control or success on an older Desktop.
+class MobileCapabilities {
+  final int version;
+  final bool missions, control, processes, repositories;
+  final String? reason;
+  const MobileCapabilities({
+    this.version = 1,
+    this.missions = false,
+    this.control = false,
+    this.processes = false,
+    this.repositories = false,
+    this.reason,
+  });
+  factory MobileCapabilities.fromJson(Map<String, dynamic> json) {
+    final features = json['features'] is Map
+        ? json['features'] as Map
+        : const {};
+    return MobileCapabilities(
+      version: (json['protocolVersion'] as num?)?.toInt() ?? 1,
+      missions: features['missions'] == true,
+      control: features['missionControl'] == true,
+      processes: features['missionProcesses'] == true,
+      repositories: features['repositories'] == true,
+      reason: json['missionsUnavailableReason']?.toString(),
+    );
+  }
+}
+
+class ProjectRepositoryInfo {
+  final String id, name, kind;
+  final bool isPrimary;
+  const ProjectRepositoryInfo({
+    required this.id,
+    required this.name,
+    this.kind = 'git',
+    this.isPrimary = false,
+  });
+  factory ProjectRepositoryInfo.fromJson(Map<String, dynamic> json) =>
+      ProjectRepositoryInfo(
+        id: '${json['id'] ?? ''}',
+        name: '${json['name'] ?? 'Repository'}',
+        kind: '${json['kind'] ?? 'git'}',
+        isPrimary: json['isPrimary'] == true,
+      );
+}
+
+class Mission {
+  final String id, title, provider;
+  final String? model, updatedAt;
+  final int tier;
+  final bool running;
+  const Mission({
+    required this.id,
+    required this.title,
+    this.provider = 'claude',
+    this.model,
+    this.updatedAt,
+    this.tier = 0,
+    this.running = false,
+  });
+  factory Mission.fromJson(Map<String, dynamic> json) => Mission(
+    id: '${json['id'] ?? ''}',
+    title: json['title']?.toString() ?? 'New mission',
+    provider: '${json['provider'] ?? 'claude'}',
+    model: json['model']?.toString(),
+    updatedAt: json['updated_at']?.toString(),
+    tier: (json['tier_level'] as num?)?.toInt() ?? 0,
+    running: json['isStreaming'] == true,
+  );
+}
+
+class MissionMessage {
+  final String id, role, content, receipt;
+  final String? status;
+  final Map<String, dynamic>? card;
+  const MissionMessage({
+    required this.id,
+    required this.role,
+    required this.content,
+    this.receipt = 'sent',
+    this.status,
+    this.card,
+  });
+  factory MissionMessage.fromJson(Map<String, dynamic> json) => MissionMessage(
+    id: '${json['id'] ?? ''}',
+    role: '${json['role'] ?? 'assistant'}',
+    content: '${json['content'] ?? ''}',
+    receipt: '${json['delivery_receipt'] ?? 'sent'}',
+    status: json['delivery_status']?.toString(),
+    card: json['card'] is Map
+        ? Map<String, dynamic>.from(json['card'] as Map)
+        : null,
+  );
+}
+
+class PendingMissionMessage {
+  final String id, text, mode;
+  final bool truncated;
+  const PendingMissionMessage({
+    required this.id,
+    required this.text,
+    this.mode = 'queue',
+    this.truncated = false,
+  });
+  factory PendingMissionMessage.fromJson(Map<String, dynamic> json) =>
+      PendingMissionMessage(
+        id: '${json['queueId'] ?? ''}',
+        text: '${json['text'] ?? ''}',
+        mode: '${json['deliveryMode'] ?? 'queue'}',
+        truncated: json['textTruncated'] == true,
+      );
+}
+
+List<Map<String, dynamic>> missionRows(dynamic value) => value is List
+    ? value
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList()
+    : [];
+
+class MissionSnapshot {
+  final Mission mission;
+  final List<MissionMessage> messages;
+  final List<PendingMissionMessage> pending;
+  final bool running, truncated;
+  final String streamingText;
+  const MissionSnapshot({
+    required this.mission,
+    this.messages = const [],
+    this.pending = const [],
+    this.running = false,
+    this.truncated = false,
+    this.streamingText = '',
+  });
+  factory MissionSnapshot.fromJson(Map<String, dynamic> json) {
+    final live = json['live'] is Map ? json['live'] as Map : const {};
+    final unique = <String, MissionMessage>{};
+    for (final row in missionRows(json['messages'])) {
+      final message = MissionMessage.fromJson(row);
+      if (message.id.isNotEmpty) unique[message.id] = message;
+    }
+    return MissionSnapshot(
+      mission: Mission.fromJson(
+        Map<String, dynamic>.from(
+          json['conversation'] is Map ? json['conversation'] as Map : const {},
+        ),
+      ),
+      messages: unique.values.toList(),
+      pending: missionRows(
+        json['pendingMessages'],
+      ).map(PendingMissionMessage.fromJson).toList(),
+      running: live['isStreaming'] == true,
+      streamingText: '${live['streamingText'] ?? ''}',
+      truncated: json['truncated'] == true,
+    );
+  }
+}
+
+class MissionProcess {
+  final String id, command, status;
+  final int pid;
+  final String? repositoryName, error;
+  const MissionProcess({
+    required this.id,
+    required this.pid,
+    required this.command,
+    required this.status,
+    this.repositoryName,
+    this.error,
+  });
+  bool get canStop => status == 'running' || status == 'stopping';
+  factory MissionProcess.fromJson(Map<String, dynamic> json) => MissionProcess(
+    id: '${json['processId'] ?? ''}',
+    pid: (json['pid'] as num?)?.toInt() ?? 0,
+    command: '${json['command'] ?? 'Process'}',
+    status: '${json['status'] ?? 'unknown'}',
+    repositoryName: json['repositoryName']?.toString(),
+    error: (json['persistenceError'] ?? json['error'])?.toString(),
+  );
+}

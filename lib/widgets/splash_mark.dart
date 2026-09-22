@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/theme.dart';
 
 /// The animated Specrails mark, a faithful port of Specrails Desktop's inline
 /// HTML splash (client/index.html): two muted rails pulsing, and a gradient
@@ -150,7 +151,7 @@ class SplashBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(color: SplashPalette.bg),
+      decoration: BoxDecoration(color: context.colors.background),
       child: Stack(fit: StackFit.expand, children: [
         // radial-gradient(1200px 600px at 50% 40%, primary 10%)
         const DecoratedBox(

@@ -7,6 +7,7 @@ import 'dart:convert';
 abstract class RpcReadCache {
   String? read(String key);
   void write(String key, String value);
+  Future<void> clear();
 }
 
 /// Result of an RPC call over the DataChannel. Deliberately mirrors the old
@@ -34,6 +35,8 @@ class RpcChannel {
   RpcChannel(this._send, {RpcReadCache? cache, bool Function()? connected}) : _cache = cache, _connected = connected;
 
   int _seq = 0;
+  int _cacheEpoch = 0;
+  Future<void> clearCache() async { _cacheEpoch++; await _cache?.clear(); }
   final _pending = <String, Completer<RpcResult>>{};
 
   Future<RpcResult> request(
@@ -87,7 +90,9 @@ class RpcChannel {
   /// and replayed when the channel is down (e.g. right after a page reload,
   /// before reconnecting), so the UI shows last-synced data instead of blanking.
   Future<RpcResult> getJson(String p) async {
+    final epoch = _cacheEpoch;
     final res = await request('GET', p);
+    if (epoch != _cacheEpoch) return RpcResult(0, {'error': 'connection changed'});
     final cache = _cache;
     if (cache == null) return res;
     if (res.ok && res.json != null) {
@@ -96,6 +101,10 @@ class RpcChannel {
       } catch (_) {/* best-effort */}
       return res;
     }
+    if (res.status == 401 || res.status == 403) {
+      try { await clearCache(); } catch (_) { /* best-effort eviction */ }
+    }
+    if (res.status != 0 && res.status != 408) return res;
     final cached = cache.read(p);
     if (cached != null) {
       try {

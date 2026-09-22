@@ -86,10 +86,16 @@ class ConnectionManager {
     }
     // 'revoked' = the desktop dropped this device → terminal, send to pairing.
     if (type == 'revoked') {
-      _setLink(LinkState.revoked);
+      markRevoked();
       return;
     }
     if (!_messages.isClosed) _messages.add(m);
+  }
+
+  void markRevoked() {
+    _detach();
+    _rpc.clearCache().ignore();
+    _setLink(LinkState.revoked);
   }
 
   void _detach() {
@@ -130,7 +136,11 @@ class ConnectionManager {
 
   void watchJob(String projectId, String jobId) {
     _watch = {'projectId': projectId, 'jobId': jobId};
-    _transport?.send({'type': 'watch_job', 'projectId': projectId, 'jobId': jobId});
+    _transport?.send({
+      'type': 'watch_job',
+      'projectId': projectId,
+      'jobId': jobId,
+    });
   }
 
   void unwatchJob() {
@@ -141,15 +151,20 @@ class ConnectionManager {
   void _resubscribe() {
     final t = _transport;
     if (t == null || !t.isOpen) return;
-    t.send({'type': 'subscribe', 'projects': _projects.toList(), 'topics': _topics.toList()});
+    t.send({
+      'type': 'subscribe',
+      'projects': _projects.toList(),
+      'topics': _topics.toList(),
+    });
     final w = _watch;
-    if (w != null) t.send({'type': 'watch_job', 'projectId': w['projectId'], 'jobId': w['jobId']});
+    if (w != null) {
+      t.send({
+        'type': 'watch_job',
+        'projectId': w['projectId'],
+        'jobId': w['jobId'],
+      });
+    }
   }
-
-  /// Reconnect hook (app resumed / network regained). The QR-only transport has
-  /// nothing to auto-reconnect to yet; kept for API parity so a future
-  /// signaling-based reconnect can drive it.
-  void kick() {}
 
   void dispose() {
     _disposed = true;

@@ -1,3 +1,4 @@
+import '../../core/localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -243,7 +244,7 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
           ]),
           const SizedBox(height: 6),
           Text(quick ? 'The AI is drafting it — play while you wait 🎮' : 'Saving your spec…',
-              textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+              textAlign: TextAlign.center, style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
         ]),
       ),
       const Divider(height: 1),
@@ -262,8 +263,8 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
           child: Container(
             width: 84,
             height: 84,
-            decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.16), shape: BoxShape.circle),
-            child: const Icon(Icons.check_rounded, color: AppColors.success, size: 48),
+            decoration: BoxDecoration(color: context.colors.success.withValues(alpha: 0.16), shape: BoxShape.circle),
+            child: Icon(Icons.check_rounded, color: context.colors.success, size: 48),
           ),
         ),
         const SizedBox(height: 18),
@@ -280,15 +281,15 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
           Container(
             width: 84,
             height: 84,
-            decoration: BoxDecoration(color: AppColors.danger.withValues(alpha: 0.16), shape: BoxShape.circle),
-            child: const Icon(Icons.close_rounded, color: AppColors.danger, size: 48),
+            decoration: BoxDecoration(color: context.colors.danger.withValues(alpha: 0.16), shape: BoxShape.circle),
+            child: Icon(Icons.close_rounded, color: context.colors.danger, size: 48),
           ),
           const SizedBox(height: 18),
           const Text("Couldn't create the spec", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          Text(_createError ?? 'Unknown error', textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+          Text(_createError ?? 'Unknown error', textAlign: TextAlign.center, style: TextStyle(color: context.colors.textMuted, fontSize: 13)),
           const SizedBox(height: 24),
-          FilledButton(onPressed: () => setState(() => _phase = _Phase.form), child: const Text('Try again')),
+          FilledButton(onPressed: () => setState(() => _phase = _Phase.form), child: const AppText('Try again')),
         ]),
       ),
     );
@@ -297,15 +298,15 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
   Widget _modeStep() {
     Widget tile(SpecMode m, IconData icon, String title, String subtitle) => Card(
           child: ListTile(
-            leading: Icon(icon, color: AppColors.primary),
+            leading: Icon(icon, color: context.colors.primary),
             title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-            trailing: const Icon(Icons.chevron_right, color: AppColors.textMuted),
+            subtitle: Text(subtitle, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+            trailing: Icon(Icons.chevron_right, color: context.colors.textMuted),
             onTap: () { _mode = m; _afterMode(); },
           ),
         );
     return ListView(padding: const EdgeInsets.all(8), children: [
-      const Padding(padding: EdgeInsets.all(12), child: Text('How do you want to create this spec?', style: TextStyle(color: AppColors.textMuted))),
+      Padding(padding: EdgeInsets.all(12), child: Text('How do you want to create this spec?', style: TextStyle(color: context.colors.textMuted))),
       tile(SpecMode.quick, Icons.bolt, 'Quick', 'AI expands your idea into a full spec'),
       tile(SpecMode.explore, Icons.forum_outlined, 'Explore', 'Shape it through a conversation with the agent'),
       tile(SpecMode.raw, Icons.edit_note, 'Raw', 'No AI — your text verbatim, instant and free'),
@@ -317,14 +318,14 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
     const icons = {'claude': Icons.auto_awesome, 'codex': Icons.terminal};
     const subs = {'claude': 'Anthropic Claude Code', 'codex': 'OpenAI Codex CLI'};
     return ListView(padding: const EdgeInsets.all(8), children: [
-      const Padding(padding: EdgeInsets.all(12), child: Text('This project has both engines installed. Which should run it?', style: TextStyle(color: AppColors.textMuted))),
+      Padding(padding: EdgeInsets.all(12), child: Text('This project has both engines installed. Which should run it?', style: TextStyle(color: context.colors.textMuted))),
       for (final p in _providers)
         Card(
           child: ListTile(
-            leading: Icon(icons[p] ?? Icons.smart_toy, color: AppColors.primary),
+            leading: Icon(icons[p] ?? Icons.smart_toy, color: context.colors.primary),
             title: Text(labels[p] ?? p, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(subs[p] ?? p, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-            trailing: const Icon(Icons.chevron_right, color: AppColors.textMuted),
+            subtitle: Text(subs[p] ?? p, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+            trailing: Icon(Icons.chevron_right, color: context.colors.textMuted),
             onTap: () => _selectProvider(p),
           ),
         ),
@@ -336,13 +337,13 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
     return Column(children: [
       Expanded(
         child: ListView(padding: const EdgeInsets.all(8), children: [
-          const Padding(padding: EdgeInsets.all(12), child: Text('Which model should run it?', style: TextStyle(color: AppColors.textMuted))),
+          Padding(padding: EdgeInsets.all(12), child: Text('Which model should run it?', style: TextStyle(color: context.colors.textMuted))),
           for (final m in models?.allowed ?? const <SpecModelOption>[])
             Card(
-              color: _model == m.value ? AppColors.primary.withValues(alpha: 0.14) : null,
+              color: _model == m.value ? context.colors.primary.withValues(alpha: 0.14) : null,
               child: ListTile(
-                title: Text(m.label, style: TextStyle(color: _model == m.value ? AppColors.primary : null, fontWeight: _model == m.value ? FontWeight.w600 : null)),
-                trailing: _model == m.value ? const Icon(Icons.check_circle, color: AppColors.primary) : null,
+                title: Text(m.label, style: TextStyle(color: _model == m.value ? context.colors.primary : null, fontWeight: _model == m.value ? FontWeight.w600 : null)),
+                trailing: _model == m.value ? Icon(Icons.check_circle, color: context.colors.primary) : null,
                 onTap: () => setState(() => _model = m.value),
               ),
             ),
@@ -358,14 +359,14 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
     return Column(children: [
       Expanded(
         child: ListView(padding: const EdgeInsets.all(8), children: [
-          const Padding(padding: EdgeInsets.all(12), child: Text('How much context should the agent load? More context = better specs, higher cost.', style: TextStyle(color: AppColors.textMuted, fontSize: 13))),
+          Padding(padding: EdgeInsets.all(12), child: Text('How much context should the agent load? More context = better specs, higher cost.', style: TextStyle(color: context.colors.textMuted, fontSize: 13))),
           for (var i = 0; i < presets.length; i++)
             Card(
-              color: i == _presetIndex ? AppColors.primary.withValues(alpha: 0.14) : null,
+              color: i == _presetIndex ? context.colors.primary.withValues(alpha: 0.14) : null,
               child: ListTile(
-                title: Text(presets[i].id, style: TextStyle(fontWeight: FontWeight.w600, color: i == _presetIndex ? AppColors.primary : null)),
-                subtitle: Text(presets[i].blurb, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                trailing: i == _presetIndex ? const Icon(Icons.check_circle, color: AppColors.primary) : null,
+                title: Text(presets[i].id, style: TextStyle(fontWeight: FontWeight.w600, color: i == _presetIndex ? context.colors.primary : null)),
+                subtitle: Text(presets[i].blurb, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+                trailing: i == _presetIndex ? Icon(Icons.check_circle, color: context.colors.primary) : null,
                 onTap: () => setState(() => _presetIndex = i),
               ),
             ),
@@ -391,18 +392,18 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
           margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: AppColors.info.withValues(alpha: 0.10),
+            color: context.colors.info.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.info.withValues(alpha: 0.30)),
+            border: Border.all(color: context.colors.info.withValues(alpha: 0.30)),
           ),
-          child: const Row(children: [
-            Icon(Icons.info_outline, size: 16, color: AppColors.info),
+          child: Row(children: [
+            Icon(Icons.info_outline, size: 16, color: context.colors.info),
             SizedBox(width: 8),
             Expanded(
               child: Text(
                 'Raw mode uses no AI — your text becomes the spec verbatim. '
                 'No engine or model to choose: it is instant and free.',
-                style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.35),
+                style: TextStyle(fontSize: 12, color: context.colors.textMuted, height: 1.35),
               ),
             ),
           ]),

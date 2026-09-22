@@ -48,6 +48,7 @@ class SignalCodec {
 /// scans). Carries the WebRTC offer SDP plus the desktop identity and a
 /// single-use pairing secret used to authorize the device on connect.
 class OfferPayload {
+  final String? language;
   final int v;
   final String hubInstanceId;
   final String hubName;
@@ -55,6 +56,7 @@ class OfferPayload {
   final String secret;
 
   const OfferPayload({
+    this.language,
     this.v = 2,
     required this.hubInstanceId,
     required this.hubName,
@@ -63,6 +65,7 @@ class OfferPayload {
   });
 
   String encode() => SignalCodec.encode(jsonEncode({
+        'language': language,
         'k': 'offer',
         'v': v,
         'hub': hubInstanceId,
@@ -83,6 +86,7 @@ class OfferPayload {
       final m = jsonDecode(SignalCodec.decode(token)) as Map<String, dynamic>;
       if (m['k'] != 'offer' || m['sdp'] == null) return null;
       return OfferPayload(
+        language: m['language'] is String ? m['language'] as String : null,
         v: (m['v'] ?? 2) as int,
         hubInstanceId: (m['hub'] ?? '') as String,
         hubName: (m['name'] ?? 'Specrails Desktop') as String,

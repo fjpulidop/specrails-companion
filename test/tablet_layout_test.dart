@@ -26,6 +26,24 @@ Future<void> _setSize(WidgetTester tester, Size logical) async {
 }
 
 void main() {
+  testWidgets('selected mission survives phone/tablet resizing and Board navigation', (tester) async {
+    await _setSize(tester, const Size(390, 844));
+    await tester.pumpWidget(_app(const ProjectShell(projectId: 'p1', projectName: 'My Project')));
+    await tester.pump(); await tester.pump();
+    await tester.tap(find.text('Checkout across web and API'));
+    await tester.pump(); await tester.pump();
+    expect(find.text('Implement #16 across Storefront and Checkout API.'), findsOneWidget);
+    tester.view.physicalSize = const Size(1366, 1024);
+    await tester.pump();
+    expect(find.text('Implement #16 across Storefront and Checkout API.'), findsOneWidget);
+    await tester.tap(find.text('Board').first);
+    await tester.pump();
+    await tester.tap(find.text('Missions').first);
+    await tester.pump();
+    expect(find.text('Implement #16 across Storefront and Checkout API.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('TabletProjectShell', () {
     testWidgets('landscape iPad shows SPECS + RAILS zones side-by-side', (tester) async {
       await _setSize(tester, const Size(1366, 1024));
@@ -75,8 +93,19 @@ void main() {
 
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.byIcon(Icons.menu_open), findsOneWidget);
-      // Phone is NOT the tablet canvas.
-      expect(find.byType(TabletProjectShell), findsNothing);
+      // Missions is primary; Board retains the earlier Specs/Rails workspace.
+      expect(find.text('What shall we work on?'), findsOneWidget);
+      await tester.tap(find.text('Board'));
+      await tester.pump();
+      expect(find.byType(SegmentedButton<int>), findsOneWidget);
+      expect(find.text('SPECS'), findsOneWidget);
+      await tester.tap(find.text('Rails'));
+      await tester.pump();
+      expect(find.text('RAILS'), findsOneWidget);
+      await tester.tap(find.text('Missions'));
+      await tester.pump();
+      expect(find.text('What shall we work on?'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

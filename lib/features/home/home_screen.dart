@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
+import '../../core/theme_preference.dart';
 import '../../data/connection_manager.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -35,6 +36,7 @@ class HomeScreen extends ConsumerWidget {
         title: Text(demo ? 'Specrails Demo' : (desktop?.hubName ?? 'Specrails Desktop')),
         actions: [
           const LinkPill(),
+          const ThemeToggle(),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
@@ -88,23 +90,23 @@ class _ProjectCard extends ConsumerWidget {
                     Text(project.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     queue.when(
-                      loading: () => const Text('…', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                      error: (_, _) => const Text('offline', style: TextStyle(color: AppColors.danger, fontSize: 12)),
+                      loading: () => Text('…', style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
+                      error: (_, _) => Text('offline', style: TextStyle(color: context.colors.danger, fontSize: 12)),
                       data: (q) {
                         final running = q.jobs.where((j) => j.status == 'running').length;
                         final queued = q.jobs.where((j) => j.status == 'queued').length;
                         return Row(children: [
-                          _Dot(running > 0 ? AppColors.info : AppColors.textMuted),
+                          _Dot(running > 0 ? context.colors.info : context.colors.textMuted),
                           const SizedBox(width: 6),
                           Text('$running running · $queued queued${q.paused ? ' · paused' : ''}',
-                              style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                              style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
                         ]);
                       },
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.textMuted),
+              Icon(Icons.chevron_right, color: context.colors.textMuted),
             ],
           ),
         ),

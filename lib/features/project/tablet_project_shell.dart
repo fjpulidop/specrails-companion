@@ -1,3 +1,4 @@
+import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,7 +24,8 @@ import 'right_panel_drawer.dart';
 class TabletProjectShell extends ConsumerStatefulWidget {
   final String projectId;
   final String projectName;
-  const TabletProjectShell({super.key, required this.projectId, required this.projectName});
+  final bool embedded;
+  const TabletProjectShell({super.key, required this.projectId, required this.projectName, this.embedded = false});
 
   @override
   ConsumerState<TabletProjectShell> createState() => _TabletProjectShellState();
@@ -38,6 +40,9 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
 
   @override
   Widget build(BuildContext context) {
+    final canvas = SafeArea(child: LayoutBuilder(builder: (context, constraints) =>
+      constraints.maxWidth >= Breakpoints.specsRailsSideBySide ? _wide(constraints.maxWidth) : _narrow()));
+    if (widget.embedded) return canvas;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.projectName),
@@ -45,7 +50,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
           const LinkPill(),
           Builder(
             builder: (ctx) => IconButton(
-              tooltip: 'Project options',
+              tooltip: context.tr('Project options'),
               icon: const Icon(Icons.menu_open),
               onPressed: () => Scaffold.of(ctx).openEndDrawer(),
             ),
@@ -53,14 +58,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
         ],
       ),
       endDrawer: RightPanelDrawer(projectId: _pid, projectName: widget.projectName, isTablet: true),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final sideBySide = constraints.maxWidth >= Breakpoints.specsRailsSideBySide;
-            return sideBySide ? _wide(constraints.maxWidth) : _narrow();
-          },
-        ),
-      ),
+      body: canvas,
     );
   }
 
@@ -117,7 +115,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
       count: pending,
       action: IconButton(
         tooltip: 'Add spec',
-        icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
+        icon: Icon(Icons.add_circle_outline, color: context.colors.primary),
         onPressed: () {
           if (demoGuard(context, ref)) return;
           Navigator.of(context).push(MaterialPageRoute(
@@ -128,8 +126,8 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
       child: SpecsZone(
         projectId: _pid,
         dragWrap: drag ? _specDragWrap : null,
-        doneDropBucket: drag ? _statusBucket('done', 'Drop here to mark Done', Icons.check_circle_outline, AppColors.success) : null,
-        todoDropBucket: drag ? _statusBucket('todo', 'Drop here to move back to To Do', Icons.undo, AppColors.info) : null,
+        doneDropBucket: drag ? _statusBucket('done', 'Drop here to mark Done', Icons.check_circle_outline, context.colors.success) : null,
+        todoDropBucket: drag ? _statusBucket('todo', 'Drop here to move back to To Do', Icons.undo, context.colors.info) : null,
       ),
     );
   }
@@ -145,7 +143,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
       countActive: running > 0,
       action: IconButton(
         tooltip: 'Execution history',
-        icon: const Icon(Icons.history, color: AppColors.textMuted),
+        icon: Icon(Icons.history, color: context.colors.textMuted),
         onPressed: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => JobHistoryScreen(projectId: _pid)),
         ),
@@ -195,8 +193,8 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             color: ok
-                ? AppColors.primary.withValues(alpha: 0.10)
-                : (bad ? AppColors.danger.withValues(alpha: 0.10) : Colors.transparent),
+                ? context.colors.primary.withValues(alpha: 0.10)
+                : (bad ? context.colors.danger.withValues(alpha: 0.10) : Colors.transparent),
           ),
           child: child,
         );
@@ -235,13 +233,13 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            color: hot ? color.withValues(alpha: 0.16) : AppColors.surfaceAlt.withValues(alpha: 0.35),
+            color: hot ? color.withValues(alpha: 0.16) : context.colors.surfaceAlt.withValues(alpha: 0.35),
             border: Border.all(color: hot ? color : Colors.transparent, width: 1.5),
           ),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, size: 18, color: hot ? color : AppColors.textMuted),
+            Icon(icon, size: 18, color: hot ? color : context.colors.textMuted),
             const SizedBox(width: 8),
-            Text(label, style: TextStyle(color: hot ? color : AppColors.textMuted, fontSize: 13, fontWeight: FontWeight.w600)),
+            Text(label, style: TextStyle(color: hot ? color : context.colors.textMuted, fontSize: 13, fontWeight: FontWeight.w600)),
           ]),
         );
       },
@@ -264,9 +262,9 @@ class _DragGhost extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 280),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: AppColors.surfaceAlt,
+                color: context.colors.surfaceAlt,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
+                border: Border.all(color: context.colors.primary.withValues(alpha: 0.5)),
                 boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.4), blurRadius: 16, offset: const Offset(0, 6))],
               ),
               child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -297,15 +295,15 @@ class _ZonePane extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
         child: Row(children: [
-          Text(title.toUpperCase(), style: const TextStyle(color: AppColors.textMuted, fontSize: 12, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+          Text(title.toUpperCase(), style: TextStyle(color: context.colors.textMuted, fontSize: 12, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
             decoration: BoxDecoration(
-              color: (countActive ? AppColors.info : AppColors.primary).withValues(alpha: 0.16),
+              color: (countActive ? context.colors.info : context.colors.primary).withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Text('$count', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: countActive ? AppColors.info : AppColors.primary)),
+            child: Text('$count', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: countActive ? context.colors.info : context.colors.primary)),
           ),
           const Spacer(),
           action,
@@ -334,7 +332,7 @@ class _SplitHandle extends StatelessWidget {
             child: Container(
               width: 3,
               decoration: BoxDecoration(
-                color: AppColors.surfaceAlt,
+                color: context.colors.surfaceAlt,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),

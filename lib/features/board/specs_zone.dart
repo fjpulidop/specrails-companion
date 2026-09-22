@@ -1,3 +1,5 @@
+import 'spec_status_control.dart';
+import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -50,15 +52,15 @@ Future<int?> pickRailAndAssign(
   if (demoGuard(context, ref)) return null;
   final target = await showModalBottomSheet<int>(
     context: context,
-    backgroundColor: AppColors.surface,
+    backgroundColor: context.colors.surface,
     builder: (ctx) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(16), child: Text('Move to which rail?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
         for (var i = 0; i < rails.length; i++)
           ListTile(
-            leading: const Icon(Icons.alt_route, color: AppColors.primary),
+            leading: Icon(Icons.alt_route, color: context.colors.primary),
             title: Text(railLabel(rails[i], i)),
-            subtitle: Text('${rails[i]['mode'] ?? 'implement'} · ${railTicketCount(rails[i])} spec(s)', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+            subtitle: Text('${rails[i]['mode'] ?? 'implement'} · ${railTicketCount(rails[i])} spec(s)', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
             onTap: () => Navigator.pop(ctx, i),
           ),
       ]),
@@ -118,9 +120,9 @@ class SpecsZone extends ConsumerWidget {
       length: 2,
       child: Column(children: [
         TabBar(
-          labelColor: AppColors.primary,
-          unselectedLabelColor: AppColors.textMuted,
-          indicatorColor: AppColors.primary,
+          labelColor: context.colors.primary,
+          unselectedLabelColor: context.colors.textMuted,
+          indicatorColor: context.colors.primary,
           tabs: [
             Tab(child: _TabLabel(label: 'To Do', count: pendingCount)),
             Tab(child: _TabLabel(label: 'Done', count: doneCount)),
@@ -196,12 +198,12 @@ class _TabLabel extends StatelessWidget {
   const _TabLabel({required this.label, required this.count});
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(label),
+        AppText(label),
         const SizedBox(width: 6),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
           decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.16),
+            color: context.colors.primary.withValues(alpha: 0.16),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
@@ -219,7 +221,7 @@ class SpecTicketTile extends ConsumerWidget {
     return Card(
       child: ListTile(
         title: Text('#${ticket.id} · ${ticket.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: ticket.priority == null ? null : Text(ticket.priority!, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+        subtitle: ticket.priority == null ? null : Text(ticket.priority!, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
         trailing: StatusPill(ticket.status),
         onTap: () => _openDetail(context, ref),
       ),
@@ -230,7 +232,7 @@ class SpecTicketTile extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.surface,
       builder: (ctx) => DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.7,
@@ -241,9 +243,9 @@ class SpecTicketTile extends ConsumerWidget {
             Text('#${ticket.id} · ${ticket.title}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             Row(children: [
-              StatusPill(ticket.status),
+              SpecStatusControl(projectId: projectId, ticketId: ticket.id, status: ticket.status),
               const SizedBox(width: 8),
-              if (ticket.priority != null) Text(ticket.priority!, style: const TextStyle(color: AppColors.textMuted)),
+              if (ticket.priority != null) Text(ticket.priority!, style: TextStyle(color: context.colors.textMuted)),
             ]),
             const SizedBox(height: 12),
             const SizedBox(height: 4),
@@ -253,16 +255,16 @@ class SpecTicketTile extends ConsumerWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Edit'),
+                  label: const AppText('Edit'),
                   onPressed: () => _editTicket(ctx, ref),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+                  style: OutlinedButton.styleFrom(foregroundColor: context.colors.danger),
                   icon: const Icon(Icons.delete_outline, size: 18),
-                  label: const Text('Delete'),
+                  label: const AppText('Delete'),
                   onPressed: () => _confirmDelete(ctx, ref),
                 ),
               ),
@@ -280,12 +282,12 @@ class SpecTicketTile extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Delete spec?'),
+        backgroundColor: context.colors.surface,
+        title: const AppText('Delete spec?'),
         content: Text('#${ticket.id} · ${ticket.title}\n\nThis permanently removes the spec.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dctx, false), child: const Text('Cancel')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.danger), onPressed: () => Navigator.pop(dctx, true), child: const Text('Delete')),
+          TextButton(onPressed: () => Navigator.pop(dctx, false), child: const AppText('Cancel')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: context.colors.danger), onPressed: () => Navigator.pop(dctx, true), child: const AppText('Delete')),
         ],
       ),
     );
@@ -310,7 +312,7 @@ class SpecTicketTile extends ConsumerWidget {
       context: context,
       builder: (dctx) => StatefulBuilder(
         builder: (dctx, setLocal) => AlertDialog(
-          backgroundColor: AppColors.surface,
+          backgroundColor: context.colors.surface,
           title: const Text('Edit spec'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
@@ -319,7 +321,7 @@ class SpecTicketTile extends ConsumerWidget {
               decoration: const InputDecoration(labelText: 'Title'),
             ),
             const SizedBox(height: 16),
-            const Align(alignment: Alignment.centerLeft, child: Text('Priority', style: TextStyle(color: AppColors.textMuted, fontSize: 12))),
+            Align(alignment: Alignment.centerLeft, child: AppText('Priority', style: TextStyle(color: context.colors.textMuted, fontSize: 12))),
             const SizedBox(height: 6),
             Wrap(spacing: 8, children: [
               for (final p in const ['critical', 'high', 'medium', 'low'])
@@ -331,8 +333,8 @@ class SpecTicketTile extends ConsumerWidget {
             ]),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(dctx, true), child: const Text('Save')),
+            TextButton(onPressed: () => Navigator.pop(dctx, false), child: const AppText('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dctx, true), child: const AppText('Save')),
           ],
         ),
       ),
@@ -386,7 +388,7 @@ class RailAssign extends ConsumerWidget {
             ),
             const SizedBox(width: 8),
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+              style: OutlinedButton.styleFrom(foregroundColor: context.colors.danger),
               icon: const Icon(Icons.remove_circle_outline, size: 18),
               label: const Text('Remove'),
               onPressed: () async {

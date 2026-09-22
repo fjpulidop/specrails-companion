@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
@@ -17,9 +18,13 @@ String railLabel(Map<String, dynamic> rail, int index) {
 bool demoGuard(BuildContext context, WidgetRef ref) {
   if (!ref.read(demoModeProvider)) return false;
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
-  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-    content: Text('Demo mode — actions are disabled. Pair with Specrails Desktop to run the real thing.'),
-  ));
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text(
+        'Demo mode — actions are disabled. Pair with Specrails Desktop to run the real thing.',
+      ),
+    ),
+  );
   return true;
 }
 
@@ -29,11 +34,17 @@ class StatusPill extends StatelessWidget {
   const StatusPill(this.status, {super.key});
   @override
   Widget build(BuildContext context) {
-    final c = statusColor(status);
+    final c = statusColor(context, status);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: c.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
-      child: Text(status, style: TextStyle(color: c, fontSize: 11, fontWeight: FontWeight.w600)),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: AppText(
+        status,
+        style: TextStyle(color: c, fontSize: 11, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }
@@ -45,13 +56,23 @@ class LinkPill extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(demoModeProvider)) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.only(right: 12),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.science_outlined, size: 13, color: AppColors.warning),
-          SizedBox(width: 5),
-          Text('Demo', style: TextStyle(color: AppColors.warning, fontSize: 12)),
-        ]),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.science_outlined,
+              size: 13,
+              color: context.colors.warning,
+            ),
+            SizedBox(width: 5),
+            AppText(
+              'Demo',
+              style: TextStyle(color: context.colors.warning, fontSize: 12),
+            ),
+          ],
+        ),
       );
     }
     final mgr = ref.watch(connectionManagerProvider);
@@ -62,19 +83,42 @@ class LinkPill extends ConsumerWidget {
       builder: (context, snap) {
         final s = snap.data ?? LinkState.connecting;
         final (color, label) = switch (s) {
-          LinkState.online => (AppColors.success, 'Live'),
-          LinkState.connecting => (AppColors.warning, 'Connecting'),
-          LinkState.reconnecting => (AppColors.warning, 'Reconnecting'),
-          LinkState.offline => (AppColors.danger, 'Offline'),
-          LinkState.revoked => (AppColors.danger, 'Revoked'),
+          LinkState.online => (context.colors.success, 'Live'),
+          LinkState.connecting => (context.colors.warning, 'Connecting'),
+          LinkState.reconnecting => (context.colors.warning, 'Reconnecting'),
+          LinkState.offline => (context.colors.danger, 'Offline'),
+          LinkState.revoked => (context.colors.danger, 'Revoked'),
         };
-        return Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(color: color, fontSize: 12)),
-          ]),
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (s == LinkState.offline || s == LinkState.connecting)
+              IconButton(
+                tooltip: 'Reconnect',
+                icon: const Icon(Icons.refresh),
+                onPressed: () => ref
+                    .read(reconnectControllerProvider)
+                    ?.retryNow(verify: true),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  AppText(label, style: TextStyle(color: color, fontSize: 12)),
+                ],
+              ),
+            ),
+          ],
         );
       },
     );
@@ -87,12 +131,15 @@ class EmptyState extends StatelessWidget {
   const EmptyState({super.key, required this.icon, required this.message});
   @override
   Widget build(BuildContext context) => Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 44, color: AppColors.textMuted),
-          const SizedBox(height: 12),
-          Text(message, style: const TextStyle(color: AppColors.textMuted)),
-        ]),
-      );
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 44, color: context.colors.textMuted),
+        const SizedBox(height: 12),
+        AppText(message, style: TextStyle(color: context.colors.textMuted)),
+      ],
+    ),
+  );
 }
 
 /// Wraps an AsyncValue with consistent loading/error/empty handling and pull-to-
@@ -117,16 +164,24 @@ class AsyncList<T> extends StatelessWidget {
       onRefresh: onRefresh,
       child: value.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => ListView(children: [
-          const SizedBox(height: 120),
-          EmptyState(icon: Icons.cloud_off, message: 'Could not load.\n$e'),
-        ]),
+        error: (e, _) => ListView(
+          children: [
+            const SizedBox(height: 120),
+            EmptyState(icon: Icons.cloud_off, message: 'Could not load.\n$e'),
+          ],
+        ),
         data: (items) => items.isEmpty
-            ? ListView(children: [const SizedBox(height: 120), EmptyState(icon: emptyIcon, message: emptyMessage)])
+            ? ListView(
+                children: [
+                  const SizedBox(height: 120),
+                  EmptyState(icon: emptyIcon, message: emptyMessage),
+                ],
+              )
             : builder(items),
       ),
     );
   }
 }
 
-String shortCost(double? usd) => usd == null ? '—' : '\$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';
+String shortCost(double? usd) =>
+    usd == null ? '—' : '\$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';

@@ -1,0 +1,291 @@
+import 'mission_models.dart';
+import 'rpc_channel.dart';
+
+class MissionRequestException implements Exception {
+  final int status;
+  final String message;
+  MissionRequestException(this.status, this.message);
+  @override
+  String toString() => message;
+}
+
+class MissionRepository {
+  final RpcChannel _rpc;
+  MissionRepository(this._rpc);
+  String _base(String pid) =>
+      '/v1/projects/${Uri.encodeComponent(pid)}/missions';
+  String _mission(String pid, String cid) =>
+      '${_base(pid)}/${Uri.encodeComponent(cid)}';
+  Future<Map<String, dynamic>> _call(
+    String method,
+    String path, [
+    Object? body,
+  ]) async {
+    // Mission transcripts/capabilities deliberately do not use the persistent
+    // RPC cache: revoked grants and another paired Desktop must not reveal it.
+    final result = await _rpc.request(method, path, body: body);
+    if (!result.ok) {
+      throw MissionRequestException(
+        result.status,
+        '${result.map['error'] ?? 'Desktop request failed (${result.status})'}',
+      );
+    }
+    return result.map;
+  }
+
+  Future<MobileCapabilities> capabilities() async {
+    final result = await _rpc.request('GET', '/v1/capabilities');
+    if (result.status == 404) {
+      return const MobileCapabilities(
+        reason:
+            'Update Specrails Desktop to use Missions here. Specs and Rails are still available.',
+      );
+    }
+    if (!result.ok) {
+      throw Exception(
+        result.map['error'] ?? 'Cannot check Desktop capabilities',
+      );
+    }
+    return MobileCapabilities.fromJson(result.map);
+  }
+
+  Future<List<Mission>> missions(String pid) async => missionRows(
+    (await _call('GET', _base(pid)))['conversations'],
+  ).map(Mission.fromJson).toList();
+  Future<MissionSnapshot> snapshot(String pid, String cid) async =>
+      MissionSnapshot.fromJson(await _call('GET', _mission(pid, cid)));
+  Future<List<ProjectRepositoryInfo>> repositories(String pid) async =>
+      missionRows(
+        (await _call(
+          'GET',
+          '/v1/projects/${Uri.encodeComponent(pid)}/repositories',
+        ))['repositories'],
+      ).map(ProjectRepositoryInfo.fromJson).toList();
+  Future<Map<String, dynamic>> models(String provider) => _call(
+    'GET',
+    '/v1/mission-models?provider=${Uri.encodeComponent(provider)}',
+  );
+  Future<String> create(
+    String pid, {
+    required String provider,
+    String? model,
+    int tier = 0,
+  }) async {
+    final result = await _call('POST', _base(pid), {
+      'provider': provider,
+      'model': ?model,
+      'tierLevel': tier,
+    });
+    final conversation = result['conversation'];
+    if (conversation is! Map || conversation['id'] is! String) {
+      throw Exception('Desktop did not return the new mission');
+    }
+    return conversation['id'] as String;
+  }
+
+  Future<void> send(
+    String pid,
+    String cid,
+    String text,
+    String queueId, {
+    String mode = 'queue',
+  }) async {
+    await _call('POST', '${_mission(pid, cid)}/send', {
+      'text': text,
+      'queueId': queueId,
+      'deliveryMode': mode,
+    });
+  }
+
+  Future<void> abort(String pid, String cid) async {
+    await _call('POST', '${_mission(pid, cid)}/abort', {});
+  }
+
+  Future<void> edit(String pid, String cid, String id, String text) async {
+    await _call(
+      'PATCH',
+      '${_mission(pid, cid)}/queue/${Uri.encodeComponent(id)}',
+      {'text': text},
+    );
+  }
+
+  Future<void> steer(String pid, String cid, String id) async {
+    await _call(
+      'POST',
+      '${_mission(pid, cid)}/queue/${Uri.encodeComponent(id)}/steer',
+      {},
+    );
+  }
+
+  Future<void> remove(String pid, String cid, String id) async {
+    await _call(
+      'DELETE',
+      '${_mission(pid, cid)}/queue/${Uri.encodeComponent(id)}',
+    );
+  }
+
+  Future<List<MissionProcess>> processes(String pid, String cid) async =>
+      missionRows(
+        (await _call('GET', '${_mission(pid, cid)}/processes'))['processes'],
+      ).map(MissionProcess.fromJson).toList();
+  Future<Map<String, dynamic>> logs(
+    String pid,
+    String cid,
+    MissionProcess process,
+  ) => _call(
+    'GET',
+    '${_mission(pid, cid)}/processes/${Uri.encodeComponent(process.id)}/logs?pid=${process.pid}',
+  );
+  Future<void> stopProcess(
+    String pid,
+    String cid,
+    MissionProcess process,
+  ) async {
+    await _call(
+      'DELETE',
+      '${_mission(pid, cid)}/processes/${Uri.encodeComponent(process.id)}?pid=${process.pid}',
+    );
+  }
+}
+
+/// A populated, observational tour. No method can dispatch a real mutation.
+class DemoMissionRepository extends MissionRepository {
+  DemoMissionRepository() : super(RpcChannel((_) {}));
+  static const _demoMission = Mission(
+    id: 'demo-mission',
+    title: 'Checkout across web and API',
+    provider: 'claude',
+    model: 'Sonnet',
+    tier: 2,
+    running: true,
+  );
+  @override
+  Future<MobileCapabilities> capabilities() async => const MobileCapabilities(
+    version: 2,
+    missions: true,
+    control: false,
+    processes: true,
+    repositories: true,
+    reason:
+        'Demo · observation only. Pair Desktop to send messages or run actions.',
+  );
+  @override
+  Future<List<Mission>> missions(String pid) async => [
+    _demoMission,
+    const Mission(
+      id: 'demo-review',
+      title: 'Review the accessibility spec',
+      provider: 'codex',
+    ),
+  ];
+  @override
+  Future<List<ProjectRepositoryInfo>> repositories(String pid) async => const [
+    ProjectRepositoryInfo(id: 'web', name: 'Storefront', isPrimary: true),
+    ProjectRepositoryInfo(id: 'api', name: 'Checkout API'),
+  ];
+  @override
+  Future<MissionSnapshot> snapshot(
+    String pid,
+    String cid,
+  ) async => cid == 'demo-review' ? const MissionSnapshot(
+    mission: Mission(id: 'demo-review', title: 'Review the accessibility spec', provider: 'codex'),
+    messages: [MissionMessage(id: 'review-reply', role: 'assistant', content: 'The accessibility spec is ready for discussion. Start with keyboard navigation, focus visibility and form error announcements.')],
+  ) : MissionSnapshot(
+    mission: _demoMission,
+    running: true,
+    messages: const [
+      MissionMessage(
+        id: 'one',
+        role: 'user',
+        content: 'Implement #16 across Storefront and Checkout API.',
+        receipt: 'read',
+      ),
+      MissionMessage(
+        id: 'two',
+        role: 'assistant',
+        content:
+            'The shared spec covers both repositories. The API changes are ready for verification; I am checking the checkout interaction before proposing a delivery.',
+      ),
+      MissionMessage(
+        id: 'delivery',
+        role: 'system',
+        content: '',
+        card: {
+          'kind': 'pr_decision',
+          'ticketIds': [16],
+          'decision': 'building',
+          'repositoryDeliveries': [
+            {'repositoryName': 'Storefront', 'decision': 'building'},
+            {'repositoryName': 'Checkout API', 'decision': 'on_review'},
+          ],
+        },
+      ),
+    ],
+    pending: const [
+      PendingMissionMessage(
+        id: 'queued',
+        text: 'Also check keyboard navigation on the payment step.',
+      ),
+    ],
+    streamingText: 'Checking the checkout interaction and error states…',
+  );
+  @override
+  Future<List<MissionProcess>> processes(String pid, String cid) async =>
+      cid == 'demo-review' ? [] : const [
+        MissionProcess(
+          id: 'demo-web',
+          pid: 101,
+          command: 'Storefront preview',
+          status: 'running',
+          repositoryName: 'Storefront',
+        ),
+      ];
+  @override
+  Future<Map<String, dynamic>> logs(
+    String pid,
+    String cid,
+    MissionProcess process,
+  ) async => {
+    'lines': [
+      {
+        'sequence': 1,
+        'source': 'stdout',
+        'text': 'Preview ready for interaction checks.',
+      },
+    ],
+    'truncated': false,
+  };
+  @override
+  Future<Map<String, dynamic>> models(String provider) async => {'models': []};
+  Never _readOnly() => throw StateError('Demo is read-only');
+  @override
+  Future<String> create(
+    String pid, {
+    required String provider,
+    String? model,
+    int tier = 0,
+  }) async => _readOnly();
+  @override
+  Future<void> send(
+    String pid,
+    String cid,
+    String text,
+    String queueId, {
+    String mode = 'queue',
+  }) async => _readOnly();
+  @override
+  Future<void> abort(String pid, String cid) async => _readOnly();
+  @override
+  Future<void> edit(String pid, String cid, String id, String text) async =>
+      _readOnly();
+  @override
+  Future<void> steer(String pid, String cid, String id) async => _readOnly();
+  @override
+  Future<void> remove(String pid, String cid, String id) async => _readOnly();
+  @override
+  Future<void> stopProcess(
+    String pid,
+    String cid,
+    MissionProcess process,
+  ) async => _readOnly();
+}

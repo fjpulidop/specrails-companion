@@ -7,6 +7,8 @@ class _FakeCache implements RpcReadCache {
   String? read(String key) => store[key];
   @override
   void write(String key, String value) => store[key] = value;
+  @override
+  Future<void> clear() async => store.clear();
 }
 
 void main() {
@@ -84,6 +86,27 @@ void main() {
     final r2 = await f2;
     expect(r2.status, 200);
     expect(r2.json, {'projects': [1, 2]});
+  });
+
+  test('a live permission denial never replays previously cached data', () async {
+    final cache = _FakeCache()..store['/v1/projects'] = '{"projects":["private"]}';
+    final sent = <Map<String, dynamic>>[];
+    final rpc = RpcChannel(sent.add, cache: cache);
+    for (final status in [401, 403, 404]) {
+      final pending = rpc.getJson('/v1/projects');
+      rpc.complete({'id': sent.last['id'], 'status': status, 'json': {'error': 'Denied'}});
+      final response = await pending;
+      expect(response.status, status); expect(response.map.containsKey('projects'), isFalse);
+    }
+  });
+
+  test('identity changes prevent an already completed read from repopulating private cache', () async {
+    final cache = _FakeCache(); final sent = <Map<String, dynamic>>[];
+    final rpc = RpcChannel(sent.add, cache: cache);
+    final pending = rpc.getJson('/v1/projects');
+    rpc.complete({'id': sent.last['id'], 'status': 200, 'json': {'projects': ['old Desktop']}});
+    await rpc.clearCache();
+    expect((await pending).status, 0); expect(cache.store, isEmpty);
   });
 
   test('getJson passes the live failure through when nothing is cached', () async {

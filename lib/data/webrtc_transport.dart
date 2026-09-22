@@ -68,6 +68,7 @@ class WebRtcTransport implements PeerTransport {
   RTCPeerConnection? _pc;
   RTCDataChannel? _dc;
   bool _open = false;
+  bool _disposed = false;
   int _chunkGroup = 0;
   final _reasm = _ChunkReassembler();
 
@@ -95,7 +96,9 @@ class WebRtcTransport implements PeerTransport {
   /// offerer and creates the DataChannel, so we adopt it via onDataChannel.
   /// Returns the gathered answer SDP to encode into the second QR.
   Future<String> accept(String offerSdp) async {
-    final pc = await createPeerConnection(<String, dynamic>{'iceServers': const []});
+    final pc = await createPeerConnection(<String, dynamic>{
+      'iceServers': const [],
+    });
     _pc = pc;
 
     pc.onDataChannel = _wire;
@@ -121,7 +124,9 @@ class WebRtcTransport implements PeerTransport {
     await _waitIceComplete(pc);
     final local = await pc.getLocalDescription();
     final sdp = local?.sdp;
-    if (sdp == null) throw StateError('no local description after ICE gathering');
+    if (sdp == null) {
+      throw StateError('no local description after ICE gathering');
+    }
     return sdp;
   }
 
@@ -143,7 +148,9 @@ class WebRtcTransport implements PeerTransport {
       if (full == null) return; // chunk buffered; await the rest
       try {
         _messages.add(jsonDecode(full) as Map<String, dynamic>);
-      } catch (_) {/* ignore non-JSON */}
+      } catch (_) {
+        /* ignore non-JSON */
+      }
     };
   }
 
@@ -162,10 +169,20 @@ class WebRtcTransport implements PeerTransport {
     final n = (data.length / _chunkSize).ceil();
     for (var i = 0; i < n; i++) {
       final start = i * _chunkSize;
-      final end = start + _chunkSize < data.length ? start + _chunkSize : data.length;
-      dc.send(RTCDataChannelMessage(
-        jsonEncode({'type': '__chunk', 'g': g, 'i': i, 'n': n, 'd': data.substring(start, end)}),
-      ));
+      final end = start + _chunkSize < data.length
+          ? start + _chunkSize
+          : data.length;
+      dc.send(
+        RTCDataChannelMessage(
+          jsonEncode({
+            'type': '__chunk',
+            'g': g,
+            'i': i,
+            'n': n,
+            'd': data.substring(start, end),
+          }),
+        ),
+      );
     }
   }
 
@@ -173,11 +190,15 @@ class WebRtcTransport implements PeerTransport {
   /// candidates (no trickle channel exists). Ships what's gathered after a grace
   /// period if the device is slow.
   Future<void> _waitIceComplete(RTCPeerConnection pc) async {
-    if (pc.iceGatheringState == RTCIceGatheringState.RTCIceGatheringStateComplete) return;
+    if (pc.iceGatheringState ==
+        RTCIceGatheringState.RTCIceGatheringStateComplete) {
+      return;
+    }
     final done = Completer<void>();
     Timer? grace;
     pc.onIceGatheringState = (s) {
-      if (s == RTCIceGatheringState.RTCIceGatheringStateComplete && !done.isCompleted) {
+      if (s == RTCIceGatheringState.RTCIceGatheringStateComplete &&
+          !done.isCompleted) {
         grace?.cancel();
         done.complete();
       }
@@ -190,6 +211,9 @@ class WebRtcTransport implements PeerTransport {
 
   @override
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    _open = false;
     _setState(PeerState.closed);
     try {
       await _dc?.close();

@@ -1,3 +1,4 @@
+import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
@@ -31,7 +32,7 @@ class RightPanelDrawer extends ConsumerWidget {
     final paused = ref.watch(queueProvider(projectId)).maybeWhen(data: (q) => q.paused, orElse: () => false);
     final demo = ref.watch(demoModeProvider);
     return Drawer(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.surface,
       width: MediaQuery.of(context).size.width.clamp(0, 360).toDouble(),
       child: SafeArea(
         child: ListView(
@@ -40,7 +41,7 @@ class RightPanelDrawer extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('PROJECT', style: TextStyle(color: AppColors.textMuted, fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+                Text('PROJECT', style: TextStyle(color: context.colors.textMuted, fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
                 Text(projectName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
@@ -49,9 +50,9 @@ class RightPanelDrawer extends ConsumerWidget {
             if (isTablet)
               _NavRow(
                 icon: Icons.dashboard_outlined,
-                label: 'Dashboard',
-                trailing: const Text('here', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                onTap: () => _close(context),
+                label: 'Board',
+
+                onTap: () { ref.read(projectTabProvider.notifier).set(0); _close(context); },
               ),
             _NavRow(
               icon: Icons.work_outline,
@@ -75,14 +76,14 @@ class RightPanelDrawer extends ConsumerWidget {
             const _LockedRow(icon: Icons.code, label: 'Code'),
             const _LockedRow(icon: Icons.extension_outlined, label: 'Integrations'),
             const Divider(height: 20),
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
-              child: Text('PROJECT CONTROLS', style: TextStyle(color: AppColors.textMuted, fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+              child: Text('PROJECT CONTROLS', style: TextStyle(color: context.colors.textMuted, fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
             ),
             ListTile(
-              leading: Icon(paused ? Icons.pause_circle_outline : Icons.play_circle_outline, color: paused ? AppColors.warning : AppColors.success),
+              leading: Icon(paused ? Icons.pause_circle_outline : Icons.play_circle_outline, color: paused ? context.colors.warning : context.colors.success),
               title: const Text('Queue'),
-              subtitle: Text(paused ? 'Paused' : 'Running', style: TextStyle(color: paused ? AppColors.warning : AppColors.success, fontSize: 12)),
+              subtitle: Text(paused ? 'Paused' : 'Running', style: TextStyle(color: paused ? context.colors.warning : context.colors.success, fontSize: 12)),
               trailing: OutlinedButton(
                 onPressed: () async {
                   if (demoGuard(context, ref)) return;
@@ -99,8 +100,8 @@ class RightPanelDrawer extends ConsumerWidget {
             ),
             if (!demo)
               ListTile(
-                leading: const Icon(Icons.link_off, color: AppColors.danger),
-                title: const Text('Unpair this Desktop', style: TextStyle(color: AppColors.danger)),
+                leading: Icon(Icons.link_off, color: context.colors.danger),
+                title: Text('Unpair this Desktop', style: TextStyle(color: context.colors.danger)),
                 onTap: () => _unpair(context, ref),
               ),
           ],
@@ -120,12 +121,12 @@ class RightPanelDrawer extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Unpair?'),
-        content: const Text('This device will forget Specrails Desktop. You can pair again with a new QR.'),
+        backgroundColor: context.colors.surface,
+        title: const AppText('Unpair?'),
+        content: const AppText('This device will forget Specrails Desktop. You can pair again with a new QR.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.danger), onPressed: () => Navigator.pop(ctx, true), child: const Text('Unpair')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const AppText('Cancel')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: context.colors.danger), onPressed: () => Navigator.pop(ctx, true), child: const AppText('Unpair')),
         ],
       ),
     );
@@ -139,14 +140,13 @@ class RightPanelDrawer extends ConsumerWidget {
 class _NavRow extends StatelessWidget {
   final IconData icon;
   final String label;
-  final Widget? trailing;
   final VoidCallback onTap;
-  const _NavRow({required this.icon, required this.label, this.trailing, required this.onTap});
+  const _NavRow({required this.icon, required this.label, required this.onTap});
   @override
   Widget build(BuildContext context) => ListTile(
-        leading: Icon(icon, color: AppColors.textPrimary),
+        leading: Icon(icon, color: context.colors.textPrimary),
         title: Text(label),
-        trailing: trailing ?? const Icon(Icons.chevron_right, size: 18, color: AppColors.textMuted),
+        trailing: Icon(Icons.chevron_right, size: 18, color: context.colors.textMuted),
         onTap: onTap,
       );
 }
@@ -158,10 +158,10 @@ class _LockedRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
         enabled: false,
-        leading: Icon(icon, color: AppColors.textMuted.withValues(alpha: 0.5)),
-        title: Text(label, style: const TextStyle(color: AppColors.textMuted)),
-        subtitle: const Text('Not on mobile yet', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-        trailing: Icon(Icons.lock_outline, size: 16, color: AppColors.textMuted.withValues(alpha: 0.6)),
+        leading: Icon(icon, color: context.colors.textMuted.withValues(alpha: 0.5)),
+        title: Text(label, style: TextStyle(color: context.colors.textMuted)),
+        subtitle: Text('Not on mobile yet', style: TextStyle(color: context.colors.textMuted, fontSize: 11)),
+        trailing: Icon(Icons.lock_outline, size: 16, color: context.colors.textMuted.withValues(alpha: 0.6)),
       );
 }
 

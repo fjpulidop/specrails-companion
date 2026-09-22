@@ -49,9 +49,9 @@ class _JobTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: ListTile(
-        leading: active ? const Icon(Icons.bolt, color: AppColors.info) : null,
+        leading: active ? Icon(Icons.bolt, color: context.colors.info) : null,
         title: Text(job.command, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(shortCost(job.costUsd), style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+        subtitle: Text(shortCost(job.costUsd), style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
         trailing: StatusPill(job.status),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JobDetailScreen(projectId: projectId, jobId: job.id))),
       ),

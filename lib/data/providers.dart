@@ -7,6 +7,7 @@ import 'desktop_repository.dart';
 import 'models.dart';
 import 'rpc_channel.dart';
 import 'signaling_reconnect.dart';
+import 'reconnect_controller.dart';
 import 'webrtc_transport.dart';
 
 /// Demo mode: the whole app runs against [DemoRepository] fake data with all
@@ -18,7 +19,9 @@ class DemoModeNotifier extends Notifier<bool> {
   void set(bool v) => state = v;
 }
 
-final demoModeProvider = NotifierProvider<DemoModeNotifier, bool>(DemoModeNotifier.new);
+final demoModeProvider = NotifierProvider<DemoModeNotifier, bool>(
+  DemoModeNotifier.new,
+);
 
 /// Secure-storage-backed Specrails Desktop identity. Loaded once at startup; set
 /// on pairing, cleared on unpair.
@@ -30,59 +33,87 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
 
   Future<void> loadFromStore() async {
     state = await _store.load();
+    if (state == null) await ref.read(desktopSessionProvider).rpc.clearCache();
   }
 
   /// Complete a pairing: adopt the live WebRTC transport into the app session,
   /// persist the identity, and flip the app to paired.
   Future<void> pair(DesktopConnection conn, WebRtcTransport transport) async {
+    ref.read(reconnectControllerProvider)?.suspend();
+    await _clearForIdentity(conn);
     ref.read(desktopSessionProvider).adopt(transport);
     await _store.save(conn);
     state = conn;
   }
 
   Future<void> setConnection(DesktopConnection conn) async {
+    await _clearForIdentity(conn);
     await _store.save(conn);
     state = conn;
   }
 
   Future<void> unpair() async {
+    ref.read(reconnectControllerProvider)?.suspend();
     ref.read(desktopSessionProvider).reset();
+    await ref.read(desktopSessionProvider).rpc.clearCache();
     await _store.clear();
     state = null;
+  }
+
+  Future<void> _clearForIdentity(DesktopConnection conn) async {
+    if (state?.hubInstanceId != conn.hubInstanceId ||
+        state?.deviceId != conn.deviceId ||
+        state?.token != conn.token) {
+      ref.read(reconnectControllerProvider)?.suspend();
+      ref.read(desktopSessionProvider).reset();
+      await ref.read(desktopSessionProvider).rpc.clearCache();
+    }
   }
 
   /// Silently re-establish the live link via the signaling mailbox (after a
   /// reload / app resume), re-using the stored device token. No-op if not paired
   /// or already online; on failure the app stays on cached data + offline.
   Future<void> tryReconnect() async {
-    final conn = state;
-    if (conn == null || conn.deviceId.isEmpty) return;
-    final session = ref.read(desktopSessionProvider);
-    // Already live or already trying → don't stack a second attempt.
-    if (session.currentLink == LinkState.online || session.currentLink == LinkState.reconnecting) return;
-    session.markReconnecting();
-    final recon = SignalingReconnect(
-      room: conn.deviceId,
-      deviceName: deviceLabel(),
-      platform: platformName(),
-      token: conn.token,
-    );
-    try {
-      final transport = await recon.attempt();
-      if (transport != null) {
-        session.adopt(transport);
-      } else {
-        session.markOffline();
-      }
-    } catch (_) {
-      session.markOffline();
-    } finally {
-      recon.close();
-    }
+    await ref.read(reconnectControllerProvider)?.retryNow(verify: true);
   }
 }
 
-final desktopProvider = NotifierProvider<DesktopNotifier, DesktopConnection?>(DesktopNotifier.new);
+final desktopProvider = NotifierProvider<DesktopNotifier, DesktopConnection?>(
+  DesktopNotifier.new,
+);
+
+/// Rebuilt when pairing identity changes; disposal cancels the old handshake.
+final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
+  ref,
+) {
+  final conn = ref.watch(desktopProvider);
+  if (conn == null || conn.deviceId.isEmpty) return null;
+  SignalingReconnect? pending;
+  final controller = ReconnectController(
+    session: ref.watch(desktopSessionProvider),
+    connect: () async {
+      final attempt = SignalingReconnect(
+        room: conn.deviceId,
+        deviceName: deviceLabel(),
+        platform: platformName(),
+        token: conn.token,
+      );
+      pending = attempt;
+      try {
+        return await attempt.attempt();
+      } finally {
+        attempt.close();
+        if (identical(pending, attempt)) pending = null;
+      }
+    },
+    cancel: () {
+      pending?.close();
+      pending = null;
+    },
+  );
+  ref.onDispose(controller.dispose);
+  return controller;
+});
 
 /// App-level live link. A single [ConnectionManager] that survives the
 /// pairing→home transition (the handshake hands it a transport via adopt()).
@@ -129,9 +160,11 @@ class ActiveProjectNotifier extends Notifier<String?> {
   void set(String? id) => state = id;
 }
 
-final activeProjectProvider = NotifierProvider<ActiveProjectNotifier, String?>(ActiveProjectNotifier.new);
+final activeProjectProvider = NotifierProvider<ActiveProjectNotifier, String?>(
+  ActiveProjectNotifier.new,
+);
 
-/// The selected tab in ProjectShell (0=Specs, 1=Rails, 2=Analytics). Lets the
+/// The selected tab in ProjectShell (0=Specs, 1=Rails, 2=Analytics, 3=Missions). Lets the
 /// Specs board jump to Rails ("Go to Rail").
 class ProjectTabNotifier extends Notifier<int> {
   @override
@@ -139,7 +172,9 @@ class ProjectTabNotifier extends Notifier<int> {
   void set(int i) => state = i;
 }
 
-final projectTabProvider = NotifierProvider<ProjectTabNotifier, int>(ProjectTabNotifier.new);
+final projectTabProvider = NotifierProvider<ProjectTabNotifier, int>(
+  ProjectTabNotifier.new,
+);
 
 // ─── Data providers (REST snapshot; WS invalidation handled in widgets) ──────
 
@@ -149,15 +184,23 @@ final projectsProvider = FutureProvider<List<Project>>((ref) async {
   return repo.listProjects();
 });
 
-final ticketsProvider = FutureProvider.family<List<Ticket>, String>((ref, pid) async {
+final ticketsProvider = FutureProvider.family<List<Ticket>, String>((
+  ref,
+  pid,
+) async {
   final repo = ref.watch(repoProvider);
   if (repo == null) return const [];
   return repo.tickets(pid);
 });
 
-final queueProvider = FutureProvider.family<QueueSnapshot, String>((ref, pid) async {
+final queueProvider = FutureProvider.family<QueueSnapshot, String>((
+  ref,
+  pid,
+) async {
   final repo = ref.watch(repoProvider);
-  if (repo == null) return QueueSnapshot(jobs: const [], paused: false, activeJobId: null);
+  if (repo == null) {
+    return QueueSnapshot(jobs: const [], paused: false, activeJobId: null);
+  }
   return repo.queue(pid);
 });
 
@@ -167,15 +210,22 @@ final jobsProvider = FutureProvider.family<List<Job>, String>((ref, pid) async {
   return repo.jobs(pid);
 });
 
-final spendingProvider = FutureProvider.family<SpendingSummary, ({String pid, String? provider})>((ref, key) async {
-  final repo = ref.watch(repoProvider);
-  if (repo == null) return SpendingSummary.empty();
-  return repo.spending(key.pid, provider: key.provider);
-});
+final spendingProvider =
+    FutureProvider.family<SpendingSummary, ({String pid, String? provider})>((
+      ref,
+      key,
+    ) async {
+      final repo = ref.watch(repoProvider);
+      if (repo == null) return SpendingSummary.empty();
+      return repo.spending(key.pid, provider: key.provider);
+    });
 
 /// The installed providers for a project (for the Analytics engine filter +
 /// the Add-Spec engine picker). Empty when unknown.
-final projectProvidersProvider = FutureProvider.family<List<String>, String>((ref, pid) async {
+final projectProvidersProvider = FutureProvider.family<List<String>, String>((
+  ref,
+  pid,
+) async {
   final repo = ref.watch(repoProvider);
   if (repo == null) return const [];
   try {
@@ -185,8 +235,10 @@ final projectProvidersProvider = FutureProvider.family<List<String>, String>((re
   }
 });
 
-final railsProvider = FutureProvider.family<List<Map<String, dynamic>>, String>((ref, pid) async {
-  final repo = ref.watch(repoProvider);
-  if (repo == null) return const [];
-  return repo.rails(pid);
-});
+final railsProvider = FutureProvider.family<List<Map<String, dynamic>>, String>(
+  (ref, pid) async {
+    final repo = ref.watch(repoProvider);
+    if (repo == null) return const [];
+    return repo.rails(pid);
+  },
+);

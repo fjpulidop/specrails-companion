@@ -19,11 +19,13 @@ class Project {
   final String id;
   final String name;
   final List<String> providers;
-  Project({required this.id, required this.name, required this.providers});
+  final List<String> repositoryNames;
+  Project({required this.id, required this.name, required this.providers, this.repositoryNames = const []});
   factory Project.fromJson(Map<String, dynamic> m) => Project(
         id: (m['id'] ?? '').toString(),
         name: (m['name'] ?? m['slug'] ?? 'Project').toString(),
         providers: ((m['providers'] ?? const []) as List).map((e) => e.toString()).toList(),
+        repositoryNames: m['repositories'] is List ? (m['repositories'] as List).whereType<Map>().map((e) => '${e['name'] ?? 'Repository'}').toList() : const [],
       );
 }
 
@@ -34,7 +36,8 @@ class Ticket {
   final String status;
   final String? priority;
   final List<String> labels;
-  Ticket({required this.id, required this.title, required this.description, required this.status, this.priority, required this.labels});
+  final List<String> repositoryIds;
+  Ticket({required this.id, required this.title, required this.description, required this.status, this.priority, required this.labels, this.repositoryIds = const []});
   factory Ticket.fromJson(Map<String, dynamic> m) => Ticket(
         id: _toInt(m['id']) ?? 0,
         title: (m['title'] ?? '').toString(),
@@ -42,6 +45,7 @@ class Ticket {
         status: (m['status'] ?? 'todo').toString(),
         priority: m['priority']?.toString(),
         labels: ((m['labels'] ?? const []) as List).map((e) => e.toString()).toList(),
+        repositoryIds: ((m['repositoryIds'] ?? const []) as List).whereType<String>().toList(),
       );
 }
 

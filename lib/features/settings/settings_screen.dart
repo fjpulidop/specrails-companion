@@ -1,6 +1,8 @@
+import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
+import '../../core/theme_preference.dart';
 import '../../data/providers.dart';
 import '../welcome/welcome_flow.dart';
 
@@ -12,43 +14,54 @@ class SettingsScreen extends ConsumerWidget {
     final desktop = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: const AppText('Settings')),
       body: ListView(
         children: [
-          _section('Specrails Desktop'),
-          _row('Name', demo ? 'Specrails Demo' : (desktop?.hubName ?? '—')),
-          _row('Instance', demo ? '—' : _short(desktop?.hubInstanceId)),
-          _row('Device id', demo ? '—' : _short(desktop?.deviceId)),
+          _section(context, 'Language'),
+          const ListTile(title: AppText('Language'), trailing: LanguagePicker()),
+          _section(context, 'Appearance'),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: SegmentedButton<ThemeMode>(
+            segments: const [
+              ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto), label: AppText('System')),
+              ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined), label: AppText('Light')),
+              ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined), label: AppText('Dark')),
+            ], selected: {ref.watch(themeModeProvider)},
+            onSelectionChanged: (value) => ref.read(themeModeProvider.notifier).set(value.first),
+          )),
+          _section(context, 'Specrails Desktop'),
+          _row(context, 'Name', demo ? 'Specrails Demo' : (desktop?.hubName ?? '—')),
+          _row(context, 'Instance', demo ? '—' : _short(desktop?.hubInstanceId)),
+          _row(context, 'Device id', demo ? '—' : _short(desktop?.deviceId)),
           const SizedBox(height: 24),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: demo
                 ? OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: AppColors.warning, side: const BorderSide(color: AppColors.warning)),
+                    style: OutlinedButton.styleFrom(foregroundColor: context.colors.warning, side: BorderSide(color: context.colors.warning)),
                     icon: const Icon(Icons.logout),
-                    label: const Text('Exit demo mode'),
+                    label: const AppText('Exit demo mode'),
                     onPressed: () {
                       ref.read(demoModeProvider.notifier).set(false);
                       Navigator.of(context).popUntil((r) => r.isFirst);
                     },
                   )
                 : OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.danger)),
+                    style: OutlinedButton.styleFrom(foregroundColor: context.colors.danger, side: BorderSide(color: context.colors.danger)),
                     icon: const Icon(Icons.link_off),
-                    label: const Text('Unpair this device'),
+                    label: const AppText('Unpair this device'),
                     onPressed: () async {
                       final ok = await showDialog<bool>(
                         context: context,
                         builder: (ctx) => AlertDialog(
-                          backgroundColor: AppColors.surface,
-                          title: const Text('Unpair?'),
-                          content: const Text('This device will forget Specrails Desktop. You can pair again with a new QR.'),
+                          backgroundColor: context.colors.surface,
+                          title: const AppText('Unpair?'),
+                          content: const AppText('This device will forget Specrails Desktop. You can pair again with a new QR.'),
                           actions: [
-                            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const AppText('Cancel')),
                             FilledButton(
-                              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                              style: FilledButton.styleFrom(backgroundColor: context.colors.danger),
                               onPressed: () => Navigator.pop(ctx, true),
-                              child: const Text('Unpair'),
+                              child: const AppText('Unpair'),
                             ),
                           ],
                         ),
@@ -61,18 +74,18 @@ class SettingsScreen extends ConsumerWidget {
                   ),
           ),
           const SizedBox(height: 16),
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
+            child: AppText(
               'iOS pauses local connections in the background. Keep the app open to get live updates and alerts.',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+              style: TextStyle(color: context.colors.textMuted, fontSize: 12),
             ),
           ),
-          _section('About'),
+          _section(context, 'About'),
           ListTile(
-            leading: const Icon(Icons.privacy_tip_outlined, color: AppColors.textMuted),
-            title: const Text('Privacy Policy'),
-            trailing: const Icon(Icons.chevron_right, color: AppColors.textMuted),
+            leading: Icon(Icons.privacy_tip_outlined, color: context.colors.textMuted),
+            title: const AppText('Privacy Policy'),
+            trailing: Icon(Icons.chevron_right, color: context.colors.textMuted),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
             ),
@@ -88,17 +101,17 @@ class SettingsScreen extends ConsumerWidget {
     return '${v.substring(0, 8)}…${v.substring(v.length - 8)}';
   }
 
-  static Widget _section(String t) => Padding(
+  static Widget _section(BuildContext context, String t) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-        child: Text(t.toUpperCase(), style: const TextStyle(color: AppColors.textMuted, fontSize: 12, letterSpacing: 1)),
+        child: Text(context.tr(t).toUpperCase(), style: TextStyle(color: context.colors.textMuted, fontSize: 12, letterSpacing: 1)),
       );
 
-  static Widget _row(String k, String v) => Padding(
+  static Widget _row(BuildContext context, String k, String v) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(width: 110, child: Text(k, style: const TextStyle(color: AppColors.textMuted))),
+            SizedBox(width: 110, child: AppText(k, style: TextStyle(color: context.colors.textMuted))),
             Expanded(child: Text(v, style: const TextStyle(fontFamily: 'monospace'))),
           ],
         ),
