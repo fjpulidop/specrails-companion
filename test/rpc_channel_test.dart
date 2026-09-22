@@ -12,6 +12,19 @@ class _FakeCache implements RpcReadCache {
 }
 
 void main() {
+  test('failed transport sends release the mutation guard', () async {
+    final rpc = RpcChannel((_) => throw StateError('closed'));
+    expect((await rpc.request('POST', '/v1/launch')).status, 0);
+    expect(rpc.hasPendingMutations, isFalse);
+  });
+  test('disconnect resolves a pending mutation and releases its guard', () async {
+    final rpc = RpcChannel((_) {});
+    final pending = rpc.request('POST', '/v1/launch');
+    expect(rpc.hasPendingMutations, isTrue);
+    rpc.failAll();
+    expect((await pending).status, 0);
+    expect(rpc.hasPendingMutations, isFalse);
+  });
   test('request sends an rpc frame and completes on the matching result', () async {
     final sent = <Map<String, dynamic>>[];
     final rpc = RpcChannel(sent.add);

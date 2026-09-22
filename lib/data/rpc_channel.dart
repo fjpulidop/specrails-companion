@@ -34,6 +34,9 @@ class RpcChannel {
   // ignore: prefer_initializing_formals — keep the public named params `cache`/`connected`.
   RpcChannel(this._send, {RpcReadCache? cache, bool Function()? connected}) : _cache = cache, _connected = connected;
 
+  final Set<String> _pendingMutations = {};
+  bool get hasPendingMutations => _pendingMutations.isNotEmpty;
+
   int _seq = 0;
   int _cacheEpoch = 0;
   Future<void> clearCache() async { _cacheEpoch++; await _cache?.clear(); }
@@ -53,15 +56,23 @@ class RpcChannel {
     final id = 'r${_seq++}';
     final c = Completer<RpcResult>();
     _pending[id] = c;
-    _send({
-      'type': 'rpc',
-      'id': id,
-      'method': method,
-      'path': path,
-      'body': ?body,
-    });
+    if (method != 'GET' && method != 'HEAD') _pendingMutations.add(id);
+    try {
+      _send({
+        'type': 'rpc',
+        'id': id,
+        'method': method,
+        'path': path,
+        'body': ?body,
+      });
+    } catch (_) {
+      _pending.remove(id);
+      _pendingMutations.remove(id);
+      return Future.value(RpcResult(0, {'error': 'disconnected'}));
+    }
     return c.future.timeout(timeout, onTimeout: () {
       _pending.remove(id);
+      _pendingMutations.remove(id);
       return RpcResult(408, {'error': 'timeout'});
     });
   }
@@ -70,6 +81,7 @@ class RpcChannel {
   void complete(Map<String, dynamic> frame) {
     final id = frame['id'] as String?;
     if (id == null) return;
+    _pendingMutations.remove(id);
     final c = _pending.remove(id);
     if (c == null || c.isCompleted) return;
     c.complete(RpcResult((frame['status'] ?? 0) as int, frame['json']));
@@ -82,6 +94,7 @@ class RpcChannel {
       if (!c.isCompleted) c.complete(RpcResult(0, {'error': 'disconnected'}));
     }
     _pending.clear();
+    _pendingMutations.clear();
   }
 
   // ── PinnedHttp-compatible verb helpers ─────────────────────────────────────
