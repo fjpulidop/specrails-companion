@@ -123,6 +123,86 @@ void main() {
     },
   );
 
+  testWidgets(
+    'health probes preserve a pending launch and resume after its deadline',
+    (tester) async {
+      final session = ConnectionManager();
+      final transport = FakeTransport();
+      session.adopt(transport);
+      var probes = 0;
+      var reconnects = 0;
+      final controller = ReconnectController(
+        session: session,
+        cancel: () {},
+        healthInterval: const Duration(minutes: 1),
+        checkHealth: () async {
+          probes++;
+          return false;
+        },
+        connect: () async {
+          reconnects++;
+          return FakeTransport();
+        },
+      );
+      final launch = session.rpc.request(
+        'POST',
+        '/v1/projects/p/rails/0/launch',
+        timeout: const Duration(seconds: 30),
+      );
+      await controller.retryNow(verify: true);
+      expect(probes, 0);
+      expect(session.rpc.hasPendingMutations, isTrue);
+      expect(transport.disposed, isFalse);
+      await tester.pump(const Duration(seconds: 30));
+      expect((await launch).status, 408);
+      expect(session.rpc.hasPendingMutations, isFalse);
+      await controller.retryNow(verify: true);
+      expect(probes, 2);
+      expect(reconnects, 1);
+      controller.dispose();
+      session.dispose();
+      await tester.pump();
+    },
+  );
+
+  testWidgets('a launch admitted during a health probe is not cancelled', (
+    tester,
+  ) async {
+    final session = ConnectionManager();
+    final transport = FakeTransport();
+    session.adopt(transport);
+    final probe = Completer<bool>();
+    var reconnects = 0;
+    final controller = ReconnectController(
+      session: session,
+      cancel: () {},
+      checkHealth: () => probe.future,
+      connect: () async {
+        reconnects++;
+        return FakeTransport();
+      },
+    );
+    final checking = controller.retryNow(verify: true);
+    final launch = session.rpc.request('POST', '/v1/projects/p/rails/0/launch');
+    probe.complete(false);
+    await checking;
+    expect(reconnects, 0);
+    expect(transport.disposed, isFalse);
+    final frame = transport.sent.last;
+    transport.emit({
+      'type': 'rpc_result',
+      'id': frame['id'],
+      'status': 200,
+      'json': {},
+    });
+    await tester.pump();
+    expect((await launch).status, 200);
+    expect(session.rpc.hasPendingMutations, isFalse);
+    controller.dispose();
+    session.dispose();
+    await tester.pump();
+  });
+
   testWidgets('revoked credentials stop retries until a new pairing', (
     tester,
   ) async {

@@ -81,19 +81,21 @@ class ReconnectController {
     }
     _retry?.cancel();
     _retry = null;
-    if (session.isOnline && !verify) return;
+    if (session.isOnline && (!verify || session.rpc.hasPendingMutations)) {
+      return;
+    }
     final epoch = _epoch;
     _busy = true;
     try {
       if (session.isOnline) {
         final healthy = await (checkHealth?.call() ?? _probe());
         if (_disposed || !_active || epoch != _epoch) return;
-        if (healthy) return;
+        if (healthy || session.rpc.hasPendingMutations) return;
         // A rail startup can delay an RPC without breaking WebRTC. Confirm
         // silence before disposing the channel and failing in-flight launches.
         final confirmedHealthy = await (checkHealth?.call() ?? _probe());
         if (_disposed || !_active || epoch != _epoch) return;
-        if (confirmedHealthy) return;
+        if (confirmedHealthy || session.rpc.hasPendingMutations) return;
         session.reset();
       }
       session.markReconnecting();
