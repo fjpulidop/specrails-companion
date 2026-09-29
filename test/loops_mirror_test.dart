@@ -45,7 +45,8 @@ void main() {
       expect(loopRail['status'], 'running');
       expect(loopRail['loopName'], 'Coverage Climb');
       expect((await demo.loops()), isNotEmpty);
-      expect((await demo.factoryLoops()).length, 3);
+      expect((await demo.factoryLoops()).length, 2);
+      expect((await demo.factoryLoops()).map((l) => l['id']), isNot(contains('factory:batch')));
       expect((await demo.loopRun('demo', 'demo-loop-run-1'))?['loop_name'], 'Coverage Climb');
     });
   });

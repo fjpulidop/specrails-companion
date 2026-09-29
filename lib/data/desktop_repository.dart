@@ -114,7 +114,8 @@ class DesktopRepository {
     return r.ok ? extractList(r.json, 'loops') : const [];
   }
 
-  /// The built-in "factory" loops (Implement / Batch / Ultracode).
+  /// The built-in "factory" loops (e.g. Implement, Freestyle, Quick SDD).
+  /// Desktop edits built-ins in place; the phone only lists and launches them.
   Future<List<Map<String, dynamic>>> factoryLoops() async {
     final r = await _rpc.getJson('$_b/loops/factory');
     return r.ok ? extractList(r.json, 'factoryLoops') : const [];

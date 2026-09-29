@@ -146,7 +146,6 @@ class DemoRepository implements DesktopRepository {
   @override
   Future<List<Map<String, dynamic>>> factoryLoops() async => [
         {'id': 'factory:implement', 'name': 'Implement', 'mode': 'implement'},
-        {'id': 'factory:batch', 'name': 'Batch Implement', 'mode': 'batch-implement'},
         {'id': 'factory:ultracode', 'name': 'Ultracode', 'mode': 'ultracode', 'claudeOnly': true},
       ];
 
