@@ -66,6 +66,8 @@ bool _valid(String kind, Map<String, dynamic> v) {
           [
             null,
             'implement',
+            // Batch was removed; older mission messages may still carry it
+            // and are launched as Implement (see normalizeRailLaunchMode).
             'batch',
             'batch-implement',
             'batch_implement',
@@ -75,6 +77,17 @@ bool _valid(String kind, Map<String, dynamic> v) {
     default:
       return false;
   }
+}
+
+/// Normalizes a rail-launch `mode` from a mission message. The Batch mode was
+/// removed (Implement runs every spec on the rail in one run), so its legacy
+/// spellings map to `implement`; unknown values also fall back to `implement`.
+String normalizeRailLaunchMode(Object? mode) {
+  final value = (mode is String ? mode : '').trim().replaceAll('_', '-');
+  if (value == 'batch' || value == 'batch-implement') return 'implement';
+  return const ['implement', 'freestyle', 'loop'].contains(value)
+      ? value
+      : 'implement';
 }
 
 /// Fences are scanned as Markdown blocks, so quoted/long code examples are not

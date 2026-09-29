@@ -237,4 +237,13 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  test('legacy Batch launch modes open as Implement', () {
+    for (final mode in ['batch', 'batch-implement', 'batch_implement']) {
+      expect(normalizeRailLaunchMode(mode), 'implement');
+    }
+    expect(normalizeRailLaunchMode('freestyle'), 'freestyle');
+    expect(normalizeRailLaunchMode('loop'), 'loop');
+    expect(normalizeRailLaunchMode(null), 'implement');
+    expect(normalizeRailLaunchMode('unknown'), 'implement');
+  });
 }

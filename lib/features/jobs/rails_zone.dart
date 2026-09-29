@@ -333,7 +333,7 @@ class _RailDetailSheet extends ConsumerWidget {
 /// Pick a launch target (a built-in mode or a custom Loop) and launch a rail.
 /// Shared by the rail card + detail sheet.
 ///
-/// rails-as-loops: the three built-in entries send a bare `mode` (works on every
+/// rails-as-loops: the built-in entries send a bare `mode` (works on every
 /// desktop — a rails-as-loops desktop maps the factory loop back to that mode).
 /// A custom published Loop sends `loopId` (an older desktop strips it and falls
 /// back to `implement`, so the picker only lists custom loops when the desktop's
@@ -351,7 +351,8 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
       child: ListView(shrinkWrap: true, children: [
         const Padding(padding: EdgeInsets.all(16), child: Text('Launch', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
         // Built-in modes — values must match the desktop's VALID_MODES exactly.
-        for (final (value, label) in const [('implement', 'Implement'), ('batch-implement', 'Batch Implement'), ('ultracode', 'Ultracode')])
+        // Batch Implement was removed: Implement runs every spec on the rail.
+        for (final (value, label) in const [('implement', 'Implement'), ('ultracode', 'Ultracode')])
           ListTile(
             leading: const Icon(Icons.bolt_outlined, size: 20),
             title: Text(label),

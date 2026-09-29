@@ -295,16 +295,8 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
     _name.text = cardString(d['railName']);
     _branch.text = cardString(d['baseBranch']);
     _pr.text = d['targetPrNumber'] == null ? '' : '${d['targetPrNumber']}';
-    _mode = cardString(d['mode']).replaceAll('_', '-');
-    if (_mode == 'batch') _mode = 'batch-implement';
-    if (![
-      'implement',
-      'batch-implement',
-      'freestyle',
-      'loop',
-    ].contains(_mode)) {
-      _mode = 'implement';
-    }
+    // Legacy Batch cards (batch / batch-implement) open as Implement.
+    _mode = normalizeRailLaunchMode(cardString(d['mode']));
     _provider = cardString(d['aiEngine']);
     _model = cardString(d['model']);
     _effort = cardString(d['reasoningEffort']);
@@ -580,7 +572,6 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
               {
                 for (final m in [
                   'implement',
-                  'batch-implement',
                   'freestyle',
                   'loop',
                 ])
