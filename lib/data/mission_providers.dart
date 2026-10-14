@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'providers.dart';
 import 'mission_repository.dart';
 import 'mission_models.dart';
+import 'preview_repository.dart';
 
 final missionRepositoryProvider = Provider<MissionRepository?>((ref) {
   if (ref.watch(demoModeProvider)) return DemoMissionRepository();
@@ -19,3 +20,10 @@ final missionRepositoriesProvider = FutureProvider.autoDispose
         return [];
       }
     });
+
+/// App preview routes. Unavailable in demo mode (nothing runs on a Desktop).
+final previewRepositoryProvider = Provider<PreviewRepository?>((ref) {
+  if (ref.watch(demoModeProvider)) return null;
+  if (ref.watch(desktopProvider) == null) return null;
+  return PreviewRepository(ref.watch(desktopSessionProvider).rpc);
+});

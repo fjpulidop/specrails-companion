@@ -261,6 +261,36 @@ const translations = <String, Map<String, String>>{
         "Your activity will appear here after the first run.",
     "Default": "Default",
     "Forward": "Forward",
+    "App preview": "App preview",
+    "Preview app": "Preview app",
+    "Opening preview…": "Opening preview…",
+    "Reconnecting…": "Reconnecting…",
+    "The preview session ended.": "The preview session ended.",
+    "Open again": "Open again",
+    "The app stopped running on Desktop.":
+        "The app stopped running on Desktop.",
+    "Back": "Back",
+    "Reload": "Reload",
+    "Go": "Go",
+    "Path": "Path",
+    "App address": "App address",
+    "Show keyboard": "Show keyboard",
+    "Hide keyboard": "Hide keyboard",
+    "Login window open": "Login window open",
+    "Desktop refused that address.": "Desktop refused that address.",
+    "Reconnect to Desktop to preview apps.":
+        "Reconnect to Desktop to preview apps.",
+    "Up to two phones can preview this project at once. Close another preview and retry.":
+        "Up to two phones can preview this project at once. Close another preview and retry.",
+    "Only URLs announced by this app can be opened.":
+        "Only URLs announced by this app can be opened.",
+    "App preview is unavailable on this Desktop.":
+        "App preview is unavailable on this Desktop.",
+    "Desktop could not stream the preview. Check the connection and retry.":
+        "Desktop could not stream the preview. Check the connection and retry.",
+    "Desktop could not open the preview.":
+        "Desktop could not open the preview.",
+    "Reset zoom": "Reset zoom",
   },
   "es": {
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
@@ -523,6 +553,36 @@ const translations = <String, Map<String, String>>{
         "Tu actividad aparecerá aquí después de la primera ejecución.",
     "Default": "Predeterminado",
     "Forward": "Adelante",
+    "App preview": "Vista previa de la app",
+    "Preview app": "Ver la app",
+    "Opening preview…": "Abriendo vista previa…",
+    "Reconnecting…": "Reconectando…",
+    "The preview session ended.": "La vista previa ha terminado.",
+    "Open again": "Abrir de nuevo",
+    "The app stopped running on Desktop.":
+        "La app ya no se está ejecutando en Desktop.",
+    "Back": "Atrás",
+    "Reload": "Recargar",
+    "Go": "Ir",
+    "Path": "Ruta",
+    "App address": "Dirección de la app",
+    "Show keyboard": "Mostrar teclado",
+    "Hide keyboard": "Ocultar teclado",
+    "Login window open": "Ventana de inicio de sesión abierta",
+    "Desktop refused that address.": "Desktop rechazó esa dirección.",
+    "Reconnect to Desktop to preview apps.":
+        "Vuelve a conectar con Desktop para ver apps.",
+    "Up to two phones can preview this project at once. Close another preview and retry.":
+        "Hasta dos teléfonos pueden ver este proyecto a la vez. Cierra otra vista previa y vuelve a intentarlo.",
+    "Only URLs announced by this app can be opened.":
+        "Solo se pueden abrir las URL que anuncia esta app.",
+    "App preview is unavailable on this Desktop.":
+        "La vista previa de apps no está disponible en este Desktop.",
+    "Desktop could not stream the preview. Check the connection and retry.":
+        "Desktop no pudo transmitir la vista previa. Revisa la conexión y vuelve a intentarlo.",
+    "Desktop could not open the preview.":
+        "Desktop no pudo abrir la vista previa.",
+    "Reset zoom": "Restablecer zoom",
   },
   "fr": {
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
@@ -785,6 +845,35 @@ const translations = <String, Map<String, String>>{
         "Votre activité apparaîtra ici après la première exécution.",
     "Default": "Par défaut",
     "Forward": "Suivant",
+    "App preview": "Aperçu de l’app",
+    "Preview app": "Voir l’app",
+    "Opening preview…": "Ouverture de l’aperçu…",
+    "Reconnecting…": "Reconnexion…",
+    "The preview session ended.": "L’aperçu est terminé.",
+    "Open again": "Rouvrir",
+    "The app stopped running on Desktop.": "L’app ne tourne plus sur Desktop.",
+    "Back": "Retour",
+    "Reload": "Recharger",
+    "Go": "Aller",
+    "Path": "Chemin",
+    "App address": "Adresse de l’app",
+    "Show keyboard": "Afficher le clavier",
+    "Hide keyboard": "Masquer le clavier",
+    "Login window open": "Fenêtre de connexion ouverte",
+    "Desktop refused that address.": "Desktop a refusé cette adresse.",
+    "Reconnect to Desktop to preview apps.":
+        "Reconnectez-vous à Desktop pour voir les apps.",
+    "Up to two phones can preview this project at once. Close another preview and retry.":
+        "Deux téléphones au plus peuvent voir ce projet en même temps. Fermez un autre aperçu et réessayez.",
+    "Only URLs announced by this app can be opened.":
+        "Seules les URL annoncées par cette app peuvent être ouvertes.",
+    "App preview is unavailable on this Desktop.":
+        "L’aperçu des apps n’est pas disponible sur ce Desktop.",
+    "Desktop could not stream the preview. Check the connection and retry.":
+        "Desktop n’a pas pu diffuser l’aperçu. Vérifiez la connexion et réessayez.",
+    "Desktop could not open the preview.":
+        "Desktop n’a pas pu ouvrir l’aperçu.",
+    "Reset zoom": "Réinitialiser le zoom",
   },
   "de": {
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
@@ -1048,6 +1137,36 @@ const translations = <String, Map<String, String>>{
         "Deine Aktivität erscheint hier nach der ersten Ausführung.",
     "Default": "Standard",
     "Forward": "Vorwärts",
+    "App preview": "App-Vorschau",
+    "Preview app": "App ansehen",
+    "Opening preview…": "Vorschau wird geöffnet…",
+    "Reconnecting…": "Verbindung wird wiederhergestellt…",
+    "The preview session ended.": "Die Vorschau wurde beendet.",
+    "Open again": "Erneut öffnen",
+    "The app stopped running on Desktop.":
+        "Die App läuft auf Desktop nicht mehr.",
+    "Back": "Zurück",
+    "Reload": "Neu laden",
+    "Go": "Los",
+    "Path": "Pfad",
+    "App address": "App-Adresse",
+    "Show keyboard": "Tastatur einblenden",
+    "Hide keyboard": "Tastatur ausblenden",
+    "Login window open": "Anmeldefenster geöffnet",
+    "Desktop refused that address.": "Desktop hat diese Adresse abgelehnt.",
+    "Reconnect to Desktop to preview apps.":
+        "Verbinde dich erneut mit Desktop, um Apps anzusehen.",
+    "Up to two phones can preview this project at once. Close another preview and retry.":
+        "Höchstens zwei Telefone können dieses Projekt gleichzeitig ansehen. Schließe eine andere Vorschau und versuche es erneut.",
+    "Only URLs announced by this app can be opened.":
+        "Nur URLs, die diese App ankündigt, können geöffnet werden.",
+    "App preview is unavailable on this Desktop.":
+        "Die App-Vorschau ist auf diesem Desktop nicht verfügbar.",
+    "Desktop could not stream the preview. Check the connection and retry.":
+        "Desktop konnte die Vorschau nicht übertragen. Prüfe die Verbindung und versuche es erneut.",
+    "Desktop could not open the preview.":
+        "Desktop konnte die Vorschau nicht öffnen.",
+    "Reset zoom": "Zoom zurücksetzen",
   },
   "pt": {
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
@@ -1309,6 +1428,36 @@ const translations = <String, Map<String, String>>{
         "Sua atividade aparecerá aqui após a primeira execução.",
     "Default": "Padrão",
     "Forward": "Avançar",
+    "App preview": "Pré-visualização do app",
+    "Preview app": "Ver o app",
+    "Opening preview…": "Abrindo a pré-visualização…",
+    "Reconnecting…": "Reconectando…",
+    "The preview session ended.": "A pré-visualização terminou.",
+    "Open again": "Abrir novamente",
+    "The app stopped running on Desktop.":
+        "O app não está mais em execução no Desktop.",
+    "Back": "Voltar",
+    "Reload": "Recarregar",
+    "Go": "Ir",
+    "Path": "Caminho",
+    "App address": "Endereço do app",
+    "Show keyboard": "Mostrar teclado",
+    "Hide keyboard": "Ocultar teclado",
+    "Login window open": "Janela de login aberta",
+    "Desktop refused that address.": "O Desktop recusou esse endereço.",
+    "Reconnect to Desktop to preview apps.":
+        "Reconecte ao Desktop para ver apps.",
+    "Up to two phones can preview this project at once. Close another preview and retry.":
+        "Até dois telefones podem ver este projeto ao mesmo tempo. Feche outra pré-visualização e tente novamente.",
+    "Only URLs announced by this app can be opened.":
+        "Só é possível abrir URLs anunciadas por este app.",
+    "App preview is unavailable on this Desktop.":
+        "A pré-visualização de apps não está disponível neste Desktop.",
+    "Desktop could not stream the preview. Check the connection and retry.":
+        "O Desktop não conseguiu transmitir a pré-visualização. Verifique a conexão e tente novamente.",
+    "Desktop could not open the preview.":
+        "O Desktop não conseguiu abrir a pré-visualização.",
+    "Reset zoom": "Redefinir zoom",
   },
   "it": {
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
@@ -1571,6 +1720,36 @@ const translations = <String, Map<String, String>>{
         "La tua attività apparirà qui dopo la prima esecuzione.",
     "Default": "Predefinito",
     "Forward": "Avanti",
+    "App preview": "Anteprima dell’app",
+    "Preview app": "Vedi l’app",
+    "Opening preview…": "Apertura dell’anteprima…",
+    "Reconnecting…": "Riconnessione…",
+    "The preview session ended.": "L’anteprima è terminata.",
+    "Open again": "Apri di nuovo",
+    "The app stopped running on Desktop.":
+        "L’app non è più in esecuzione su Desktop.",
+    "Back": "Indietro",
+    "Reload": "Ricarica",
+    "Go": "Vai",
+    "Path": "Percorso",
+    "App address": "Indirizzo dell’app",
+    "Show keyboard": "Mostra tastiera",
+    "Hide keyboard": "Nascondi tastiera",
+    "Login window open": "Finestra di accesso aperta",
+    "Desktop refused that address.": "Desktop ha rifiutato questo indirizzo.",
+    "Reconnect to Desktop to preview apps.":
+        "Riconnettiti a Desktop per vedere le app.",
+    "Up to two phones can preview this project at once. Close another preview and retry.":
+        "Al massimo due telefoni possono vedere questo progetto insieme. Chiudi un’altra anteprima e riprova.",
+    "Only URLs announced by this app can be opened.":
+        "Si possono aprire solo gli URL annunciati da questa app.",
+    "App preview is unavailable on this Desktop.":
+        "L’anteprima delle app non è disponibile su questo Desktop.",
+    "Desktop could not stream the preview. Check the connection and retry.":
+        "Desktop non è riuscito a trasmettere l’anteprima. Controlla la connessione e riprova.",
+    "Desktop could not open the preview.":
+        "Desktop non è riuscito ad aprire l’anteprima.",
+    "Reset zoom": "Reimposta zoom",
   },
   "zh": {
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
@@ -1819,6 +1998,31 @@ const translations = <String, Map<String, String>>{
     "Your activity will appear here after the first run.": "首次执行后，活动将显示在这里。",
     "Default": "默认",
     "Forward": "前进",
+    "App preview": "应用预览",
+    "Preview app": "查看应用",
+    "Opening preview…": "正在打开预览…",
+    "Reconnecting…": "正在重新连接…",
+    "The preview session ended.": "预览已结束。",
+    "Open again": "重新打开",
+    "The app stopped running on Desktop.": "该应用已不在 Desktop 上运行。",
+    "Back": "后退",
+    "Reload": "重新加载",
+    "Go": "前往",
+    "Path": "路径",
+    "App address": "应用地址",
+    "Show keyboard": "显示键盘",
+    "Hide keyboard": "隐藏键盘",
+    "Login window open": "登录窗口已打开",
+    "Desktop refused that address.": "Desktop 拒绝了该地址。",
+    "Reconnect to Desktop to preview apps.": "请重新连接 Desktop 以查看应用。",
+    "Up to two phones can preview this project at once. Close another preview and retry.":
+        "最多两部手机可同时预览此项目。请关闭其他预览后重试。",
+    "Only URLs announced by this app can be opened.": "只能打开此应用公布的 URL。",
+    "App preview is unavailable on this Desktop.": "此 Desktop 不支持应用预览。",
+    "Desktop could not stream the preview. Check the connection and retry.":
+        "Desktop 无法传输预览。请检查连接后重试。",
+    "Desktop could not open the preview.": "Desktop 无法打开预览。",
+    "Reset zoom": "重置缩放",
   },
   "ja": {
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
@@ -2070,5 +2274,31 @@ const translations = <String, Map<String, String>>{
         "最初の実行後にアクティビティが表示されます。",
     "Default": "既定",
     "Forward": "進む",
+    "App preview": "アプリのプレビュー",
+    "Preview app": "アプリを表示",
+    "Opening preview…": "プレビューを開いています…",
+    "Reconnecting…": "再接続しています…",
+    "The preview session ended.": "プレビューは終了しました。",
+    "Open again": "もう一度開く",
+    "The app stopped running on Desktop.": "アプリは Desktop で実行されていません。",
+    "Back": "戻る",
+    "Reload": "再読み込み",
+    "Go": "移動",
+    "Path": "パス",
+    "App address": "アプリのアドレス",
+    "Show keyboard": "キーボードを表示",
+    "Hide keyboard": "キーボードを隠す",
+    "Login window open": "ログインウィンドウが開いています",
+    "Desktop refused that address.": "Desktop がこのアドレスを拒否しました。",
+    "Reconnect to Desktop to preview apps.": "アプリを表示するには Desktop に再接続してください。",
+    "Up to two phones can preview this project at once. Close another preview and retry.":
+        "このプロジェクトを同時にプレビューできるのは 2 台までです。ほかのプレビューを閉じてから再試行してください。",
+    "Only URLs announced by this app can be opened.": "このアプリが公開した URL のみ開けます。",
+    "App preview is unavailable on this Desktop.":
+        "この Desktop ではアプリのプレビューを利用できません。",
+    "Desktop could not stream the preview. Check the connection and retry.":
+        "Desktop がプレビューを配信できませんでした。接続を確認して再試行してください。",
+    "Desktop could not open the preview.": "Desktop がプレビューを開けませんでした。",
+    "Reset zoom": "ズームをリセット",
   },
 };

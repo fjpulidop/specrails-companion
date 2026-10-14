@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'preview_channel.dart';
 import 'rpc_channel.dart';
 import 'webrtc_transport.dart';
 
@@ -21,7 +22,13 @@ class ConnectionManager {
   PeerTransport? _transport;
   StreamSubscription? _msgSub;
   StreamSubscription? _stateSub;
+  StreamSubscription? _previewSub;
   bool _disposed = false;
+
+  /// Preview channels Desktop opened, keyed by label, until a viewer takes
+  /// them. A channel can arrive before or after the RPC that announced it.
+  final _pipes = <String, PreviewPipe>{};
+  final _pipeWaiters = <String, Completer<PreviewPipe?>>{};
 
   /// Stable RPC channel: its send closure always targets the *current*
   /// transport, so callers can capture `rpc` once and it survives reconnects.
@@ -62,6 +69,11 @@ class ConnectionManager {
     _transport = transport;
     _setLink(transport.isOpen ? LinkState.online : LinkState.connecting);
     _msgSub = transport.messages.listen(_onFrame);
+    if (transport is PreviewChannelHost) {
+      _previewSub = (transport as PreviewChannelHost).previewChannels.listen(
+        _onPreviewChannel,
+      );
+    }
     _stateSub = transport.state.listen((s) {
       switch (s) {
         case PeerState.connected:
@@ -76,6 +88,36 @@ class ConnectionManager {
       }
     });
     if (transport.isOpen) _resubscribe();
+  }
+
+  void _onPreviewChannel(PreviewPipe pipe) {
+    final waiter = _pipeWaiters.remove(pipe.label);
+    if (waiter != null && !waiter.isCompleted) {
+      waiter.complete(pipe);
+      return;
+    }
+    _pipes.remove(pipe.label)?.close();
+    _pipes[pipe.label] = pipe;
+  }
+
+  /// The preview channel [label] Desktop opened (or opens within [timeout]).
+  /// Null when it never arrives, e.g. the link dropped meanwhile.
+  Future<PreviewPipe?> takePreviewChannel(
+    String label, {
+    Duration timeout = const Duration(seconds: 10),
+  }) {
+    final ready = _pipes.remove(label);
+    if (ready != null) return Future.value(ready);
+    _pipeWaiters.remove(label)?.complete(null);
+    final waiter = Completer<PreviewPipe?>();
+    _pipeWaiters[label] = waiter;
+    return waiter.future.timeout(
+      timeout,
+      onTimeout: () {
+        if (_pipeWaiters[label] == waiter) _pipeWaiters.remove(label);
+        return null;
+      },
+    );
   }
 
   void _onFrame(Map<String, dynamic> m) {
@@ -103,6 +145,16 @@ class ConnectionManager {
     _msgSub = null;
     _stateSub?.cancel();
     _stateSub = null;
+    _previewSub?.cancel();
+    _previewSub = null;
+    for (final pipe in _pipes.values) {
+      pipe.close();
+    }
+    _pipes.clear();
+    for (final waiter in _pipeWaiters.values) {
+      if (!waiter.isCompleted) waiter.complete(null);
+    }
+    _pipeWaiters.clear();
     _rpc.failAll();
     final t = _transport;
     _transport = null;
