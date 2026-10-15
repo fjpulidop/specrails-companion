@@ -2,7 +2,7 @@
 /// than implying control or success on an older Desktop.
 class MobileCapabilities {
   final int version;
-  final bool missions, control, processes, repositories;
+  final bool missions, control, processes, repositories, appPreview;
   final String? reason;
   const MobileCapabilities({
     this.version = 1,
@@ -10,6 +10,7 @@ class MobileCapabilities {
     this.control = false,
     this.processes = false,
     this.repositories = false,
+    this.appPreview = false,
     this.reason,
   });
   factory MobileCapabilities.fromJson(Map<String, dynamic> json) {
@@ -22,6 +23,7 @@ class MobileCapabilities {
       control: features['missionControl'] == true,
       processes: features['missionProcesses'] == true,
       repositories: features['repositories'] == true,
+      appPreview: features['appPreview'] == true,
       reason: json['missionsUnavailableReason']?.toString(),
     );
   }
