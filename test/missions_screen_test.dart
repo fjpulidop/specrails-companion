@@ -444,7 +444,7 @@ void main() {
       await settle(tester);
       expect(repository.processCalls, greaterThan(calls));
       expect(find.byTooltip('Open app'), findsOneWidget);
-      expect(find.textContaining('http://192.168.1.20:5173/'), findsOneWidget);
+      expect(find.text('192.168.1.20:5173'), findsOneWidget);
       expect(find.byTooltip('Stop this process'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

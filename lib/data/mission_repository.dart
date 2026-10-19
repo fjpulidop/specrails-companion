@@ -235,9 +235,10 @@ class DemoMissionRepository extends MissionRepository {
         MissionProcess(
           id: 'demo-web',
           pid: 101,
-          command: 'Storefront preview',
+          command: 'npm run dev -- --host',
           status: 'running',
           repositoryName: 'Storefront',
+          networkUrls: ['http://192.168.1.20:5173/'],
         ),
       ];
   @override

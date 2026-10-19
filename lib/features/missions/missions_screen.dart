@@ -795,8 +795,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Text(
-                        '${process.repositoryName ?? 'Project'} · ${process.status}${process.appUrl == null ? '' : '\n${process.appUrl}'}${process.error == null ? '' : '\n${process.error}'}',
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${process.repositoryName ?? 'Project'} · ${process.status}${process.error == null ? '' : '\n${process.error}'}',
+                          ),
+                          if (process.appUrl case final url?)
+                            _AppLink(url: url),
+                        ],
                       ),
                       onTap: () => showModalBottomSheet(
                         context: context,
@@ -808,17 +815,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                           process: process,
                         ),
                       ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (process.appUrl case final url?)
-                            IconButton(
-                              onPressed: () => openAppUrl(context, url),
-                              tooltip: context.tr('Open app'),
-                              icon: const Icon(Icons.open_in_browser),
-                            ),
-                          if (process.canStop)
-                            IconButton(
+                      trailing: process.canStop
+                          ? IconButton(
                               onPressed: _canControl
                                   ? () => _act(
                                       (repository) => repository.stopProcess(
@@ -831,10 +829,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                               tooltip: context.tr('Stop this process'),
                               icon: const Icon(Icons.stop_circle_outlined),
                             )
-                          else
-                            const Icon(Icons.chevron_right),
-                        ],
-                      ),
+                          : const Icon(Icons.chevron_right),
                     ),
                   ),
                 ),
@@ -1348,6 +1343,49 @@ class _ProcessLogsState extends State<_ProcessLogs> {
       ),
     ),
   );
+}
+
+/// A running app's LAN address, tappable to open it in the phone's browser.
+class _AppLink extends StatelessWidget {
+  final String url;
+  const _AppLink({required this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colors.primary;
+    return Tooltip(
+      message: context.tr('Open app'),
+      child: InkWell(
+        onTap: () => openAppUrl(context, url),
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              Icon(Icons.open_in_browser, size: 18, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  // Host and port are what matter; the link opens the full URL.
+                  url
+                      .replaceFirst(RegExp(r'^https?://'), '')
+                      .replaceFirst(RegExp(r'/$'), ''),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                    decoration: TextDecoration.underline,
+                    decorationColor: color,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Opens a mission app's LAN address in the phone's own browser.
