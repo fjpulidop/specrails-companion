@@ -42,7 +42,6 @@ Missions is the default workspace. Switch to **Board** for the Specs/Rails inter
 | **Appearance** | Light, dark and system themes aligned with specrails.dev, with a saved preference |
 | **Missions** | Create a mission, follow its conversation, send or queue messages, steer current work and stop a turn |
 | **Repositories & apps** | Read shared-project repository context, delivery summaries, process history and bounded logs |
-| **App preview** | View and use the web app a mission started on Desktop, streamed over the encrypted peer link |
 | **Specs board** | Browse specs, inspect details, create specs, and update ticket status |
 | **Rails control** | Launch and stop rails, pause or resume the queue, and cancel jobs |
 | **Live activity** | Follow job logs and project changes through encrypted live events |

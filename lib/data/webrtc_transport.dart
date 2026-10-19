@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
-import 'preview_channel.dart';
 
 enum PeerState { connecting, connected, closed, failed }
 
@@ -66,7 +64,7 @@ abstract class PeerTransport {
 /// produces an answer SDP (for the second QR), then surfaces the established
 /// DataChannel as a JSON message stream. No signaling server: every SDP travels
 /// by QR. On the same LAN, host ICE candidates connect directly — no STUN/TURN.
-class WebRtcTransport implements PeerTransport, PreviewChannelHost {
+class WebRtcTransport implements PeerTransport {
   RTCPeerConnection? _pc;
   RTCDataChannel? _dc;
   bool _open = false;
@@ -75,12 +73,6 @@ class WebRtcTransport implements PeerTransport, PreviewChannelHost {
   final _reasm = _ChunkReassembler();
 
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
-  final _previews = StreamController<PreviewPipe>.broadcast();
-  final _openPreviews = <_RtcPreviewPipe>[];
-
-  /// Extra channels Desktop opened on this connection (app previews).
-  @override
-  Stream<PreviewPipe> get previewChannels => _previews.stream;
   final _state = StreamController<PeerState>.broadcast();
   PeerState _current = PeerState.connecting;
 
@@ -109,7 +101,7 @@ class WebRtcTransport implements PeerTransport, PreviewChannelHost {
     });
     _pc = pc;
 
-    pc.onDataChannel = _adopt;
+    pc.onDataChannel = _wire;
     // NOTE: we deliberately do NOT flip to `connected` on the peer-connection
     // state — only on the DataChannel opening (below). Otherwise the peer can
     // report "connected" a beat before the channel is usable, the hello send is
@@ -136,29 +128,6 @@ class WebRtcTransport implements PeerTransport, PreviewChannelHost {
       throw StateError('no local description after ICE gathering');
     }
     return sdp;
-  }
-
-  /// Desktop opens `mobile` first and may later add `preview:<id>` channels on
-  /// the same connection. Route by label so a preview never replaces the main
-  /// RPC/push channel.
-  void _adopt(RTCDataChannel channel) {
-    final label = channel.label ?? '';
-    if (label.startsWith(previewChannelPrefix)) {
-      if (_disposed || _previews.isClosed) {
-        channel.close();
-        return;
-      }
-      final pipe = _RtcPreviewPipe(channel);
-      _openPreviews.add(pipe);
-      pipe.openChanges
-          .where((open) => !open)
-          .first
-          .then((_) => _openPreviews.remove(pipe))
-          .ignore();
-      _previews.add(pipe);
-      return;
-    }
-    _wire(channel);
   }
 
   void _wire(RTCDataChannel channel) {
@@ -246,10 +215,6 @@ class WebRtcTransport implements PeerTransport, PreviewChannelHost {
     _disposed = true;
     _open = false;
     _setState(PeerState.closed);
-    for (final pipe in List.of(_openPreviews)) {
-      await pipe.close();
-    }
-    if (!_previews.isClosed) await _previews.close();
     try {
       await _dc?.close();
     } catch (_) {}
@@ -258,68 +223,5 @@ class WebRtcTransport implements PeerTransport, PreviewChannelHost {
     } catch (_) {}
     if (!_messages.isClosed) await _messages.close();
     if (!_state.isClosed) await _state.close();
-  }
-}
-
-/// flutter_webrtc-backed [PreviewPipe] (native and web builds).
-class _RtcPreviewPipe implements PreviewPipe {
-  _RtcPreviewPipe(this._channel) {
-    _open = _channel.state == RTCDataChannelState.RTCDataChannelOpen;
-    _channel.onDataChannelState = (s) {
-      if (s == RTCDataChannelState.RTCDataChannelOpen && !_open) {
-        _open = true;
-        if (!_openChanges.isClosed) _openChanges.add(true);
-      }
-      if (s == RTCDataChannelState.RTCDataChannelClosed) _closed();
-    };
-    _channel.onMessage = (msg) {
-      if (_messages.isClosed) return;
-      if (msg.isBinary) {
-        _messages.add(Uint8List.fromList(msg.binary));
-      } else {
-        _messages.add(msg.text);
-      }
-    };
-  }
-
-  final RTCDataChannel _channel;
-  final _messages = StreamController<Object>.broadcast();
-  final _openChanges = StreamController<bool>.broadcast();
-  bool _open = false;
-
-  @override
-  String get label => _channel.label ?? '';
-  @override
-  bool get isOpen => _open;
-  @override
-  Stream<Object> get messages => _messages.stream;
-  @override
-  Stream<bool> get openChanges => _openChanges.stream;
-
-  @override
-  void sendText(String text) {
-    if (!_open) return;
-    try {
-      _channel.send(RTCDataChannelMessage(text));
-    } catch (_) {
-      /* channel went away mid-send */
-    }
-  }
-
-  void _closed() {
-    _open = false;
-    if (!_openChanges.isClosed) {
-      _openChanges.add(false);
-      _openChanges.close();
-    }
-    if (!_messages.isClosed) _messages.close();
-  }
-
-  @override
-  Future<void> close() async {
-    try {
-      await _channel.close();
-    } catch (_) {}
-    _closed();
   }
 }

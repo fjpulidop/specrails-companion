@@ -8,14 +8,13 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'mission_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme.dart';
 import '../../data/connection_manager.dart';
 import '../../data/mission_models.dart';
 import '../../data/mission_providers.dart';
 import '../../data/mission_repository.dart';
 import '../../data/providers.dart';
-import '../../data/preview_repository.dart';
-import '../preview/preview_screen.dart';
 
 /// Snapshot-driven mission workspace. Events invalidate the current view;
 /// reconnect never reconstructs a transcript from missed token deltas.
@@ -52,9 +51,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   List<Mission> _missions = [];
   List<ProjectRepositoryInfo> _repositories = [];
   List<MissionProcess> _processes = [];
-
-  /// Announced local URLs per running process (Companion app preview).
-  Map<String, PreviewTarget> _previewTargets = {};
   MissionSnapshot? _snapshot;
   String? _selected, _error, _tool;
   String? _forwardMission;
@@ -92,7 +88,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       _snapshot = null;
       _missions = [];
       _processes = [];
-      _previewTargets = {};
       _draft.clear();
       _attempts.clear();
       _drafts.clear();
@@ -104,8 +99,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   void _wire() {
     final manager = ref.read(connectionManagerProvider);
     _messages = manager?.messages.listen((event) {
-      if (event['type'] != 'mission.updated' ||
-          event['projectId'] != widget.projectId) {
+      final type = event['type'];
+      if (event['projectId'] != widget.projectId) return;
+      // A running app announcing its address arrives as a process update.
+      if (type is String && type.startsWith('background_process.')) {
+        final process = event['process'];
+        if (process is! Map || process['chatId'] != _selected) return;
+      } else if (type != 'mission.updated') {
         return;
       }
       if (event['conversationId'] == _selected &&
@@ -151,7 +151,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           _snapshot = null;
           _missions = [];
           _processes = [];
-          _previewTargets = {};
           _draft.clear();
           _drafts.clear();
           _attempts.clear();
@@ -180,7 +179,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       final missions = await repository.missions(widget.projectId);
       MissionSnapshot? snapshot;
       List<MissionProcess> processes = [];
-      var previewTargets = <String, PreviewTarget>{};
       String? processError;
       if (selected != null) {
         snapshot = await repository.snapshot(widget.projectId, selected);
@@ -195,22 +193,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             processError = 'Process history could not refresh: $error';
           }
         }
-        final previews = ref.read(previewRepositoryProvider);
-        if (_capabilities?.appPreview == true &&
-            previews != null &&
-            processes.any((process) => process.status == 'running')) {
-          try {
-            previewTargets = {
-              for (final target in await previews.targets(
-                widget.projectId,
-                selected,
-              ))
-                target.processId: target,
-            };
-          } catch (_) {
-            // Previews are optional: the process list stays fully usable.
-          }
-        }
       }
       if (!mounted ||
           current != _epoch ||
@@ -222,7 +204,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         _missions = missions;
         _snapshot = snapshot;
         _processes = processes;
-        _previewTargets = previewTargets;
         _error = processError;
         if (snapshot?.running != true) _tool = null;
       });
@@ -246,7 +227,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       _snapshot = null;
       _missions = [];
       _processes = [];
-      _previewTargets = {};
       _repositories = [];
       _draft.clear();
       _drafts.clear();
@@ -267,7 +247,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       _selected = id;
       _snapshot = null;
       _processes = [];
-      _previewTargets = {};
       _tool = null;
       _error = null;
     });
@@ -804,50 +783,35 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   ),
                 ..._processes.map(
                   (process) => Card(
-                    child: ListTile(
-                      leading: Icon(
-                        Icons.terminal,
-                        color: process.status == 'running'
-                            ? context.colors.primary
-                            : context.colors.textMuted,
-                      ),
-                      title: Text(
-                        process.command,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        '${process.repositoryName ?? 'Project'} · ${process.status}${process.error == null ? '' : '\n${process.error}'}',
-                      ),
-                      onTap: () => showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        builder: (_) => _ProcessLogs(
-                          repository: _repo!,
-                          pid: widget.projectId,
-                          cid: _selected!,
-                          process: process,
-                        ),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_previewTargets[process.id] case final target?
-                              when process.status == 'running')
-                            IconButton(
-                              onPressed: _online
-                                  ? () => openAppPreview(
-                                      context,
-                                      projectId: widget.projectId,
-                                      missionId: _selected!,
-                                      target: target,
-                                    )
-                                  : null,
-                              tooltip: context.tr('Preview app'),
-                              color: context.colors.primary,
-                              icon: const Icon(Icons.phone_iphone),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ListTile(
+                          leading: Icon(
+                            Icons.terminal,
+                            color: process.status == 'running'
+                                ? context.colors.primary
+                                : context.colors.textMuted,
+                          ),
+                          title: Text(
+                            process.command,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            '${process.repositoryName ?? 'Project'} · ${process.status}${process.error == null ? '' : '\n${process.error}'}',
+                          ),
+                          onTap: () => showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            builder: (_) => _ProcessLogs(
+                              repository: _repo!,
+                              pid: widget.projectId,
+                              cid: _selected!,
+                              process: process,
                             ),
-                          process.canStop
+                          ),
+                          trailing: process.canStop
                               ? IconButton(
                                   onPressed: _canControl
                                       ? () => _act(
@@ -863,8 +827,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                                   icon: const Icon(Icons.stop_circle_outlined),
                                 )
                               : const Icon(Icons.chevron_right),
-                        ],
-                      ),
+                        ),
+                        // Outside the tile so it is its own tap target and
+                        // accessibility node, not merged into "view logs".
+                        if (process.appUrl case final url?)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(68, 0, 16, 8),
+                            child: _AppLink(url: url),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -1378,4 +1349,63 @@ class _ProcessLogsState extends State<_ProcessLogs> {
       ),
     ),
   );
+}
+
+/// A running app's LAN address, tappable to open it in the phone's browser.
+class _AppLink extends StatelessWidget {
+  final String url;
+  const _AppLink({required this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colors.primary;
+    return Tooltip(
+      message: context.tr('Open app'),
+      child: InkWell(
+        onTap: () => openAppUrl(context, url),
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              Icon(Icons.open_in_browser, size: 18, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  // Host and port are what matter; the link opens the full URL.
+                  url
+                      .replaceFirst(RegExp(r'^https?://'), '')
+                      .replaceFirst(RegExp(r'/$'), ''),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                    decoration: TextDecoration.underline,
+                    decorationColor: color,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens a mission app's LAN address in the phone's own browser.
+Future<void> openAppUrl(BuildContext context, String url) async {
+  final uri = Uri.tryParse(url);
+  final opened =
+      uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!opened && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: AppText(
+          'Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.',
+        ),
+      ),
+    );
+  }
 }
