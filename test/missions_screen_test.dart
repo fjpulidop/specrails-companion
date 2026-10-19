@@ -12,7 +12,6 @@ import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'connection_manager_test.dart' show FakeTransport;
 import 'package:specrails_companion/features/missions/missions_screen.dart';
-import 'package:specrails_companion/data/preview_repository.dart';
 
 class _Repository extends MissionRepository {
   _Repository() : super(RpcChannel((_) {}));
@@ -27,7 +26,6 @@ class _Repository extends MissionRepository {
   final delayed = <String, Completer<MissionSnapshot>>{};
   bool longTranscript = false;
   bool failSend = false, failEdit = false, failProcesses = false;
-  List<MissionProcess> processRows = [];
   String? steered, removed;
   String? createdProvider, createdModel;
   int? createdTier;
@@ -101,7 +99,7 @@ class _Repository extends MissionRepository {
   @override
   Future<List<MissionProcess>> processes(String pid, String cid) async {
     if (failProcesses) throw Exception('Logs unavailable');
-    return processRows;
+    return [];
   }
 
   @override
@@ -132,27 +130,8 @@ class _Repository extends MissionRepository {
   }
 }
 
-class _Previews extends PreviewRepository {
-  _Previews() : super(RpcChannel((_) {}));
-  final requested = <String>[];
-  @override
-  Future<List<PreviewTarget>> targets(String pid, String cid) async {
-    requested.add(cid);
-    return const [
-      PreviewTarget(processId: 'vite', urls: ['http://localhost:5173/']),
-    ];
-  }
-}
-
-Widget app(
-  MissionRepository repository, {
-  String pid = 'p',
-  PreviewRepository? previews,
-}) => ProviderScope(
-  overrides: [
-    missionRepositoryProvider.overrideWithValue(repository),
-    previewRepositoryProvider.overrideWithValue(previews),
-  ],
+Widget app(MissionRepository repository, {String pid = 'p'}) => ProviderScope(
+  overrides: [missionRepositoryProvider.overrideWithValue(repository)],
   child: MaterialApp(
     theme: buildAppTheme(),
     home: Scaffold(
@@ -396,67 +375,6 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('a running process that announced a URL offers the app preview', (
-    tester,
-  ) async {
-    await size(tester, const Size(390, 844));
-    final previews = _Previews();
-    final repository = _Repository()
-      ..caps = const MobileCapabilities(
-        version: 2,
-        missions: true,
-        control: true,
-        repositories: true,
-        processes: true,
-        appPreview: true,
-      )
-      ..processRows = const [
-        MissionProcess(
-          id: 'vite',
-          pid: 1,
-          command: 'npm run dev',
-          status: 'running',
-        ),
-        MissionProcess(
-          id: 'old',
-          pid: 2,
-          command: 'npm test',
-          status: 'exited',
-        ),
-      ];
-    await tester.pumpWidget(app(repository, previews: previews));
-    await settle(tester);
-    await tester.tap(find.text('Mission A').first);
-    await settle(tester);
-    await tester.scrollUntilVisible(
-      find.text('npm run dev'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.byTooltip('Preview app'), findsOneWidget);
-    expect(previews.requested, isNotEmpty);
-  });
-  testWidgets('no preview action without the Desktop capability', (
-    tester,
-  ) async {
-    await size(tester, const Size(390, 844));
-    final previews = _Previews();
-    final repository = _Repository()
-      ..processRows = const [
-        MissionProcess(
-          id: 'vite',
-          pid: 1,
-          command: 'npm run dev',
-          status: 'running',
-        ),
-      ];
-    await tester.pumpWidget(app(repository, previews: previews));
-    await settle(tester);
-    await tester.tap(find.text('Mission A').first);
-    await settle(tester);
-    expect(find.byTooltip('Preview app'), findsNothing);
-    expect(previews.requested, isEmpty);
-  });
   testWidgets('demo renders real phone mission view without enabling control', (
     tester,
   ) async {

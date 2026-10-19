@@ -11,7 +11,6 @@ Missions is the default project workspace on phone, tablet and desktop browsers.
 - Stop the current mission and its queued messages. Observe delivery cards; approve/integrate deliveries in Desktop.
 - See the project's repository names, and repository scope on specs. The shared spec/backlog and Desktop execution manifest determine write targets; a repository chip does not change scope.
 - Read running and historical application/process output. Stop controls include project, mission, execution UUID and OS PID; interrupted history cannot be adopted or stopped as a live process.
-- Preview a web app a mission started. When a running process announces a local URL (`Local: http://localhost:5173/`), its row shows **Preview app**. See [App preview](#app-preview).
 
 Structured `@`/`#` chips, attachment upload, editing repository membership and local delivery integration are not exposed on mobile in this version. Use Desktop for these operations.
 
@@ -100,15 +99,3 @@ correlation, not cryptographic peer authentication. The iOS installed shell uses
 a reserved status bar instead of drawing under a translucent bar; physical-device
 checks after keyboard dismissal, background/foreground and refresh are still
 required before claiming the touch/reconnect issues resolved on a given iPhone.
-
-## App preview
-
-Desktop renders the app in its own browser and streams it to the phone. The dev server keeps listening only on Desktop's loopback and is never exposed to the LAN, so the preview works in the native app and in the HTTPS web companion.
-
-- **Availability.** Desktop must report `appPreview` (browser capture enabled, all-projects device grant). The action appears only on running processes that announced a local URL. Older Desktops simply show no action.
-- **Interaction.** A tap is a click and a long press is a right click. Dragging scrolls the page. Pinch zooms the view on the phone only, and **Reset zoom** restores it. Taps are never delayed by double-tap detection. The keyboard button types into the focused field.
-- **Navigation.** Back, forward and reload are in the bottom bar. The address field accepts only paths on the URLs this app announced. Links and redirects started by the page itself, such as OAuth logins, still work. While a login window is open, a banner names it.
-- **States.** The viewer shows *Opening preview…*, *Reconnecting…*, *The preview session ended* (with **Open again**), *The app stopped running on Desktop*, or an explained error with **Retry**. After a Wi-Fi drop it re-attaches to the same Desktop session.
-- **Limits.** Each phone holds one preview: opening another replaces it, and a project allows two phones at a time. Leaving the viewer ends the session. Desktop lists active previews under Settings ▸ Mobile and can end them, and revoking a device ends its previews.
-- **Transport.** Each session streams over its own WebRTC DataChannel `preview:<sessionId>` on the existing peer connection. JPEG frames arrive as binary fragments (8-byte header `u32 frameSeq | u16 index | u16 count`). Only complete frames are drawn, and a newer frame replaces an incomplete one. Expect a usable preview at Wi-Fi speeds, not video smoothness.
-

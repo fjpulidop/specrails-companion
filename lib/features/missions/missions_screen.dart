@@ -14,8 +14,6 @@ import '../../data/mission_models.dart';
 import '../../data/mission_providers.dart';
 import '../../data/mission_repository.dart';
 import '../../data/providers.dart';
-import '../../data/preview_repository.dart';
-import '../preview/preview_screen.dart';
 
 /// Snapshot-driven mission workspace. Events invalidate the current view;
 /// reconnect never reconstructs a transcript from missed token deltas.
@@ -52,9 +50,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   List<Mission> _missions = [];
   List<ProjectRepositoryInfo> _repositories = [];
   List<MissionProcess> _processes = [];
-
-  /// Announced local URLs per running process (Companion app preview).
-  Map<String, PreviewTarget> _previewTargets = {};
   MissionSnapshot? _snapshot;
   String? _selected, _error, _tool;
   String? _forwardMission;
@@ -92,7 +87,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       _snapshot = null;
       _missions = [];
       _processes = [];
-      _previewTargets = {};
       _draft.clear();
       _attempts.clear();
       _drafts.clear();
@@ -151,7 +145,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           _snapshot = null;
           _missions = [];
           _processes = [];
-          _previewTargets = {};
           _draft.clear();
           _drafts.clear();
           _attempts.clear();
@@ -180,7 +173,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       final missions = await repository.missions(widget.projectId);
       MissionSnapshot? snapshot;
       List<MissionProcess> processes = [];
-      var previewTargets = <String, PreviewTarget>{};
       String? processError;
       if (selected != null) {
         snapshot = await repository.snapshot(widget.projectId, selected);
@@ -195,22 +187,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             processError = 'Process history could not refresh: $error';
           }
         }
-        final previews = ref.read(previewRepositoryProvider);
-        if (_capabilities?.appPreview == true &&
-            previews != null &&
-            processes.any((process) => process.status == 'running')) {
-          try {
-            previewTargets = {
-              for (final target in await previews.targets(
-                widget.projectId,
-                selected,
-              ))
-                target.processId: target,
-            };
-          } catch (_) {
-            // Previews are optional: the process list stays fully usable.
-          }
-        }
       }
       if (!mounted ||
           current != _epoch ||
@@ -222,7 +198,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         _missions = missions;
         _snapshot = snapshot;
         _processes = processes;
-        _previewTargets = previewTargets;
         _error = processError;
         if (snapshot?.running != true) _tool = null;
       });
@@ -246,7 +221,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       _snapshot = null;
       _missions = [];
       _processes = [];
-      _previewTargets = {};
       _repositories = [];
       _draft.clear();
       _drafts.clear();
@@ -267,7 +241,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       _selected = id;
       _snapshot = null;
       _processes = [];
-      _previewTargets = {};
       _tool = null;
       _error = null;
     });
@@ -829,42 +802,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                           process: process,
                         ),
                       ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_previewTargets[process.id] case final target?
-                              when process.status == 'running')
-                            IconButton(
-                              onPressed: _online
-                                  ? () => openAppPreview(
-                                      context,
-                                      projectId: widget.projectId,
-                                      missionId: _selected!,
-                                      target: target,
+                      trailing: process.canStop
+                          ? IconButton(
+                              onPressed: _canControl
+                                  ? () => _act(
+                                      (repository) => repository.stopProcess(
+                                        widget.projectId,
+                                        _selected!,
+                                        process,
+                                      ),
                                     )
                                   : null,
-                              tooltip: context.tr('Preview app'),
-                              color: context.colors.primary,
-                              icon: const Icon(Icons.phone_iphone),
-                            ),
-                          process.canStop
-                              ? IconButton(
-                                  onPressed: _canControl
-                                      ? () => _act(
-                                          (repository) =>
-                                              repository.stopProcess(
-                                                widget.projectId,
-                                                _selected!,
-                                                process,
-                                              ),
-                                        )
-                                      : null,
-                                  tooltip: context.tr('Stop this process'),
-                                  icon: const Icon(Icons.stop_circle_outlined),
-                                )
-                              : const Icon(Icons.chevron_right),
-                        ],
-                      ),
+                              tooltip: context.tr('Stop this process'),
+                              icon: const Icon(Icons.stop_circle_outlined),
+                            )
+                          : const Icon(Icons.chevron_right),
                     ),
                   ),
                 ),
