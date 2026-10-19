@@ -445,6 +445,14 @@ void main() {
       expect(repository.processCalls, greaterThan(calls));
       expect(find.byTooltip('Open app'), findsOneWidget);
       expect(find.text('192.168.1.20:5173'), findsOneWidget);
+      // Its own tap target, not merged into the tile that opens the logs.
+      expect(
+        find.descendant(
+          of: find.byType(ListTile),
+          matching: find.byTooltip('Open app'),
+        ),
+        findsNothing,
+      );
       expect(find.byTooltip('Stop this process'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

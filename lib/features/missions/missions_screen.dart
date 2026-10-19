@@ -783,53 +783,59 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   ),
                 ..._processes.map(
                   (process) => Card(
-                    child: ListTile(
-                      leading: Icon(
-                        Icons.terminal,
-                        color: process.status == 'running'
-                            ? context.colors.primary
-                            : context.colors.textMuted,
-                      ),
-                      title: Text(
-                        process.command,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ListTile(
+                          leading: Icon(
+                            Icons.terminal,
+                            color: process.status == 'running'
+                                ? context.colors.primary
+                                : context.colors.textMuted,
+                          ),
+                          title: Text(
+                            process.command,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
                             '${process.repositoryName ?? 'Project'} · ${process.status}${process.error == null ? '' : '\n${process.error}'}',
                           ),
-                          if (process.appUrl case final url?)
-                            _AppLink(url: url),
-                        ],
-                      ),
-                      onTap: () => showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        builder: (_) => _ProcessLogs(
-                          repository: _repo!,
-                          pid: widget.projectId,
-                          cid: _selected!,
-                          process: process,
+                          onTap: () => showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            builder: (_) => _ProcessLogs(
+                              repository: _repo!,
+                              pid: widget.projectId,
+                              cid: _selected!,
+                              process: process,
+                            ),
+                          ),
+                          trailing: process.canStop
+                              ? IconButton(
+                                  onPressed: _canControl
+                                      ? () => _act(
+                                          (repository) =>
+                                              repository.stopProcess(
+                                                widget.projectId,
+                                                _selected!,
+                                                process,
+                                              ),
+                                        )
+                                      : null,
+                                  tooltip: context.tr('Stop this process'),
+                                  icon: const Icon(Icons.stop_circle_outlined),
+                                )
+                              : const Icon(Icons.chevron_right),
                         ),
-                      ),
-                      trailing: process.canStop
-                          ? IconButton(
-                              onPressed: _canControl
-                                  ? () => _act(
-                                      (repository) => repository.stopProcess(
-                                        widget.projectId,
-                                        _selected!,
-                                        process,
-                                      ),
-                                    )
-                                  : null,
-                              tooltip: context.tr('Stop this process'),
-                              icon: const Icon(Icons.stop_circle_outlined),
-                            )
-                          : const Icon(Icons.chevron_right),
+                        // Outside the tile so it is its own tap target and
+                        // accessibility node, not merged into "view logs".
+                        if (process.appUrl case final url?)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(68, 0, 16, 8),
+                            child: _AppLink(url: url),
+                          ),
+                      ],
                     ),
                   ),
                 ),
