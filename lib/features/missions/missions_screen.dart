@@ -8,6 +8,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'mission_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme.dart';
 import '../../data/connection_manager.dart';
 import '../../data/mission_models.dart';
@@ -98,8 +99,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   void _wire() {
     final manager = ref.read(connectionManagerProvider);
     _messages = manager?.messages.listen((event) {
-      if (event['type'] != 'mission.updated' ||
-          event['projectId'] != widget.projectId) {
+      final type = event['type'];
+      if (event['projectId'] != widget.projectId) return;
+      // A running app announcing its address arrives as a process update.
+      if (type is String && type.startsWith('background_process.')) {
+        final process = event['process'];
+        if (process is! Map || process['chatId'] != _selected) return;
+      } else if (type != 'mission.updated') {
         return;
       }
       if (event['conversationId'] == _selected &&
@@ -790,7 +796,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
-                        '${process.repositoryName ?? 'Project'} · ${process.status}${process.error == null ? '' : '\n${process.error}'}',
+                        '${process.repositoryName ?? 'Project'} · ${process.status}${process.appUrl == null ? '' : '\n${process.appUrl}'}${process.error == null ? '' : '\n${process.error}'}',
                       ),
                       onTap: () => showModalBottomSheet(
                         context: context,
@@ -802,8 +808,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                           process: process,
                         ),
                       ),
-                      trailing: process.canStop
-                          ? IconButton(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (process.appUrl case final url?)
+                            IconButton(
+                              onPressed: () => openAppUrl(context, url),
+                              tooltip: context.tr('Open app'),
+                              icon: const Icon(Icons.open_in_browser),
+                            ),
+                          if (process.canStop)
+                            IconButton(
                               onPressed: _canControl
                                   ? () => _act(
                                       (repository) => repository.stopProcess(
@@ -816,7 +831,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                               tooltip: context.tr('Stop this process'),
                               icon: const Icon(Icons.stop_circle_outlined),
                             )
-                          : const Icon(Icons.chevron_right),
+                          else
+                            const Icon(Icons.chevron_right),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1330,4 +1348,20 @@ class _ProcessLogsState extends State<_ProcessLogs> {
       ),
     ),
   );
+}
+
+/// Opens a mission app's LAN address in the phone's own browser.
+Future<void> openAppUrl(BuildContext context, String url) async {
+  final uri = Uri.tryParse(url);
+  final opened =
+      uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!opened && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: AppText(
+          'Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.',
+        ),
+      ),
+    );
+  }
 }

@@ -26,6 +26,8 @@ class _Repository extends MissionRepository {
   final delayed = <String, Completer<MissionSnapshot>>{};
   bool longTranscript = false;
   bool failSend = false, failEdit = false, failProcesses = false;
+  List<MissionProcess> processList = const [];
+  int processCalls = 0;
   String? steered, removed;
   String? createdProvider, createdModel;
   int? createdTier;
@@ -98,8 +100,9 @@ class _Repository extends MissionRepository {
   );
   @override
   Future<List<MissionProcess>> processes(String pid, String cid) async {
+    processCalls++;
     if (failProcesses) throw Exception('Logs unavailable');
-    return [];
+    return processList;
   }
 
   @override
@@ -372,6 +375,77 @@ void main() {
       expect(find.text('Answer for a'), findsNothing);
       expect(find.byKey(const ValueKey('mission-composer')), findsNothing);
       expect(find.textContaining('all-projects access'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'a running app that announces its LAN address offers Open app, refreshed by process events',
+    (tester) async {
+      await size(tester, const Size(1280, 900));
+      final repository = _Repository(),
+          manager = ConnectionManager(),
+          transport = FakeTransport();
+      manager.adopt(transport);
+      addTearDown(manager.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            missionRepositoryProvider.overrideWithValue(repository),
+            connectionManagerProvider.overrideWithValue(manager),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: const Scaffold(
+              body: MissionsScreen(projectId: 'p', projectName: 'Checkout'),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      repository.processList = const [
+        MissionProcess(
+          id: 'vite',
+          pid: 7,
+          command: 'npm run dev -- --host',
+          status: 'running',
+        ),
+      ];
+      await tester.tap(find.text('Mission A'));
+      await settle(tester);
+      expect(find.text('npm run dev -- --host'), findsOneWidget);
+      expect(find.byTooltip('Open app'), findsNothing);
+
+      // Another mission's process event does not refresh this one.
+      final calls = repository.processCalls;
+      transport.emit({
+        'type': 'background_process.updated',
+        'projectId': 'p',
+        'process': {'chatId': 'b', 'processId': 'other'},
+      });
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(repository.processCalls, calls);
+
+      repository.processList = const [
+        MissionProcess(
+          id: 'vite',
+          pid: 7,
+          command: 'npm run dev -- --host',
+          status: 'running',
+          networkUrls: ['http://192.168.1.20:5173/'],
+        ),
+      ];
+      transport.emit({
+        'type': 'background_process.updated',
+        'projectId': 'p',
+        'process': {'chatId': 'a', 'processId': 'vite'},
+      });
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(repository.processCalls, greaterThan(calls));
+      expect(find.byTooltip('Open app'), findsOneWidget);
+      expect(find.textContaining('http://192.168.1.20:5173/'), findsOneWidget);
+      expect(find.byTooltip('Stop this process'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

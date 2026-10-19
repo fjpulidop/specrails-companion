@@ -82,6 +82,45 @@ void main() {
         ).canStop,
         isFalse,
       );
+      final exposed = MissionProcess.fromJson({
+        'processId': 'vite',
+        'pid': 7,
+        'command': 'npm run dev -- --host',
+        'status': 'running',
+        'appUrls': {
+          'local': ['http://localhost:5173/'],
+          'network': [
+            'http://192.168.1.20:5173/',
+            'javascript:alert(1)',
+            42,
+            'http://100.101.1.2:5173/',
+          ],
+        },
+      });
+      expect(exposed.networkUrls, [
+        'http://192.168.1.20:5173/',
+        'http://100.101.1.2:5173/',
+      ]);
+      expect(exposed.appUrl, 'http://192.168.1.20:5173/');
+      expect(
+        MissionProcess.fromJson({
+          'status': 'exited',
+          'appUrls': {
+            'network': ['http://192.168.1.20:5173/'],
+          },
+        }).appUrl,
+        isNull,
+      );
+      expect(MissionProcess.fromJson({'status': 'running'}).appUrl, isNull);
+      expect(
+        MissionProcess.fromJson({
+          'status': 'running',
+          'appUrls': {
+            'local': ['http://localhost:5173/'],
+          },
+        }).appUrl,
+        isNull,
+      );
     },
   );
   test(

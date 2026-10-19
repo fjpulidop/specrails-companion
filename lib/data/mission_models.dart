@@ -164,6 +164,10 @@ class MissionProcess {
   final String id, command, status;
   final int pid;
   final String? repositoryName, error;
+
+  /// LAN/VPN addresses the running app announced (Desktop `appUrls.network`):
+  /// what this phone can open in its own browser on the same Wi-Fi.
+  final List<String> networkUrls;
   const MissionProcess({
     required this.id,
     required this.pid,
@@ -171,8 +175,13 @@ class MissionProcess {
     required this.status,
     this.repositoryName,
     this.error,
+    this.networkUrls = const [],
   });
   bool get canStop => status == 'running' || status == 'stopping';
+
+  /// The address "Open app" uses, while the process still serves it.
+  String? get appUrl =>
+      status == 'running' && networkUrls.isNotEmpty ? networkUrls.first : null;
   factory MissionProcess.fromJson(Map<String, dynamic> json) => MissionProcess(
     id: '${json['processId'] ?? ''}',
     pid: (json['pid'] as num?)?.toInt() ?? 0,
@@ -180,5 +189,17 @@ class MissionProcess {
     status: '${json['status'] ?? 'unknown'}',
     repositoryName: json['repositoryName']?.toString(),
     error: (json['persistenceError'] ?? json['error'])?.toString(),
+    networkUrls: _httpUrls(
+      json['appUrls'] is Map ? (json['appUrls'] as Map)['network'] : null,
+    ),
   );
 }
+
+List<String> _httpUrls(Object? value) => [
+  if (value is List)
+    for (final item in value)
+      if (item is String &&
+          ['http', 'https'].contains(Uri.tryParse(item)?.scheme) &&
+          (Uri.tryParse(item)?.host.isNotEmpty ?? false))
+        item,
+];

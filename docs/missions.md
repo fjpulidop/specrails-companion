@@ -11,6 +11,7 @@ Missions is the default project workspace on phone, tablet and desktop browsers.
 - Stop the current mission and its queued messages. Observe delivery cards; approve/integrate deliveries in Desktop.
 - See the project's repository names, and repository scope on specs. The shared spec/backlog and Desktop execution manifest determine write targets; a repository chip does not change scope.
 - Read running and historical application/process output. Stop controls include project, mission, execution UUID and OS PID; interrupted history cannot be adopted or stopped as a live process.
+- Open a running app in the phone's own browser. When a mission launches a dev server exposed on the local network (the agent asks first), Desktop reports its LAN/VPN address as `appUrls.network`; **Open app** launches it externally. It works when the phone is on the same Wi-Fi (or VPN, such as Tailscale) as Desktop. A server that only listens on localhost shows no Open app action.
 
 Structured `@`/`#` chips, attachment upload, editing repository membership and local delivery integration are not exposed on mobile in this version. Use Desktop for these operations.
 

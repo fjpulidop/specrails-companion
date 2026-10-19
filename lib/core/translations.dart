@@ -1,6 +1,9 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Open app": "Open app",
+    "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
+        "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.",
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
         "Launch confirmation was lost. Check the rail or mission log before launching again.",
     "Advanced options": "Advanced options",
@@ -263,6 +266,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Forward",
   },
   "es": {
+    "Open app": "Abrir app",
+    "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
+        "No se pudo abrir la app. Comprueba que este móvil está en la misma wifi que Desktop.",
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
         "Se perdió la confirmación del lanzamiento. Revisa el rail o el registro de la misión antes de volver a lanzarlo.",
     "Advanced options": "Opciones avanzadas",
@@ -525,6 +531,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Adelante",
   },
   "fr": {
+    "Open app": "Ouvrir l’app",
+    "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
+        "Impossible d’ouvrir l’app. Vérifiez que ce téléphone est sur le même Wi-Fi que Desktop.",
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
         "La confirmation du lancement a été perdue. Vérifiez le rail ou le journal de la mission avant de relancer.",
     "Advanced options": "Options avancées",
@@ -787,6 +796,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Suivant",
   },
   "de": {
+    "Open app": "App öffnen",
+    "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
+        "Die App konnte nicht geöffnet werden. Prüfe, ob dieses Handy im selben WLAN wie Desktop ist.",
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
         "Die Startbestätigung ging verloren. Prüfe den Rail oder das Missionsprotokoll vor einem erneuten Start.",
     "Advanced options": "Erweiterte Optionen",
@@ -1050,6 +1062,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Vorwärts",
   },
   "pt": {
+    "Open app": "Abrir app",
+    "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
+        "Não foi possível abrir o app. Verifique se este celular está na mesma Wi-Fi que o Desktop.",
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
         "A confirmação do lançamento foi perdida. Verifique o rail ou o registo da missão antes de lançar novamente.",
     "Advanced options": "Opções avançadas",
@@ -1311,6 +1326,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Avançar",
   },
   "it": {
+    "Open app": "Apri app",
+    "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
+        "Impossibile aprire l’app. Verifica che questo telefono sia sulla stessa Wi-Fi di Desktop.",
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
         "La conferma di avvio è andata persa. Controlla il rail o il registro della missione prima di riavviare.",
     "Advanced options": "Opzioni avanzate",
@@ -1573,6 +1591,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Avanti",
   },
   "zh": {
+    "Open app": "打开应用",
+    "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
+        "无法打开应用。请确认此手机与 Desktop 连接在同一 Wi-Fi。",
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
         "启动确认丢失。再次启动前，请检查轨道或任务日志。",
     "Advanced options": "高级选项",
@@ -1821,6 +1842,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "前进",
   },
   "ja": {
+    "Open app": "アプリを開く",
+    "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
+        "アプリを開けませんでした。このスマートフォンが Desktop と同じ Wi-Fi に接続されているか確認してください。",
     "Launch confirmation was lost. Check the rail or mission log before launching again.":
         "起動の確認が失われました。再起動する前にレールまたはミッションのログを確認してください。",
     "Advanced options": "詳細オプション",
