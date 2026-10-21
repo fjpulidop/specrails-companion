@@ -330,6 +330,16 @@ class _RailDetailSheet extends ConsumerWidget {
   }
 }
 
+/// Built-in launch modes offered by the rail picker: `(mode, label, subtitle)`.
+/// Values must match Desktop's rails-router `VALID_MODES` exactly
+/// (`implement` | `freestyle` | `loop`); anything else is answered with a 400.
+/// Batch Implement was removed (Implement runs every spec on the rail) and
+/// Ultracode was renamed Freestyle in Desktop.
+const kBuiltInRailLaunchModes = <(String, String, String)>[
+  ('implement', 'Implement', 'Plan, implement, review and verify every spec on the rail'),
+  ('freestyle', 'Freestyle', 'Autonomous coding agent, no pipeline — then verify and refine until green'),
+];
+
 /// Pick a launch target (a built-in mode or a custom Loop) and launch a rail.
 /// Shared by the rail card + detail sheet.
 ///
@@ -350,13 +360,11 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     builder: (ctx) => SafeArea(
       child: ListView(shrinkWrap: true, children: [
         const Padding(padding: EdgeInsets.all(16), child: Text('Launch', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-        // Built-in modes — values must match the desktop's VALID_MODES exactly.
-        // Batch Implement was removed: Implement runs every spec on the rail.
-        for (final (value, label) in const [('implement', 'Implement'), ('ultracode', 'Ultracode')])
+        for (final (value, label, subtitle) in kBuiltInRailLaunchModes)
           ListTile(
             leading: const Icon(Icons.bolt_outlined, size: 20),
             title: Text(label),
-            subtitle: value == 'ultracode' ? Text('Higher cost — deep multi-agent pipeline', style: TextStyle(fontSize: 12, color: context.colors.warning)) : null,
+            subtitle: Text(subtitle, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
             onTap: () => Navigator.pop(ctx, value),
           ),
         if (customLoops.isNotEmpty) ...[
@@ -376,29 +384,16 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
 
   String mode = picked;
   String? loopId;
-  String? model;
   if (picked.startsWith('loop:')) {
     loopId = picked.substring(5);
     mode = 'implement'; // the server routes by loopId; mode is just the legacy default
-  } else if (picked == 'ultracode' && context.mounted) {
-    // Ultracode is the one mode with a single per-launch model (haiku/sonnet/opus).
-    model = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: context.colors.surface,
-      builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Padding(padding: EdgeInsets.all(16), child: Text('Ultracode model', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-          for (final m in const ['haiku', 'sonnet', 'opus'])
-            ListTile(title: Text(m), onTap: () => Navigator.pop(ctx, m)),
-        ]),
-      ),
-    );
-    if (model == null) return; // cancelled the model pick
   }
-  final result = await ref.read(repoProvider)?.launchRail(projectId, railIndex, mode: mode, model: model, loopId: loopId);
+  // Freestyle sends no per-launch model: Desktop validates any model against
+  // the rail's engine (Claude, Kimi, local…), so the engine's default applies.
+  final result = await ref.read(repoProvider)?.launchRail(projectId, railIndex, mode: mode, loopId: loopId);
   final ok = result?.ok ?? false;
   if (context.mounted) {
-    final what = loopId != null ? 'loop' : '$mode${model != null ? ' · $model' : ''}';
+    final what = loopId != null ? 'loop' : mode;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(ok ? 'Rail launched ($what)' : 'Launch failed: ${result?.error ?? 'no connection'}'),
     ));

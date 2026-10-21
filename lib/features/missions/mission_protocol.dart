@@ -81,10 +81,12 @@ bool _valid(String kind, Map<String, dynamic> v) {
 
 /// Normalizes a rail-launch `mode` from a mission message. The Batch mode was
 /// removed (Implement runs every spec on the rail in one run), so its legacy
-/// spellings map to `implement`; unknown values also fall back to `implement`.
+/// spellings map to `implement`; Ultracode was renamed Freestyle, so its legacy
+/// spelling maps to `freestyle`; unknown values fall back to `implement`.
 String normalizeRailLaunchMode(Object? mode) {
   final value = (mode is String ? mode : '').trim().replaceAll('_', '-');
   if (value == 'batch' || value == 'batch-implement') return 'implement';
+  if (value == 'ultracode') return 'freestyle';
   return const ['implement', 'freestyle', 'loop'].contains(value)
       ? value
       : 'implement';
