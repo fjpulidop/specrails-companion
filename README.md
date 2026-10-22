@@ -42,7 +42,7 @@ Missions is the default workspace. Switch to **Board** for the Specs/Rails inter
 | **Appearance** | Light, dark and system themes aligned with specrails.dev, with a saved preference |
 | **Missions** | Create a mission, follow its conversation, send or queue messages, steer current work and stop a turn |
 | **Repositories & apps** | Read shared-project repository context, delivery summaries, process history and bounded logs |
-| **Specs board** | Browse specs, inspect details, create specs, and update ticket status |
+| **Specs board** | Browse specs, inspect details, create specs, and update ticket status. Specs a Desktop Flow session is building interactively show a read-only «In Flow» label (or «In Flow · paused») |
 | **Rails control** | Launch and stop rails, pause or resume the queue, and cancel jobs |
 | **Live activity** | Follow job logs and project changes through encrypted live events |
 | **Analytics** | Review pipeline activity and spending at a glance |

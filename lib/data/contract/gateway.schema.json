@@ -109,6 +109,43 @@
           "items": {
             "type": "string"
           }
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin of the spec. 'flow' marks the placeholder spec a Desktop Flow session creates."
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "flow": {
+              "$ref": "#/definitions/FlowTicketMetadata"
+            }
+          }
+        }
+      }
+    },
+    "FlowTicketMetadata": {
+      "type": "object",
+      "description": "Desktop Flow session that owns the spec. Companion shows an «In Flow» label only for state active or paused; any other or unknown state shows nothing. Read-only.",
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "conversationId": {
+          "type": "string"
+        },
+        "flowId": {
+          "type": "string"
+        },
+        "worktreeId": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "description": "Known values: active, paused, handed_off, delivered, discarded, needs-review. Clients must tolerate unknown values."
         }
       }
     },

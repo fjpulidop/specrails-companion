@@ -221,7 +221,15 @@ class SpecTicketTile extends ConsumerWidget {
     return Card(
       child: ListTile(
         title: Text('#${ticket.id} · ${ticket.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: ticket.priority == null ? null : Text(ticket.priority!, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+        subtitle: ticket.priority == null && !ticket.inFlow
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (ticket.inFlow) FlowPill(inFlow: true, paused: ticket.flowPaused),
+                  if (ticket.priority != null) Text(ticket.priority!, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+                ]),
+              ),
         trailing: StatusPill(ticket.status),
         onTap: () => _openDetail(context, ref),
       ),
@@ -247,6 +255,7 @@ class SpecTicketTile extends ConsumerWidget {
               const SizedBox(width: 8),
               if (ticket.priority != null) Text(ticket.priority!, style: TextStyle(color: context.colors.textMuted)),
             ]),
+            if (ticket.inFlow) FlowNotice(paused: ticket.flowPaused),
             const SizedBox(height: 12),
             const SizedBox(height: 4),
             RailAssign(projectId: projectId, ticketId: ticket.id, onClose: () => Navigator.pop(ctx)),

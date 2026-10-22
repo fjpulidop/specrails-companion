@@ -29,6 +29,20 @@ class Project {
       );
 }
 
+/// Flow states (Desktop `metadata.flow.state`) in which a spec is still being
+/// built interactively in a Desktop Flow session. Any other value — delivered,
+/// handed_off, discarded, needs-review, unknown or missing — shows no label.
+const openFlowStates = {'active', 'paused'};
+
+/// Reads `metadata.flow.state` without trusting the payload's shape.
+String? _flowState(dynamic metadata) {
+  if (metadata is! Map) return null;
+  final flow = metadata['flow'];
+  if (flow is! Map) return null;
+  final state = flow['state'];
+  return state is String && state.isNotEmpty ? state : null;
+}
+
 class Ticket {
   final int id;
   final String title;
@@ -37,7 +51,15 @@ class Ticket {
   final String? priority;
   final List<String> labels;
   final List<String> repositoryIds;
-  Ticket({required this.id, required this.title, required this.description, required this.status, this.priority, required this.labels, this.repositoryIds = const []});
+  final String? source;
+  /// Raw `metadata.flow.state` from Desktop, if any. Use [inFlow]/[flowPaused].
+  final String? flowState;
+  Ticket({required this.id, required this.title, required this.description, required this.status, this.priority, required this.labels, this.repositoryIds = const [], this.source, this.flowState});
+
+  /// True while a Desktop Flow session (active or paused) owns this spec.
+  bool get inFlow => flowState != null && openFlowStates.contains(flowState);
+  bool get flowPaused => flowState == 'paused';
+
   factory Ticket.fromJson(Map<String, dynamic> m) => Ticket(
         id: _toInt(m['id']) ?? 0,
         title: (m['title'] ?? '').toString(),
@@ -46,6 +68,8 @@ class Ticket {
         priority: m['priority']?.toString(),
         labels: ((m['labels'] ?? const []) as List).map((e) => e.toString()).toList(),
         repositoryIds: ((m['repositoryIds'] ?? const []) as List).whereType<String>().toList(),
+        source: m['source'] is String ? m['source'] as String : null,
+        flowState: _flowState(m['metadata']),
       );
 }
 

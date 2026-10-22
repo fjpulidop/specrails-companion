@@ -46,6 +46,17 @@ class DemoRepository implements DesktopRepository {
           labels: ['bug'],
         ),
         Ticket(
+          id: 19,
+          title: 'Redesign the onboarding checklist',
+          description: '## Goal\n\nReplace the static onboarding list with a progress checklist that remembers completed steps.\n\n'
+              '_Being shaped interactively in a Flow session on Desktop._',
+          status: 'in_progress',
+          priority: 'medium',
+          labels: ['frontend', 'ux'],
+          source: 'flow',
+          flowState: 'active',
+        ),
+        Ticket(
           id: 16,
           title: 'Add Apple Pay to the checkout flow',
           description: '## Goal\n\nOffer Apple Pay as a one-tap payment option at checkout.\n\n'
