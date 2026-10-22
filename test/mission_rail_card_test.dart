@@ -242,6 +242,7 @@ void main() {
       expect(normalizeRailLaunchMode(mode), 'implement');
     }
     expect(normalizeRailLaunchMode('freestyle'), 'freestyle');
+    expect(normalizeRailLaunchMode('ultracode'), 'freestyle'); // renamed in Desktop
     expect(normalizeRailLaunchMode('loop'), 'loop');
     expect(normalizeRailLaunchMode(null), 'implement');
     expect(normalizeRailLaunchMode('unknown'), 'implement');

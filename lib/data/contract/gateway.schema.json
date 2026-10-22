@@ -198,7 +198,7 @@
       "properties": {
         "railIndex": { "type": "integer" },
         "ticketIds": { "type": "array", "items": { "type": "integer" } },
-        "mode": { "type": "string", "description": "Legacy/derived mode: implement | ultracode | loop (older desktops may still report batch-implement, which is launched as implement)" },
+        "mode": { "type": "string", "description": "Legacy/derived mode: implement | freestyle | loop (older desktops may still report batch-implement, which is launched as implement, or ultracode, the former name of freestyle)" },
         "profileName": { "type": ["string", "null"] },
         "aiEngine": { "type": ["string", "null"], "description": "Configured per-rail provider override" },
         "name": { "type": ["string", "null"] },

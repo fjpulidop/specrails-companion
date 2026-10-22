@@ -171,7 +171,7 @@ class DesktopRepository {
     final body = <String, dynamic>{'mode': mode};
     if (profileName != null) body['profileName'] = profileName;
     if (aiEngine != null) body['aiEngine'] = aiEngine;
-    if (model != null) body['model'] = model; // ultracode model
+    if (model != null) body['model'] = model; // optional Freestyle model, validated against the rail engine
     if (loopId != null) body['loopId'] = loopId;
     if (reasoningEffort != null) body['reasoning_effort'] = reasoningEffort;
     final r = await _rpc.postJson('${_p(pid)}/rails/$railIndex/launch', body);
