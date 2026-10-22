@@ -49,6 +49,71 @@ class StatusPill extends StatelessWidget {
   }
 }
 
+/// «In Flow» chip for a spec a Desktop Flow session is building interactively.
+/// Read-only: renders nothing unless `metadata.flow.state` is active or paused.
+class FlowPill extends StatelessWidget {
+  final bool inFlow;
+  final bool paused;
+  const FlowPill({super.key, required this.inFlow, this.paused = false});
+  @override
+  Widget build(BuildContext context) {
+    if (!inFlow) return const SizedBox.shrink();
+    final c = paused ? context.colors.warning : context.colors.secondary;
+    return Tooltip(
+      message: context.tr('Being built interactively on Desktop'),
+      child: Container(
+        key: const ValueKey('flow-pill'),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              paused ? Icons.pause_circle_outline : Icons.waves,
+              size: 12,
+              color: c,
+            ),
+            const SizedBox(width: 4),
+            AppText(
+              paused ? 'In Flow · paused' : 'In Flow',
+              style: TextStyle(
+                color: c,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Detail-view variant: the «In Flow» chip plus its explanatory subtitle.
+class FlowNotice extends StatelessWidget {
+  final bool paused;
+  const FlowNotice({super.key, this.paused = false});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        FlowPill(inFlow: true, paused: paused),
+        AppText(
+          'Being built interactively on Desktop',
+          style: TextStyle(fontSize: 12, color: context.colors.textMuted),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Live connection indicator backed by the ConnectionManager link stream.
 /// In demo mode it shows a static amber "Demo" chip instead.
 class LinkPill extends ConsumerWidget {

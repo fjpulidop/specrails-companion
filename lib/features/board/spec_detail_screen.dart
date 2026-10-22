@@ -60,6 +60,7 @@ class SpecDetailScreen extends ConsumerWidget {
             const SizedBox(width: 8),
             if (t.priority != null) Text(t.priority!, style: TextStyle(color: context.colors.textMuted)),
           ]),
+          if (t.inFlow) FlowNotice(paused: t.flowPaused),
           if (t.repositoryIds.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text('REPOSITORY SCOPE', style: TextStyle(fontSize: 11, color: context.colors.textMuted)),

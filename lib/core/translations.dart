@@ -1,6 +1,9 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "In Flow": "In Flow",
+    "In Flow · paused": "In Flow · paused",
+    "Being built interactively on Desktop": "Being built interactively on Desktop",
     "Open app": "Open app",
     "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
         "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.",
@@ -266,6 +269,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Forward",
   },
   "es": {
+    "In Flow": "En Flow",
+    "In Flow · paused": "En Flow · en pausa",
+    "Being built interactively on Desktop": "Construyéndose de forma interactiva en Desktop",
     "Open app": "Abrir app",
     "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
         "No se pudo abrir la app. Comprueba que este móvil está en la misma wifi que Desktop.",
@@ -531,6 +537,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Adelante",
   },
   "fr": {
+    "In Flow": "En Flow",
+    "In Flow · paused": "En Flow · en pause",
+    "Being built interactively on Desktop": "En cours de création interactive sur Desktop",
     "Open app": "Ouvrir l’app",
     "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
         "Impossible d’ouvrir l’app. Vérifiez que ce téléphone est sur le même Wi-Fi que Desktop.",
@@ -796,6 +805,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Suivant",
   },
   "de": {
+    "In Flow": "Im Flow",
+    "In Flow · paused": "Im Flow · pausiert",
+    "Being built interactively on Desktop": "Wird interaktiv in Desktop erstellt",
     "Open app": "App öffnen",
     "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
         "Die App konnte nicht geöffnet werden. Prüfe, ob dieses Handy im selben WLAN wie Desktop ist.",
@@ -1062,6 +1074,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Vorwärts",
   },
   "pt": {
+    "In Flow": "Em Flow",
+    "In Flow · paused": "Em Flow · em pausa",
+    "Being built interactively on Desktop": "Sendo construída de forma interativa no Desktop",
     "Open app": "Abrir app",
     "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
         "Não foi possível abrir o app. Verifique se este celular está na mesma Wi-Fi que o Desktop.",
@@ -1326,6 +1341,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Avançar",
   },
   "it": {
+    "In Flow": "In Flow",
+    "In Flow · paused": "In Flow · in pausa",
+    "Being built interactively on Desktop": "In costruzione interattiva su Desktop",
     "Open app": "Apri app",
     "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
         "Impossibile aprire l’app. Verifica che questo telefono sia sulla stessa Wi-Fi di Desktop.",
@@ -1591,6 +1609,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "Avanti",
   },
   "zh": {
+    "In Flow": "Flow 中",
+    "In Flow · paused": "Flow 中 · 已暂停",
+    "Being built interactively on Desktop": "正在 Desktop 上交互式构建",
     "Open app": "打开应用",
     "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
         "无法打开应用。请确认此手机与 Desktop 连接在同一 Wi-Fi。",
@@ -1842,6 +1863,9 @@ const translations = <String, Map<String, String>>{
     "Forward": "前进",
   },
   "ja": {
+    "In Flow": "Flow 中",
+    "In Flow · paused": "Flow 中 · 一時停止",
+    "Being built interactively on Desktop": "Desktop でインタラクティブに構築中",
     "Open app": "アプリを開く",
     "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
         "アプリを開けませんでした。このスマートフォンが Desktop と同じ Wi-Fi に接続されているか確認してください。",
