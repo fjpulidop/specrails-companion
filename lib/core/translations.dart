@@ -1736,7 +1736,7 @@ const translations = <String, Map<String, String>>{
   "pt": {
     "In Flow": "Em Flow",
     "In Flow · paused": "Em Flow · em pausa",
-    "Being built interactively on Desktop": "Sendo construída de forma interativa no Desktop",
+    "Being built interactively on Desktop": "A ser construída de forma interativa no Desktop",
     "Open app": "Abrir app",
     "Could not open the app. Check that this phone is on the same Wi-Fi as Desktop.":
         "Não foi possível abrir o app. Verifique se este celular está na mesma Wi-Fi que o Desktop.",
