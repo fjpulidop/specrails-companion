@@ -119,7 +119,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     final canCancel = job != null && (job.status == 'running' || job.status == 'queued');
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Job'),
+        title: const AppText('Job'),
         actions: [
           if (canCancel)
             TextButton(
@@ -134,14 +134,14 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
           if (job != null) _MetaCard(job: job),
           Padding(
             padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Align(alignment: Alignment.centerLeft, child: Text('LOG', style: TextStyle(color: context.colors.textMuted, fontSize: 12, letterSpacing: 1))),
+            child: Align(alignment: Alignment.centerLeft, child: Text(context.tr('Log').toUpperCase(), style: TextStyle(color: context.colors.textMuted, fontSize: 12, letterSpacing: 1))),
           ),
           Expanded(
             child: Container(
               margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(12)),
               child: _log.isEmpty
-                  ? Center(child: Text('Waiting for output…', style: TextStyle(color: context.colors.textMuted)))
+                  ? Center(child: AppText('Waiting for output…', style: TextStyle(color: context.colors.textMuted)))
                   : ListView.builder(
                       controller: _scroll,
                       padding: const EdgeInsets.all(12),
@@ -159,7 +159,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     if (demoGuard(context, ref)) return;
     final ok = await ref.read(repoProvider)?.cancelJob(widget.projectId, widget.jobId) ?? false;
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'Cancel requested' : 'Cancel failed')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(ok ? 'Cancel requested' : 'Cancel failed')));
     }
   }
 }
@@ -243,7 +243,7 @@ class _MetaCard extends StatelessWidget {
   }
 
   Widget _stat(BuildContext context, String k, String v) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(k, style: TextStyle(color: context.colors.textMuted, fontSize: 11)),
+        AppText(k, style: TextStyle(color: context.colors.textMuted, fontSize: 11)),
         Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
       ]);
 }

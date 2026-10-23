@@ -55,12 +55,12 @@ Future<int?> pickRailAndAssign(
     backgroundColor: context.colors.surface,
     builder: (ctx) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.all(16), child: Text('Move to which rail?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+        const Padding(padding: EdgeInsets.all(16), child: AppText('Move to which rail?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
         for (var i = 0; i < rails.length; i++)
           ListTile(
             leading: Icon(Icons.alt_route, color: context.colors.primary),
             title: Text(railLabel(rails[i], i)),
-            subtitle: Text('${rails[i]['mode'] ?? 'implement'} · ${railTicketCount(rails[i])} spec(s)', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+            subtitle: Text('${rails[i]['mode'] ?? 'implement'} · ${context.trf('{n} spec(s)', {'n': railTicketCount(rails[i])})}', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
             onTap: () => Navigator.pop(ctx, i),
           ),
       ]),
@@ -69,7 +69,7 @@ Future<int?> pickRailAndAssign(
   if (target == null) return null;
   final ok = await assignTicketToRail(ref, pid: pid, target: target, ticketId: ticketId, rails: rails);
   if (ok && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Moved to ${railLabel(rails[target], target)}')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('Moved to {rail}', {'rail': railLabel(rails[target], target)}))));
   }
   return ok ? target : null;
 }
@@ -279,7 +279,7 @@ class SpecTicketTile extends ConsumerWidget {
               ),
             ]),
             const Divider(height: 28),
-            MarkdownBody(data: ticket.description.isEmpty ? '_No description_' : ticket.description),
+            MarkdownBody(data: ticket.description.isEmpty ? '_${context.tr('No description')}_' : ticket.description),
           ]),
         ),
       ),
@@ -305,7 +305,7 @@ class SpecTicketTile extends ConsumerWidget {
     ref.invalidate(ticketsProvider(projectId));
     if (context.mounted) {
       Navigator.pop(context); // close the detail sheet
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(deleted ? 'Spec deleted' : 'Delete failed')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(deleted ? 'Spec deleted' : 'Delete failed')));
     }
   }
 
@@ -322,12 +322,12 @@ class SpecTicketTile extends ConsumerWidget {
       builder: (dctx) => StatefulBuilder(
         builder: (dctx, setLocal) => AlertDialog(
           backgroundColor: context.colors.surface,
-          title: const Text('Edit spec'),
+          title: const AppText('Edit spec'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
               controller: controller,
               autofocus: true,
-              decoration: const InputDecoration(labelText: 'Title'),
+              decoration: InputDecoration(labelText: context.tr('Title')),
             ),
             const SizedBox(height: 16),
             Align(alignment: Alignment.centerLeft, child: AppText('Priority', style: TextStyle(color: context.colors.textMuted, fontSize: 12))),
@@ -335,7 +335,7 @@ class SpecTicketTile extends ConsumerWidget {
             Wrap(spacing: 8, children: [
               for (final p in const ['critical', 'high', 'medium', 'low'])
                 ChoiceChip(
-                  label: Text(p),
+                  label: AppText(p),
                   selected: priority == p,
                   onSelected: (_) => setLocal(() => priority = p),
                 ),
@@ -360,7 +360,7 @@ class SpecTicketTile extends ConsumerWidget {
     ref.invalidate(ticketsProvider(projectId));
     if (context.mounted) {
       Navigator.pop(context); // close the (now-stale) detail sheet
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'Spec updated' : 'Update failed')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(ok ? 'Spec updated' : 'Update failed')));
     }
   }
 }
@@ -388,7 +388,7 @@ class RailAssign extends ConsumerWidget {
             Expanded(
               child: FilledButton.icon(
                 icon: const Icon(Icons.play_circle_outline),
-                label: Text('Go to ${railLabel(list[idx], idx)}'),
+                label: Text(context.trf('Go to {rail}', {'rail': railLabel(list[idx], idx)})),
                 onPressed: () {
                   onClose();
                   ref.read(projectTabProvider.notifier).set(1); // Rails surface (phone)
@@ -399,7 +399,7 @@ class RailAssign extends ConsumerWidget {
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(foregroundColor: context.colors.danger),
               icon: const Icon(Icons.remove_circle_outline, size: 18),
-              label: const Text('Remove'),
+              label: const AppText('Remove'),
               onPressed: () async {
                 if (demoGuard(context, ref)) return;
                 final repo = ref.read(repoProvider);
@@ -407,7 +407,7 @@ class RailAssign extends ConsumerWidget {
                 await repo?.setRailTickets(projectId, idx, ids);
                 ref.invalidate(railsProvider(projectId));
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Removed from ${railLabel(list[idx], idx)}')));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('Removed from {rail}', {'rail': railLabel(list[idx], idx)}))));
                 }
               },
             ),
@@ -417,7 +417,7 @@ class RailAssign extends ConsumerWidget {
           width: double.infinity,
           child: OutlinedButton.icon(
             icon: const Icon(Icons.alt_route),
-            label: const Text('Move to Rail'),
+            label: const AppText('Move to Rail'),
             onPressed: () => pickRailAndAssign(context, ref, projectId, ticketId, list),
           ),
         );

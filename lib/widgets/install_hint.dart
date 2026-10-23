@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/localization.dart';
 import '../core/theme.dart';
 
 /// A dismissible "Add to Home Screen" hint shown on mobile web, so the companion
@@ -55,11 +56,11 @@ class _InstallHintState extends State<InstallHint> {
         children: [
           Icon(Icons.add_to_home_screen_rounded, color: context.colors.primary, size: 22),
           const SizedBox(width: 12),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13, height: 1.35))),
+          Expanded(child: AppText(text, style: const TextStyle(fontSize: 13, height: 1.35))),
           IconButton(
             icon: Icon(Icons.close_rounded, size: 18, color: context.colors.textMuted),
             visualDensity: VisualDensity.compact,
-            tooltip: 'Dismiss',
+            tooltip: context.tr('Dismiss'),
             onPressed: _dismiss,
           ),
         ],

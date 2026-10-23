@@ -37,7 +37,7 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          demo ? 'Specrails Demo' : (desktop?.hubName ?? 'Specrails Desktop'),
+          demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? 'Specrails Desktop'),
         ),
         actions: [
           const LinkPill(),

@@ -94,7 +94,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.connecting;
-        _statusText = 'Connecting to ${conn.hubName}…';
+        _statusText = context.trf('Connecting to {name}…', {'name': conn.hubName});
       });
       // Ownership of the live transport moves to the app session here.
       await ref.read(desktopProvider.notifier).pair(conn, session.transport);
@@ -151,7 +151,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
             TextField(
               controller: controller,
               maxLines: 4,
-              decoration: const InputDecoration(hintText: 'paste the code from Specrails Desktop'),
+              decoration: InputDecoration(hintText: context.tr('paste the code from Specrails Desktop')),
             ),
             const SizedBox(height: 8),
             TextButton.icon(
@@ -206,7 +206,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
               ),
               if (_error != null) ...[
                 const SizedBox(height: 10),
-                Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: context.colors.danger, fontSize: 13)),
+                AppText(_error!, textAlign: TextAlign.center, style: TextStyle(color: context.colors.danger, fontSize: 13)),
               ],
               const SizedBox(height: 12),
               TextButton.icon(
@@ -288,7 +288,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         children: [
           const CircularProgressIndicator(),
           const SizedBox(height: 16),
-          Text(_statusText ?? 'Connecting…', style: TextStyle(color: context.colors.textMuted)),
+          AppText(_statusText ?? 'Connecting…', style: TextStyle(color: context.colors.textMuted)),
         ],
       ),
     );
@@ -359,7 +359,7 @@ class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBind
       return Center(
         child: Padding(
           padding: EdgeInsets.all(24),
-          child: Text(
+          child: AppText(
             'Camera scanning is available on iOS, Android and the web.\nUse "Enter code manually" below.',
             textAlign: TextAlign.center,
             style: TextStyle(color: context.colors.textMuted),
@@ -387,8 +387,8 @@ class _CameraError extends StatelessWidget {
   Widget build(BuildContext context) {
     final denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
     final message = denied
-        ? 'Camera permission is off. Allow it for this site, then tap Retry — or use "Enter code manually" below.'
-        : 'Camera unavailable (${error.errorCode.name}). Tap Retry, or use "Enter code manually" below.';
+        ? context.tr('Camera permission is off. Allow it for this site, then tap Retry — or use "Enter code manually" below.')
+        : context.trf('Camera unavailable ({code}). Tap Retry, or use "Enter code manually" below.', {'code': error.errorCode.name});
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),

@@ -90,7 +90,7 @@ class _RailTile extends ConsumerWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(railLabel(rail, index), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text('$label · $engine${running ? ' · $status$iterationSuffix' : ''}', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+                  Text('$label · $engine${running ? ' · ${context.tr(status)}$iterationSuffix' : ''}', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
                 ]),
               ),
               running
@@ -106,12 +106,12 @@ class _RailTile extends ConsumerWidget {
                     )
                   : FilledButton(
                       onPressed: ticketIds.isEmpty ? null : () => confirmLaunchRail(context, ref, projectId, index),
-                      child: const Text('Launch'),
+                      child: const AppText('Launch'),
                     ),
             ]),
             const SizedBox(height: 10),
             if (ticketIds.isEmpty)
-              Text('No specs assigned — add one from Specs → Move to Rail', style: TextStyle(fontSize: 12, color: context.colors.textMuted))
+              AppText('No specs assigned — add one from Specs → Move to Rail', style: TextStyle(fontSize: 12, color: context.colors.textMuted))
             else
               Wrap(spacing: 6, runSpacing: 6, children: [for (final id in ticketIds) SpecChip(id: id)]),
           ]),
@@ -149,7 +149,7 @@ class _RailDetailSheet extends ConsumerWidget {
       builder: (ctx, scroll) => railsAsync.maybeWhen(
         data: (list) {
           if (railIndex >= list.length) {
-            return const Padding(padding: EdgeInsets.all(24), child: Text('This rail no longer exists.'));
+            return const Padding(padding: EdgeInsets.all(24), child: AppText('This rail no longer exists.'));
           }
           final rail = list[railIndex];
           final status = (rail['status'] ?? rail['state'] ?? 'idle').toString();
@@ -169,12 +169,12 @@ class _RailDetailSheet extends ConsumerWidget {
               context: ctx,
               builder: (dctx) => AlertDialog(
                 backgroundColor: context.colors.surface,
-                title: const Text('Rename rail'),
+                title: const AppText('Rename rail'),
                 content: TextField(
                   controller: controller,
                   autofocus: true,
                   textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(hintText: 'e.g. Backend, Bugfixes…', helperText: 'Leave empty to reset to the default name'),
+                  decoration: InputDecoration(hintText: context.tr('e.g. Backend, Bugfixes…'), helperText: context.tr('Leave empty to reset to the default name')),
                   onSubmitted: (v) => Navigator.pop(dctx, v),
                 ),
                 actions: [
@@ -193,7 +193,7 @@ class _RailDetailSheet extends ConsumerWidget {
             if (demoGuard(ctx, ref)) return;
             await ref.read(repoProvider)?.setRailTickets(projectId, railIndex, ticketIds.where((x) => x != id).toList());
             ref.invalidate(railsProvider(projectId));
-            if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('Removed #$id from ${railLabel(rail, railIndex)}')));
+            if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(context.trf('Removed #{id} from {rail}', {'id': id, 'rail': railLabel(rail, railIndex)}))));
           }
           Future<void> changeEngine() async {
             if (demoGuard(ctx, ref)) return;
@@ -202,8 +202,8 @@ class _RailDetailSheet extends ConsumerWidget {
               backgroundColor: context.colors.surface,
               builder: (bctx) => SafeArea(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Padding(padding: EdgeInsets.all(16), child: Text('AI engine for this rail', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-                  ListTile(title: const Text('Project default'), trailing: engine == null ? Icon(Icons.check, color: context.colors.primary) : null, onTap: () => Navigator.pop(bctx, '__default__')),
+                  const Padding(padding: EdgeInsets.all(16), child: AppText('AI engine for this rail', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                  ListTile(title: const AppText('Project default'), trailing: engine == null ? Icon(Icons.check, color: context.colors.primary) : null, onTap: () => Navigator.pop(bctx, '__default__')),
                   for (final p in providers)
                     ListTile(title: Text(p == 'claude' ? 'Claude' : (p == 'codex' ? 'Codex' : p)), trailing: engine == p ? Icon(Icons.check, color: context.colors.primary) : null, onTap: () => Navigator.pop(bctx, p)),
                 ]),
@@ -219,28 +219,28 @@ class _RailDetailSheet extends ConsumerWidget {
               Row(children: [
                 Expanded(child: Text(railLabel(rail, railIndex), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
                 IconButton(
-                  tooltip: 'Rename rail',
+                  tooltip: context.tr('Rename rail'),
                   icon: Icon(Icons.edit_outlined, size: 20, color: context.colors.textMuted),
                   onPressed: rename,
                 ),
               ]),
               const SizedBox(height: 4),
-              Text('Mode: $mode${running ? ' · $status' : ''}', style: TextStyle(color: context.colors.textMuted)),
+              Text('${context.tr('Mode')}: $mode${running ? ' · ${context.tr(status)}' : ''}', style: TextStyle(color: context.colors.textMuted)),
               const SizedBox(height: 12),
               Row(children: [
                 Icon(Icons.smart_toy_outlined, size: 16, color: context.colors.primary),
                 const SizedBox(width: 6),
-                Text('Engine: ', style: TextStyle(color: context.colors.textMuted)),
-                Text(engine == null ? 'project default' : (engine == 'claude' ? 'Claude' : (engine == 'codex' ? 'Codex' : engine)), style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text('${context.tr('Engine')}: ', style: TextStyle(color: context.colors.textMuted)),
+                Text(engine == null ? context.tr('project default') : (engine == 'claude' ? 'Claude' : (engine == 'codex' ? 'Codex' : engine)), style: const TextStyle(fontWeight: FontWeight.w600)),
                 const Spacer(),
                 if (providers.length > 1 && !running)
-                  TextButton.icon(icon: const Icon(Icons.edit, size: 15), label: const Text('Change'), onPressed: changeEngine),
+                  TextButton.icon(icon: const Icon(Icons.edit, size: 15), label: const AppText('Change'), onPressed: changeEngine),
               ]),
               const Divider(height: 28),
-              Text('ASSIGNED SPECS (${ticketIds.length})', style: TextStyle(fontSize: 11, letterSpacing: 1, color: context.colors.textMuted)),
+              Text('${context.tr('Assigned specs').toUpperCase()} (${ticketIds.length})', style: TextStyle(fontSize: 11, letterSpacing: 1, color: context.colors.textMuted)),
               const SizedBox(height: 6),
               if (ticketIds.isEmpty)
-                Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No specs on this rail yet. Open a spec → Move to Rail.', style: TextStyle(color: context.colors.textMuted)))
+                Padding(padding: EdgeInsets.symmetric(vertical: 8), child: AppText('No specs on this rail yet. Open a spec → Move to Rail.', style: TextStyle(color: context.colors.textMuted)))
               else
                 for (final id in ticketIds)
                   Row(children: [
@@ -262,7 +262,7 @@ class _RailDetailSheet extends ConsumerWidget {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Remove from rail',
+                      tooltip: context.tr('Remove from rail'),
                       icon: Icon(Icons.remove_circle_outline, size: 20, color: context.colors.textMuted),
                       onPressed: running ? null : () => remove(id),
                     ),
@@ -274,7 +274,7 @@ class _RailDetailSheet extends ConsumerWidget {
                   child: FilledButton.icon(
                     icon: const Icon(Icons.play_arrow),
                     onPressed: ticketIds.isEmpty ? null : () { Navigator.pop(ctx); confirmLaunchRail(context, ref, projectId, railIndex); },
-                    label: const Text('Launch rail'),
+                    label: const AppText('Launch rail'),
                   ),
                 )
               else ...[
@@ -286,7 +286,7 @@ class _RailDetailSheet extends ConsumerWidget {
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => JobDetailScreen(projectId: projectId, jobId: jobId)),
                       ),
-                      label: const Text('View running job log'),
+                      label: const AppText('View running job log'),
                     ),
                   )
                 // A loop run has no tailable job log — surface its live heartbeat
@@ -300,7 +300,7 @@ class _RailDetailSheet extends ConsumerWidget {
                       const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                       const SizedBox(width: 10),
                       Expanded(child: Text(
-                        iteration is num ? 'Loop running · iteration ${iteration.toInt()}' : 'Loop running…',
+                        iteration is num ? context.trf('Loop running · iteration {n}', {'n': iteration.toInt()}) : context.tr('Loop running…'),
                         style: TextStyle(color: context.colors.textMuted),
                       )),
                     ]),
@@ -425,6 +425,6 @@ class _RailsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
-        child: Text(label.toUpperCase(), style: TextStyle(color: context.colors.textMuted, fontSize: 12, letterSpacing: 1, fontWeight: FontWeight.w700)),
+        child: Text(context.tr(label).toUpperCase(), style: TextStyle(color: context.colors.textMuted, fontSize: 12, letterSpacing: 1, fontWeight: FontWeight.w700)),
       );
 }

@@ -99,7 +99,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
         final err = (m['error'] ?? '').toString();
         setState(() => _streaming = false);
         if (err != 'aborted' && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Agent error: $err'), backgroundColor: context.colors.danger));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${context.tr('Agent error')}: $err'), backgroundColor: context.colors.danger));
         }
         break;
     }
@@ -117,7 +117,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
     ref.read(repoProvider)?.sendMessage(widget.projectId, _cid!, t).then((res) {
       if (!res.ok && mounted) {
         setState(() => _streaming = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Send failed: ${res.error}'), backgroundColor: context.colors.danger));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${context.tr('Send failed')}: ${res.error}'), backgroundColor: context.colors.danger));
       }
     });
   }
@@ -146,7 +146,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
     setState(() => _committing = false);
     final ok = res?.ok ?? false;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? 'Spec created from conversation' : 'Commit failed: ${res?.error ?? 'unknown'}'),
+      content: Text(ok ? context.tr('Spec created from conversation') : '${context.tr('Commit failed')}: ${res?.error ?? context.tr('unknown')}'),
       backgroundColor: ok ? null : context.colors.danger,
     ));
     if (ok) Navigator.of(context).pop();
@@ -171,13 +171,13 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
     if (_fatalError != null) {
       return Scaffold(
         appBar: AppBar(title: const AppText('Explore')),
-        body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_fatalError!, textAlign: TextAlign.center, style: TextStyle(color: context.colors.danger)))),
+        body: Center(child: Padding(padding: const EdgeInsets.all(24), child: AppText(_fatalError!, textAlign: TextAlign.center, style: TextStyle(color: context.colors.danger)))),
       );
     }
     final d = _draft;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Explore spec'),
+        title: const AppText('Explore spec'),
         actions: [
           if (d != null && d.committable)
             Padding(
@@ -185,7 +185,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
               child: TextButton.icon(
                 onPressed: _committing ? null : _commit,
                 icon: const Icon(Icons.check, size: 18),
-                label: Text(_committing ? '…' : 'Create'),
+                label: AppText(_committing ? '…' : 'Create'),
               ),
             ),
         ],
@@ -224,7 +224,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
               textInputAction: TextInputAction.send,
               onSubmitted: _streaming ? null : _send,
               decoration: InputDecoration(
-                hintText: _streaming ? 'Agent is thinking…' : 'Message the agent…',
+                hintText: context.tr(_streaming ? 'Agent is thinking…' : 'Message the agent…'),
                 border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               ),
@@ -289,13 +289,13 @@ class _DraftPanel extends StatelessWidget {
         Row(children: [
           Icon(Icons.description_outlined, size: 16, color: context.colors.primary),
           const SizedBox(width: 6),
-          Text('LIVE DRAFT', style: TextStyle(fontSize: 10, letterSpacing: 1, color: context.colors.textMuted)),
+          Text(context.tr('Live draft').toUpperCase(), style: TextStyle(fontSize: 10, letterSpacing: 1, color: context.colors.textMuted)),
           const Spacer(),
           if (draft.ready)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(color: context.colors.success.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
-              child: Text('ready', style: TextStyle(color: context.colors.success, fontSize: 11)),
+              child: AppText('ready', style: TextStyle(color: context.colors.success, fontSize: 11)),
             ),
         ]),
         const SizedBox(height: 6),

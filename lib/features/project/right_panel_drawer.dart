@@ -112,7 +112,7 @@ class RightPanelDrawer extends ConsumerWidget {
             Padding(
               padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
               child: Text(
-                'PROJECT CONTROLS',
+                context.tr('Project controls').toUpperCase(),
                 style: TextStyle(
                   color: context.colors.textMuted,
                   fontSize: 11,
@@ -126,8 +126,8 @@ class RightPanelDrawer extends ConsumerWidget {
                 paused ? Icons.pause_circle_outline : Icons.play_circle_outline,
                 color: paused ? context.colors.warning : context.colors.success,
               ),
-              title: const Text('Queue'),
-              subtitle: Text(
+              title: const AppText('Queue'),
+              subtitle: AppText(
                 paused ? 'Paused' : 'Running',
                 style: TextStyle(
                   color: paused
@@ -147,13 +147,13 @@ class RightPanelDrawer extends ConsumerWidget {
                   }
                   ref.invalidate(queueProvider(projectId));
                 },
-                child: Text(paused ? 'Resume' : 'Pause'),
+                child: AppText(paused ? 'Resume' : 'Pause'),
               ),
             ),
             if (!demo)
               ListTile(
                 leading: Icon(Icons.link_off, color: context.colors.danger),
-                title: Text(
+                title: AppText(
                   'Unpair this Desktop',
                   style: TextStyle(color: context.colors.danger),
                 ),
@@ -211,7 +211,7 @@ class _NavRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
     leading: Icon(icon, color: context.colors.textPrimary),
-    title: Text(label),
+    title: AppText(label),
     trailing: Icon(
       Icons.chevron_right,
       size: 18,
@@ -229,7 +229,7 @@ class _ScreenScaffold extends StatelessWidget {
   const _ScreenScaffold({required this.title, required this.child});
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title), actions: const [LinkPill()]),
+    appBar: AppBar(title: AppText(title), actions: const [LinkPill()]),
     body: child,
   );
 }

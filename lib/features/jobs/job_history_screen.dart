@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -19,7 +20,7 @@ class JobHistoryScreen extends ConsumerWidget {
     final queue = ref.watch(queueProvider(projectId));
     final activeId = queue.maybeWhen(data: (q) => q.activeJobId, orElse: () => null);
     return Scaffold(
-      appBar: AppBar(title: const Text('Execution history')),
+      appBar: AppBar(title: const AppText('Execution history')),
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(jobsProvider(projectId));
