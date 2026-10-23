@@ -331,6 +331,8 @@ class _RailDetailSheet extends ConsumerWidget {
 }
 
 /// Built-in launch modes offered by the rail picker: `(mode, label, subtitle)`.
+/// `label` is the product mode name (not translated); `subtitle` is a
+/// translations.dart key rendered through [AppText].
 /// Values must match Desktop's rails-router `VALID_MODES` exactly
 /// (`implement` | `freestyle` | `loop`); anything else is answered with a 400.
 /// Batch Implement was removed (Implement runs every spec on the rail) and
@@ -359,21 +361,21 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     backgroundColor: context.colors.surface,
     builder: (ctx) => SafeArea(
       child: ListView(shrinkWrap: true, children: [
-        const Padding(padding: EdgeInsets.all(16), child: Text('Launch', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+        const Padding(padding: EdgeInsets.all(16), child: AppText('Launch', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
         for (final (value, label, subtitle) in kBuiltInRailLaunchModes)
           ListTile(
             leading: const Icon(Icons.bolt_outlined, size: 20),
             title: Text(label),
-            subtitle: Text(subtitle, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+            subtitle: AppText(subtitle, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
             onTap: () => Navigator.pop(ctx, value),
           ),
         if (customLoops.isNotEmpty) ...[
           const Divider(),
-          Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 4), child: Text('CUSTOM LOOPS', style: TextStyle(fontSize: 11, letterSpacing: 1, color: context.colors.textMuted))),
+          Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 4), child: Text(context.tr('Custom loops').toUpperCase(), style: TextStyle(fontSize: 11, letterSpacing: 1, color: context.colors.textMuted))),
           for (final loop in customLoops)
             ListTile(
               leading: Icon(Icons.all_inclusive, size: 20, color: context.colors.primary),
-              title: Text((loop['name'] ?? 'Loop').toString()),
+              title: Text((loop['name'] ?? context.tr('Loop')).toString()),
               onTap: () => Navigator.pop(ctx, 'loop:${loop['id']}'),
             ),
         ],
@@ -395,7 +397,7 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
   if (context.mounted) {
     final what = loopId != null ? 'loop' : mode;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? 'Rail launched ($what)' : 'Launch failed: ${result?.error ?? 'no connection'}'),
+      content: Text(ok ? '${context.tr('Rail launched')} ($what)' : '${context.tr('Launch failed')}: ${result?.error ?? context.tr('no connection')}'),
     ));
   }
   ref.invalidate(railsProvider(projectId));
