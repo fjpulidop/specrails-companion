@@ -1,4 +1,5 @@
 import 'desktop_repository.dart';
+import 'inbox_models.dart';
 import 'models.dart';
 
 const _demoNotice = 'Demo mode — pair with Specrails Desktop to run real actions';
@@ -370,4 +371,50 @@ class DemoRepository implements DesktopRepository {
     List<String> acceptanceCriteria = const [],
   }) async =>
       (ok: false, error: _demoNotice);
+
+  // ─── Inbox (demo rows, no actions) ───────────────────────────────────────
+  @override
+  Future<InboxSnapshot> inbox() async {
+    final now = DateTime.now();
+    return InboxSnapshot([
+      InboxItem(
+        id: '$_pid:question:demo-1',
+        projectId: _pid,
+        projectName: 'acme-storefront',
+        kind: InboxKind.question,
+        title: 'Add dark mode toggle · #12',
+        at: now.subtract(const Duration(minutes: 7)),
+        version: 'paused::',
+        actions: const [InboxAction(InboxActionId.answer)],
+        runId: 'demo-1',
+      ),
+      InboxItem(
+        id: '$_pid:review:demo-2',
+        projectId: _pid,
+        projectName: 'acme-storefront',
+        kind: InboxKind.review,
+        title: 'Rate-limit the password reset endpoint · #14',
+        at: now.subtract(const Duration(hours: 2)),
+        version: 'on_review::none',
+        actions: const [InboxAction(InboxActionId.createPr)],
+        sourceId: 'demo-2',
+        expectedDecision: 'on_review',
+      ),
+    ], now);
+  }
+
+  @override
+  Future<String?> inboxQuestion(String pid, String runId) async => 'Should the toggle also follow the system theme by default?';
+
+  @override
+  Future<InboxOutcome> answerQuestion(String pid, String runId, String answer) async => const InboxFailed(_demoNotice);
+
+  @override
+  Future<InboxOutcome> resumeRun(String pid, String runId, {bool ignoreCap = false, double? raiseTo}) async => const InboxFailed(_demoNotice);
+
+  @override
+  Future<InboxOutcome> retryRun(String pid, String sourceId, int railIndex) async => const InboxFailed(_demoNotice);
+
+  @override
+  Future<InboxOutcome> createDraftPr(String pid, String prDeliveryId) async => const InboxFailed(_demoNotice);
 }

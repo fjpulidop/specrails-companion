@@ -110,12 +110,13 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         if (type == 'rail.job_completed') {
           final status = (m['status'] ?? '').toString();
           final ok = status == 'completed';
+          if (!mounted) return;
           NotificationService.instance.jobOutcome(
             title: ok
-                ? '✅ Rail finished'
-                : '⚠️ Rail ${status.isEmpty ? 'ended' : status}',
+                ? '✅ ${context.tr('Rail finished')}'
+                : '⚠️ ${context.tr('Rail ended')}${status.isEmpty ? '' : ' · ${context.tr(status)}'}',
             body:
-                '${widget.projectName} · job ${(m['jobId'] ?? '').toString()}',
+                '${widget.projectName} · ${context.tr('Job')} ${(m['jobId'] ?? '').toString()}',
           );
         }
       } else if (type.startsWith('loop.run_')) {
@@ -128,10 +129,11 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         if (type == 'loop.run_completed') {
           final status = (m['status'] ?? '').toString();
           final ok = status == 'success' || status == 'max-iterations';
+          if (!mounted) return;
           NotificationService.instance.jobOutcome(
             title: ok
-                ? '✅ Loop finished'
-                : '⚠️ Loop ${status.isEmpty ? 'ended' : status}',
+                ? '✅ ${context.tr('Loop finished')}'
+                : '⚠️ ${context.tr('Loop ended')}${status.isEmpty ? '' : ' · ${context.tr(status)}'}',
             body:
                 '${widget.projectName} · ${(m['loopRunId'] ?? '').toString()}',
           );

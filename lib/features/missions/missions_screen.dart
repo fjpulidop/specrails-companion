@@ -172,6 +172,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   Future<void> _refresh({int? epoch}) async {
     final repository = _repo;
     if (repository == null || _capabilities?.missions != true) return;
+    final processErrorPrefix = context.tr('Process history could not refresh');
     final current = epoch ?? _epoch,
         version = ++_snapshotVersion,
         selected = _selected;
@@ -190,7 +191,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                 (error.status == 401 || error.status == 403)) {
               rethrow;
             }
-            processError = 'Process history could not refresh: $error';
+            processError = '$processErrorPrefix: $error';
           }
         }
       }
@@ -476,7 +477,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         ),
         child: Row(
           children: [
-            Expanded(child: Text(text, style: const TextStyle(fontSize: 12))),
+            Expanded(child: AppText(text, style: const TextStyle(fontSize: 12))),
             if (action != null)
               IconButton(
                 onPressed: action,
@@ -519,8 +520,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             const SizedBox(height: 6),
             Text(
               _repositories.isEmpty
-                  ? 'Talk to your missions. Desktop handles the work.'
-                  : '${_repositories.length} repositories · one shared backlog',
+                  ? context.tr('Talk to your missions. Desktop handles the work.')
+                  : context.trf('{n} repositories · one shared backlog', {'n': _repositories.length}),
               style: TextStyle(color: context.colors.textMuted),
             ),
             const SizedBox(height: 14),
@@ -688,15 +689,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   _bubble(
                     snapshot.streamingText.isEmpty
                         ? (_tool == null
-                              ? 'Working on the mission…'
-                              : 'Using $_tool…')
+                              ? context.tr('Working on the mission…')
+                              : context.trf('Using {tool}…', {'tool': _tool}))
                         : snapshot.streamingText,
                     live: true,
                   ),
                 if (snapshot.messages.isEmpty && !snapshot.running)
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Text(
+                    child: AppText(
                       'Describe what you want to build. Reference a spec with # and include the repositories it affects.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: context.colors.textMuted),
@@ -709,7 +710,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
+                          AppText(
                             message.mode == 'steer'
                                 ? 'Pending steering'
                                 : 'Queued for the next turn',
@@ -721,7 +722,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                           const SizedBox(height: 6),
                           Text(message.text),
                           if (message.truncated)
-                            Text(
+                            AppText(
                               'Long message preview · edit the complete text on Desktop.',
                               style: TextStyle(
                                 fontSize: 11,
@@ -773,7 +774,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   Padding(
                     padding: EdgeInsets.only(top: 16, bottom: 8),
                     child: Text(
-                      'APPS & PROCESS HISTORY',
+                      context.tr('Apps & process history').toUpperCase(),
                       style: TextStyle(
                         fontSize: 11,
                         color: context.colors.textMuted,
@@ -961,8 +962,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
               message:
                   message.status == 'interrupted' ||
                       message.status == 'cancelled'
-                  ? 'Message ${message.status}'
-                  : 'Message ${message.receipt}',
+                  ? context.tr('Message ${message.status}')
+                  : context.tr('Message ${message.receipt}'),
               child: Icon(
                 message.status == 'cancelled' || message.status == 'interrupted'
                     ? Icons.error_outline
@@ -1166,8 +1167,8 @@ class _NewMissionDialogState extends State<_NewMissionDialog> {
             initialValue: model ?? '',
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: 'Model',
-              helperText: loading ? 'Loading models…' : modelError,
+              labelText: context.tr('Model'),
+              helperText: loading ? context.tr('Loading models…') : (modelError == null ? null : context.tr(modelError!)),
               helperMaxLines: 3,
             ),
             items: [
@@ -1195,19 +1196,19 @@ class _NewMissionDialogState extends State<_NewMissionDialog> {
             items: const [
               DropdownMenuItem(
                 value: 0,
-                child: Text('Observe · read project context'),
+                child: AppText('Observe · read project context'),
               ),
               DropdownMenuItem(
                 value: 1,
-                child: Text('Edit · create and refine specs'),
+                child: AppText('Edit · create and refine specs'),
               ),
               DropdownMenuItem(
                 value: 2,
-                child: Text('Operate · launch implementations'),
+                child: AppText('Operate · launch implementations'),
               ),
               DropdownMenuItem(
                 value: 3,
-                child: Text('Autonomous · all agent actions'),
+                child: AppText('Autonomous · all agent actions'),
               ),
             ],
             onChanged: (value) => setState(() => tier = value!),

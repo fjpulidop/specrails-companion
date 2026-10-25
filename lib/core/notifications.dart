@@ -6,6 +6,19 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 /// a platform that denies or lacks support degrades to a silent no-op (the live
 /// in-app updates still work). This is the honest 100%-local notification story:
 /// reliable on Android via a foreground link, foreground-only on iOS.
+/// Payload prefix of an inbox notification: `inbox:<item id>`.
+const inboxPayloadPrefix = 'inbox:';
+
+/// The inbox row a tapped notification asked to open. The app listens and
+/// reveals the row (null once consumed).
+final ValueNotifier<String?> tappedInboxItem = ValueNotifier<String?>(null);
+
+/// The row id inside an inbox notification payload, or null for any other payload.
+String? inboxItemFromPayload(String? payload) =>
+    payload != null && payload.startsWith(inboxPayloadPrefix) && payload.length > inboxPayloadPrefix.length
+        ? payload.substring(inboxPayloadPrefix.length)
+        : null;
+
 class NotificationService {
   NotificationService._();
   static final instance = NotificationService._();
@@ -22,7 +35,13 @@ class NotificationService {
         requestBadgePermission: false,
         requestSoundPermission: true,
       );
-      await _plugin.initialize(settings: const InitializationSettings(android: android, iOS: darwin, macOS: darwin));
+      await _plugin.initialize(
+        settings: const InitializationSettings(android: android, iOS: darwin, macOS: darwin),
+        onDidReceiveNotificationResponse: (response) {
+          final id = inboxItemFromPayload(response.payload);
+          if (id != null) tappedInboxItem.value = id;
+        },
+      );
       _ready = true;
     } catch (e) {
       if (kDebugMode) debugPrint('[notifications] init failed (non-fatal): $e');
@@ -42,6 +61,30 @@ class NotificationService {
             'job-outcomes',
             'Job outcomes',
             channelDescription: 'When a rail/job finishes or fails',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(),
+          macOS: DarwinNotificationDetails(),
+        ),
+      );
+    } catch (_) {/* best-effort */}
+  }
+
+  /// A new row in the Needs-you inbox. Tapping it opens the Inbox on that row.
+  Future<void> inboxItem({required String itemId, required String title, required String body}) async {
+    if (!_ready) return;
+    try {
+      await _plugin.show(
+        id: _id++,
+        title: title,
+        body: body,
+        payload: '$inboxPayloadPrefix$itemId',
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'needs-you',
+            'Needs you',
+            channelDescription: 'When a run or review waits for your decision',
             importance: Importance.high,
             priority: Priority.high,
           ),

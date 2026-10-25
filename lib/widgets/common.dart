@@ -20,7 +20,7 @@ bool demoGuard(BuildContext context, WidgetRef ref) {
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
   ScaffoldMessenger.of(context).showSnackBar(
     const SnackBar(
-      content: Text(
+      content: AppText(
         'Demo mode — actions are disabled. Pair with Specrails Desktop to run the real thing.',
       ),
     ),
@@ -159,7 +159,7 @@ class LinkPill extends ConsumerWidget {
           children: [
             if (s == LinkState.offline || s == LinkState.connecting)
               IconButton(
-                tooltip: 'Reconnect',
+                tooltip: context.tr('Reconnect'),
                 icon: const Icon(Icons.refresh),
                 onPressed: () => ref
                     .read(reconnectControllerProvider)
@@ -232,7 +232,7 @@ class AsyncList<T> extends StatelessWidget {
         error: (e, _) => ListView(
           children: [
             const SizedBox(height: 120),
-            EmptyState(icon: Icons.cloud_off, message: 'Could not load.\n$e'),
+            EmptyState(icon: Icons.cloud_off, message: '${context.tr('Could not load.')}\n$e'),
           ],
         ),
         data: (items) => items.isEmpty

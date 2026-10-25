@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/core/translations.dart';
 import 'package:specrails_companion/data/desktop_repository.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
@@ -26,7 +29,13 @@ class _CaptureRepo extends DesktopRepository {
     String? loopId,
     String? reasoningEffort,
   }) async {
-    launches.add({'pid': pid, 'rail': railIndex, 'mode': mode, 'model': model, 'loopId': loopId});
+    launches.add({
+      'pid': pid,
+      'rail': railIndex,
+      'mode': mode,
+      'model': model,
+      'loopId': loopId,
+    });
     return (ok: true, error: null);
   }
 }
@@ -40,7 +49,9 @@ void main() {
     }
   });
 
-  testWidgets('picking Freestyle launches mode "freestyle" with no model', (tester) async {
+  testWidgets('picking Freestyle launches mode "freestyle" with no model', (
+    tester,
+  ) async {
     final repo = _CaptureRepo();
     await tester.pumpWidget(
       ProviderScope(
@@ -65,8 +76,63 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.launches, [
-      {'pid': 'p1', 'rail': 2, 'mode': 'freestyle', 'model': null, 'loopId': null},
+      {
+        'pid': 'p1',
+        'rail': 2,
+        'mode': 'freestyle',
+        'model': null,
+        'loopId': null,
+      },
     ]);
     expect(find.text('Rail launched (freestyle)'), findsOneWidget);
+  });
+  test('picker copy is translated in every locale', () {
+    final keys = [
+      for (final m in kBuiltInRailLaunchModes) m.$3,
+      'Launch',
+      'Custom loops',
+      'Loop',
+      'Rail launched',
+      'Launch failed',
+      'no connection',
+    ];
+    for (final language in languageNames.keys) {
+      for (final key in keys) {
+        expect(
+          translations[language]?[key],
+          isNotNull,
+          reason: '$language is missing "$key"',
+        );
+      }
+    }
+  });
+
+  testWidgets('picker subtitles render in the app language', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [repoProvider.overrideWithValue(_CaptureRepo())],
+        child: MaterialApp(
+          locale: const Locale('es'),
+          supportedLocales: languageNames.keys.map(Locale.new).toList(),
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: buildAppTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) => TextButton(
+                onPressed: () => confirmLaunchRail(context, ref, 'p1', 0),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lanzar'), findsOneWidget);
+    for (final (_, _, subtitle) in kBuiltInRailLaunchModes) {
+      expect(find.text(translations['es']![subtitle]!), findsOneWidget);
+      expect(find.text(subtitle), findsNothing);
+    }
   });
 }

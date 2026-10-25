@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/device.dart';
+import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
 import '../../widgets/splash_mark.dart';
@@ -33,7 +34,7 @@ class DesktopLandingScreen extends StatelessWidget {
                       style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, letterSpacing: -1),
                     ),
                     const SizedBox(height: 14),
-                    Text(
+                    AppText(
                       'Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: context.colors.textMuted, fontSize: 16, height: 1.55),
@@ -52,7 +53,7 @@ class DesktopLandingScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 28),
-                    Text(
+                    AppText(
                       'Already running Specrails Desktop? Open this page on your phone to pair.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: context.colors.textMuted.withValues(alpha: 0.8), fontSize: 13),
@@ -158,9 +159,9 @@ class _StepCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          AppText(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          Text(body, style: TextStyle(color: context.colors.textMuted, height: 1.5, fontSize: 13.5)),
+          AppText(body, style: TextStyle(color: context.colors.textMuted, height: 1.5, fontSize: 13.5)),
         ],
       ),
     );
@@ -191,7 +192,7 @@ class _DownloadButton extends StatelessWidget {
               children: [
                 Icon(Icons.download_rounded, color: Theme.of(context).colorScheme.onPrimary, size: 20),
                 SizedBox(width: 10),
-                Text('Download Specrails Desktop',
+                AppText('Download Specrails Desktop',
                     style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontWeight: FontWeight.w800, fontSize: 15)),
               ],
             ),
@@ -217,7 +218,7 @@ class _PhoneHint extends StatelessWidget {
         children: [
           Icon(Icons.phone_iphone_rounded, color: context.colors.textMuted, size: 18),
           SizedBox(width: 8),
-          Text('Open on your phone to use the app',
+          AppText('Open on your phone to use the app',
               style: TextStyle(color: context.colors.textMuted, fontWeight: FontWeight.w600, fontSize: 13.5)),
         ],
       ),

@@ -17,6 +17,17 @@ directly with the desktop's Mobile Gateway over the LAN via QR + pinned TLS.
   - wrong fingerprint → rejected by the pin
   (script: `tool/e2e_pair.dart`, orchestrated against `server/mobile/*`)
 
+## Inbox: decision remote
+
+`lib/features/inbox/` is the primary decision surface (Home ▸ Inbox, badge on the destination).
+It reads the Desktop `GET /v1/inbox` read-model and runs four decisions through the gateway:
+Answer (`/inbox/answer`), Resume (`/inbox/resume`, with the run-cap choice), Retry (`/inbox/retry`)
+and Create draft PR (`/inbox/create-pr`). The server says which actions a row offers
+(`companion.actions`) and whether the MCP permission tier behind each is on. Discard, merge and
+settings are not offered. Live refresh uses the `inbox.changed` nudge (WebSocket topic `inbox`,
+merged into every project subscription by `ConnectionManager.subscribeInbox`). Snooze is local
+(`id|version`). Tests: `test/inbox_*_test.dart`.
+
 ## Architecture
 
 - `lib/core/` — theme, QR parse, pinned HTTP client (cert pinning), secure-storage

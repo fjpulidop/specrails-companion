@@ -34,7 +34,7 @@ class SpecDetailScreen extends ConsumerWidget {
     final deleted = await ref.read(repoProvider)?.deleteTicket(projectId, ticket.id) ?? false;
     ref.invalidate(ticketsProvider(projectId));
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(deleted ? 'Spec deleted' : 'Delete failed'), backgroundColor: deleted ? null : context.colors.danger));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(deleted ? 'Spec deleted' : 'Delete failed'), backgroundColor: deleted ? null : context.colors.danger));
       if (deleted) Navigator.of(context).pop();
     }
   }
@@ -58,12 +58,12 @@ class SpecDetailScreen extends ConsumerWidget {
           Row(children: [
             SpecStatusControl(projectId: projectId, ticketId: t.id, status: t.status),
             const SizedBox(width: 8),
-            if (t.priority != null) Text(t.priority!, style: TextStyle(color: context.colors.textMuted)),
+            if (t.priority != null) AppText(t.priority!, style: TextStyle(color: context.colors.textMuted)),
           ]),
           if (t.inFlow) FlowNotice(paused: t.flowPaused),
           if (t.repositoryIds.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text('REPOSITORY SCOPE', style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+            Text(context.tr('Repository scope').toUpperCase(), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
             Wrap(spacing: 6, children: t.repositoryIds.map((id) => Chip(avatar: const Icon(Icons.account_tree_outlined, size: 14), label: Text(repositories?.where((repo) => repo.id == id).firstOrNull?.name ?? id))).toList()),
           ],
           if (t.labels.isNotEmpty) ...[
@@ -71,7 +71,7 @@ class SpecDetailScreen extends ConsumerWidget {
             Wrap(spacing: 6, runSpacing: 6, children: [for (final l in t.labels) Chip(label: Text(l), visualDensity: VisualDensity.compact)]),
           ],
           const Divider(height: 32),
-          MarkdownBody(data: t.description.isEmpty ? '_No description_' : t.description, softLineBreak: true),
+          MarkdownBody(data: t.description.isEmpty ? '_${context.tr('No description')}_' : t.description, softLineBreak: true),
         ],
       ),
     );

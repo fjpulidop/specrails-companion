@@ -229,7 +229,7 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
           ),
         if (_error != null)
           Text(
-            _error!,
+            context.tr(_error!.replaceFirst('Exception: ', '')),
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
       ],
@@ -556,7 +556,7 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Text(
-                  _error!,
+                  context.tr(_error!.replaceFirst('Exception: ', '')),
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),

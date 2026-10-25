@@ -87,8 +87,8 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
           width: double.infinity,
           child: SegmentedButton<int>(
             segments: const [
-              ButtonSegment(value: 0, label: Text('Specs'), icon: Icon(Icons.assignment_outlined)),
-              ButtonSegment(value: 1, label: Text('Rails'), icon: Icon(Icons.play_circle_outline)),
+              ButtonSegment(value: 0, label: AppText('Specs'), icon: Icon(Icons.assignment_outlined)),
+              ButtonSegment(value: 1, label: AppText('Rails'), icon: Icon(Icons.play_circle_outline)),
             ],
             selected: {railsSelected ? 1 : 0},
             onSelectionChanged: (s) => ref.read(projectTabProvider.notifier).set(s.first),
@@ -114,7 +114,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
       title: 'Specs',
       count: pending,
       action: IconButton(
-        tooltip: 'Add spec',
+        tooltip: context.tr('Add spec'),
         icon: Icon(Icons.add_circle_outline, color: context.colors.primary),
         onPressed: () {
           if (demoGuard(context, ref)) return;
@@ -142,7 +142,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
       count: running,
       countActive: running > 0,
       action: IconButton(
-        tooltip: 'Execution history',
+        tooltip: context.tr('Execution history'),
         icon: Icon(Icons.history, color: context.colors.textMuted),
         onPressed: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => JobHistoryScreen(projectId: _pid)),
@@ -210,7 +210,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
     final ok = await assignTicketToRail(ref, pid: _pid, target: railIndex, ticketId: ticketId, rails: rails);
     if (ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Moved #$ticketId to ${railLabel(rails[railIndex], railIndex)}')),
+        SnackBar(content: Text(context.trf('Moved #{id} to {rail}', {'id': ticketId, 'rail': railLabel(rails[railIndex], railIndex)}))),
       );
     }
   }
@@ -239,7 +239,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon(icon, size: 18, color: hot ? color : context.colors.textMuted),
             const SizedBox(width: 8),
-            Text(label, style: TextStyle(color: hot ? color : context.colors.textMuted, fontSize: 13, fontWeight: FontWeight.w600)),
+            AppText(label, style: TextStyle(color: hot ? color : context.colors.textMuted, fontSize: 13, fontWeight: FontWeight.w600)),
           ]),
         );
       },
@@ -295,7 +295,7 @@ class _ZonePane extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
         child: Row(children: [
-          Text(title.toUpperCase(), style: TextStyle(color: context.colors.textMuted, fontSize: 12, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+          Text(context.tr(title).toUpperCase(), style: TextStyle(color: context.colors.textMuted, fontSize: 12, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization.dart';
 import '../../data/providers.dart';
 import 'job_history_screen.dart';
 import 'rails_zone.dart';
@@ -29,7 +30,7 @@ class JobsScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
             child: OutlinedButton.icon(
               icon: const Icon(Icons.history, size: 18),
-              label: const Text('Execution history'),
+              label: const AppText('Execution history'),
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => JobHistoryScreen(projectId: projectId)),

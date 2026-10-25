@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../core/localization.dart';
 import '../../core/theme.dart';
 
 /// Little time-killers shown while a Quick spec is generating. Pure fun, no deps.
@@ -21,8 +22,8 @@ class _SpecMinigamesState extends State<SpecMinigames> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SegmentedButton<int>(
             segments: const [
-              ButtonSegment(value: 0, icon: Icon(Icons.bubble_chart), label: Text('Bubbles')),
-              ButtonSegment(value: 1, icon: Icon(Icons.fitness_center), label: Text('Lifting')),
+              ButtonSegment(value: 0, icon: Icon(Icons.bubble_chart), label: AppText('Bubbles')),
+              ButtonSegment(value: 1, icon: Icon(Icons.fitness_center), label: AppText('Lifting')),
             ],
             selected: {_game},
             onSelectionChanged: (s) => setState(() => _game = s.first),
@@ -103,7 +104,7 @@ class _BubblePopGameState extends State<BubblePopGame> {
   @override
   Widget build(BuildContext context) {
     return Column(children: [
-      _scoreBar(context, _score, _best, 'Pop cyan · avoid red ✕'),
+      _scoreBar(context, _score, _best, context.tr('Pop cyan · avoid red ✕')),
       Expanded(
         child: LayoutBuilder(
           builder: (context, c) => Stack(
@@ -187,7 +188,7 @@ class _WeightLiftGameState extends State<WeightLiftGame> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     return Column(children: [
-      _scoreBar(context, _score, _best, 'Level $_level · $_kg kg'),
+      _scoreBar(context, _score, _best, context.trf('Level {level} · {kg} kg', {'level': _level, 'kg': _kg})),
       Expanded(
         child: GestureDetector(
           onTap: _tap,
@@ -217,9 +218,9 @@ class _WeightLiftGameState extends State<WeightLiftGame> with SingleTickerProvid
                 ),
               ),
               const SizedBox(height: 8),
-              Text('$_reps / $_repsNeeded reps', style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
+              Text(context.trf('{reps} / {needed} reps', {'reps': _reps, 'needed': _repsNeeded}), style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
               const SizedBox(height: 16),
-              const Text('TAP to lift! 💪', style: TextStyle(fontWeight: FontWeight.w700)),
+              const AppText('TAP to lift! 💪', style: TextStyle(fontWeight: FontWeight.w700)),
             ]),
           ),
         ),
@@ -233,9 +234,9 @@ class _WeightLiftGameState extends State<WeightLiftGame> with SingleTickerProvid
 Widget _scoreBar(BuildContext context, int score, int best, String hint) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(children: [
-        Text('Score $score', style: TextStyle(fontWeight: FontWeight.w700, color: context.colors.primary)),
+        Text(context.trf('Score {n}', {'n': score}), style: TextStyle(fontWeight: FontWeight.w700, color: context.colors.primary)),
         const SizedBox(width: 12),
-        Text('Best $best', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+        Text(context.trf('Best {n}', {'n': best}), style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
         const Spacer(),
         Flexible(child: Text(hint, textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: context.colors.textMuted), overflow: TextOverflow.ellipsis)),
       ]),

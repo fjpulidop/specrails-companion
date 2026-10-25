@@ -29,7 +29,7 @@ class SettingsScreen extends ConsumerWidget {
             onSelectionChanged: (value) => ref.read(themeModeProvider.notifier).set(value.first),
           )),
           _section(context, 'Specrails Desktop'),
-          _row(context, 'Name', demo ? 'Specrails Demo' : (desktop?.hubName ?? '—')),
+          _row(context, 'Name', demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? '—')),
           _row(context, 'Instance', demo ? '—' : _short(desktop?.hubInstanceId)),
           _row(context, 'Device id', demo ? '—' : _short(desktop?.deviceId)),
           const SizedBox(height: 24),

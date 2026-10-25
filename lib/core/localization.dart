@@ -48,6 +48,14 @@ class LanguagePreference extends Notifier<String> {
 extension CompanionTranslation on BuildContext {
   String tr(String key) =>
       translations[Localizations.localeOf(this).languageCode]?[key] ?? key;
+
+  /// Translates [key] and fills its `{name}` placeholders from [args], so
+  /// each locale can order the interpolated values naturally.
+  String trf(String key, Map<String, Object?> args) {
+    var out = tr(key);
+    args.forEach((name, value) => out = out.replaceAll('{$name}', '$value'));
+    return out;
+  }
 }
 
 // Only explicitly marked interface copy passes through this widget.
