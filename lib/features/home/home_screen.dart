@@ -3,41 +3,72 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
+import '../../core/breakpoints.dart';
+import '../../core/notifications.dart';
 import '../../data/connection_manager.dart';
+import '../../data/inbox_providers.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/install_hint.dart';
+import '../inbox/inbox_screen.dart';
 import '../project/project_shell.dart';
 import '../settings/settings_screen.dart';
 
 /// Landing screen: a cross-project glance (running jobs + today's spend per
 /// project). Tap a project to enter it.
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Re-fetch the project list whenever the link (re)connects. After an app or
-    // desktop restart the first /v1/projects fetch can fail before the gateway
-    // is reachable, leaving projectsProvider in a terminal AsyncError; without
-    // this it would never reload even once the link comes back. Fires only on
-    // the offline/connecting → online edge, so steady-state is untouched.
-    ref.listen(linkStateProvider, (prev, next) {
-      final was = prev?.asData?.value;
-      if (next.asData?.value == LinkState.online && was != LinkState.online) {
-        ref.invalidate(projectsProvider);
-      }
-    });
-    final projects = ref.watch(projectsProvider);
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    tappedInboxItem.addListener(_onNotificationTap);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onNotificationTap());
+  }
+
+  @override
+  void dispose() {
+    tappedInboxItem.removeListener(_onNotificationTap);
+    super.dispose();
+  }
+
+  /// A tapped inbox notification lands on the Inbox with that row revealed.
+  void _onNotificationTap() {
+    final id = tappedInboxItem.value;
+    if (id == null || !mounted) return;
+    tappedInboxItem.value = null;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    ref.read(homeTabProvider.notifier).set(1);
+    ref.read(inboxFocusProvider.notifier).focus(id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tab = ref.watch(homeTabProvider);
+    final count = ref.watch(inboxCountProvider);
+    final tablet = Breakpoints.isTablet(context);
     final desktop = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
-    final link = ref.watch(linkStateProvider).asData?.value;
-    final waiting = !demo && link != LinkState.online && !projects.hasValue;
+    Widget badge(Widget icon) => count > 0
+        ? Badge(key: const ValueKey('inbox-badge'), label: Text(count > 99 ? '99+' : '$count'), child: icon)
+        : icon;
+    void select(int i) => ref.read(homeTabProvider.notifier).set(i);
+    final workspace = IndexedStack(
+      index: tab,
+      children: const [_ProjectsBody(), InboxScreen()],
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? 'Specrails Desktop'),
+          tab == 1
+              ? context.tr('Inbox')
+              : demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? 'Specrails Desktop'),
         ),
         actions: [
           const LinkPill(),
@@ -51,61 +82,104 @@ class HomeScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: Column(
+      body: Row(
         children: [
-          const InstallHint(),
-          Expanded(
-            child: waiting
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (link == LinkState.reconnecting ||
-                              link == LinkState.connecting)
-                            const CircularProgressIndicator()
-                          else
-                            const Icon(Icons.wifi_off_outlined, size: 36),
-                          const SizedBox(height: 20),
-                          const AppText(
-                            'Connecting to Desktop…',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const AppText(
-                            'Keep Desktop open and both devices on the same network. We will reconnect automatically.',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          OutlinedButton.icon(
-                            onPressed: () => ref
-                                .read(reconnectControllerProvider)
-                                ?.retryNow(),
-                            icon: const Icon(Icons.refresh),
-                            label: const AppText('Retry'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : AsyncList<Project>(
-                    value: projects,
-                    onRefresh: () async => ref.invalidate(projectsProvider),
-                    emptyIcon: Icons.folder_open,
-                    emptyMessage: 'No projects on this desktop yet',
-                    builder: (items) => ListView.builder(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemCount: items.length,
-                      itemBuilder: (_, i) => _ProjectCard(project: items[i]),
-                    ),
-                  ),
-          ),
+          if (tablet)
+            NavigationRail(
+              selectedIndex: tab,
+              onDestinationSelected: select,
+              labelType: NavigationRailLabelType.all,
+              destinations: [
+                NavigationRailDestination(icon: const Icon(Icons.folder_open), label: const AppText('Projects')),
+                NavigationRailDestination(icon: badge(const Icon(Icons.inbox_outlined)), label: const AppText('Inbox')),
+              ],
+            ),
+          if (tablet) const VerticalDivider(width: 1),
+          Expanded(child: workspace),
         ],
       ),
+      bottomNavigationBar: tablet
+          ? null
+          : NavigationBar(
+              selectedIndex: tab,
+              onDestinationSelected: select,
+              destinations: [
+                NavigationDestination(icon: const Icon(Icons.folder_open), label: context.tr('Projects')),
+                NavigationDestination(
+                  icon: badge(const Icon(Icons.inbox_outlined)),
+                  selectedIcon: badge(const Icon(Icons.inbox)),
+                  label: context.tr('Inbox'),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// The cross-project glance: running jobs per project, tap to enter one.
+class _ProjectsBody extends ConsumerWidget {
+  const _ProjectsBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(linkStateProvider, (prev, next) {
+      final was = prev?.asData?.value;
+      if (next.asData?.value == LinkState.online && was != LinkState.online) {
+        ref.invalidate(projectsProvider);
+      }
+    });
+    final projects = ref.watch(projectsProvider);
+    final demo = ref.watch(demoModeProvider);
+    final link = ref.watch(linkStateProvider).asData?.value;
+    final waiting = !demo && link != LinkState.online && !projects.hasValue;
+    return Column(
+      children: [
+        const InstallHint(),
+        Expanded(
+          child: waiting
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (link == LinkState.reconnecting || link == LinkState.connecting)
+                          const CircularProgressIndicator()
+                        else
+                          const Icon(Icons.wifi_off_outlined, size: 36),
+                        const SizedBox(height: 20),
+                        const AppText(
+                          'Connecting to Desktop…',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 8),
+                        const AppText(
+                          'Keep Desktop open and both devices on the same network. We will reconnect automatically.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        OutlinedButton.icon(
+                          onPressed: () => ref.read(reconnectControllerProvider)?.retryNow(),
+                          icon: const Icon(Icons.refresh),
+                          label: const AppText('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : AsyncList<Project>(
+                  value: projects,
+                  onRefresh: () async => ref.invalidate(projectsProvider),
+                  emptyIcon: Icons.folder_open,
+                  emptyMessage: 'No projects on this desktop yet',
+                  builder: (items) => ListView.builder(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: items.length,
+                    itemBuilder: (_, i) => _ProjectCard(project: items[i]),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 }

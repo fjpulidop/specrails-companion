@@ -38,6 +38,7 @@ class ConnectionManager {
 
   Set<String> _projects = {};
   Set<String> _topics = {};
+  Set<String> _inboxProjects = {};
   Map<String, String>? _watch;
 
   Stream<Map<String, dynamic>> get messages => _messages.stream;
@@ -134,6 +135,14 @@ class ConnectionManager {
     _resubscribe();
   }
 
+  /// Keep the inbox nudge (`inbox.changed`) flowing for [projects] whatever a
+  /// project screen subscribes to: the app-level inbox spans every project, so
+  /// its subscription is merged into, never replaced by, the per-project one.
+  void subscribeInbox(Set<String> projects) {
+    _inboxProjects = projects;
+    _resubscribe();
+  }
+
   void watchJob(String projectId, String jobId) {
     _watch = {'projectId': projectId, 'jobId': jobId};
     _transport?.send({
@@ -153,8 +162,8 @@ class ConnectionManager {
     if (t == null || !t.isOpen) return;
     t.send({
       'type': 'subscribe',
-      'projects': _projects.toList(),
-      'topics': _topics.toList(),
+      'projects': {..._projects, ..._inboxProjects}.toList(),
+      'topics': {..._topics, if (_inboxProjects.isNotEmpty) 'inbox'}.toList(),
     });
     final w = _watch;
     if (w != null) {

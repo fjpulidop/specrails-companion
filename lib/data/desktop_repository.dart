@@ -1,3 +1,4 @@
+import 'inbox_models.dart';
 import 'models.dart';
 import 'rpc_channel.dart';
 
@@ -308,5 +309,67 @@ class DesktopRepository {
       if (acceptanceCriteria.isNotEmpty) 'acceptanceCriteria': acceptanceCriteria,
     });
     return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
+  }
+
+  // ─── Needs-you inbox (decision remote) ───────────────────────────────────
+  /// The Desktop inbox across the projects this device may see, with the safe
+  /// actions each row offers. Never read through the persistent RPC cache: an
+  /// old decision list must not outlive the state it described.
+  Future<InboxSnapshot> inbox() async {
+    final r = await _rpc.request('GET', '$_b/inbox');
+    _ensureOk(r, 'inbox');
+    return InboxSnapshot.fromJson(r.json);
+  }
+
+  /// The question a paused run waits on, or null when none is pending.
+  Future<String?> inboxQuestion(String pid, String runId) async {
+    final r = await _rpc.getJson('${_p(pid)}/inbox/runs/${Uri.encodeComponent(runId)}/question');
+    _ensureOk(r, 'question');
+    final m = r.map;
+    return m['pending'] == true && m['question'] is String ? m['question'] as String : null;
+  }
+
+  Future<InboxOutcome> answerQuestion(String pid, String runId, String answer) async =>
+      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/answer', {'runId': runId, 'answer': answer}));
+
+  /// Resume a paused run. A run held at its per-run cap answers with
+  /// [InboxOverBudget] (`isRunCap`); resend with [ignoreCap] or [raiseTo].
+  Future<InboxOutcome> resumeRun(String pid, String runId, {bool ignoreCap = false, double? raiseTo}) async =>
+      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/resume', {
+        'runId': runId,
+        if (ignoreCap) 'runCap': 'ignore',
+        'runCapUsd': ?raiseTo,
+      }));
+
+  Future<InboxOutcome> retryRun(String pid, String sourceId, int railIndex) async =>
+      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/retry', {'sourceId': sourceId, 'railIndex': railIndex}));
+
+  Future<InboxOutcome> createDraftPr(String pid, String prDeliveryId) async =>
+      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/create-pr', {'prDeliveryId': prDeliveryId, 'expectedDecision': 'on_review'}));
+
+  static const _staleCodes = {
+    'no_pending_question',
+    'relaunch_source_stale',
+    'relaunch_source_missing',
+    'relaunch_source_active',
+    'relaunch_source_busy',
+    'runtime_run_active',
+    'runtime_run_completed',
+    'stale_decision',
+  };
+
+  InboxOutcome _inboxOutcome(RpcResult r) {
+    final m = r.map;
+    if (r.ok) return InboxDone(prUrl: m['prUrl'] is String ? m['prUrl'] as String : null);
+    final error = '${m['error'] ?? ''}';
+    if (r.status == 403 && error == 'tier_disabled') return const InboxTierOff();
+    if (r.status == 409 && error == 'daily_budget_exceeded') {
+      double num0(Object? v) => v is num ? v.toDouble() : 0;
+      return InboxOverBudget(period: '${m['period'] ?? 'day'}', budgetUsd: num0(m['budgetUsd']), spentUsd: num0(m['spentUsd']));
+    }
+    if (r.status == 404 || _staleCodes.contains(error)) return const InboxStale();
+    if (r.status == 0 || r.status == 408) return const InboxFailed('offline');
+    final detail = m['detail'] ?? m['error'];
+    return InboxFailed(detail == null ? 'HTTP ${r.status}' : '$detail');
   }
 }
