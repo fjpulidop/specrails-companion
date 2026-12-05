@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/widgets/splash_mark.dart';
@@ -30,4 +32,42 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
     expect(find.bySemanticsLabel('Specrails'), findsOneWidget);
   });
+
+  testWidgets('SplashMark is white on dark themes and near-black on light ones', (tester) async {
+    Color markColor() => (tester
+            .widget<CustomPaint>(find.descendant(of: find.byType(SplashMark), matching: find.byType(CustomPaint)))
+            .painter! as MarkPainter)
+        .color;
+
+    await tester.pumpWidget(MaterialApp(theme: ThemeData.dark(), home: const Center(child: SplashMark(animate: false))));
+    expect(markColor(), SplashPalette.mark);
+    await tester.pumpWidget(Container()); // fresh tree, so the theme does not animate between the two
+    await tester.pumpWidget(MaterialApp(theme: ThemeData.light(), home: const Center(child: SplashMark(animate: false))));
+    expect(markColor(), SplashPalette.tile);
+  });
+
+  test('MarkPainter paints a flat white pill with a see-through chevron hole', () async {
+    const w = 384.0, h = w / SplashMark.aspectRatio;
+    final recorder = ui.PictureRecorder();
+    const MarkPainter().paint(Canvas(recorder), const Size(w, h));
+    final image = await recorder.endRecording().toImage(w.toInt(), h.toInt());
+    final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    List<int> px(double x, double y) {
+      final i = (y.round() * w.toInt() + x.round()) * 4;
+      return [for (var k = 0; k < 4; k++) bytes.getUint8(i + k)];
+    }
+
+    // Box -> mark units: the pill starts at x=16 and is 352 px wide for 372 units.
+    const s = 352 / 372;
+    final top = (h - 84 * s) / 2;
+    double mx(double u) => 16 + u * s;
+    double my(double u) => top + u * s;
+
+    expect(px(mx(80), my(42)), [255, 255, 255, 255]); // pill body: pure white, opaque
+    expect(px(mx(300), my(42)), [255, 255, 255, 255]);
+    expect(px(mx(234 - 4), my(42))[3], 0); // chevron tip: a real hole
+    expect(px(mx(5), 2)[3], 0); // outside the pill: no glow
+    expect(px(mx(186), my(84) + 6)[3], 0); // below the pill: no bloom
+  });
 }
+

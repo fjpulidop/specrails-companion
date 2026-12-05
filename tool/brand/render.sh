@@ -56,5 +56,15 @@ done
 
 # Play Store listing: 512 px full-bleed icon (Play applies its own mask) and the feature graphic.
 r -w 512 -h 512 "$here/icon-full.svg" -o "$root/docs/play-store/app-icon-512.png"
+# The feature graphic embeds the rounded tile as a 400 px PNG data URI; refresh it from icon-tile.svg.
+r -w 400 -h 400 "$here/icon-tile.svg" | python3 -c '
+import base64, re, sys
+p = sys.argv[1]
+uri = "data:image/png;base64," + base64.b64encode(sys.stdin.buffer.read()).decode()
+s = open(p).read()
+s, n = re.subn(r"href=\"data:image/png;base64,[^\"]*\"", lambda _: "href=\"" + uri + "\"", s)
+assert n == 1, n
+open(p, "w").write(s)
+' "$root/docs/play-store/feature-graphic.svg"
 r "$root/docs/play-store/feature-graphic.svg" -o "$root/docs/play-store/feature-graphic.png"
 sips -s format jpeg -s formatOptions 90 "$root/docs/play-store/feature-graphic.png" --out "$root/docs/play-store/feature-graphic.jpg" >/dev/null

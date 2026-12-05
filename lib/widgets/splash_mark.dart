@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
 
-/// The animated Specrails mark: the glossy cyan→violet pill with its
-/// negative-space chevron cut (brand/specrails-mark.svg). The cut shoots off to
+/// The animated Specrails mark: the flat white pill with its negative-space
+/// chevron cut, a real hole that shows what is behind (brand/specrails-mark.svg). The cut shoots off to
 /// the right, re-enters from the left and settles back at ~2/3 of the pill, on a
 /// 3.4s loop — the same motion as the animated app tile (specrails-icon-animated.svg).
 class SplashMark extends StatefulWidget {
   /// Width of the mark's box; height derives from [aspectRatio]. The pill spans
-  /// 352/384 of the width, centred, leaving room for its glow.
+  /// 352/384 of the width, centred.
   final double width;
   final bool animate;
-  const SplashMark({super.key, this.width = 136, this.animate = true});
+
+  /// Fill of the pill. Defaults to white on dark themes and to the icon tile's
+  /// near-black on light ones, where a white pill would disappear.
+  final Color? color;
+  const SplashMark({super.key, this.width = 136, this.animate = true, this.color});
 
   /// Box aspect (width / height), kept from the previous mark so layouts don't shift.
   static const double aspectRatio = 384 / 182;
@@ -37,6 +41,8 @@ class _SplashMarkState extends State<SplashMark> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
+    final color = widget.color ??
+        (Theme.of(context).brightness == Brightness.dark ? SplashPalette.mark : SplashPalette.tile);
     return Semantics(
       label: 'Specrails',
       image: true,
@@ -45,7 +51,7 @@ class _SplashMarkState extends State<SplashMark> with SingleTickerProviderStateM
         height: widget.width / SplashMark.aspectRatio,
         child: AnimatedBuilder(
           animation: _t,
-          builder: (_, _) => CustomPaint(painter: MarkPainter(cutOffset: _cutOffset(_t.value))),
+          builder: (_, _) => CustomPaint(painter: MarkPainter(cutOffset: _cutOffset(_t.value), color: color)),
         ),
       ),
     );
@@ -62,25 +68,25 @@ class _SplashMarkState extends State<SplashMark> with SingleTickerProviderStateM
   }
 }
 
-/// Brand palette of the mark (brand/specrails-icon.svg).
+/// Brand palette of the mark (brand/specrails-icon.svg): a white pill on a
+/// near-black tile, both flat.
 class SplashPalette {
-  static const bg = Color(0xFF0C0E18);
-  static const primary = Color(0xFF1CCBE2);
-  static const secondary = Color(0xFFA374DB);
+  static const mark = Color(0xFFFFFFFF);
+  static const tile = Color(0xFF121212);
 }
 
-/// Paints the mark into a box of [SplashMark.aspectRatio]. [cutOffset] shifts the
-/// chevron cut horizontally, in mark units (0 = resting position).
+/// Paints the mark into a box of [SplashMark.aspectRatio]: a flat [color] pill
+/// (no gradient, gloss or glow) with the chevron punched through it. [cutOffset]
+/// shifts the cut horizontally, in mark units (0 = resting position).
 class MarkPainter extends CustomPainter {
   final double cutOffset;
-  const MarkPainter({this.cutOffset = 0});
+  final Color color;
+  const MarkPainter({this.cutOffset = 0, this.color = SplashPalette.mark});
 
   // Geometry of brand/specrails-mark.svg (viewBox 0 0 372 84).
   static const _w = 372.0, _h = 84.0;
   static final _pill = RRect.fromRectAndRadius(
       const Rect.fromLTWH(0, 0, _w, _h), const Radius.circular(_h / 2));
-  static final _gloss = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(16, 8, 340, 28), const Radius.circular(14));
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -89,30 +95,9 @@ class MarkPainter extends CustomPainter {
     canvas.translate(size.width * (16 / 384), (size.height - _h * s) / 2);
     canvas.scale(s);
 
-    final gradient = const LinearGradient(colors: [SplashPalette.primary, SplashPalette.secondary])
-        .createShader(_pill.outerRect);
-
-    // Bloom under the pill (feGaussianBlur 22 at 55% opacity).
-    canvas.drawRRect(
-      _pill,
-      Paint()
-        ..shader = gradient
-        ..color = const Color(0x8C000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22),
-    );
-
-    // Pill + gloss, with the chevron punched out of both.
+    // The pill, with the chevron cleared out of its own layer so the hole is transparent.
     canvas.saveLayer(_pill.outerRect.inflate(2), Paint());
-    canvas.drawRRect(_pill, Paint()..shader = gradient);
-    canvas.drawRRect(
-      _gloss,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x8CFFFFFF), Color(0x00FFFFFF)],
-        ).createShader(_gloss.outerRect),
-    );
+    canvas.drawRRect(_pill, Paint()..color = color);
     final chevron = Path()
       ..moveTo(168 + cutOffset, -24)
       ..lineTo(234 + cutOffset, 42)
@@ -129,7 +114,7 @@ class MarkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(MarkPainter old) => old.cutOffset != cutOffset;
+  bool shouldRepaint(MarkPainter old) => old.cutOffset != cutOffset || old.color != color;
 }
 
 /// Full-screen splash background: the desktop app's radial gradients + breathing glow.
