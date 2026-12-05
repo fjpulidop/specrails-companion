@@ -44,6 +44,74 @@ void main() {
       }
     }
   });
+  double contrast(Color x, Color y) {
+    final a = x.computeLuminance(), b = y.computeLuminance();
+    return a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+  }
+
+  test('dark is graphite: hue-free chrome, white primary', () {
+    const c = AppPalette(false);
+    expect(c.background, const Color(0xFF1A1A1A));
+    expect(c.backgroundDeep, const Color(0xFF141414));
+    expect(c.surface, const Color(0xFF212121));
+    expect(c.surfaceAlt, const Color(0xFF292929));
+    expect(c.primary, const Color(0xFFEDEDED));
+    expect(c.onPrimary, const Color(0xFF1A1A1A));
+    expect(c.secondary, const Color(0xFFB3B3B3));
+    expect(c.textPrimary, const Color(0xFFEDEDED));
+    expect(c.textMuted, const Color(0xFFA3A3A3));
+    for (final chrome in [
+      c.background,
+      c.backgroundDeep,
+      c.surface,
+      c.surfaceAlt,
+      c.primary,
+      c.onPrimary,
+      c.secondary,
+      c.textPrimary,
+      c.textMuted,
+      c.border,
+    ]) {
+      expect(chrome.r, chrome.g, reason: '$chrome has a hue');
+      expect(chrome.g, chrome.b, reason: '$chrome has a hue');
+    }
+    expect(contrast(c.onPrimary, c.primary), greaterThanOrEqualTo(4.5));
+    final scheme = buildAppTheme().colorScheme;
+    expect(scheme.primary, c.primary);
+    expect(scheme.onPrimary, c.onPrimary);
+  });
+
+  test('light primary is near-black for monochrome parity', () {
+    const c = AppPalette(true);
+    expect(c.primary, const Color(0xFF1A1A1A));
+    expect(contrast(c.onPrimary, c.primary), greaterThanOrEqualTo(4.5));
+  });
+
+  test('graphite state colours and muted text read on every surface', () {
+    const c = AppPalette(false);
+    for (final fg in [
+      c.textPrimary,
+      c.textMuted,
+      c.secondary,
+      c.success,
+      c.warning,
+      c.danger,
+    ]) {
+      for (final bg in [
+        c.backgroundDeep,
+        c.background,
+        c.surface,
+        c.surfaceAlt,
+      ]) {
+        expect(
+          contrast(fg, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: '$fg on $bg',
+        );
+      }
+    }
+  });
+
   testWidgets('theme toggles recolor the workspace, persist and restore', (
     tester,
   ) async {

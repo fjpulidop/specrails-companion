@@ -2,32 +2,52 @@ import 'package:flutter/material.dart';
 
 /// Role-based tokens shared with specrails.dev. Every widget resolves its
 /// palette through Theme, including overlays and independently mounted screens.
+///
+/// Dark is "graphite" (the desktop app's default theme): hue-free neutral
+/// greys, white text, white primary actions and selection. Colour is reserved
+/// for functional state (success, warning, danger); there are no brand accents
+/// in the chrome. Light mirrors it in monochrome with a near-black primary.
 class AppPalette {
   final bool light;
   const AppPalette(this.light);
+
+  /// Work area (graphite 0 0% 10%).
   Color get background =>
-      light ? const Color(0xFFFCFCFD) : const Color(0xFF06070E);
-  Color get surface => light ? Colors.white : const Color(0xFF0C0E18);
+      light ? const Color(0xFFFCFCFD) : const Color(0xFF1A1A1A);
+
+  /// Cards (13%).
+  Color get surface => light ? Colors.white : const Color(0xFF212121);
+
+  /// Raised surfaces, inputs and secondary fills (16%).
   Color get surfaceAlt =>
-      light ? const Color(0xFFF2F4F7) : const Color(0xFF151929);
+      light ? const Color(0xFFF2F4F7) : const Color(0xFF292929);
+
+  /// Sidebars and deeper chrome (8%).
   Color get backgroundDeep =>
-      light ? const Color(0xFFF2F4F7) : const Color(0xFF06070E);
+      light ? const Color(0xFFF2F4F7) : const Color(0xFF141414);
+
+  /// Buttons, links, selection, focus, active tab/nav.
   Color get primary =>
-      light ? const Color(0xFF047D95) : const Color(0xFF25CAE4);
+      light ? const Color(0xFF1A1A1A) : const Color(0xFFEDEDED);
+
+  /// Text and icons drawn on [primary].
+  Color get onPrimary => light ? Colors.white : const Color(0xFF1A1A1A);
+
+  /// Quieter accent: a light grey on graphite, a mid grey on light.
   Color get secondary =>
-      light ? const Color(0xFF7132BC) : const Color(0xFFA578D9);
+      light ? const Color(0xFF5C5C5C) : const Color(0xFFB3B3B3);
   Color get highlight => secondary;
   Color get info => primary;
   Color get success =>
-      light ? const Color(0xFF178249) : const Color(0xFF29BC73);
+      light ? const Color(0xFF178249) : const Color(0xFF54C985);
   Color get warning =>
-      light ? const Color(0xFFBA7008) : const Color(0xFFF6AA23);
-  Color get danger => light ? const Color(0xFFC11F1F) : const Color(0xFFE14747);
+      light ? const Color(0xFFBA7008) : const Color(0xFFF0AF4C);
+  Color get danger => light ? const Color(0xFFC11F1F) : const Color(0xFFE87373);
   Color get textPrimary =>
-      light ? const Color(0xFF181B25) : const Color(0xFFEFEFF6);
+      light ? const Color(0xFF181B25) : const Color(0xFFEDEDED);
   Color get textMuted =>
-      light ? const Color(0xFF575B6B) : const Color(0xFF9B9BAC);
-  Color get border => light ? const Color(0xFFD6D8E1) : const Color(0xFF212432);
+      light ? const Color(0xFF575B6B) : const Color(0xFFA3A3A3);
+  Color get border => light ? const Color(0xFFD6D8E1) : const Color(0xFF2E2E2E);
 }
 
 extension CompanionPalette on BuildContext {
@@ -41,15 +61,20 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.dark}) {
       ColorScheme.fromSeed(
         seedColor: c.primary,
         brightness: brightness,
+        // Hue-free tonal palette: no tinted containers or surface tints.
+        dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
       ).copyWith(
         primary: c.primary,
+        onPrimary: c.onPrimary,
         secondary: c.secondary,
+        onSecondary: c.onPrimary,
         surface: c.surface,
         onSurface: c.textPrimary,
         onSurfaceVariant: c.textMuted,
         error: c.danger,
-        onPrimary: c.light ? Colors.white : c.background,
         outline: c.border,
+        outlineVariant: c.border,
+        surfaceTint: Colors.transparent,
         surfaceContainerHighest: c.surfaceAlt,
       );
   final base = ThemeData(

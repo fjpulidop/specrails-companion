@@ -117,8 +117,9 @@ class MarkPainter extends CustomPainter {
   bool shouldRepaint(MarkPainter old) => old.cutOffset != cutOffset || old.color != color;
 }
 
-/// Full-screen splash background: the desktop app's radial gradients + breathing glow.
-/// Wraps [child] (typically a [SplashMark] + caption) centered on screen.
+/// Full-screen splash background: the graphite work area with one faint
+/// neutral glow behind the mark (no brand hues). Wraps [child] (typically a
+/// [SplashMark] + caption) centered on screen.
 class SplashBackdrop extends StatelessWidget {
   final Widget child;
   final Animation<double>? glowPulse;
@@ -126,28 +127,17 @@ class SplashBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Container(
-      decoration: BoxDecoration(color: context.colors.background),
+      decoration: BoxDecoration(color: c.background),
       child: Stack(fit: StackFit.expand, children: [
-        // radial-gradient(1200px 600px at 50% 40%, primary 10%)
-        const DecoratedBox(
+        DecoratedBox(
           decoration: BoxDecoration(
             gradient: RadialGradient(
-              center: Alignment(0, -0.2),
+              center: const Alignment(0, -0.2),
               radius: 1.1,
-              colors: [Color(0x1A1CCBE2), Colors.transparent],
-              stops: [0, 0.6],
-            ),
-          ),
-        ),
-        // radial-gradient(900px 500px at 80% 80%, secondary 8%)
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(0.6, 0.6),
-              radius: 0.9,
-              colors: [Color(0x14A374DB), Colors.transparent],
-              stops: [0, 0.6],
+              colors: [c.textPrimary.withValues(alpha: 0.05), Colors.transparent],
+              stops: const [0, 0.6],
             ),
           ),
         ),

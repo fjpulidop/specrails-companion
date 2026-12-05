@@ -6,15 +6,17 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
 
-/// Surface → accent colour (mirrors the desktop analytics palette).
+/// Surface → series colour. Graphite keeps the chrome hue-free, so the
+/// non-state surfaces step through grey levels; the remaining ones reuse the
+/// functional hues so every series stays distinguishable.
 Color _surfaceColor(BuildContext context, String s) => switch (s) {
-  'job' => context.colors.info,
-  'quick-spec' => context.colors.primary,
-  'explore-spec' => context.colors.highlight,
+  'job' => context.colors.primary,
+  'quick-spec' => context.colors.secondary,
+  'explore-spec' => context.colors.textMuted,
   'ai-edit' => context.colors.success,
   'file-summary' => context.colors.warning,
   'smash' => context.colors.danger,
-  _ => context.colors.textMuted,
+  _ => context.colors.textMuted.withValues(alpha: .55),
 };
 
 String _compact(num n) {
