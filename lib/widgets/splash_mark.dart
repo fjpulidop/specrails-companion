@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
 
-/// The animated Specrails mark, a faithful port of Specrails Desktop's inline
-/// HTML splash (client/index.html): two muted rails pulsing, and a gradient
-/// pill that fades in from the left, rests in the centre (~0.5s) and shoots
-/// off to the right — on a 2.4s loop. Colors are the desktop app's `specrails` theme.
+/// The animated Specrails mark: the glossy cyan→violet pill with its
+/// negative-space chevron cut (brand/specrails-mark.svg). The cut shoots off to
+/// the right, re-enters from the left and settles back at ~2/3 of the pill, on a
+/// 3.4s loop — the same motion as the animated app tile (specrails-icon-animated.svg).
 class SplashMark extends StatefulWidget {
-  /// Width of the mark; height derives from the desktop SVG viewBox (384:182).
+  /// Width of the mark's box; height derives from [aspectRatio]. The pill spans
+  /// 352/384 of the width, centred, leaving room for its glow.
   final double width;
   final bool animate;
   const SplashMark({super.key, this.width = 136, this.animate = true});
+
+  /// Box aspect (width / height), kept from the previous mark so layouts don't shift.
+  static const double aspectRatio = 384 / 182;
 
   @override
   State<SplashMark> createState() => _SplashMarkState();
@@ -17,7 +21,7 @@ class SplashMark extends StatefulWidget {
 
 class _SplashMarkState extends State<SplashMark> with SingleTickerProviderStateMixin {
   late final AnimationController _t =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 3400));
 
   @override
   void initState() {
@@ -33,112 +37,99 @@ class _SplashMarkState extends State<SplashMark> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final height = widget.width * 182 / 384;
-    return SizedBox(
-      width: widget.width,
-      height: height,
-      child: AnimatedBuilder(
-        animation: _t,
-        builder: (_, _) => CustomPaint(painter: _MarkPainter(_t.value)),
+    return Semantics(
+      label: 'Specrails',
+      image: true,
+      child: SizedBox(
+        width: widget.width,
+        height: widget.width / SplashMark.aspectRatio,
+        child: AnimatedBuilder(
+          animation: _t,
+          builder: (_, _) => CustomPaint(painter: MarkPainter(cutOffset: _cutOffset(_t.value))),
+        ),
       ),
     );
   }
+
+  // Chevron travel in mark units (the pill is 372 wide): 0 → +220 (ease-in, 30%),
+  // jump to -260, back to 0 (ease-out, until 62%), then rest.
+  static const _exit = Cubic(0.6, 0, 1, 0.5);
+  static const _enter = Cubic(0, 0.5, 0.35, 1);
+  static double _cutOffset(double t) {
+    if (t < 0.3) return 220 * _exit.transform(t / 0.3);
+    if (t < 0.62) return -260 + 260 * _enter.transform((t - 0.3) / 0.32);
+    return 0;
+  }
 }
 
-/// Desktop `specrails` theme splash palette (client/index.html).
+/// Brand palette of the mark (brand/specrails-icon.svg).
 class SplashPalette {
-  static const bg = Color(0xFF08070F);
-  static const primary = Color(0xFF00C3D2);
-  static const secondary = Color(0xFF9A6FCE);
-  static const muted = Color(0xFF6B6F8C);
+  static const bg = Color(0xFF0C0E18);
+  static const primary = Color(0xFF1CCBE2);
+  static const secondary = Color(0xFFA374DB);
 }
 
-class _MarkPainter extends CustomPainter {
-  final double t; // 0..1 over the 2.4s loop
-  _MarkPainter(this.t);
+/// Paints the mark into a box of [SplashMark.aspectRatio]. [cutOffset] shifts the
+/// chevron cut horizontally, in mark units (0 = resting position).
+class MarkPainter extends CustomPainter {
+  final double cutOffset;
+  const MarkPainter({this.cutOffset = 0});
 
-  // CSS ease-in-out approximation (cubic-bezier(.42,0,.58,1)) — close enough
-  // visually for the bar pulse and the pill entry.
-  static double _easeInOut(double x) => Curves.easeInOut.transform(x.clamp(0, 1));
-
-  // The exit easing from the desktop splash: cubic-bezier(0.6, 0, 0.85, 0.15) —
-  // a hard accelerating curve. Cubic.transform matches CSS exactly.
-  static const _exit = Cubic(0.6, 0, 0.85, 0.15);
+  // Geometry of brand/specrails-mark.svg (viewBox 0 0 372 84).
+  static const _w = 372.0, _h = 84.0;
+  static final _pill = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(0, 0, _w, _h), const Radius.circular(_h / 2));
+  static final _gloss = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(16, 8, 340, 28), const Radius.circular(14));
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Desktop SVG viewBox is 384x182 (origin 64,166 normalized away).
-    final s = size.width / 384;
+    // The pill spans 352/384 of the box width, centred vertically.
+    final s = size.width * (352 / 384) / _w;
+    canvas.translate(size.width * (16 / 384), (size.height - _h * s) / 2);
     canvas.scale(s);
 
-    // Bars: opacity keyframes 0/100% → 0.28, 50% → 0.6 (bar-2 delayed 0.4s).
-    void bar(double y, double phase) {
-      final p = (t + phase) % 1.0;
-      final opacity = p < 0.5
-          ? 0.28 + 0.32 * _easeInOut(p / 0.5)
-          : 0.6 - 0.32 * _easeInOut((p - 0.5) / 0.5);
-      final paint = Paint()..color = SplashPalette.muted.withValues(alpha: opacity);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(16, y, 352, 18), const Radius.circular(9)),
-        paint,
-      );
-    }
+    final gradient = const LinearGradient(colors: [SplashPalette.primary, SplashPalette.secondary])
+        .createShader(_pill.outerRect);
 
-    bar(16, 0); // bar-1
-    bar(148, 1.0 - (0.4 / 2.4)); // bar-2: 0.4s delay on the 2.4s loop
+    // Bloom under the pill (feGaussianBlur 22 at 55% opacity).
+    canvas.drawRRect(
+      _pill,
+      Paint()
+        ..shader = gradient
+        ..color = const Color(0x8C000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22),
+    );
 
-    // Pill travel: -1000 → 0 by 28%, rest until 48%, 0 → +1100 by 60%.
-    double dx;
-    double opacity;
-    if (t < 0.28) {
-      final p = _easeInOut(t / 0.28);
-      dx = -1000 + 1000 * p;
-      opacity = p;
-    } else if (t < 0.48) {
-      dx = 0;
-      opacity = 1;
-    } else if (t < 0.60) {
-      final p = _exit.transform((t - 0.48) / 0.12);
-      dx = 1100 * p;
-      opacity = 1 - p;
-    } else {
-      dx = 1100;
-      opacity = 0;
-    }
-    if (opacity <= 0.01) return;
-
-    canvas.save();
-    canvas.translate(dx, 0);
-    final rect = Rect.fromLTWH(16, 54, 352, 72);
-    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(36));
-    final gradient = const LinearGradient(
-      colors: [SplashPalette.primary, SplashPalette.secondary],
-    ).createShader(rect);
-
-    // Glow halo (the CSS drop-shadows): two blurred passes under the pill.
-    final glow1 = Paint()
-      ..shader = gradient
-      ..color = Colors.white.withValues(alpha: 0.55 * opacity)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14);
-    final glow2 = Paint()
-      ..color = SplashPalette.secondary.withValues(alpha: 0.35 * opacity)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 26);
-    canvas.drawRRect(rrect, glow2);
-    canvas.drawRRect(rrect, glow1);
-
-    final body = Paint()..shader = gradient;
-    if (opacity < 1) {
-      canvas.saveLayer(rect.inflate(60), Paint()..color = Colors.white.withValues(alpha: opacity));
-      canvas.drawRRect(rrect, body);
-      canvas.restore();
-    } else {
-      canvas.drawRRect(rrect, body);
-    }
+    // Pill + gloss, with the chevron punched out of both.
+    canvas.saveLayer(_pill.outerRect.inflate(2), Paint());
+    canvas.drawRRect(_pill, Paint()..shader = gradient);
+    canvas.drawRRect(
+      _gloss,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x8CFFFFFF), Color(0x00FFFFFF)],
+        ).createShader(_gloss.outerRect),
+    );
+    final chevron = Path()
+      ..moveTo(168 + cutOffset, -24)
+      ..lineTo(234 + cutOffset, 42)
+      ..lineTo(168 + cutOffset, 108);
+    canvas.drawPath(
+      chevron,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 28
+        ..strokeJoin = StrokeJoin.miter
+        ..blendMode = BlendMode.clear,
+    );
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_MarkPainter old) => old.t != t;
+  bool shouldRepaint(MarkPainter old) => old.cutOffset != cutOffset;
 }
 
 /// Full-screen splash background: the desktop app's radial gradients + breathing glow.
@@ -159,7 +150,7 @@ class SplashBackdrop extends StatelessWidget {
             gradient: RadialGradient(
               center: Alignment(0, -0.2),
               radius: 1.1,
-              colors: [Color(0x1A00C3D2), Colors.transparent],
+              colors: [Color(0x1A1CCBE2), Colors.transparent],
               stops: [0, 0.6],
             ),
           ),
@@ -170,7 +161,7 @@ class SplashBackdrop extends StatelessWidget {
             gradient: RadialGradient(
               center: Alignment(0.6, 0.6),
               radius: 0.9,
-              colors: [Color(0x149A6FCE), Colors.transparent],
+              colors: [Color(0x14A374DB), Colors.transparent],
               stops: [0, 0.6],
             ),
           ),

@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/icon/specrails.png" alt="SpecRails Companion icon" width="128">
+  <img src="assets/icon/app_icon_rounded.png" alt="Specrails Companion icon" width="128">
 
   # SpecRails Companion
 
