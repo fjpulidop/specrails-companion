@@ -12,10 +12,6 @@
     <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="bezel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.5"/><stop offset="9%" stop-color="#ffffff" stop-opacity="0.05"/>
-      <stop offset="88%" stop-color="#000000" stop-opacity="0"/><stop offset="100%" stop-color="#000000" stop-opacity="0.35"/>
-    </linearGradient>
     <filter id="bloom" x="-60%" y="-120%" width="220%" height="340%"><feGaussianBlur stdDeviation="22"/></filter>
     <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
       <rect x="70" y="214" width="372" height="84" rx="42" fill="#fff"/>
@@ -30,6 +26,5 @@
       <rect x="70" y="214" width="372" height="84" rx="42" fill="url(#pill)"/>
       <rect x="86" y="222" width="340" height="28" rx="14" fill="url(#gloss)"/>
     </g>
-    <rect width="512" height="512" fill="url(#bezel)"/>
   </g>
 </svg>
