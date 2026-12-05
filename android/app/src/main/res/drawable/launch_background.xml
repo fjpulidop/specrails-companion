@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launch splash: the Specrails mark centred on the brand navy (#0C0E18). -->
+<!-- Launch splash: the Specrails mark centred on the icon tile (#121212). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
-        <color android:color="#FF0C0E18" />
+        <color android:color="#FF121212" />
     </item>
     <item>
         <bitmap

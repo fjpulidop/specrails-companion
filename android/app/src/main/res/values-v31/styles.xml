@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Android 12+ replaces the windowBackground splash with the system splash screen
-         (app icon on a solid colour): keep it on the brand navy. -->
+         (app icon on a solid colour): keep it on the icon tile (#121212). -->
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
-        <item name="android:windowSplashScreenBackground">#FF0C0E18</item>
+        <item name="android:windowSplashScreenBackground">#FF121212</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FF121212</item>
     </style>
 </resources>
