@@ -27,10 +27,12 @@ class _SplashGateState extends ConsumerState<SplashGate> {
   void initState() {
     super.initState();
     Future.microtask(() async {
-      // Load the stored pairing AND give the splash one full 2.4s pill cycle.
+      // Load the stored pairing, holding the splash only long enough not to
+      // flash (none when the system asks for reduced motion).
+      final reduceMotion = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
       await Future.wait([
         ref.read(desktopProvider.notifier).loadFromStore(),
-        Future.delayed(const Duration(milliseconds: 2600)),
+        if (!reduceMotion) Future.delayed(const Duration(milliseconds: 700)),
       ]);
       if (mounted) setState(() => _ready = true);
       // If we're paired, silently reconnect via the signaling mailbox — cached

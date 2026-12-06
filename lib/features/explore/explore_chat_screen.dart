@@ -232,8 +232,8 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
           ),
           const SizedBox(width: 6),
           _streaming
-              ? IconButton.filled(onPressed: _interrupt, icon: const Icon(Icons.stop), style: IconButton.styleFrom(backgroundColor: context.colors.danger))
-              : IconButton.filled(onPressed: () => _send(_input.text), icon: const Icon(Icons.arrow_upward)),
+              ? IconButton.filled(tooltip: context.tr('Stop'), onPressed: _interrupt, icon: const Icon(Icons.stop), style: IconButton.styleFrom(backgroundColor: context.colors.danger))
+              : IconButton.filled(tooltip: context.tr('Send'), onPressed: () => _send(_input.text), icon: const Icon(Icons.arrow_upward)),
         ]),
       ),
     );

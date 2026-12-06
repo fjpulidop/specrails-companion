@@ -139,7 +139,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
           Expanded(
             child: Container(
               margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: context.colors.backgroundDeep, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.colors.border)),
               child: _log.isEmpty
                   ? Center(child: AppText('Waiting for output…', style: TextStyle(color: context.colors.textMuted)))
                   : ListView.builder(
@@ -189,14 +189,14 @@ class _LogBlock extends StatelessWidget {
           selectable: true,
           styleSheet: MarkdownStyleSheet(
             p: TextStyle(fontSize: 13, height: 1.45, color: context.colors.textPrimary),
-            code: TextStyle(fontSize: 12, fontFamily: 'monospace', color: context.colors.info, backgroundColor: Colors.white.withValues(alpha: 0.06)),
-            codeblockDecoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(8)),
+            code: TextStyle(fontSize: 12, fontFamily: 'monospace', color: context.colors.info, backgroundColor: context.colors.textPrimary.withValues(alpha: 0.07)),
+            codeblockDecoration: BoxDecoration(color: context.colors.textPrimary.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(8)),
             h1: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: context.colors.textPrimary),
             h2: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: context.colors.textPrimary),
             h3: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: context.colors.textPrimary),
             listBullet: TextStyle(fontSize: 13, color: context.colors.textPrimary),
             blockquote: TextStyle(fontSize: 13, color: context.colors.textMuted, fontStyle: FontStyle.italic),
-            horizontalRuleDecoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.12)))),
+            horizontalRuleDecoration: BoxDecoration(border: Border(top: BorderSide(color: context.colors.border))),
           ),
         ),
       );

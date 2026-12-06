@@ -74,6 +74,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const LinkPill(),
           const ThemeToggle(),
           IconButton(
+            tooltip: context.tr('Settings'),
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.push(
               context,

@@ -1,6 +1,7 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Send": "Send",
     "Mark as done": "Mark as done",
     "Marked as done": "Marked as done",
     "Inbox": "Inbox",
@@ -492,6 +493,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Send": "Enviar",
     "Mark as done": "Marcar como hecho",
     "Marked as done": "Marcado como hecho",
     "Inbox": "Bandeja",
@@ -983,6 +985,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Send": "Envoyer",
     "Mark as done": "Marquer comme fait",
     "Marked as done": "Marqué comme fait",
     "Inbox": "Boîte de réception",
@@ -1474,6 +1477,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Send": "Senden",
     "Mark as done": "Als erledigt markieren",
     "Marked as done": "Als erledigt markiert",
     "Inbox": "Posteingang",
@@ -1966,6 +1970,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Send": "Enviar",
     "Mark as done": "Marcar como feito",
     "Marked as done": "Marcado como feito",
     "Inbox": "Caixa de entrada",
@@ -2456,6 +2461,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Send": "Invia",
     "Mark as done": "Segna come fatto",
     "Marked as done": "Segnato come fatto",
     "Inbox": "Posta in arrivo",
@@ -2947,6 +2953,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Send": "发送",
     "Mark as done": "标记为已完成",
     "Marked as done": "已标记为完成",
     "Inbox": "收件箱",
@@ -3424,6 +3431,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Send": "送信",
     "Mark as done": "完了にする",
     "Marked as done": "完了にしました",
     "Inbox": "受信トレイ",
