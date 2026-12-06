@@ -29,13 +29,22 @@ class RpcResult {
   /// Why the call failed, for the person: a tier refusal becomes the
   /// [tierDisabledMessage] interface key (pass it through `context.tr`).
   String get errorText => tierDisabled
-      ? tierDisabledMessage
+      ? tierDisabledMessageFor(map['tier'])
       : (map['error']?.toString() ?? 'HTTP $status');
 }
 
 /// Interface copy (a translations.dart key) for a write refused because its
 /// MCP permission tier is turned off on Desktop.
 const tierDisabledMessage = 'Turned off in Desktop settings (Settings ▸ MCP)';
+
+/// The same, naming the switch that is off: "MCP is on" alone does not tell
+/// the person which of its permissions refused (AI runs, edits, deletions).
+String tierDisabledMessageFor(Object? tier) => switch (tier) {
+      'ai-spawn' => 'AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)',
+      'write' => 'Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)',
+      'destructive' => 'Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)',
+      _ => tierDisabledMessage,
+    };
 
 /// Request/response RPC multiplexed over the single WebRTC DataChannel. Replaces
 /// the desktop's `/v1` REST allow-list: each call is sent as

@@ -35,7 +35,7 @@ class MissionRepository {
       throw MissionRequestException(
         result.status,
         result.tierDisabled
-            ? tierDisabledMessage
+            ? tierDisabledMessageFor(result.map['tier'])
             : '${result.map['error'] ?? 'Desktop request failed (${result.status})'}',
         tierDisabled: result.tierDisabled,
       );

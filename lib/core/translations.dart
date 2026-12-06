@@ -1,6 +1,9 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)": "AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)",
+    "Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)": "Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)",
+    "Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)": "Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)",
     "The browser only shares the camera with secure (https) pages. Open Companion over https, or use \"Enter code manually\" below.": "The browser only shares the camera with secure (https) pages. Open Companion over https, or use \"Enter code manually\" below.",
     "Spend today": "Spend today",
     "Usage limits": "Usage limits",
@@ -639,6 +642,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)": "Las ejecuciones de IA están desactivadas en los ajustes de Desktop (Ajustes ▸ MCP ▸ AI-spawn)",
+    "Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)": "Los cambios están desactivados en los ajustes de Desktop (Ajustes ▸ MCP ▸ Write)",
+    "Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)": "Los borrados están desactivados en los ajustes de Desktop (Ajustes ▸ MCP ▸ Destructive)",
     "The browser only shares the camera with secure (https) pages. Open Companion over https, or use \"Enter code manually\" below.": "El navegador solo da acceso a la cámara a páginas seguras (https). Abre Companion por https o usa «Introducir código manualmente» abajo.",
     "Spend today": "Gasto de hoy",
     "Usage limits": "Límites de uso",
@@ -1277,6 +1283,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)": "Les exécutions d’IA sont désactivées dans les réglages de Desktop (Réglages ▸ MCP ▸ AI-spawn)",
+    "Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)": "Les modifications sont désactivées dans les réglages de Desktop (Réglages ▸ MCP ▸ Write)",
+    "Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)": "Les suppressions sont désactivées dans les réglages de Desktop (Réglages ▸ MCP ▸ Destructive)",
     "The browser only shares the camera with secure (https) pages. Open Companion over https, or use \"Enter code manually\" below.": "Le navigateur ne partage la caméra qu’avec les pages sécurisées (https). Ouvrez Companion en https ou utilisez « Saisir le code manuellement » ci-dessous.",
     "Spend today": "Dépense du jour",
     "Usage limits": "Limites d'usage",
@@ -1915,6 +1924,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)": "KI-Läufe sind in den Desktop-Einstellungen ausgeschaltet (Einstellungen ▸ MCP ▸ AI-spawn)",
+    "Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)": "Änderungen sind in den Desktop-Einstellungen ausgeschaltet (Einstellungen ▸ MCP ▸ Write)",
+    "Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)": "Löschen ist in den Desktop-Einstellungen ausgeschaltet (Einstellungen ▸ MCP ▸ Destructive)",
     "The browser only shares the camera with secure (https) pages. Open Companion over https, or use \"Enter code manually\" below.": "Der Browser gibt die Kamera nur für sichere (https-)Seiten frei. Öffne Companion über https oder nutze unten „Code manuell eingeben“.",
     "Spend today": "Kosten heute",
     "Usage limits": "Nutzungslimits",
@@ -2554,6 +2566,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)": "As execuções de IA estão desativadas nas definições do Desktop (Definições ▸ MCP ▸ AI-spawn)",
+    "Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)": "As alterações estão desativadas nas definições do Desktop (Definições ▸ MCP ▸ Write)",
+    "Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)": "As eliminações estão desativadas nas definições do Desktop (Definições ▸ MCP ▸ Destructive)",
     "The browser only shares the camera with secure (https) pages. Open Companion over https, or use \"Enter code manually\" below.": "O navegador só partilha a câmara com páginas seguras (https). Abra o Companion por https ou use «Introduzir código manualmente» abaixo.",
     "Spend today": "Gasto de hoje",
     "Usage limits": "Limites de uso",
@@ -3191,6 +3206,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)": "Le esecuzioni IA sono disattivate nelle impostazioni di Desktop (Impostazioni ▸ MCP ▸ AI-spawn)",
+    "Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)": "Le modifiche sono disattivate nelle impostazioni di Desktop (Impostazioni ▸ MCP ▸ Write)",
+    "Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)": "Le eliminazioni sono disattivate nelle impostazioni di Desktop (Impostazioni ▸ MCP ▸ Destructive)",
     "The browser only shares the camera with secure (https) pages. Open Companion over https, or use \"Enter code manually\" below.": "Il browser concede la fotocamera solo alle pagine sicure (https). Apri Companion in https oppure usa «Inserisci il codice manualmente» qui sotto.",
     "Spend today": "Spesa di oggi",
     "Usage limits": "Limiti di utilizzo",
@@ -3829,6 +3847,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)": "Desktop 设置中已关闭 AI 运行（设置 ▸ MCP ▸ AI-spawn）",
+    "Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)": "Desktop 设置中已关闭更改（设置 ▸ MCP ▸ Write）",
+    "Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)": "Desktop 设置中已关闭删除（设置 ▸ MCP ▸ Destructive）",
     "The browser only shares the camera with secure (https) pages. Open Companion over https, or use \"Enter code manually\" below.": "浏览器只向安全（https）页面提供摄像头。请通过 https 打开 Companion，或使用下方的“手动输入代码”。",
     "Spend today": "今日花费",
     "Usage limits": "用量限制",
@@ -4453,6 +4474,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)": "Desktop の設定で AI の実行がオフになっています（設定 ▸ MCP ▸ AI-spawn）",
+    "Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)": "Desktop の設定で変更がオフになっています（設定 ▸ MCP ▸ Write）",
+    "Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)": "Desktop の設定で削除がオフになっています（設定 ▸ MCP ▸ Destructive）",
     "The browser only shares the camera with secure (https) pages. Open Companion over https, or use \"Enter code manually\" below.": "ブラウザは安全な（https）ページにのみカメラを許可します。https で Companion を開くか、下の「コードを手動で入力」を使ってください。",
     "Spend today": "今日の費用",
     "Usage limits": "利用上限",
