@@ -17,9 +17,13 @@ String mcpFailureText(BuildContext context, McpEnvelope env) {
   if (env.errorCode == 'offline') return context.tr('Desktop is unreachable. Retry when connected.');
   if (env.errorCode == 'demo') return context.tr(DemoMcpClient.demoNotice);
   if (env.errorCode == 'action_not_allowed_for_companion') return context.tr('Decide this on Desktop.');
-  final text = env.summary.isNotEmpty ? env.summary : (env.errorMessage ?? '');
+  final text = mcpPersonText(env.summary.isNotEmpty ? env.summary : (env.errorMessage ?? ''));
   return text.isEmpty ? context.tr('Something went wrong. Try again.') : text;
 }
+
+/// Desktop's text for a person: without the `specrails_tool(action): ` prefix
+/// MCP clients get (the phone is the app, not a tool caller).
+String mcpPersonText(String text) => text.replaceFirst(RegExp(r'^specrails_\w+\(\w+\):\s*'), '').trim();
 
 /// Runs an offer Desktop made (decide a delivery, a card…): asks for a note
 /// when the offer needs one, shows Desktop's own preview when it holds the

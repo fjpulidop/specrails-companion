@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/features/deliveries/decision_flow.dart';
 import 'package:specrails_companion/features/missions/mission_cards.dart';
 import 'package:specrails_companion/features/missions/mission_content.dart';
 import 'package:specrails_companion/features/missions/mission_protocol.dart';
@@ -19,6 +20,11 @@ Map<String, dynamic> intent({bool ready = false}) => {
 };
 
 void main() {
+  test('an MCP failure reads as plain text, without the tool call prefix', () {
+    expect(mcpPersonText('specrails_missions(card_decide): Intent needs Core agent sessions.'), 'Intent needs Core agent sessions.');
+    expect(mcpPersonText('Plain text stays.'), 'Plain text stays.');
+  });
+
   test('an intent-draft block becomes the Intent card, never raw JSON; generic json too', () {
     for (final fence in ['intent-draft', 'json', '']) {
       final parts = parseMissionProtocol('Esto entendí:\n\n```$fence\n${jsonEncode(intent())}\n```\n\n¿Cuál?');
