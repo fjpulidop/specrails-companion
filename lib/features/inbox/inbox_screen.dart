@@ -1,3 +1,4 @@
+import 'inbox_options_sheet.dart';
 import '../../data/mission_providers.dart';
 import '../deliveries/deliveries_screen.dart';
 import 'package:flutter/material.dart';
@@ -154,7 +155,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final inbox = ref.watch(inboxProvider);
     final items = ref.watch(visibleInboxProvider);
     final groups = groupInbox(items);
-    final canReview = ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_deliveries', 'get') ?? false;
+    final caps = ref.watch(mobileCapabilitiesProvider).value;
+    final canReview = caps?.canMcp('specrails_deliveries', 'get') ?? false;
     final colors = context.colors;
 
     Widget body;
@@ -214,6 +216,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                           _refresh();
                         }
                       : null,
+                  onOptions: caps != null && caps.canMcp('specrails_inbox', 'open')
+                      ? () async {
+                          if (await showInboxOptionsSheet(context, ref, item, caps)) _refresh();
+                        }
+                      : null,
                 ),
               ),
           ],
@@ -257,12 +264,16 @@ class InboxRow extends StatelessWidget {
 
   /// Opens the delivery to read its changes and decide (review rows, when Desktop serves it).
   final VoidCallback? onReview;
+
+  /// Lists what Desktop offers for this row (rows without a one-tap action).
+  final VoidCallback? onOptions;
   const InboxRow({
     super.key,
     required this.item,
     required this.onAction,
     required this.onSnooze,
     this.onReview,
+    this.onOptions,
     this.busy = false,
     this.highlighted = false,
   });
@@ -336,6 +347,14 @@ class InboxRow extends StatelessWidget {
                           : Icon(inboxActionIcon(primary.id), size: 16),
                       label: Text(inboxActionLabel(context, primary.id)),
                     ),
+                  )
+                else if (onOptions != null)
+                  OutlinedButton.icon(
+                    key: ValueKey('inbox-options-${item.id}'),
+                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                    onPressed: busy ? null : onOptions,
+                    icon: const Icon(Icons.tune, size: 16),
+                    label: const AppText('See options'),
                   )
                 else
                   Row(children: [

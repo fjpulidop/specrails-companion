@@ -1,3 +1,4 @@
+import 'pending_cards.dart';
 import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
 import 'mission_rail_card.dart';
@@ -877,6 +878,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             ),
           ),
         ),
+        if (_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)
+          PendingCardsPanel(
+            missionId: _selected!,
+            revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
+            enabled: _canControl,
+            onDecided: _refresh,
+          ),
         SafeArea(
           top: false,
           child: Container(
