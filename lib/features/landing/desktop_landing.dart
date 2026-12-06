@@ -161,7 +161,7 @@ class _StepCard extends StatelessWidget {
                     style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontWeight: FontWeight.w800)),
               ),
               const SizedBox(width: 12),
-              Icon(icon, color: context.colors.info, size: 22),
+              Icon(icon, color: context.colors.primary, size: 22),
             ],
           ),
           const SizedBox(height: 14),

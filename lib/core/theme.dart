@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 ///
 /// Dark is "graphite" (the desktop app's default theme): hue-free neutral
 /// greys, white text, white primary actions and selection. Colour is reserved
-/// for functional state (success, warning, danger); there are no brand accents
+/// for functional state (info/running, success, warning, danger); there are no brand accents
 /// in the chrome. Light mirrors it in monochrome with a near-black primary.
 class AppPalette {
   final bool light;
@@ -37,7 +37,11 @@ class AppPalette {
   Color get secondary =>
       light ? const Color(0xFF5C5C5C) : const Color(0xFFB3B3B3);
   Color get highlight => secondary;
-  Color get info => primary;
+
+  /// Running / in-progress and informational notes: the desktop's
+  /// `accent-info` (graphite hsl(205 80% 66%); steel blue hsl(205 58% 40%)
+  /// on light), so live work never reads as the white primary or a muted state.
+  Color get info => light ? const Color(0xFF2B70A1) : const Color(0xFF63B4EE);
   Color get success =>
       light ? const Color(0xFF178249) : const Color(0xFF54C985);
   Color get warning =>

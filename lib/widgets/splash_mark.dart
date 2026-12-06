@@ -27,10 +27,28 @@ class _SplashMarkState extends State<SplashMark> with SingleTickerProviderStateM
   late final AnimationController _t =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 3400));
 
+  // Loops only when asked to and when the system allows motion: under "reduce
+  // motion" (MediaQuery.disableAnimations) the cut rests in place.
   @override
-  void initState() {
-    super.initState();
-    if (widget.animate) _t.repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(SplashMark old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    final move = widget.animate && !MediaQuery.disableAnimationsOf(context);
+    if (move && !_t.isAnimating) {
+      _t.repeat();
+    } else if (!move && _t.isAnimating) {
+      _t.stop();
+      _t.value = 0;
+    }
   }
 
   @override

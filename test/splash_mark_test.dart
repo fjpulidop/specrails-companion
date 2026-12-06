@@ -33,6 +33,17 @@ void main() {
     expect(find.bySemanticsLabel('Specrails'), findsOneWidget);
   });
 
+  testWidgets('SplashMark rests when the system asks to reduce motion', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+        home: MediaQuery(data: MediaQueryData(disableAnimations: true), child: Center(child: SplashMark()))));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(tester.hasRunningAnimations, isFalse);
+    final painter = tester
+        .widget<CustomPaint>(find.descendant(of: find.byType(SplashMark), matching: find.byType(CustomPaint)))
+        .painter! as MarkPainter;
+    expect(painter.cutOffset, 0);
+  });
+
   testWidgets('SplashMark is white on dark themes and near-black on light ones', (tester) async {
     Color markColor() => (tester
             .widget<CustomPaint>(find.descendant(of: find.byType(SplashMark), matching: find.byType(CustomPaint)))
