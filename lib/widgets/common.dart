@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import '../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -263,3 +264,8 @@ class ReadableWidth extends StatelessWidget {
         child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
       );
 }
+
+
+/// US dollars in the app language's number format (\$4.50, 4,50 US\$…).
+String formatUsd(BuildContext context, num value) =>
+    NumberFormat.simpleCurrency(name: 'USD', locale: Localizations.localeOf(context).languageCode).format(value);

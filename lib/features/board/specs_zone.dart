@@ -227,7 +227,7 @@ class SpecTicketTile extends ConsumerWidget {
                 padding: const EdgeInsets.only(top: 2),
                 child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   if (ticket.inFlow) FlowPill(inFlow: true, paused: ticket.flowPaused),
-                  if (ticket.priority != null) Text(ticket.priority!, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+                  if (ticket.priority != null) AppText(ticket.priority!, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
                 ]),
               ),
         trailing: StatusPill(ticket.status),
@@ -253,7 +253,7 @@ class SpecTicketTile extends ConsumerWidget {
             Row(children: [
               SpecStatusControl(projectId: projectId, ticketId: ticket.id, status: ticket.status),
               const SizedBox(width: 8),
-              if (ticket.priority != null) Text(ticket.priority!, style: TextStyle(color: context.colors.textMuted)),
+              if (ticket.priority != null) AppText(ticket.priority!, style: TextStyle(color: context.colors.textMuted)),
             ]),
             if (ticket.inFlow) FlowNotice(paused: ticket.flowPaused),
             const SizedBox(height: 12),

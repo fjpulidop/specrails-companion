@@ -30,7 +30,47 @@ final todayProvider = FutureProvider.autoDispose<TodayData?>((ref) async {
   return TodayData(results[0], results[1], results[2], results[3], results[4]);
 });
 
-String usd(Object? v) => v is num ? '\$${v.toStringAsFixed(2)}' : '—';
+/// US dollars in the app language's number format (\$4.50, 4,50 US\$…).
+String usd(BuildContext context, Object? v) {
+  if (v is! num) return '—';
+  return formatUsd(context, v);
+}
+
+/// A provider id as people read it.
+String providerName(Object? id) {
+  final value = '$id';
+  if (value == 'claude') return 'Claude';
+  if (value == 'codex') return 'Codex';
+  if (value == 'gemini') return 'Gemini';
+  return value.isEmpty ? '' : value[0].toUpperCase() + value.substring(1);
+}
+
+/// Interface key for a live-board status.
+String liveStatusLabel(Object? status) {
+  switch ('$status') {
+    case 'integrated':
+      return 'Integrated';
+    case 'merged':
+      return 'Merged';
+    case 'ready_for_review':
+      return 'Ready for review';
+    case 'pr_open':
+    case 'pr_draft':
+    case 'pr_ready':
+      return 'Pull request open';
+    case 'running':
+    case 'working':
+      return 'Running';
+    case 'failed':
+      return 'Failed';
+    case 'discarded':
+      return 'Discarded';
+    case 'needs_you':
+    case 'waiting':
+      return 'Waiting for you';
+  }
+  return '$status';
+}
 
 /// The glance at the top of Home: what needs the person, what runs, what landed today, and today's spend.
 class TodayCard extends ConsumerWidget {
@@ -58,13 +98,13 @@ class TodayCard extends ConsumerWidget {
             Row(children: [
               const AppText('Today', style: TextStyle(fontWeight: FontWeight.w700)),
               const Spacer(),
-              Text(usd(data.live.data['costTodayUsd']), style: TextStyle(color: c.textMuted)),
+              Text(usd(context, data.live.data['costTodayUsd']), style: TextStyle(color: c.textMuted)),
               Icon(Icons.chevron_right, color: c.textMuted),
             ]),
             const SizedBox(height: 10),
             Row(children: [
               stat('Need you', counts['needs'], (counts['needs'] ?? 0) == 0 ? c.textMuted : c.warning),
-              stat('Working', counts['working'], c.info),
+              stat('Working', counts['working'], (counts['working'] ?? 0) == 0 ? c.textMuted : c.info),
               stat('Done today', counts['done'], c.success),
             ]),
           ]),
@@ -124,7 +164,7 @@ class _Lane extends StatelessWidget {
           dense: true,
           leading: Icon(_iconFor('${r['kind'] ?? ''}', '${r['ref'] ?? ''}'), size: 20),
           title: Text('${r['title'] ?? r['ref'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text([r['project'], r['label'] ?? r['status']].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
+          subtitle: Text([r['project'], r['label'] ?? context.tr(liveStatusLabel(r['status']))].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
           onTap: '${r['ref'] ?? ''}'.startsWith('delivery:')
               ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeliveryScreen(deliveryRef: '${r['ref']}')))
               : null,
@@ -151,9 +191,9 @@ class _SpendSection extends StatelessWidget {
     final top = [for (final p in (d['top'] is List ? d['top'] as List : const [])) if (p is Map) p];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _header(context, 'Spend today'),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(usd(d['usd']), key: const ValueKey('today-spend'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700))),
-      for (final p in providers) ListTile(dense: true, title: Text('${p['provider']}'), trailing: Text('${usd(p['usd'])} · ${context.trf('{count} runs', {'count': p['runs'] ?? 0})}')),
-      for (final p in top.take(5)) ListTile(dense: true, leading: const Icon(Icons.folder_outlined, size: 18), title: Text('${p['title'] ?? p['ref']}'), trailing: Text(usd(p['usd']))),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(usd(context, d['usd']), key: const ValueKey('today-spend'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700))),
+      for (final p in providers) ListTile(dense: true, title: Text(providerName(p['provider'])), trailing: Text('${usd(context, p['usd'])} · ${context.trf('{count} runs', {'count': p['runs'] ?? 0})}')),
+      for (final p in top.take(5)) ListTile(dense: true, leading: const Icon(Icons.folder_outlined, size: 18), title: Text('${p['title'] ?? p['ref']}'), trailing: Text(usd(context, p['usd']))),
     ]);
   }
 }
@@ -175,7 +215,7 @@ class _LimitsSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text('${p['provider']}${p['plan'] != null ? ' · ${p['plan']}' : ''}', style: const TextStyle(fontWeight: FontWeight.w600))),
+              Expanded(child: Text('${providerName(p['provider'])}${p['plan'] != null ? ' · ${p['plan']}' : ''}', style: const TextStyle(fontWeight: FontWeight.w600))),
               if (quotas['${p['provider']}']?['rejectedUntil'] != null)
                 Text(context.trf('Limited until {time}', {'time': _time(quotas['${p['provider']}']!['rejectedUntil'])}), style: TextStyle(color: c.danger, fontSize: 12)),
             ]),
@@ -270,7 +310,7 @@ class _BudgetSection extends ConsumerWidget {
           key: ValueKey('budget-$p'),
           dense: true,
           title: AppText(_label(p)),
-          trailing: Text(limits[p] is num ? usd(limits[p]) : context.tr('No limit')),
+          trailing: Text(limits[p] is num ? usd(context, limits[p]) : context.tr('No limit')),
           onTap: canEdit ? () => _edit(context, ref, p, limits[p]) : null,
         ),
     ]);

@@ -190,7 +190,7 @@ class _Hero extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              '\$${s.totalCostUsd.toStringAsFixed(2)}',
+              formatUsd(context, s.totalCostUsd),
               style: TextStyle(
                 color: c.textPrimary,
                 fontSize: 44,
@@ -290,7 +290,7 @@ class _KpiRow extends StatelessWidget {
               ),
               kpi(
                 'Average per run',
-                '\$${s.avgCostPerRun.toStringAsFixed(2)}',
+                formatUsd(context, s.avgCostPerRun),
                 Icons.toll_outlined,
                 c.primary,
                 width,
@@ -359,7 +359,7 @@ class _DailyChartState extends State<_DailyChart> {
                   child: Text(point.date, style: TextStyle(color: c.textMuted)),
                 ),
                 Text(
-                  '\$${point.costUsd.toStringAsFixed(2)}',
+                  formatUsd(context, point.costUsd),
                   style: TextStyle(
                     color: c.primary,
                     fontSize: 20,
@@ -421,7 +421,7 @@ class _DailyChartState extends State<_DailyChart> {
                 min: 0,
                 max: (pts.length - 1).toDouble(),
                 divisions: pts.length - 1,
-                label: '${point.date} · \$${point.costUsd.toStringAsFixed(2)}',
+                label: '${point.date} · ${formatUsd(context, point.costUsd)}',
                 semanticFormatterCallback: (v) =>
                     '${pts[v.round()].date}: ${pts[v.round()].costUsd.toStringAsFixed(2)} USD',
                 onChanged: (v) => setState(() => selected = v.round()),
@@ -485,7 +485,7 @@ class _Breakdown extends StatelessWidget {
                 child: Text(it.surface, style: const TextStyle(fontSize: 13)),
               ),
               Text(
-                '\$${it.costUsd.toStringAsFixed(2)} · ${(frac * 100).toStringAsFixed(0)}%',
+                '${formatUsd(context, it.costUsd)} · ${(frac * 100).toStringAsFixed(0)}%',
                 style: TextStyle(color: context.colors.textMuted, fontSize: 12),
               ),
             ],

@@ -139,7 +139,7 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
           final running = row.status == 'running';
           return ListTile(
             key: ValueKey('all-missions-${row.id}'),
-            leading: Icon(running ? Icons.motion_photos_on : (row.favorite ? Icons.star : Icons.chat_bubble_outline), color: running ? c.primary : (row.favorite ? c.warning : c.textMuted)),
+            leading: Icon(running ? Icons.motion_photos_on : (row.favorite ? Icons.star : Icons.chat_bubble_outline), color: running ? c.info : (row.favorite ? c.warning : c.textMuted)),
             title: Text(row.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text(
               [

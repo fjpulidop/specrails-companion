@@ -1,3 +1,4 @@
+import '../../widgets/common.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -312,7 +313,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
           if (_ci!.isEmpty) AppText('No CI reported yet.', style: TextStyle(color: c.textMuted)),
           if (_ciFixAvailable && _ci!.any((p) => p.state == 'red')) AppText('Desktop can fix the failing checks: pick it from the options below.', style: TextStyle(fontSize: 12, color: c.textMuted)),
         ]),
-      if (d.costUsd != null) section('Cost', [Text('\$${d.costUsd!.toStringAsFixed(2)}')]),
+      if (d.costUsd != null) section('Cost', [Text(formatUsd(context, d.costUsd!))]),
     ];
   }
 

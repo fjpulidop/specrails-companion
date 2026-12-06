@@ -669,8 +669,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                     mission.running
                         ? Icons.motion_photos_on
                         : Icons.chat_bubble_outline,
+                    // Live work reads in the running colour (graphite's white primary is not a state).
                     color: mission.running
-                        ? context.colors.primary
+                        ? context.colors.info
                         : context.colors.textMuted,
                   ),
                   title: Text(
@@ -735,7 +736,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      '${snapshot.mission.provider} · ${snapshot.mission.model ?? 'Default model'} · ${context.tr(snapshot.running ? 'Working' : 'Ready for a message')}',
+                      '${snapshot.mission.provider} · ${snapshot.mission.model ?? context.tr('Default model')} · ${context.tr(snapshot.running ? 'Working' : 'Ready for a message')}',
                       style: TextStyle(
                         fontSize: 11,
                         color: context.colors.textMuted,

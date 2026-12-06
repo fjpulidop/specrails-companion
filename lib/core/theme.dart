@@ -47,6 +47,10 @@ class AppPalette {
   Color get warning =>
       light ? const Color(0xFFBA7008) : const Color(0xFFF0AF4C);
   Color get danger => light ? const Color(0xFFC11F1F) : const Color(0xFFE87373);
+
+  /// Text on a danger fill: white on the deep light-theme red, graphite on the
+  /// soft dark-theme red (white there falls under 3:1).
+  Color get onDanger => light ? Colors.white : const Color(0xFF1A1A1A);
   Color get textPrimary =>
       light ? const Color(0xFF181B25) : const Color(0xFFEDEDED);
   Color get textMuted =>
@@ -76,6 +80,7 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.dark}) {
         onSurface: c.textPrimary,
         onSurfaceVariant: c.textMuted,
         error: c.danger,
+        onError: c.onDanger,
         outline: c.border,
         outlineVariant: c.border,
         surfaceTint: Colors.transparent,

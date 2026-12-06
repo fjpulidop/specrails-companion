@@ -1,3 +1,4 @@
+import '../../widgets/common.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -117,7 +118,7 @@ Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirm
               Text(confirmation.effect, style: const TextStyle(fontSize: 15, height: 1.4)),
               if (confirmation.forecastUsd != null) ...[
                 const SizedBox(height: 10),
-                Text(ctx.trf('Estimated cost: {cost}', {'cost': '\$${confirmation.forecastUsd!.toStringAsFixed(2)}'}), style: TextStyle(color: c.textMuted)),
+                Text(ctx.trf('Estimated cost: {cost}', {'cost': formatUsd(ctx, confirmation.forecastUsd!)}), style: TextStyle(color: c.textMuted)),
               ],
               if (confirmation.irreversible) ...[
                 const SizedBox(height: 12),
@@ -130,7 +131,7 @@ Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirm
               const SizedBox(height: 18),
               FilledButton(
                 key: const ValueKey('mcp-confirm-yes'),
-                style: confirmation.irreversible ? FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: Colors.white) : null,
+                style: confirmation.irreversible ? FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: c.onDanger) : null,
                 onPressed: () => Navigator.pop(ctx, true),
                 child: AppText('Yes, go ahead'),
               ),

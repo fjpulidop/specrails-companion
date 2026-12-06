@@ -1,3 +1,4 @@
+import '../../widgets/common.dart';
 import 'package:flutter/material.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
@@ -179,7 +180,7 @@ class _RunCapSheetState extends State<RunCapSheet> {
               AppText('This run reached its cost cap', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               Text(
-                context.trf('{spent} spent of a {budget} cap.', {'spent': usd(widget.budget.spentUsd), 'budget': usd(widget.budget.budgetUsd)}),
+                context.trf('{spent} spent of a {budget} cap.', {'spent': formatUsd(context, widget.budget.spentUsd), 'budget': formatUsd(context, widget.budget.budgetUsd)}),
                 key: const ValueKey('runcap-summary'),
                 style: TextStyle(color: colors.textMuted),
               ),
