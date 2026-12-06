@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/breakpoints.dart';
-import '../../core/notifications.dart';
 import '../../data/connection_manager.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
@@ -107,37 +106,12 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
       } else if (type.startsWith('rail.')) {
         ref.invalidate(railsProvider(widget.projectId));
         ref.invalidate(jobsProvider(widget.projectId));
-        if (type == 'rail.job_completed') {
-          final status = (m['status'] ?? '').toString();
-          final ok = status == 'completed';
-          if (!mounted) return;
-          NotificationService.instance.jobOutcome(
-            title: ok
-                ? '✅ ${context.tr('Rail finished')}'
-                : '⚠️ ${context.tr('Rail ended')}${status.isEmpty ? '' : ' · ${context.tr(status)}'}',
-            body:
-                '${widget.projectName} · ${context.tr('Job')} ${(m['jobId'] ?? '').toString()}',
-          );
-        }
+        // Finished/failed notifications: jobOutcomeAnnouncerProvider (every project).
       } else if (type.startsWith('loop.run_')) {
         // rails-as-loops: a rail running a Loop reports via loop.run_* (no jobId,
-        // mapped onto the 'rails' topic). Refresh rails/jobs the same as rail.*;
-        // notify on completion. NOTE: 'max-iterations' is a SUCCESSFUL terminal
-        // state, not a failure — treat it (and 'success') as ok.
+        // mapped onto the 'rails' topic). Refresh rails/jobs the same as rail.*.
         ref.invalidate(railsProvider(widget.projectId));
         ref.invalidate(jobsProvider(widget.projectId));
-        if (type == 'loop.run_completed') {
-          final status = (m['status'] ?? '').toString();
-          final ok = status == 'success' || status == 'max-iterations';
-          if (!mounted) return;
-          NotificationService.instance.jobOutcome(
-            title: ok
-                ? '✅ ${context.tr('Loop finished')}'
-                : '⚠️ ${context.tr('Loop ended')}${status.isEmpty ? '' : ' · ${context.tr(status)}'}',
-            body:
-                '${widget.projectName} · ${(m['loopRunId'] ?? '').toString()}',
-          );
-        }
       } else if (type == 'spending.invalidated') {
         ref.invalidate(spendingProvider); // whole family (all engine filters)
       }
