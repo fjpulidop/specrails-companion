@@ -29,9 +29,15 @@ class DesktopLandingScreen extends StatelessWidget {
                     const Align(alignment: Alignment.centerRight, child: ThemeToggle()),
                     const SplashMark(width: 84),
                     const SizedBox(height: 22),
-                    const _GradientText(
+                    Text(
                       'Specrails Companion',
-                      style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, letterSpacing: -1),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 44,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -1,
+                        color: context.colors.textPrimary,
+                      ),
                     ),
                     const SizedBox(height: 14),
                     AppText(
@@ -149,13 +155,13 @@ class _StepCard extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: LinearGradient(colors: [context.colors.primary, context.colors.secondary]),
+                  color: context.colors.primary,
                 ),
                 child: Text('$index',
                     style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontWeight: FontWeight.w800)),
               ),
               const SizedBox(width: 12),
-              Icon(icon, color: context.colors.info, size: 22),
+              Icon(icon, color: context.colors.primary, size: 22),
             ],
           ),
           const SizedBox(height: 14),
@@ -177,8 +183,7 @@ class _DownloadButton extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        gradient: LinearGradient(colors: [context.colors.primary, context.colors.secondary]),
-        boxShadow: [BoxShadow(color: context.colors.primary.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 8))],
+        color: context.colors.primary,
       ),
       child: Material(
         color: Colors.transparent,
@@ -222,22 +227,6 @@ class _PhoneHint extends StatelessWidget {
               style: TextStyle(color: context.colors.textMuted, fontWeight: FontWeight.w600, fontSize: 13.5)),
         ],
       ),
-    );
-  }
-}
-
-class _GradientText extends StatelessWidget {
-  final String text;
-  final TextStyle style;
-  const _GradientText(this.text, {required this.style});
-
-  @override
-  Widget build(BuildContext context) {
-    return ShaderMask(
-      shaderCallback: (bounds) => LinearGradient(
-        colors: [context.colors.textPrimary, context.colors.info],
-      ).createShader(bounds),
-      child: Text(text, textAlign: TextAlign.center, style: style.copyWith(color: Colors.white)),
     );
   }
 }

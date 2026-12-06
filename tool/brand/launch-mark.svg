@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 144 512 224">
+  <!-- Launch screen mark: the white pill with its cut on transparent (box kept from the previous mark). -->
+  <defs>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <polyline points="238,190 304,256 238,322" fill="none" stroke="#000" stroke-width="28"/>
+    </mask>
+  </defs>
+  <rect x="70" y="214" width="372" height="84" rx="42" fill="#ffffff" mask="url(#cut)"/>
+</svg>

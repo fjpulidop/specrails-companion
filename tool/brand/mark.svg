@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 84">
+  <defs>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="372" height="84">
+      <rect width="372" height="84" fill="#fff"/>
+      <polyline points="168,-24 234,42 168,108" fill="none" stroke="#000" stroke-width="28"/>
+    </mask>
+  </defs>
+  <rect width="372" height="84" rx="42" fill="#ffffff" mask="url(#cut)"/>
+</svg>
