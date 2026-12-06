@@ -25,7 +25,8 @@ String mcpFailureText(BuildContext context, McpEnvelope env) {
 /// when the offer needs one, shows Desktop's own preview when it holds the
 /// call for a yes, then resends with the confirmation. Returns the final
 /// envelope (null when the person backed out).
-Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer offer) async {
+/// [quiet]: the result shows where it happens (a chat card): no success toast.
+Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer offer, {bool quiet = false}) async {
   final client = ref.read(mcpClientProvider);
   final messenger = ScaffoldMessenger.of(context);
   if (client == null) {
@@ -48,7 +49,7 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
   }
   if (!context.mounted) return env;
   if (env.ok) {
-    messenger.showSnackBar(SnackBar(content: Text(env.summary.isEmpty ? context.tr('Done') : env.summary)));
+    if (!quiet) messenger.showSnackBar(SnackBar(content: Text(env.summary.isEmpty ? context.tr('Done') : env.summary)));
   } else {
     HapticFeedback.heavyImpact();
     messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env)), backgroundColor: context.colors.danger));

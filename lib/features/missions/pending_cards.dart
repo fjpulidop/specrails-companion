@@ -43,7 +43,7 @@ String cardDecisionLabel(String kind, String decision) => switch ((kind, decisio
   ('intent-draft', 'restated') => 'Go with the restated intent',
   ('intent-draft', 'alternative') => 'Go with the alternative',
   ('intent-draft', 'explore') => 'Explore it in Intent',
-  ('intent-draft', 'delegate') => 'Let the agent decide',
+  ('intent-draft', 'delegate') => 'Delegate: the agent writes the spec',
   ('flow-offer', 'intent') => 'Build it in Intent',
   ('flow-offer', 'implement') => 'Implement on a rail',
   ('pr-ci-offer', 'start') => 'Fix CI',
@@ -60,7 +60,10 @@ class PendingCardsPanel extends ConsumerStatefulWidget {
   final int revision;
   final bool enabled;
   final VoidCallback? onDecided;
-  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided});
+
+  /// False where the chat shows each card's decisions on the card itself.
+  final bool showCards;
+  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true});
   @override
   ConsumerState<PendingCardsPanel> createState() => _PendingCardsPanelState();
 }
@@ -113,7 +116,7 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
       _offers = offers;
       _cards = [
         for (final c in raw)
-          if (PendingCard.fromJson(c) case final card? when decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty) card,
+          if (PendingCard.fromJson(c) case final card? when widget.showCards && decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty) card,
       ];
     });
   }

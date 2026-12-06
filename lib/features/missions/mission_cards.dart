@@ -3,8 +3,22 @@ import '../../core/localization.dart';
 import 'mission_protocol.dart';
 import 'mission_content.dart';
 
+/// A decision a card offers right where it is shown in the chat.
+class CardAction {
+  final String label;
+  final VoidCallback? onTap;
+  final bool primary;
+  const CardAction(this.label, this.onTap, {this.primary = false});
+}
+
 class MissionCard extends StatelessWidget {
   final MissionPart part;
+
+  /// The card's own decisions (Desktop's pending card), shown as its buttons.
+  final List<CardAction> actions;
+
+  /// Heading for a card with no body of its own (an interface key).
+  final String? title;
   final bool showDesktopHint;
   final Widget? configuration;
   final ValueChanged<String>? onChoose;
@@ -18,6 +32,8 @@ class MissionCard extends StatelessWidget {
     this.configuration,
     this.onChoose,
     this.onReview,
+    this.actions = const [],
+    this.title,
   });
 
   @override
@@ -25,8 +41,11 @@ class MissionCard extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     final d = part.data;
     final kind = part.kind;
-    final title = switch (kind) {
+    final title = this.title ?? switch (kind) {
       'problem-frame' => 'Framing',
+      'intent-draft' => 'Intent',
+      'flow-offer' => 'How to build it',
+      'workspace-plan' => 'Workspace plan',
       'spec-draft' => 'Spec draft',
       'rail-launch' => 'Implementation proposal',
       'delivery' => 'Implementation',
@@ -35,6 +54,9 @@ class MissionCard extends StatelessWidget {
     };
     final icon = switch (kind) {
       'problem-frame' => Icons.auto_awesome_outlined,
+      'intent-draft' => Icons.explore_outlined,
+      'flow-offer' => Icons.alt_route,
+      'workspace-plan' => Icons.folder_copy_outlined,
       'spec-draft' => Icons.description_outlined,
       'rail-launch' => Icons.rocket_launch_outlined,
       'delivery' => Icons.account_tree_outlined,
@@ -401,6 +423,127 @@ class MissionCard extends StatelessWidget {
                         ),
                       ],
                     ],
+                    if (kind == 'intent-draft') ...[
+                      if (cardString(d['title']).isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Text(cardString(d['title']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, height: 1.25)),
+                      ],
+                      label('Problem'),
+                      prose(cardString(d['problem'])),
+                      label('Outcome sought'),
+                      prose(cardString(d['outcome'])),
+                      if (cardStrings(d['successSignals']).isNotEmpty) ...[
+                        label('How we will know'),
+                        bullets(cardStrings(d['successSignals'])),
+                      ],
+                      if (cardStrings(d['affects']).isNotEmpty) ...[
+                        label('Who and what it affects'),
+                        tags(cardStrings(d['affects'])),
+                      ],
+                      if (cardStrings(d['constraints']).isNotEmpty) ...[
+                        label('Constraints'),
+                        tags(cardStrings(d['constraints'])),
+                      ],
+                      if (intentQuestions(d['openQuestions']).isNotEmpty) ...[
+                        label('Open questions'),
+                        for (final q in intentQuestions(d['openQuestions']))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(q.question),
+                                if (q.answer != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 12, top: 2),
+                                    child: Text('→ ${q.answer}', style: TextStyle(color: c.onSurfaceVariant)),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                      if (d['readings'] is Map) ...[
+                        if (d['ready'] == true) ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.check_circle, size: 17, color: tone),
+                              const SizedBox(width: 8),
+                              Expanded(child: prose(cardString((d['readings'] as Map)['restated']))),
+                            ],
+                          ),
+                        ] else ...[
+                          for (final (key, heading) in const [('restated', 'What I understood'), ('alternative', 'It could also mean')])
+                            Container(
+                              margin: const EdgeInsets.only(top: 12),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: key == 'restated' ? tone.withValues(alpha: .06) : c.surface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: key == 'restated' ? tone.withValues(alpha: .25) : c.outlineVariant),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  AppText(heading, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: tone)),
+                                  const SizedBox(height: 6),
+                                  prose(cardString((d['readings'] as Map)[key])),
+                                ],
+                              ),
+                            ),
+                          label('Which is it?'),
+                          prose(cardString((d['readings'] as Map)['discriminator'])),
+                        ],
+                      ],
+                    ],
+                    if (kind == 'flow-offer') ...[
+                      const SizedBox(height: 14),
+                      prose(cardString(d['idea'])),
+                      if (cardString(d['reason']).isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(cardString(d['reason']), style: TextStyle(color: c.onSurfaceVariant)),
+                      ],
+                    ],
+                    if (kind == 'workspace-plan') ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        cardString((d['project'] as Map)['name']).isNotEmpty
+                            ? cardString((d['project'] as Map)['name'])
+                            : cardString((d['project'] as Map)['slug']),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final r in (d['repositories'] as List).whereType<Map>())
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            children: [
+                              Icon(Icons.folder_outlined, size: 17, color: c.onSurfaceVariant),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text(cardString(r['name']).isNotEmpty ? cardString(r['name']) : cardString(r['url']))),
+                            ],
+                          ),
+                        ),
+                    ],
+                    if (actions.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      for (final a in actions)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: a.primary
+                              ? FilledButton(
+                                  onPressed: a.onTap,
+                                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                                  child: AppText(a.label, textAlign: TextAlign.center),
+                                )
+                              : OutlinedButton(
+                                  onPressed: a.onTap,
+                                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                                  child: AppText(a.label, textAlign: TextAlign.center),
+                                ),
+                        ),
+                    ],
                     if (kind == 'invalid') ...[
                       const SizedBox(height: 12),
                       const AppText(
@@ -439,3 +582,13 @@ String deliveryLabel(dynamic status) => switch (status) {
   'superseded' => 'Superseded',
   _ => 'Check delivery on Desktop',
 };
+
+/// An Intent's open questions (plain strings, or `{question, answer}` once answered).
+List<({String question, String? answer})> intentQuestions(dynamic value) => [
+  if (value is List)
+    for (final q in value)
+      if (q is String && q.trim().isNotEmpty)
+        (question: q.trim(), answer: null)
+      else if (q is Map && cardString(q['question']).trim().isNotEmpty)
+        (question: cardString(q['question']).trim(), answer: cardString(q['answer']).trim().isEmpty ? null : cardString(q['answer']).trim()),
+];

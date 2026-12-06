@@ -41,6 +41,10 @@ import 'mission_cards.dart';
 class MissionContent extends StatelessWidget {
   final String text;
   final bool user, live;
+
+  /// Reply options show only on the newest reply (as Desktop's chips): older
+  /// ones were answered or superseded.
+  final bool showOptions;
   final ValueChanged<String>? onChoose;
   final Widget Function(MissionPart)? cardBuilder;
   const MissionContent({
@@ -48,6 +52,7 @@ class MissionContent extends StatelessWidget {
     required this.text,
     this.user = false,
     this.live = false,
+    this.showOptions = true,
     this.onChoose,
     this.cardBuilder,
   });
@@ -68,7 +73,7 @@ class MissionContent extends StatelessWidget {
           else
             (cardBuilder?.call(part) ??
                 MissionCard(part: part, onChoose: live ? null : onChoose)),
-        if (parsed.options.isNotEmpty) ...[
+        if (showOptions && parsed.options.isNotEmpty) ...[
           const SizedBox(height: 14),
           for (final option in parsed.options)
             Padding(

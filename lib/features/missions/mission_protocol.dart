@@ -18,6 +18,10 @@ List<String> cardStrings(dynamic value) =>
 
 String? _shape(dynamic v) {
   if (v is! Map<String, dynamic>) return null;
+  // Same order as Desktop's agent-fence-promotion.ts.
+  if (v['problem'] is String && v['outcome'] is String && v['readings'] is Map) {
+    return 'intent-draft';
+  }
   if (v['restated'] is Map &&
       v['alternative'] is Map &&
       v['discriminator'] is String) {
@@ -27,6 +31,14 @@ String? _shape(dynamic v) {
       v['description'] is String &&
       ['acceptanceCriteria', 'labels', 'priority'].any(v.containsKey)) {
     return 'spec-draft';
+  }
+  if (v['project'] is Map && v['repositories'] is List && !v.containsKey('ticketIds')) {
+    return 'workspace-plan';
+  }
+  if (v['idea'] is String &&
+      !v.containsKey('description') &&
+      (v['ticketId'] is num || v['reason'] is String || v.containsKey('recommended'))) {
+    return 'flow-offer';
   }
   if ((v['ticketIds'] ?? v['specs'] ?? v['tickets']) is List &&
       [
@@ -44,6 +56,20 @@ String? _shape(dynamic v) {
 
 bool _valid(String kind, Map<String, dynamic> v) {
   switch (kind) {
+    case 'intent-draft':
+      final r = v['readings'];
+      if (r is! Map) return false;
+      final restated = cardString(r['restated']).trim(), alternative = cardString(r['alternative']).trim();
+      return cardString(v['problem']).trim().isNotEmpty &&
+          cardString(v['outcome']).trim().isNotEmpty &&
+          restated.isNotEmpty &&
+          alternative.isNotEmpty &&
+          restated != alternative &&
+          cardString(r['discriminator']).trim().isNotEmpty;
+    case 'flow-offer':
+      return cardString(v['idea']).trim().isNotEmpty;
+    case 'workspace-plan':
+      return v['project'] is Map && v['repositories'] is List;
     case 'problem-frame':
       final a = v['restated'], b = v['alternative'];
       return a is Map &&
@@ -127,6 +153,9 @@ List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
       'problem-frame',
       'spec-draft',
       'rail-launch',
+      'intent-draft',
+      'flow-offer',
+      'workspace-plan',
     ].contains(tag);
     final generic = ['', 'json', 'jsonc', 'JSON'].contains(tag);
     dynamic decoded;
@@ -149,7 +178,7 @@ List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
     final likely =
         marker == '```' &&
         generic &&
-        RegExp(r'"(restated|acceptanceCriteria|ticketIds)"\s*:').hasMatch(body);
+        RegExp(r'"(restated|readings|acceptanceCriteria|ticketIds|idea)"\s*:').hasMatch(body);
     if (kind != null || (!closed && live && likely)) {
       flush();
       if (!closed && live) {

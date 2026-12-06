@@ -3,6 +3,8 @@ import 'mission_attachments.dart';
 import 'mission_images.dart';
 import 'mission_actions.dart';
 import 'pending_cards.dart';
+import '../deliveries/decision_flow.dart';
+import '../../data/mcp_client.dart';
 import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
 import 'mission_rail_card.dart';
@@ -74,6 +76,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   List<MissionProcess> _processes = [];
   MissionSnapshot? _snapshot;
   String? _selected, _error, _tool;
+
+  /// Desktop's cards in this mission that wait for a decision, by card id
+  /// (`<messageId>:<kind>:<index>`): their buttons show on the card itself.
+  Map<String, PendingCard> _pending = const {};
+  String? _deciding;
 
   /// Live reply text received as `agent_stream` deltas since the last snapshot
   /// (shown after the snapshot's own `streamingText`), and the deltas received
@@ -266,6 +273,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             : '';
         if (snapshot?.running != true) _tool = null;
       });
+      unawaited(_loadPending());
     } catch (error) {
       if (!mounted || current != _epoch || version != _snapshotVersion) return;
       if (error is MissionRequestException && error.revokesAccess) {
@@ -374,11 +382,87 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     }
   }
 
-  Future<void> _send() async {
+  /// Re-reads which cards of the open mission wait for the person (Desktop's
+  /// MCP `get`, the same list an MCP client decides from).
+  Future<void> _loadPending() async {
     final cid = _selected;
-    final attachments = [...?_attachments[cid]];
+    final client = ref.read(mcpClientProvider);
+    if (cid == null || client == null || !(_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)) {
+      if (_pending.isNotEmpty && mounted) setState(() => _pending = const {});
+      return;
+    }
+    final env = await client.call('specrails_missions', {'action': 'get', 'ref': 'mission:$cid', 'fields': ['cards']});
+    if (!mounted || cid != _selected || !env.ok) return;
+    final raw = env.data['pendingCards'] is List ? env.data['pendingCards'] as List : const [];
+    setState(() => _pending = {
+      for (final c in raw)
+        if (PendingCard.fromJson(c) case final card? when decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty) card.id: card,
+    });
+  }
+
+  /// The buttons of the card [kind] in message [messageId], when it waits.
+  List<CardAction> _cardActions(String messageId, String kind, int index) {
+    final card = _pending['$messageId:$kind:$index'];
+    if (card == null) return const [];
+    return [
+      for (final (i, decision) in card.decisions.where((d) => d != 'dismiss').indexed)
+        CardAction(
+          context.tr(cardDecisionLabel(card.kind, decision)),
+          _canControl && _deciding == null ? () => _decideCard(card, decision) : null,
+          primary: i == 0,
+        ),
+    ];
+  }
+
+  /// Decides a card through Desktop's MCP (its policies, costs and
+  /// confirmations); the reply then arrives in the chat like any other.
+  Future<void> _decideCard(PendingCard card, String decision) async {
+    setState(() => _deciding = card.id);
+    try {
+      final env = await runMcpOffer(
+        context,
+        ref,
+        McpOffer(
+          id: 'card_decide.$decision',
+          label: context.tr(cardDecisionLabel(card.kind, decision)),
+          tool: 'specrails_missions',
+          // Do not wait for the agent's answer: it streams into the chat.
+          args: {'action': 'card_decide', 'ref': 'mission:$_selected', 'cardId': card.id, 'decision': decision, 'options': {'waitMs': 0}},
+        ),
+        quiet: true,
+      );
+      if (env?.ok == true && mounted) setState(() => _pending = {..._pending}..remove(card.id));
+      await _refresh();
+    } finally {
+      if (mounted) setState(() => _deciding = null);
+    }
+  }
+
+  /// Cards Desktop attaches to a message without a block in its text (a spec
+  /// just created, a PR whose CI failed…): their decisions under the message.
+  List<Widget> _detachedCards(MissionMessage message) {
+    final shown = parseMissionProtocol(message.content).map((p) => p.kind).toSet();
+    return [
+      for (final card in _pending.values)
+        if (card.id.startsWith('${message.id}:') && !shown.contains(card.kind))
+          MissionCard(
+            key: ValueKey('detached-${card.id}'),
+            part: MissionPart(card.kind),
+            title: cardKindTitle(card.kind),
+            actions: _cardActions(message.id, card.kind, int.tryParse(card.id.split(':').last) ?? 0),
+          ),
+    ];
+  }
+
+  /// Sends a tapped option (or reading) as the person's reply; a draft in
+  /// the composer stays untouched.
+  Future<void> _sendChoice(String choice) => _send(choice: choice);
+
+  Future<void> _send({String? choice}) async {
+    final cid = _selected;
+    final attachments = choice != null ? <PendingAttachment>[] : [...?_attachments[cid]];
     // A message with only attachments names them (Desktop needs some text).
-    final typed = _draft.text.trim();
+    final typed = choice?.trim() ?? _draft.text.trim();
     final text = typed.isNotEmpty ? typed : attachments.map((a) => '📎 ${a.name}').join('\n');
     if (cid == null || text.isEmpty || !_canControl) return;
     // A timeout is ambiguous. Keep the same key when retrying identical text so
@@ -407,6 +491,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         attachmentIds: [for (final a in attachments) a.id],
       );
       _attempts.remove(cid);
+      if (choice != null) return;
       _attachments.remove(cid);
       _drafts.remove(cid);
       if (mounted && _selected == cid && _draft.text.trim() == text) {
@@ -980,6 +1065,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         ),
         if (_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)
           PendingCardsPanel(
+            // Card decisions sit on the cards in the chat; this keeps the mission's own next steps.
+            showCards: false,
             missionId: _selected!,
             revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
             enabled: _canControl,
@@ -1132,6 +1219,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             alignEnd: message.role == 'user',
             load: _imageLoader(_repo!, _selected!),
           ),
+        ..._detachedCards(message),
         if (message.role == 'user')
           Padding(
             padding: const EdgeInsets.only(right: 8, bottom: 12),
@@ -1204,17 +1292,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
               )
             : MissionCard(
                 part: part,
-                onChoose: actionable && _canControl && !live
-                    ? (choice) {
-                        _draft.text = _draft.text.trim().isEmpty
-                            ? choice
-                            : '${_draft.text}\n$choice';
-                        _draft.selection = TextSelection.collapsed(
-                          offset: _draft.text.length,
-                        );
-                        setState(() {});
-                      }
-                    : null,
+                actions: live || message == null ? const [] : _cardActions(message.id, part.kind, 0),
+                onChoose: actionable && _canControl && !live ? _sendChoice : null,
                 onReview: part.kind == 'delivery' &&
                         part.data['prDeliveryId'] is String &&
                         (_capabilities?.canMcp('specrails_deliveries', 'get') ?? false)
@@ -1228,20 +1307,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       )
                     : null,
               ),
-        onChoose: actionable && _canControl && !_acting
-            ? (choice) {
-                // Put the choice in the composer for review; never send or erase a draft implicitly.
-                if (_draft.text.trim().isNotEmpty) {
-                  _draft.text = '${_draft.text}\n$choice';
-                } else {
-                  _draft.text = choice;
-                }
-                _draft.selection = TextSelection.collapsed(
-                  offset: _draft.text.length,
-                );
-                setState(() {});
-              }
-            : null,
+        showOptions: actionable && !live,
+        // A quick reply, as in any chat: the choice is sent as the person's answer.
+        onChoose: actionable && _canControl && !_acting ? _sendChoice : null,
       ),
     ),
   );
