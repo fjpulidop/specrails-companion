@@ -179,3 +179,16 @@ List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
   flush();
   return parts;
 }
+
+/// The live text to show after a fresh snapshot: [sinceRequest] holds the
+/// stream deltas received while the snapshot was being fetched; any prefix of
+/// it that [snapshotText] already ends with is dropped, so a delta is never
+/// shown twice and one emitted after the snapshot is never lost.
+String liveTextAfterSnapshot(String snapshotText, String sinceRequest) {
+  for (var k = sinceRequest.length; k > 0; k--) {
+    if (snapshotText.endsWith(sinceRequest.substring(0, k))) {
+      return sinceRequest.substring(k);
+    }
+  }
+  return sinceRequest;
+}

@@ -53,6 +53,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   List<MissionProcess> _processes = [];
   MissionSnapshot? _snapshot;
   String? _selected, _error, _tool;
+
+  /// Live reply text received as `agent_stream` deltas since the last snapshot
+  /// (shown after the snapshot's own `streamingText`), and the deltas received
+  /// since the current snapshot request started (merged by overlap when it lands).
+  String _liveDelta = '', _sinceRequest = '';
+  bool _requesting = false;
+  Timer? _resyncTimer;
   String? _forwardMission;
   final _attempts = <String, ({String id, String text, String mode})>{};
   bool _loading = true, _acting = false;
@@ -112,6 +119,22 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           event['tool'] is String &&
           mounted) {
         setState(() => _tool = event['tool'] as String);
+      }
+      // Token stream: append the delta in place instead of re-reading the
+      // whole snapshot. A slow resync keeps it honest if a frame was lost.
+      final delta = event['delta'];
+      if (event['event'] == 'agent_stream' && delta is String) {
+        if (event['conversationId'] == _selected && delta.isNotEmpty && mounted) {
+          setState(() {
+            _liveDelta += delta;
+            if (_requesting) _sinceRequest += delta;
+          });
+          _resyncTimer ??= Timer(const Duration(seconds: 8), () {
+            _resyncTimer = null;
+            if (mounted) _refresh();
+          });
+        }
+        return;
       }
       _refreshTimer ??= Timer(const Duration(milliseconds: 500), () {
         _refreshTimer = null;
@@ -176,6 +199,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     final current = epoch ?? _epoch,
         version = ++_snapshotVersion,
         selected = _selected;
+    _requesting = true;
+    _sinceRequest = '';
     try {
       final missions = await repository.missions(widget.projectId);
       MissionSnapshot? snapshot;
@@ -205,6 +230,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         _snapshot = snapshot;
         _processes = processes;
         _error = processError;
+        // Deltas that arrived while the request was out may already be in the
+        // snapshot; keep only what it does not end with.
+        _liveDelta = snapshot?.running == true
+            ? liveTextAfterSnapshot(snapshot!.streamingText, _sinceRequest)
+            : '';
         if (snapshot?.running != true) _tool = null;
       });
     } catch (error) {
@@ -214,6 +244,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         return;
       }
       setState(() => _error = '$error');
+    } finally {
+      if (version == _snapshotVersion) _requesting = false;
     }
   }
 
@@ -248,6 +280,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       _processes = [];
       _tool = null;
       _error = null;
+      _liveDelta = '';
+      _sinceRequest = '';
     });
     _refresh();
   }
@@ -374,6 +408,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     _messages?.cancel();
     _link?.cancel();
     _refreshTimer?.cancel();
+    _resyncTimer?.cancel();
     _conversationScroll.dispose();
     _draft.dispose();
     super.dispose();
@@ -682,16 +717,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                     style: TextStyle(color: context.colors.textMuted),
                   ),
                 ...snapshot.messages.map(_message),
-                if (snapshot.running)
+                if (snapshot.running || _liveDelta.isNotEmpty)
                   _bubble(
-                    snapshot.streamingText.isEmpty
+                    snapshot.streamingText.isEmpty && _liveDelta.isEmpty
                         ? (_tool == null
                               ? context.tr('Working on the mission…')
                               : context.trf('Using {tool}…', {'tool': _tool}))
-                        : snapshot.streamingText,
+                        : snapshot.streamingText + _liveDelta,
                     live: true,
                   ),
-                if (snapshot.messages.isEmpty && !snapshot.running)
+                if (snapshot.messages.isEmpty && !snapshot.running && _liveDelta.isEmpty)
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
                     child: AppText(

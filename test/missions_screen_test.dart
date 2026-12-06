@@ -12,6 +12,7 @@ import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'connection_manager_test.dart' show FakeTransport;
 import 'package:specrails_companion/features/missions/missions_screen.dart';
+import 'package:specrails_companion/features/missions/mission_protocol.dart';
 
 class _Repository extends MissionRepository {
   _Repository() : super(RpcChannel((_) {}));
@@ -77,9 +78,11 @@ class _Repository extends MissionRepository {
     return value(cid);
   }
 
+  String streamingText = '';
   MissionSnapshot value(String cid) => MissionSnapshot(
     mission: Mission(id: cid, title: 'Mission ${cid.toUpperCase()}'),
     running: true,
+    streamingText: streamingText,
     messages: [
       if (longTranscript)
         ...List.generate(
@@ -457,6 +460,70 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'the reply streams in from agent_stream deltas without re-reading the snapshot, never doubled',
+    (tester) async {
+      await size(tester, const Size(1280, 900));
+      final repository = _Repository(),
+          manager = ConnectionManager(),
+          transport = FakeTransport();
+      manager.adopt(transport);
+      addTearDown(manager.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            missionRepositoryProvider.overrideWithValue(repository),
+            connectionManagerProvider.overrideWithValue(manager),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: const Scaffold(
+              body: MissionsScreen(projectId: 'p', projectName: 'Checkout'),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Mission A'));
+      await settle(tester);
+      final calls = repository.snapshotCalls;
+      Map<String, dynamic> delta(String text, {String cid = 'a'}) => {
+        'type': 'mission.updated',
+        'projectId': 'p',
+        'conversationId': cid,
+        'event': 'agent_stream',
+        'delta': text,
+      };
+      transport.emit(delta('Checking the '));
+      transport.emit(delta('cart totals'));
+      transport.emit(delta('IGNORED', cid: 'b'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('Checking the cart totals'), findsOneWidget);
+      expect(find.textContaining('IGNORED'), findsNothing);
+      expect(repository.snapshotCalls, calls, reason: 'deltas never trigger a full re-read');
+
+      // A snapshot that already holds the streamed text replaces it, once.
+      repository.streamingText = 'Checking the cart totals';
+      transport.emit({'type': 'mission.updated', 'projectId': 'p', 'conversationId': 'a', 'event': 'agent_tool', 'tool': 'Read'});
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(repository.snapshotCalls, greaterThan(calls));
+      expect(find.textContaining('cart totals cart totals'), findsNothing);
+      expect(find.textContaining('Checking the cart totals'), findsOneWidget);
+      // The slow resync timer is still armed; let it fire before teardown.
+      await tester.pump(const Duration(seconds: 9));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  test('live text after a snapshot keeps only what the snapshot lacks', () {
+    expect(liveTextAfterSnapshot('Hello wor', 'world'), 'ld');
+    expect(liveTextAfterSnapshot('Hello world', 'world'), '');
+    expect(liveTextAfterSnapshot('Hello', ' there'), ' there');
+    expect(liveTextAfterSnapshot('', 'abc'), 'abc');
+    expect(liveTextAfterSnapshot('abc', ''), '');
+  });
   testWidgets('demo renders real phone mission view without enabling control', (
     tester,
   ) async {
