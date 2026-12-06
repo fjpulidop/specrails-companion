@@ -1,3 +1,4 @@
+import '../../core/desktop_connection.dart';
 import 'package:flutter/services.dart';
 import '../../data/mission_providers.dart';
 import '../missions/all_missions_screen.dart';
@@ -69,6 +70,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ref.read(inboxFocusProvider.notifier).focus(id);
   }
 
+  Future<void> _switchDesktop(BuildContext context) async {
+    final desktops = ref.read(pairedDesktopsProvider).value ?? const [];
+    final active = ref.read(desktopProvider);
+    final picked = await showModalBottomSheet<DesktopConnection>(
+      context: context,
+      backgroundColor: context.colors.surface,
+      builder: (ctx) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          for (final d in desktops)
+            ListTile(
+              leading: Icon(d.hubInstanceId == active?.hubInstanceId ? Icons.radio_button_checked : Icons.radio_button_off),
+              title: Text(d.hubName),
+              onTap: () => Navigator.pop(ctx, d),
+            ),
+        ]),
+      ),
+    );
+    if (picked != null) await ref.read(desktopProvider.notifier).switchTo(picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tab = ref.watch(homeTabProvider);
@@ -96,13 +117,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     };
     return CallbackShortcuts(bindings: keys, child: Focus(autofocus: true, child: Scaffold(
       appBar: AppBar(
-        title: Text(
-          shown == 1
-              ? context.tr('Inbox')
-              : shown == 2
-              ? context.tr('Missions')
-              : demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? 'Specrails Desktop'),
-        ),
+        title: shown == 0 && !demo && (ref.watch(pairedDesktopsProvider).value?.length ?? 0) > 1
+            // Several Desktops paired: the title switches between them.
+            ? InkWell(
+                key: const ValueKey('desktop-switcher'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _switchDesktop(context),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(child: Text(desktop?.hubName ?? 'Specrails Desktop', overflow: TextOverflow.ellipsis)),
+                  const Icon(Icons.arrow_drop_down),
+                ]),
+              )
+            : Text(
+                shown == 1
+                    ? context.tr('Inbox')
+                    : shown == 2
+                    ? context.tr('Missions')
+                    : demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? 'Specrails Desktop'),
+              ),
         actions: [
           const LinkPill(),
           const ThemeToggle(),

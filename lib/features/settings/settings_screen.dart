@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
 import '../../data/providers.dart';
 import '../welcome/welcome_flow.dart';
+import '../pairing/pairing_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -33,6 +34,37 @@ class SettingsScreen extends ConsumerWidget {
           _row(context, 'Name', demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? '—')),
           _row(context, 'Instance', demo ? '—' : _short(desktop?.hubInstanceId)),
           _row(context, 'Device id', demo ? '—' : _short(desktop?.deviceId)),
+          if (!demo) ...[
+            _section(context, 'Paired Desktops'),
+            ...?ref.watch(pairedDesktopsProvider).value?.map((d) {
+              final active = d.hubInstanceId == desktop?.hubInstanceId;
+              return ListTile(
+                key: ValueKey('paired-${d.hubInstanceId}'),
+                leading: Icon(active ? Icons.radio_button_checked : Icons.radio_button_off, color: active ? context.colors.primary : context.colors.textMuted),
+                title: Text(d.hubName),
+                subtitle: AppText(active ? 'In use' : 'Tap to switch to it'),
+                onTap: active
+                    ? null
+                    : () async {
+                        await ref.read(desktopProvider.notifier).switchTo(d);
+                        if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+                      },
+                trailing: active
+                    ? null
+                    : IconButton(
+                        tooltip: context.tr('Forget this Desktop'),
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => ref.read(desktopProvider.notifier).forget(d),
+                      ),
+              );
+            }),
+            ListTile(
+              key: const ValueKey('pair-another'),
+              leading: const Icon(Icons.add_link),
+              title: const AppText('Pair another Desktop'),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PairingScreen(canGoBack: true))),
+            ),
+          ],
           const SizedBox(height: 24),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

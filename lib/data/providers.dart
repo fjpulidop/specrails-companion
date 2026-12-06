@@ -52,12 +52,34 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
     state = conn;
   }
 
+  /// Forgets the active Desktop. Another paired Desktop, if any, becomes active.
   Future<void> unpair() async {
     ref.read(reconnectControllerProvider)?.suspend();
     ref.read(desktopSessionProvider).reset();
     await ref.read(desktopSessionProvider).rpc.clearCache();
+    final current = state;
+    if (current != null) await _store.remove(current.hubInstanceId);
     await _store.clear();
     state = null;
+    final others = await _store.loadAll();
+    ref.invalidate(pairedDesktopsProvider);
+    if (others.isNotEmpty) await switchTo(others.first);
+  }
+
+  /// Makes another paired Desktop the active one: the live link restarts and
+  /// reconnects to it (no new QR: its stored device token re-authorizes).
+  Future<void> switchTo(DesktopConnection conn) async {
+    if (state?.hubInstanceId == conn.hubInstanceId) return;
+    await setConnection(conn);
+    ref.invalidate(pairedDesktopsProvider);
+    await tryReconnect();
+  }
+
+  /// Forgets a Desktop that is not the active one.
+  Future<void> forget(DesktopConnection conn) async {
+    if (state?.hubInstanceId == conn.hubInstanceId) return unpair();
+    await _store.remove(conn.hubInstanceId);
+    ref.invalidate(pairedDesktopsProvider);
   }
 
   Future<void> _clearForIdentity(DesktopConnection conn) async {
@@ -81,6 +103,17 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
 final desktopProvider = NotifierProvider<DesktopNotifier, DesktopConnection?>(
   DesktopNotifier.new,
 );
+
+/// Every Desktop this phone is paired with (the active one first).
+final pairedDesktopsProvider = FutureProvider<List<DesktopConnection>>((ref) async {
+  ref.watch(desktopProvider);
+  final all = await DesktopConnectionStore().loadAll();
+  final active = ref.read(desktopProvider);
+  return [
+    ...all.where((c) => c.hubInstanceId == active?.hubInstanceId),
+    ...all.where((c) => c.hubInstanceId != active?.hubInstanceId),
+  ];
+});
 
 /// Rebuilt when pairing identity changes; disposal cancels the old handshake.
 final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
