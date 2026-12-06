@@ -25,7 +25,7 @@ Map<String, dynamic> _offer(String decision, String label, {String tier = 'destr
 class _FakeMcp extends McpClient {
   _FakeMcp() : super(RpcChannel((_) {}), language: () => 'en');
   final calls = <Map<String, dynamic>>[];
-  bool tierOff = false;
+  bool tierOff = false, merged = false;
   int files = 2;
 
   @override
@@ -54,6 +54,7 @@ class _FakeMcp extends McpClient {
           },
         });
       }
+      merged = true;
       return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': 'Merged #7.', 'data': {}, 'state': {'label': 'Integrated', 'offers': []}});
     }
     final fields = args['fields'] is List ? args['fields'] as List : const [];
@@ -67,8 +68,10 @@ class _FakeMcp extends McpClient {
           'changes': {
             'totals': {'files': files, 'additions': 3, 'deletions': 1},
             'files': [
-              {'path': 'src/totals.ts', 'status': 'modified', 'add': 2, 'del': 1},
-              {'path': 'src/tax.ts', 'status': 'added', 'add': 1, 'del': 0},
+              if (!merged) ...[
+                {'path': 'src/totals.ts', 'status': 'modified', 'add': 2, 'del': 1},
+                {'path': 'src/tax.ts', 'status': 'added', 'add': 1, 'del': 0},
+              ],
             ],
           },
         if (fields.contains('ci')) 'ci': {'fixAvailable': true, 'prs': [{'prNumber': 4, 'state': 'red', 'failing': ['unit-tests'], 'total': 3}]},
@@ -174,6 +177,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('file-src/tax.ts')));
     await tester.pumpAndSettle();
     expect(mcp.calls.last, containsPair('path', 'src/tax.ts'));
+    // Once decided, the delivery changes nothing any more: no stale diff stays open.
+    await tester.tap(find.byKey(const ValueKey('offer-decide.merge_local')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('file-diff')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

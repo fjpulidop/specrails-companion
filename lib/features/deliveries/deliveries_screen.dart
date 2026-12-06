@@ -171,6 +171,8 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
       _files = _changes!.files;
       _ci = [for (final p in (ci['prs'] is List ? ci['prs'] as List : const [])) ?PrCi.fromJson(p)];
       _ciFixAvailable = ci['fixAvailable'] == true;
+      // Keep the open file only while the delivery still changes it.
+      if (_openPath != null && !_files.any((f) => f.path == _openPath)) _openPath = null;
       if (_openPath == null && _files.isNotEmpty && MediaQuery.sizeOf(context).width >= deliverySplitWidth) _openPath = _files.first.path;
     });
   }
