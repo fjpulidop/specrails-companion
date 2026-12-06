@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/notifications.dart';
 import 'connection_manager.dart';
+import 'desktop_repository.dart';
 import 'inbox_models.dart';
 import 'providers.dart';
 
@@ -116,9 +117,15 @@ final inboxAnnouncerProvider = Provider<void Function(InboxItem item)>(
 
 final inboxProvider = NotifierProvider<InboxController, InboxState>(InboxController.new);
 
-/// Per-device snooze (local only, never sent to Desktop): `id|version` -> epoch ms
-/// until which the row stays hidden. A changed version brings the row back.
+/// Snooze and Done, shared with Desktop and MCP through `/v1/inbox/dismissals`
+/// (Desktop then leaves the row out of `GET /v1/inbox` on every surface).
+///
+/// The local map (`id|version` -> epoch ms) hides the row at once and keeps it
+/// hidden while the request is on the wire, offline, or against an older
+/// Desktop without the route. A changed version brings the row back either way.
 class InboxSnoozeController extends Notifier<Map<String, int>> {
+  /// A Done row stays hidden locally for this long; Desktop owns it after that.
+  static const doneHoldMs = 30 * 24 * 60 * 60 * 1000;
   static const prefsKey = 'inbox:snoozed';
   Timer? _expiry;
 
@@ -165,17 +172,45 @@ class InboxSnoozeController extends Notifier<Map<String, int>> {
     });
   }
 
-  void snooze(InboxItem item, DateTime until) {
-    state = {...state, snoozeKey(item): until.millisecondsSinceEpoch};
+  /// Hides [item] until [until] here and on Desktop. Resolves to whether
+  /// Desktop recorded it (false keeps the snooze on this device only).
+  Future<bool> snooze(InboxItem item, DateTime until) {
+    _hide(item, until.millisecondsSinceEpoch);
+    return _remote((repo) => repo.dismissInboxItem(item, until: until));
+  }
+
+  /// Marks [item] done here and on Desktop: it stays hidden until its state changes.
+  Future<bool> done(InboxItem item) {
+    _hide(item, DateTime.now().millisecondsSinceEpoch + doneHoldMs);
+    return _remote((repo) => repo.dismissInboxItem(item));
+  }
+
+  /// Undo of [snooze] / [done]: the row comes back here and on Desktop.
+  Future<bool> unsnooze(InboxItem item) {
+    if (state.containsKey(snoozeKey(item))) {
+      state = {...state}..remove(snoozeKey(item));
+      _save();
+      _schedule();
+    }
+    return _remote((repo) => repo.restoreInboxItem(item.id));
+  }
+
+  void _hide(InboxItem item, int untilMs) {
+    state = {...state, snoozeKey(item): untilMs};
     _save();
     _schedule();
   }
 
-  void unsnooze(InboxItem item) {
-    if (!state.containsKey(snoozeKey(item))) return;
-    state = {...state}..remove(snoozeKey(item));
-    _save();
-    _schedule();
+  Future<bool> _remote(Future<bool> Function(DesktopRepository repo) call) async {
+    final repo = ref.read(repoProvider);
+    if (repo == null) return false;
+    try {
+      final ok = await call(repo);
+      if (ok) ref.read(inboxProvider.notifier).refresh().ignore();
+      return ok;
+    } catch (_) {
+      return false;
+    }
   }
 }
 

@@ -130,10 +130,16 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     }
   }
 
-  void _snooze(InboxItem item, DateTime until, String label) {
+  /// Snooze ([until]) or Done (null): hidden here at once, and on Desktop and
+  /// MCP once Desktop records it.
+  void _snooze(InboxItem item, DateTime? until, String label) {
     final snooze = ref.read(inboxSnoozeProvider.notifier);
-    snooze.snooze(item, until);
-    _toast(label, action: SnackBarAction(label: context.tr('Undo'), onPressed: () => snooze.unsnooze(item)));
+    if (until == null) {
+      snooze.done(item).ignore();
+    } else {
+      snooze.snooze(item, until).ignore();
+    }
+    _toast(label, action: SnackBarAction(label: context.tr('Undo'), onPressed: () => snooze.unsnooze(item).ignore()));
   }
 
   @override
@@ -235,7 +241,8 @@ class InboxRow extends StatelessWidget {
   final bool busy;
   final bool highlighted;
   final void Function(InboxAction action) onAction;
-  final void Function(DateTime until, String label) onSnooze;
+  /// [until] null marks the row Done.
+  final void Function(DateTime? until, String label) onSnooze;
   const InboxRow({
     super.key,
     required this.item,
@@ -321,13 +328,16 @@ class InboxRow extends StatelessWidget {
               final now = DateTime.now();
               if (v == 0) {
                 onSnooze(now.add(const Duration(hours: 1)), context.tr('Snoozed for 1 hour'));
-              } else {
+              } else if (v == 1) {
                 onSnooze(tomorrowMorning(now), context.tr('Snoozed until tomorrow'));
+              } else {
+                onSnooze(null, context.tr('Marked as done'));
               }
             },
             itemBuilder: (_) => [
               PopupMenuItem(value: 0, child: AppText('Snooze for 1 hour')),
               PopupMenuItem(value: 1, child: AppText('Snooze until tomorrow')),
+              PopupMenuItem(value: 2, child: AppText('Mark as done')),
             ],
           ),
         ],

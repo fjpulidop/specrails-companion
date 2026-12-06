@@ -115,7 +115,7 @@ class DesktopRepository {
     return r.ok ? extractList(r.json, 'loops') : const [];
   }
 
-  /// The built-in "factory" loops (e.g. Implement, Freestyle, Quick SDD).
+  /// The built-in "factory" loops (Implement; older desktops also list retired ones).
   /// Desktop edits built-ins in place; the phone only lists and launches them.
   Future<List<Map<String, dynamic>>> factoryLoops() async {
     final r = await _rpc.getJson('$_b/loops/factory');
@@ -172,7 +172,7 @@ class DesktopRepository {
     final body = <String, dynamic>{'mode': mode};
     if (profileName != null) body['profileName'] = profileName;
     if (aiEngine != null) body['aiEngine'] = aiEngine;
-    if (model != null) body['model'] = model; // optional Freestyle model, validated against the rail engine
+    if (model != null) body['model'] = model; // optional per-launch model, validated against the rail engine
     if (loopId != null) body['loopId'] = loopId;
     if (reasoningEffort != null) body['reasoning_effort'] = reasoningEffort;
     final r = await _rpc.postJson('${_p(pid)}/rails/$railIndex/launch', body);
@@ -346,6 +346,23 @@ class DesktopRepository {
 
   Future<InboxOutcome> createDraftPr(String pid, String prDeliveryId) async =>
       _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/create-pr', {'prDeliveryId': prDeliveryId, 'expectedDecision': 'on_review'}));
+
+  /// Snooze ([until]) or mark Done (no [until]) a row on Desktop, at the
+  /// version the person saw. Shared with Desktop and MCP: Desktop hides it from
+  /// every surface, and a new version brings it back. False when Desktop
+  /// refused or could not be reached (an older Desktop has no such route).
+  Future<bool> dismissInboxItem(InboxItem item, {DateTime? until}) async {
+    final r = await _rpc.postJson('$_b/inbox/dismissals', {
+      'itemId': item.id,
+      'version': item.version,
+      if (until != null) 'until': until.toUtc().toIso8601String(),
+    });
+    return r.ok;
+  }
+
+  /// Bring a snoozed or done row back everywhere.
+  Future<bool> restoreInboxItem(String itemId) async =>
+      (await _rpc.deleteJson('$_b/inbox/dismissals/${Uri.encodeComponent(itemId)}')).ok;
 
   static const _staleCodes = {
     'no_pending_question',

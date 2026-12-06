@@ -158,7 +158,6 @@ class DemoRepository implements DesktopRepository {
   @override
   Future<List<Map<String, dynamic>>> factoryLoops() async => [
         {'id': 'factory:implement', 'name': 'Implement', 'mode': 'implement'},
-        {'id': 'factory:freestyle', 'name': 'Freestyle', 'mode': 'freestyle'},
       ];
 
   @override
@@ -405,6 +404,12 @@ class DemoRepository implements DesktopRepository {
 
   @override
   Future<String?> inboxQuestion(String pid, String runId) async => 'Should the toggle also follow the system theme by default?';
+
+  @override
+  Future<bool> dismissInboxItem(InboxItem item, {DateTime? until}) async => true;
+
+  @override
+  Future<bool> restoreInboxItem(String itemId) async => true;
 
   @override
   Future<InboxOutcome> answerQuestion(String pid, String runId, String answer) async => const InboxFailed(_demoNotice);

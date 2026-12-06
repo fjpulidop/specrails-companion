@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// Thin wrapper over flutter_local_notifications. iOS/macOS get a permission
-/// request on init; Android uses a default channel. Everything is best-effort —
+/// Thin wrapper over flutter_local_notifications. iOS/macOS and Android 13+
+/// get a permission request on init (Android 13+ silently drops every
+/// notification without POST_NOTIFICATIONS); older Android needs none. Everything is best-effort —
 /// a platform that denies or lacks support degrades to a silent no-op (the live
 /// in-app updates still work). This is the honest 100%-local notification story:
 /// reliable on Android via a foreground link, foreground-only on iOS.
@@ -43,6 +44,11 @@ class NotificationService {
         },
       );
       _ready = true;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        await _plugin
+            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+            ?.requestNotificationsPermission();
+      }
     } catch (e) {
       if (kDebugMode) debugPrint('[notifications] init failed (non-fatal): $e');
       _ready = false;

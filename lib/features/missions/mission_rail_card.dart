@@ -572,7 +572,6 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
               {
                 for (final m in [
                   'implement',
-                  'freestyle',
                   'loop',
                 ])
                   m: m,

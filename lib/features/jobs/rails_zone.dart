@@ -333,13 +333,14 @@ class _RailDetailSheet extends ConsumerWidget {
 /// Built-in launch modes offered by the rail picker: `(mode, label, subtitle)`.
 /// `label` is the product mode name (not translated); `subtitle` is a
 /// translations.dart key rendered through [AppText].
-/// Values must match Desktop's rails-router `VALID_MODES` exactly
-/// (`implement` | `freestyle` | `loop`); anything else is answered with a 400.
-/// Batch Implement was removed (Implement runs every spec on the rail) and
-/// Ultracode was renamed Freestyle in Desktop.
+/// Values must match Desktop's rails-router `VALID_MODES` (`implement` |
+/// `loop`); anything else is answered with a 400. Implement is the only
+/// built-in workflow: Batch was folded into it, and Freestyle (formerly
+/// Ultracode) became a gallery loop. Desktop refuses a `freestyle` launch with
+/// `400 builtin_loop_retired`; a gallery copy added on Desktop is listed below
+/// with the other loops and launches by its `loopId`.
 const kBuiltInRailLaunchModes = <(String, String, String)>[
   ('implement', 'Implement', 'Plan, implement, review and verify every spec on the rail'),
-  ('freestyle', 'Freestyle', 'Autonomous coding agent, no pipeline — then verify and refine until green'),
 ];
 
 /// Pick a launch target (a built-in mode or a custom Loop) and launch a rail.
@@ -390,8 +391,6 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     loopId = picked.substring(5);
     mode = 'implement'; // the server routes by loopId; mode is just the legacy default
   }
-  // Freestyle sends no per-launch model: Desktop validates any model against
-  // the rail's engine (Claude, Kimi, local…), so the engine's default applies.
   final result = await ref.read(repoProvider)?.launchRail(projectId, railIndex, mode: mode, loopId: loopId);
   final ok = result?.ok ?? false;
   if (context.mounted) {

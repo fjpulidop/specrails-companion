@@ -97,6 +97,21 @@ class FakeInboxRepo extends DesktopRepository {
     calls.add('create-pr $pid $prDeliveryId');
     return _next();
   }
+
+  /// Whether Desktop records a snooze / done (false: an older Desktop).
+  bool dismissalsSupported = true;
+
+  @override
+  Future<bool> dismissInboxItem(InboxItem item, {DateTime? until}) async {
+    calls.add(until == null ? 'done ${item.id} ${item.version}' : 'snooze ${item.id} ${item.version}');
+    return dismissalsSupported;
+  }
+
+  @override
+  Future<bool> restoreInboxItem(String itemId) async {
+    calls.add('restore $itemId');
+    return dismissalsSupported;
+  }
 }
 
 /// A MaterialApp in [language] wrapping [home], with the inbox repository wired in.

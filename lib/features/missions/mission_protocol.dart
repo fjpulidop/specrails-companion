@@ -71,7 +71,9 @@ bool _valid(String kind, Map<String, dynamic> v) {
             'batch',
             'batch-implement',
             'batch_implement',
+            // Freestyle is a gallery loop now; older messages fold to Implement.
             'freestyle',
+            'ultracode',
             'loop',
           ].contains(v['mode']);
     default:
@@ -81,15 +83,13 @@ bool _valid(String kind, Map<String, dynamic> v) {
 
 /// Normalizes a rail-launch `mode` from a mission message. The Batch mode was
 /// removed (Implement runs every spec on the rail in one run), so its legacy
-/// spellings map to `implement`; Ultracode was renamed Freestyle, so its legacy
-/// spelling maps to `freestyle`; unknown values fall back to `implement`.
+/// spellings map to `implement`. Freestyle (formerly Ultracode) is no longer a
+/// built-in mode — Desktop refuses it and folds a stored one to Implement — so
+/// both spellings map to `implement` too; the person can still pick a loop.
+/// Unknown values fall back to `implement`.
 String normalizeRailLaunchMode(Object? mode) {
   final value = (mode is String ? mode : '').trim().replaceAll('_', '-');
-  if (value == 'batch' || value == 'batch-implement') return 'implement';
-  if (value == 'ultracode') return 'freestyle';
-  return const ['implement', 'freestyle', 'loop'].contains(value)
-      ? value
-      : 'implement';
+  return const ['implement', 'loop'].contains(value) ? value : 'implement';
 }
 
 /// Fences are scanned as Markdown blocks, so quoted/long code examples are not

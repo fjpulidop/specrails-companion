@@ -259,7 +259,7 @@ void main() {
     expect(find.byKey(const ValueKey('inbox-empty')), findsOneWidget);
   });
 
-  testWidgets('Snooze hides the row locally with an Undo that brings it back', (tester) async {
+  testWidgets('Snooze hides the row at once, records it on Desktop, and Undo restores it there', (tester) async {
     final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1'), inboxItem('p1:question:r2', title: 'Other')];
     final container = await pumpInbox(tester, repo);
     await tester.tap(find.byKey(const ValueKey('inbox-more-p1:question:r1')));
@@ -269,11 +269,37 @@ void main() {
     expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsNothing);
     expect(find.byKey(const ValueKey('inbox-row-p1:question:r2')), findsOneWidget);
     expect(container.read(inboxCountProvider), 1);
-    expect(repo.calls.where((c) => c.startsWith('answer')), isEmpty, reason: 'snooze never reaches Desktop');
+    expect(repo.calls.where((c) => c.startsWith('answer')), isEmpty, reason: 'snooze is not a decision');
+    expect(repo.calls, contains('snooze p1:question:r1 v1'), reason: 'shared with Desktop and MCP');
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsOneWidget);
     expect(container.read(inboxCountProvider), 2);
+    expect(repo.calls, contains('restore p1:question:r1'));
+  });
+
+  testWidgets('Mark as done hides the row and records Done on Desktop', (tester) async {
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1'), inboxItem('p1:question:r2', title: 'Other')];
+    final container = await pumpInbox(tester, repo);
+    await tester.tap(find.byKey(const ValueKey('inbox-more-p1:question:r1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark as done'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsNothing);
+    expect(container.read(inboxCountProvider), 1);
+    expect(repo.calls, contains('done p1:question:r1 v1'));
+    expect(find.text('Marked as done'), findsOneWidget);
+  });
+
+  testWidgets('against a Desktop without shared dismissals the snooze still holds on the phone', (tester) async {
+    final repo = FakeInboxRepo()
+      ..items = [inboxItem('p1:question:r1')]
+      ..dismissalsSupported = false;
+    final container = await pumpInbox(tester, repo);
+    final ok = await container.read(inboxSnoozeProvider.notifier).snooze(repo.items.first, DateTime.now().add(const Duration(hours: 1)));
+    await tester.pump();
+    expect(ok, isFalse);
+    expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsNothing);
   });
 
   testWidgets('a snoozed row returns when its state version changes', (tester) async {

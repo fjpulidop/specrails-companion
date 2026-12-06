@@ -241,8 +241,9 @@ void main() {
     for (final mode in ['batch', 'batch-implement', 'batch_implement']) {
       expect(normalizeRailLaunchMode(mode), 'implement');
     }
-    expect(normalizeRailLaunchMode('freestyle'), 'freestyle');
-    expect(normalizeRailLaunchMode('ultracode'), 'freestyle'); // renamed in Desktop
+    // Freestyle (formerly Ultracode) is a gallery loop; Desktop refuses the mode.
+    expect(normalizeRailLaunchMode('freestyle'), 'implement');
+    expect(normalizeRailLaunchMode('ultracode'), 'implement');
     expect(normalizeRailLaunchMode('loop'), 'loop');
     expect(normalizeRailLaunchMode(null), 'implement');
     expect(normalizeRailLaunchMode('unknown'), 'implement');

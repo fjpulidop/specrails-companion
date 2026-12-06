@@ -41,15 +41,15 @@ class _CaptureRepo extends DesktopRepository {
 }
 
 void main() {
-  test('built-in launch modes match Desktop VALID_MODES (no Ultracode)', () {
+  test('built-in launch modes match Desktop VALID_MODES (Freestyle is a loop now)', () {
     final values = kBuiltInRailLaunchModes.map((m) => m.$1).toList();
-    expect(values, ['implement', 'freestyle']);
+    expect(values, ['implement']);
     for (final v in values) {
-      expect(const {'implement', 'freestyle', 'loop'}.contains(v), isTrue);
+      expect(const {'implement', 'loop'}.contains(v), isTrue);
     }
   });
 
-  testWidgets('picking Freestyle launches mode "freestyle" with no model', (
+  testWidgets('the picker never offers the retired Freestyle mode; Implement launches bare', (
     tester,
   ) async {
     final repo = _CaptureRepo();
@@ -72,19 +72,20 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('Ultracode'), findsNothing);
-    await tester.tap(find.text('Freestyle'));
+    expect(find.text('Freestyle'), findsNothing);
+    await tester.tap(find.text('Implement'));
     await tester.pumpAndSettle();
 
     expect(repo.launches, [
       {
         'pid': 'p1',
         'rail': 2,
-        'mode': 'freestyle',
+        'mode': 'implement',
         'model': null,
         'loopId': null,
       },
     ]);
-    expect(find.text('Rail launched (freestyle)'), findsOneWidget);
+    expect(find.text('Rail launched (implement)'), findsOneWidget);
   });
   test('picker copy is translated in every locale', () {
     final keys = [
