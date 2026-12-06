@@ -526,6 +526,25 @@ void main() {
     expect(liveTextAfterSnapshot('', 'abc'), 'abc');
     expect(liveTextAfterSnapshot('abc', ''), '');
   });
+  testWidgets('a split pane shows only its mission and closes itself', (tester) async {
+    await size(tester, const Size(700, 900));
+    final repository = _Repository();
+    var closed = false;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, onClose: () => closed = true),
+        ),
+      ),
+    ));
+    await settle(tester);
+    expect(find.text('Answer for b'), findsOneWidget);
+    expect(find.text('Mission A'), findsNothing, reason: 'no mission list in a split pane');
+    await tester.tap(find.byKey(const ValueKey('close-split')));
+    expect(closed, isTrue);
+  });
   testWidgets('demo renders real phone mission view without enabling control', (
     tester,
   ) async {

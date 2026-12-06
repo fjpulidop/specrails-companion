@@ -1,3 +1,4 @@
+import '../../widgets/common.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +16,7 @@ class SettingsScreen extends ConsumerWidget {
     final demo = ref.watch(demoModeProvider);
     return Scaffold(
       appBar: AppBar(title: const AppText('Settings')),
-      body: ListView(
+      body: ReadableWidth(child: ListView(
         children: [
           _section(context, 'Language'),
           const ListTile(title: AppText('Language'), trailing: LanguagePicker()),
@@ -91,7 +92,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 

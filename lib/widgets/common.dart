@@ -250,3 +250,16 @@ class AsyncList<T> extends StatelessWidget {
 
 String shortCost(double? usd) =>
     usd == null ? '—' : '\$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';
+
+
+/// Keeps reading content at a comfortable width on tablets (centred, top-aligned).
+class ReadableWidth extends StatelessWidget {
+  final Widget child;
+  final double maxWidth;
+  const ReadableWidth({super.key, required this.child, this.maxWidth = 760});
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
+      );
+}

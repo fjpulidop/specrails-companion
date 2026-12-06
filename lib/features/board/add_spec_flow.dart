@@ -1,3 +1,4 @@
+import '../../widgets/common.dart';
 import '../../core/localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -201,7 +202,7 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
           leading: busy ? const SizedBox.shrink() : IconButton(tooltip: MaterialLocalizations.of(context).backButtonTooltip, icon: const Icon(Icons.arrow_back), onPressed: _back),
           title: AppText(_phase == _Phase.form ? titles[_step]! : 'Creating spec'),
         ),
-        body: SafeArea(child: _body()),
+        body: SafeArea(child: ReadableWidth(child: _body())),
       ),
     );
   }

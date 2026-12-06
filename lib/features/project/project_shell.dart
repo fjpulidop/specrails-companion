@@ -15,6 +15,9 @@ import '../missions/missions_screen.dart';
 /// Per-project container: subscribes the live WS link to this project's topics
 /// and invalidates the relevant data providers as events arrive, so every tab
 /// stays fresh without polling.
+/// Width from which two missions show side by side.
+const splitMissionsWidth = 1200.0;
+
 class ProjectShell extends ConsumerStatefulWidget {
   final String projectId;
   final String projectName;
@@ -33,6 +36,12 @@ class ProjectShell extends ConsumerStatefulWidget {
 }
 
 class _ProjectShellState extends ConsumerState<ProjectShell> {
+  /// The mission open in the right-hand pane of a split view (wide tablets).
+  String? _beside;
+
+  /// Keeps the main missions pane's state when the split opens or closes.
+  final _mainMissions = GlobalKey();
+
   StreamSubscription? _sub;
   double _navigationDrag = 0;
   StreamSubscription? _linkSub;
@@ -143,10 +152,34 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
     final workspace = IndexedStack(
       index: selected,
       children: [
-        MissionsScreen(
-          projectId: widget.projectId,
-          projectName: widget.projectName,
-          initialMissionId: widget.initialMissionId,
+        LayoutBuilder(
+          builder: (context, size) {
+            // Two missions side by side where there is room for both.
+            final roomForTwo = size.maxWidth >= splitMissionsWidth;
+            final main = MissionsScreen(
+              key: _mainMissions,
+              projectId: widget.projectId,
+              projectName: widget.projectName,
+              initialMissionId: widget.initialMissionId,
+              onOpenBeside: roomForTwo ? (id) => setState(() => _beside = id) : null,
+            );
+            final beside = _beside;
+            if (!roomForTwo || beside == null) return main;
+            return Row(children: [
+              Expanded(child: main),
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: MissionsScreen(
+                  key: ValueKey('beside-$beside'),
+                  projectId: widget.projectId,
+                  projectName: widget.projectName,
+                  initialMissionId: beside,
+                  detailOnly: true,
+                  onClose: () => setState(() => _beside = null),
+                ),
+              ),
+            ]);
+          },
         ),
         TabletProjectShell(
           projectId: widget.projectId,

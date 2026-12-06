@@ -14,7 +14,7 @@ enum MissionActionResult { renamed, favorited, archived, unarchived, trashed }
 /// Rename, favorite, archive or move a mission to the trash, through Desktop's
 /// MCP surface (the same marks every Desktop window and MCP client sees).
 /// A trashed mission gets an Undo that restores it.
-Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title}) async {
+Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside}) async {
   final client = ref.read(mcpClientProvider);
   final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
   if (client == null || caps == null) return null;
@@ -31,6 +31,13 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
       child: ListView(shrinkWrap: true, children: [
         if (title != null)
           Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 8), child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+        if (onOpenBeside != null)
+          ListTile(
+            key: const ValueKey('mission-action-beside'),
+            leading: const Icon(Icons.vertical_split_outlined),
+            title: AppText('Open beside'),
+            onTap: () => Navigator.pop(ctx, 'beside'),
+          ),
         if (caps.canMcp(_tool, 'ask'))
           ListTile(
             key: const ValueKey('mission-action-ask'),
@@ -77,6 +84,9 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
   }
 
   switch (picked) {
+    case 'beside':
+      onOpenBeside?.call();
+      return null;
     case 'ask':
       final question = await _askQuestion(context);
       if (question == null || question.isEmpty || !context.mounted) return null;

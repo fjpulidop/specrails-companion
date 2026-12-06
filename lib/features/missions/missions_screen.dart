@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'mission_attachments.dart';
 import 'mission_actions.dart';
 import 'pending_cards.dart';
@@ -27,11 +28,22 @@ class MissionsScreen extends ConsumerStatefulWidget {
 
   /// Selected once the missions load (opened from another screen).
   final String? initialMissionId;
+
+  /// The second pane of a split view: only this mission's conversation, with
+  /// its own live state; its back button closes the pane ([onClose]).
+  final bool detailOnly;
+  final VoidCallback? onClose;
+
+  /// Offered as "Open beside" where the screen is wide enough for two missions.
+  final ValueChanged<String>? onOpenBeside;
   const MissionsScreen({
     super.key,
     required this.projectId,
     required this.projectName,
     this.initialMissionId,
+    this.detailOnly = false,
+    this.onClose,
+    this.onOpenBeside,
   });
   @override
   ConsumerState<MissionsScreen> createState() => _MissionsScreenState();
@@ -305,7 +317,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   bool get _canOrganize => _capabilities?.canMcp('specrails_missions', 'update') ?? false;
 
   Future<void> _organize(String id, String title) async {
-    final result = await showMissionActions(context, ref, missionId: id, title: title);
+    final result = await showMissionActions(
+      context,
+      ref,
+      missionId: id,
+      title: title,
+      onOpenBeside: widget.onOpenBeside == null || id == _selected ? null : () => widget.onOpenBeside!(id),
+    );
     if (!mounted || result == null) return;
     if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _selected == id) _select(null);
     await _refresh();
@@ -518,7 +536,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           )
         else
           Expanded(
-            child: LayoutBuilder(
+            // Esc leaves the open mission (or closes a split pane).
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): () {
+                  if (widget.detailOnly) {
+                    widget.onClose?.call();
+                  } else if (_selected != null) {
+                    _select(null);
+                  }
+                },
+              },
+              child: widget.detailOnly ? _detail() : LayoutBuilder(
               builder: (context, size) {
                 final wide = size.maxWidth >= 900;
                 return EdgeNavigation(
@@ -545,6 +574,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   ),
                 );
               },
+            ),
             ),
           ),
       ],
@@ -678,11 +708,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           padding: const EdgeInsets.fromLTRB(8, 6, 12, 8),
           child: Row(
             children: [
-              IconButton(
-                onPressed: () => _select(null),
-                tooltip: context.tr('All missions'),
-                icon: const Icon(Icons.arrow_back),
-              ),
+              widget.detailOnly
+                  ? IconButton(
+                      key: const ValueKey('close-split'),
+                      onPressed: widget.onClose,
+                      tooltip: context.tr('Close this pane'),
+                      icon: const Icon(Icons.close),
+                    )
+                  : IconButton(
+                      onPressed: () => _select(null),
+                      tooltip: context.tr('All missions'),
+                      icon: const Icon(Icons.arrow_back),
+                    ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1000,7 +1037,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                             : const Icon(Icons.add_photo_alternate_outlined),
                       ),
                     Expanded(
-                      child: TextField(
+                      // ⌘↵ / Ctrl+↵ sends from a hardware keyboard (iPad, Android tablets).
+                      child: CallbackShortcuts(
+                        bindings: {
+                          const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
+                            if (_canControl) _send();
+                          },
+                          const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
+                            if (_canControl) _send();
+                          },
+                        },
+                        child: TextField(
                         key: const ValueKey('mission-composer'),
                         controller: _draft,
                         enabled: _capabilities?.control == true,
@@ -1013,6 +1060,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                           border: OutlineInputBorder(),
                         ),
                         onChanged: (_) => setState(() {}),
+                      ),
                       ),
                     ),
                     const SizedBox(width: 8),

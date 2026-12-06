@@ -251,7 +251,8 @@ class _Bubble extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 7),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
+        // Relative to the conversation's own width (capped), not the whole screen.
+        constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width * 0.85).clamp(0, 620)),
         decoration: BoxDecoration(
           color: isUser ? context.colors.primary.withValues(alpha: 0.18) : context.colors.surface,
           borderRadius: BorderRadius.only(

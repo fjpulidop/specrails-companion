@@ -1,6 +1,9 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Close this pane": "Close this pane",
+    "Open beside": "Open beside",
+    "Specs and rails": "Specs and rails",
     "A question about this mission that is not added to it.": "A question about this mission that is not added to it.",
     "Add to favorites": "Add to favorites",
     "Added to favorites": "Added to favorites",
@@ -599,6 +602,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Close this pane": "Cerrar este panel",
+    "Open beside": "Abrir al lado",
+    "Specs and rails": "Specs y rails",
     "A question about this mission that is not added to it.": "Una pregunta sobre esta misión que no se añade a ella.",
     "Add to favorites": "Añadir a favoritas",
     "Added to favorites": "Añadida a favoritas",
@@ -1197,6 +1203,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Close this pane": "Fermer ce panneau",
+    "Open beside": "Ouvrir à côté",
+    "Specs and rails": "Specs et rails",
     "A question about this mission that is not added to it.": "Une question sur cette mission, qui n'y est pas ajoutée.",
     "Add to favorites": "Ajouter aux favorites",
     "Added to favorites": "Ajoutée aux favorites",
@@ -1795,6 +1804,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Close this pane": "Diesen Bereich schließen",
+    "Open beside": "Daneben öffnen",
+    "Specs and rails": "Specs und Rails",
     "A question about this mission that is not added to it.": "Eine Frage zu dieser Mission, die ihr nicht hinzugefügt wird.",
     "Add to favorites": "Zu Favoriten hinzufügen",
     "Added to favorites": "Zu Favoriten hinzugefügt",
@@ -2394,6 +2406,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Close this pane": "Fechar este painel",
+    "Open beside": "Abrir ao lado",
+    "Specs and rails": "Specs e rails",
     "A question about this mission that is not added to it.": "Uma pergunta sobre esta missão que não é adicionada a ela.",
     "Add to favorites": "Adicionar às favoritas",
     "Added to favorites": "Adicionada às favoritas",
@@ -2991,6 +3006,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Close this pane": "Chiudi questo pannello",
+    "Open beside": "Apri accanto",
+    "Specs and rails": "Spec e rail",
     "A question about this mission that is not added to it.": "Una domanda su questa missione che non viene aggiunta.",
     "Add to favorites": "Aggiungi ai preferiti",
     "Added to favorites": "Aggiunta ai preferiti",
@@ -3589,6 +3607,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Close this pane": "关闭此窗格",
+    "Open beside": "在旁边打开",
+    "Specs and rails": "规格与 rail",
     "A question about this mission that is not added to it.": "关于此任务的提问，不会写入任务。",
     "Add to favorites": "加入收藏",
     "Added to favorites": "已加入收藏",
@@ -4173,6 +4194,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Close this pane": "このペインを閉じる",
+    "Open beside": "横に開く",
+    "Specs and rails": "スペックと rail",
     "A question about this mission that is not added to it.": "このミッションについての質問（ミッションには追加されません）。",
     "Add to favorites": "お気に入りに追加",
     "Added to favorites": "お気に入りに追加しました",

@@ -1,3 +1,4 @@
+import '../board/specs_columns_board.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -66,15 +67,38 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
   Widget _wide(double totalWidth) {
     final leftFlex = (_ratio * 1000).round();
     final rightFlex = ((1 - _ratio) * 1000).round();
+    final columnsFit = totalWidth >= specsColumnsWidth;
+    if (columnsFit && _columns) {
+      return Column(children: [_layoutToggle(), Expanded(child: SpecsColumnsBoard(projectId: _pid))]);
+    }
     // Both zones are visible → cross-zone drag is meaningful here.
-    return Row(children: [
+    final zones = Row(children: [
       Expanded(flex: leftFlex, child: _specsPane(drag: true)),
       _SplitHandle(
         onDelta: (dx) => setState(() => _ratio = (_ratio + dx / totalWidth).clamp(0.3, 0.7)),
       ),
       Expanded(flex: rightFlex, child: _railsPane(drag: true)),
     ]);
+    return columnsFit ? Column(children: [_layoutToggle(), Expanded(child: zones)]) : zones;
   }
+
+  /// Wide screens choose between specs + rails and the full status board.
+  bool _columns = false;
+  Widget _layoutToggle() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+    child: Align(
+      alignment: Alignment.centerRight,
+      child: SegmentedButton<bool>(
+        key: const ValueKey('board-layout'),
+        segments: const [
+          ButtonSegment(value: false, label: AppText('Specs and rails'), icon: Icon(Icons.view_column_outlined)),
+          ButtonSegment(value: true, label: AppText('Board'), icon: Icon(Icons.view_week_outlined)),
+        ],
+        selected: {_columns},
+        onSelectionChanged: (s) => setState(() => _columns = s.first),
+      ),
+    ),
+  );
 
   // ── Portrait / Split View: segmented Specs|Rails over one zone ─────────────
   Widget _narrow() {

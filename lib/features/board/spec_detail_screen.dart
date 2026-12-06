@@ -50,7 +50,7 @@ class SpecDetailScreen extends ConsumerWidget {
           IconButton(icon: Icon(Icons.delete_outline, color: context.colors.danger), tooltip: context.tr('Delete spec'), onPressed: () => _delete(context, ref)),
         ],
       ),
-      body: ListView(
+      body: ReadableWidth(child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           Text(t.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
@@ -73,7 +73,7 @@ class SpecDetailScreen extends ConsumerWidget {
           const Divider(height: 32),
           MarkdownBody(data: t.description.isEmpty ? '_${context.tr('No description')}_' : t.description, softLineBreak: true),
         ],
-      ),
+      )),
     );
   }
 }

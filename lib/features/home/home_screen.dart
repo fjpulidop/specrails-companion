@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import '../../data/mission_providers.dart';
 import '../missions/all_missions_screen.dart';
 import '../../core/localization.dart';
@@ -86,7 +87,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       index: shown,
       children: [const _ProjectsBody(), const InboxScreen(), if (missions) const AllMissionsScreen()],
     );
-    return Scaffold(
+    // ⌘1 / ⌘2 / ⌘3 (Ctrl on Android) switch destinations from a hardware keyboard.
+    final keys = <ShortcutActivator, VoidCallback>{
+      for (final (i, key) in [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, if (missions) LogicalKeyboardKey.digit3].indexed) ...{
+        SingleActivator(key, meta: true): () => select(i),
+        SingleActivator(key, control: true): () => select(i),
+      },
+    };
+    return CallbackShortcuts(bindings: keys, child: Focus(autofocus: true, child: Scaffold(
       appBar: AppBar(
         title: Text(
           shown == 1
@@ -140,7 +148,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 if (missions) NavigationDestination(icon: const Icon(Icons.forum_outlined), label: context.tr('Missions')),
               ],
             ),
-    );
+    )));
   }
 }
 
