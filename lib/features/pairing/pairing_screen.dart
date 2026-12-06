@@ -137,7 +137,12 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
 
   Future<void> _manualEntry() async {
     final controller = TextEditingController();
-    final clip = await Clipboard.getData(Clipboard.kTextPlain);
+    // A browser that withholds clipboard reads never answers: prefill only
+    // when it does, and open the dialog either way.
+    ClipboardData? clip;
+    try {
+      clip = await Clipboard.getData(Clipboard.kTextPlain).timeout(const Duration(milliseconds: 800));
+    } catch (_) {}
     final clipText = clip?.text ?? '';
     if (OfferPayload.tryParse(clipText) != null) controller.text = clipText.trim();
     if (!mounted) return;
