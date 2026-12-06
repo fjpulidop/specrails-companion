@@ -98,20 +98,16 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
     final client = ref.read(mcpClientProvider);
     if (client == null) return;
     final missionId = widget.missionId;
-    final env = await client.call('specrails_missions', {'action': 'get', 'ref': _ref, 'fields': ['cards']});
+    final env = await client.call('specrails_missions', {'action': 'get', 'ref': _ref, 'fields': ['cards', 'intent']});
     if (!mounted || missionId != widget.missionId || !env.ok) return;
     final raw = env.data['pendingCards'] is List ? env.data['pendingCards'] as List : const [];
     final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
     if (!mounted || missionId != widget.missionId) return;
     bool runnable(McpOffer o) => o.needs.isEmpty && !_offersElsewhere.contains(o.id) && (caps?.canMcp(o.tool, '${o.args['action'] ?? ''}') ?? false);
-    var offers = env.offers.where(runnable).toList();
-    // An open Intent: its own lifecycle offers.
-    final intent = env.offers.where((o) => o.id == 'intent').firstOrNull;
-    if (intent != null && (caps?.canMcp(intent.tool, 'intent_get') ?? false)) {
-      final intentEnv = await client.run(intent);
-      if (!mounted || missionId != widget.missionId) return;
-      if (intentEnv.ok) offers = [...offers, ...intentEnv.offers.where(runnable)];
-    }
+    // With the `intent` section, an open Intent's own moves (pause, hand off,
+    // discard…) come in the same answer: each shows once.
+    final seen = <String>{};
+    final offers = [for (final o in env.offers.where(runnable)) if (seen.add('${o.tool}:${o.args['action']}')) o];
     setState(() {
       _offers = offers;
       _cards = [

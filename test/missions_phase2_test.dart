@@ -39,6 +39,11 @@ class _FakeMcp extends McpClient {
               {'id': 'abort', 'label': 'Stop', 'call': {'tool': 'specrails_missions', 'args': {'action': 'abort', 'ref': 'mission:m1'}}},
               {'id': 'limit.continue', 'label': 'Continue at 15:00', 'call': {'tool': 'specrails_missions', 'args': {'action': 'limit_continue', 'ref': 'mission:m1', 'options': {'at': '2026-12-06T15:00:00Z'}}}},
               {'id': 'intent', 'label': 'Intent', 'call': {'tool': 'specrails_missions', 'args': {'action': 'intent_get', 'ref': 'intent:shop/i1'}}},
+              // As Desktop: with the `intent` section, the open Intent's moves come in the same answer.
+              if ((args['fields'] as List?)?.contains('intent') ?? false) ...[
+                {'id': 'intent.pause', 'label': 'Pause the Intent', 'call': {'tool': 'specrails_missions', 'args': {'action': 'intent_pause', 'ref': 'intent:shop/i1'}}},
+                {'id': 'intent.close', 'label': 'Close the Intent', 'call': {'tool': 'specrails_missions', 'args': {'action': 'intent_close', 'ref': 'intent:shop/i1'}}},
+              ],
             ],
           },
         });
@@ -137,6 +142,7 @@ void main() {
     expect(find.text('Continue at 15:00'), findsOneWidget);
     expect(find.text('Pause the Intent'), findsOneWidget);
     expect(find.text('Close the Intent'), findsNothing, reason: 'intent_close is not on this phone\'s list');
+    expect(mcp.calls.where((c) => c['action'] == 'intent_get'), isEmpty, reason: 'one read: the moves come with get');
     expect(find.text('Send'), findsNothing);
     expect(find.text('Stop'), findsNothing);
     await tester.tap(find.text('Continue at 15:00'));

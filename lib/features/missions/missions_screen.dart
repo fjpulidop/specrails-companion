@@ -391,7 +391,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       if (_pending.isNotEmpty && mounted) setState(() => _pending = const {});
       return;
     }
-    final env = await client.call('specrails_missions', {'action': 'get', 'ref': 'mission:$cid', 'fields': ['cards']});
+    final env = await client.call('specrails_missions', {'action': 'get', 'ref': 'mission:$cid', 'fields': ['cards', 'intent']});
     if (!mounted || cid != _selected || !env.ok) return;
     final raw = env.data['pendingCards'] is List ? env.data['pendingCards'] as List : const [];
     setState(() => _pending = {
