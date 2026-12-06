@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/core/notifications.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/models.dart';
 import 'package:specrails_companion/data/outcome_notifications.dart';
@@ -28,7 +29,7 @@ class _Transport implements PeerTransport {
 void main() {
   late ConnectionManager mgr;
   late _Transport transport;
-  late List<({String title, String body})> shown;
+  late List<({String title, String body, String? projectId})> shown;
   late ProviderContainer container;
 
   setUp(() {
@@ -40,7 +41,7 @@ void main() {
       connectionManagerProvider.overrideWithValue(mgr),
       projectsProvider.overrideWith((ref) async => [Project(id: 'p1', name: 'Shop', providers: const ['claude']), Project(id: 'p2', name: 'Blog', providers: const ['claude'])]),
       languageProvider.overrideWith(() => _Lang('es')),
-      jobOutcomeSinkProvider.overrideWithValue(({required String title, required String body}) => shown.add((title: title, body: body))),
+      jobOutcomeSinkProvider.overrideWithValue(({required String title, required String body, String? projectId}) => shown.add((title: title, body: body, projectId: projectId))),
     ]);
   });
 
@@ -64,9 +65,16 @@ void main() {
     expect(shown.length, 3);
     expect(shown[0].title, startsWith('✅'));
     expect(shown[0].body, contains('Blog'));
+    expect(shown[0].projectId, 'p2', reason: 'tapping it opens that project');
     expect(shown[1].title, startsWith('✅'), reason: 'max-iterations is a successful end');
     expect(shown[2].title, startsWith('⚠️'));
     expect(shown[0].title, isNot(contains('Rail finished')), reason: 'translated to Spanish');
+  });
+
+  test('an outcome notification payload names its project', () {
+    expect(projectFromPayload('project:p2'), 'p2');
+    expect(projectFromPayload('inbox:x'), isNull);
+    expect(projectFromPayload('project:'), isNull);
   });
 
   test('the app-wide subscription asks for the rail topic of every project', () {

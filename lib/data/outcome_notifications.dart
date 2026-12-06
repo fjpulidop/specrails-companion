@@ -7,7 +7,7 @@ import 'providers.dart';
 
 /// How a finished rail or loop is shown to the person (a local notification).
 /// A provider so tests can observe it.
-final jobOutcomeSinkProvider = Provider<void Function({required String title, required String body})>(
+final jobOutcomeSinkProvider = Provider<void Function({required String title, required String body, String? projectId})>(
   (ref) => NotificationService.instance.jobOutcome,
 );
 
@@ -39,12 +39,14 @@ final jobOutcomeAnnouncerProvider = Provider<void>((ref) {
       notify(
         title: ok ? '✅ ${tr('Rail finished')}' : '⚠️ ${tr('Rail ended')}${status.isEmpty ? '' : ' · ${tr(status)}'}',
         body: '${projectName(m['projectId'])} · ${tr('Job')} ${m['jobId'] ?? ''}',
+        projectId: m['projectId'] is String ? m['projectId'] as String : null,
       );
     } else if (type == 'loop.run_completed') {
       final ok = status == 'success' || status == 'max-iterations';
       notify(
         title: ok ? '✅ ${tr('Loop finished')}' : '⚠️ ${tr('Loop ended')}${status.isEmpty ? '' : ' · ${tr(status)}'}',
         body: '${projectName(m['projectId'])} · ${m['loopName'] ?? m['loopRunId'] ?? ''}',
+        projectId: m['projectId'] is String ? m['projectId'] as String : null,
       );
     }
   });

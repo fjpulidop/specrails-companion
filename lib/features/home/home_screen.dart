@@ -29,13 +29,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     tappedInboxItem.addListener(_onNotificationTap);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onNotificationTap());
+    tappedProject.addListener(_onProjectTap);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onNotificationTap();
+      _onProjectTap();
+    });
   }
 
   @override
   void dispose() {
     tappedInboxItem.removeListener(_onNotificationTap);
+    tappedProject.removeListener(_onProjectTap);
     super.dispose();
+  }
+
+  /// A tapped rail/loop outcome notification opens that project.
+  Future<void> _onProjectTap() async {
+    final id = tappedProject.value;
+    if (id == null || !mounted) return;
+    tappedProject.value = null;
+    final projects = await ref.read(projectsProvider.future).catchError((_) => <Project>[]);
+    final project = projects.where((p) => p.id == id).firstOrNull;
+    if (project == null || !mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    ref.read(activeProjectProvider.notifier).set(project.id);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ProjectShell(projectId: project.id, projectName: project.name)));
   }
 
   /// A tapped inbox notification lands on the Inbox with that row revealed.

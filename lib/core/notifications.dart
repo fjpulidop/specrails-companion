@@ -14,6 +14,18 @@ const inboxPayloadPrefix = 'inbox:';
 /// reveals the row (null once consumed).
 final ValueNotifier<String?> tappedInboxItem = ValueNotifier<String?>(null);
 
+/// Payload prefix of a rail/loop outcome notification: `project:<project id>`.
+const projectPayloadPrefix = 'project:';
+
+/// The project a tapped outcome notification asked to open (null once consumed).
+final ValueNotifier<String?> tappedProject = ValueNotifier<String?>(null);
+
+/// The project id inside an outcome notification payload, or null.
+String? projectFromPayload(String? payload) =>
+    payload != null && payload.startsWith(projectPayloadPrefix) && payload.length > projectPayloadPrefix.length
+        ? payload.substring(projectPayloadPrefix.length)
+        : null;
+
 /// The row id inside an inbox notification payload, or null for any other payload.
 String? inboxItemFromPayload(String? payload) =>
     payload != null && payload.startsWith(inboxPayloadPrefix) && payload.length > inboxPayloadPrefix.length
@@ -41,6 +53,8 @@ class NotificationService {
         onDidReceiveNotificationResponse: (response) {
           final id = inboxItemFromPayload(response.payload);
           if (id != null) tappedInboxItem.value = id;
+          final project = projectFromPayload(response.payload);
+          if (project != null) tappedProject.value = project;
         },
       );
       _ready = true;
@@ -55,13 +69,15 @@ class NotificationService {
     }
   }
 
-  Future<void> jobOutcome({required String title, required String body}) async {
+  /// A rail or loop finished or failed; tapping it opens [projectId].
+  Future<void> jobOutcome({required String title, required String body, String? projectId}) async {
     if (!_ready) return;
     try {
       await _plugin.show(
         id: _id++,
         title: title,
         body: body,
+        payload: projectId == null ? null : '$projectPayloadPrefix$projectId',
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
             'job-outcomes',
