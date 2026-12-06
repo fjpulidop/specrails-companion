@@ -4,7 +4,14 @@ import 'rpc_channel.dart';
 class MissionRequestException implements Exception {
   final int status;
   final String message;
-  MissionRequestException(this.status, this.message);
+
+  /// Desktop refused only this action: its MCP permission tier is off.
+  final bool tierDisabled;
+  MissionRequestException(this.status, this.message, {this.tierDisabled = false});
+
+  /// The device lost access to missions (revoked, or no longer granted every
+  /// project). A tier refusal is not that: the mission stays open.
+  bool get revokesAccess => status == 401 || (status == 403 && !tierDisabled);
   @override
   String toString() => message;
 }
@@ -27,7 +34,10 @@ class MissionRepository {
     if (!result.ok) {
       throw MissionRequestException(
         result.status,
-        '${result.map['error'] ?? 'Desktop request failed (${result.status})'}',
+        result.tierDisabled
+            ? tierDisabledMessage
+            : '${result.map['error'] ?? 'Desktop request failed (${result.status})'}',
+        tierDisabled: result.tierDisabled,
       );
     }
     return result.map;

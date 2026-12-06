@@ -21,7 +21,21 @@ class RpcResult {
   bool get ok => status >= 200 && status < 300;
   Map<String, dynamic> get map =>
       json is Map<String, dynamic> ? json as Map<String, dynamic> : <String, dynamic>{};
+
+  /// True when Desktop refused the action because its MCP permission tier is
+  /// off (Settings ▸ MCP): the phone follows the same switches as MCP clients.
+  bool get tierDisabled => status == 403 && map['error'] == 'tier_disabled';
+
+  /// Why the call failed, for the person: a tier refusal becomes the
+  /// [tierDisabledMessage] interface key (pass it through `context.tr`).
+  String get errorText => tierDisabled
+      ? tierDisabledMessage
+      : (map['error']?.toString() ?? 'HTTP $status');
 }
+
+/// Interface copy (a translations.dart key) for a write refused because its
+/// MCP permission tier is turned off on Desktop.
+const tierDisabledMessage = 'Turned off in Desktop settings (Settings ▸ MCP)';
 
 /// Request/response RPC multiplexed over the single WebRTC DataChannel. Replaces
 /// the desktop's `/v1` REST allow-list: each call is sent as

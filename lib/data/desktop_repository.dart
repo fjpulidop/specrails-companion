@@ -176,7 +176,7 @@ class DesktopRepository {
     if (loopId != null) body['loopId'] = loopId;
     if (reasoningEffort != null) body['reasoning_effort'] = reasoningEffort;
     final r = await _rpc.postJson('${_p(pid)}/rails/$railIndex/launch', body);
-    return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
+    return (ok: r.ok, error: r.ok ? null : (r.errorText));
   }
 
   /// Set a rail's AI engine (provider). `engine: null` clears the override and
@@ -221,14 +221,14 @@ class DesktopRepository {
       body: {'prompt': prompt, 'contractRefine': contractRefine},
       timeout: const Duration(seconds: 180),
     );
-    return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
+    return (ok: r.ok, error: r.ok ? null : (r.errorText));
   }
 
   Future<({bool ok, String? error})> rawSpec(String pid, String prompt, {String? title}) async {
     final body = <String, dynamic>{'prompt': prompt};
     if (title != null) body['title'] = title;
     final r = await _rpc.postJson('${_p(pid)}/tickets/from-prompt', body);
-    return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
+    return (ok: r.ok, error: r.ok ? null : (r.errorText));
   }
 
   /// Quick spec is fire-and-forget on the desktop: the POST returns 202 + a
@@ -253,7 +253,7 @@ class DesktopRepository {
       },
       timeout: const Duration(seconds: 30),
     );
-    if (!r.ok) return (ok: false, error: r.map['error']?.toString() ?? 'HTTP ${r.status}', requestId: null);
+    if (!r.ok) return (ok: false, error: r.errorText, requestId: null);
     return (ok: true, error: null, requestId: r.map['requestId']?.toString());
   }
 
@@ -271,14 +271,14 @@ class DesktopRepository {
       'aiEngine': ?engine,
       'contextScope': scope.toJson(),
     });
-    if (!r.ok) return (id: null, error: r.map['error']?.toString() ?? 'HTTP ${r.status}');
+    if (!r.ok) return (id: null, error: r.errorText);
     final conv = (r.map['conversation'] is Map<String, dynamic>) ? r.map['conversation'] as Map<String, dynamic> : r.map;
     return (id: conv['id']?.toString(), error: null);
   }
 
   Future<({bool ok, String? error})> sendMessage(String pid, String cid, String text) async {
     final r = await _rpc.postJson('${_p(pid)}/chat/conversations/${Uri.encodeComponent(cid)}/messages', {'text': text, 'lightweight': true});
-    return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
+    return (ok: r.ok, error: r.ok ? null : (r.errorText));
   }
 
   Future<void> interruptStream(String pid, String cid) async {
@@ -308,7 +308,7 @@ class DesktopRepository {
       if (labels.isNotEmpty) 'labels': labels,
       if (acceptanceCriteria.isNotEmpty) 'acceptanceCriteria': acceptanceCriteria,
     });
-    return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
+    return (ok: r.ok, error: r.ok ? null : (r.errorText));
   }
 
   // ─── Needs-you inbox (decision remote) ───────────────────────────────────

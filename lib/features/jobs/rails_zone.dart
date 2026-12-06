@@ -396,7 +396,7 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
   if (context.mounted) {
     final what = loopId != null ? 'loop' : mode;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? '${context.tr('Rail launched')} ($what)' : '${context.tr('Launch failed')}: ${result?.error ?? context.tr('no connection')}'),
+      content: Text(ok ? '${context.tr('Rail launched')} ($what)' : '${context.tr('Launch failed')}: ${context.tr(result?.error ?? 'no connection')}'),
     ));
   }
   ref.invalidate(railsProvider(projectId));

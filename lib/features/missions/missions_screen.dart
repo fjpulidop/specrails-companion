@@ -187,8 +187,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           try {
             processes = await repository.processes(widget.projectId, selected);
           } catch (error) {
-            if (error is MissionRequestException &&
-                (error.status == 401 || error.status == 403)) {
+            if (error is MissionRequestException && error.revokesAccess) {
               rethrow;
             }
             processError = '$processErrorPrefix: $error';
@@ -210,8 +209,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       });
     } catch (error) {
       if (!mounted || current != _epoch || version != _snapshotVersion) return;
-      if (error is MissionRequestException &&
-          (error.status == 401 || error.status == 403)) {
+      if (error is MissionRequestException && error.revokesAccess) {
         _forgetMission('$error');
         return;
       }
@@ -268,8 +266,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       if (mounted && epoch == _epoch) await _refresh();
     } catch (error) {
       if (mounted && epoch == _epoch) {
-        if (error is MissionRequestException &&
-            (error.status == 401 || error.status == 403)) {
+        if (error is MissionRequestException && error.revokesAccess) {
           _forgetMission('$error');
         } else {
           setState(() => _error = '$error');

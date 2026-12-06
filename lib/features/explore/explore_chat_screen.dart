@@ -117,7 +117,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
     ref.read(repoProvider)?.sendMessage(widget.projectId, _cid!, t).then((res) {
       if (!res.ok && mounted) {
         setState(() => _streaming = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${context.tr('Send failed')}: ${res.error}'), backgroundColor: context.colors.danger));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${context.tr('Send failed')}: ${context.tr(res.error ?? '')}'), backgroundColor: context.colors.danger));
       }
     });
   }
@@ -146,7 +146,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
     setState(() => _committing = false);
     final ok = res?.ok ?? false;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? context.tr('Spec created from conversation') : '${context.tr('Commit failed')}: ${res?.error ?? context.tr('unknown')}'),
+      content: Text(ok ? context.tr('Spec created from conversation') : '${context.tr('Commit failed')}: ${context.tr(res?.error ?? 'unknown')}'),
       backgroundColor: ok ? null : context.colors.danger,
     ));
     if (ok) Navigator.of(context).pop();
