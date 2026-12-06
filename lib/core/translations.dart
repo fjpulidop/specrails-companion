@@ -1,6 +1,8 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "paused": "paused",
+    "{running} running · {queued} queued": "{running} running · {queued} queued",
     "Send": "Send",
     "Mark as done": "Mark as done",
     "Marked as done": "Marked as done",
@@ -493,6 +495,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "paused": "en pausa",
+    "{running} running · {queued} queued": "{running} en curso · {queued} en cola",
     "Send": "Enviar",
     "Mark as done": "Marcar como hecho",
     "Marked as done": "Marcado como hecho",
@@ -985,6 +989,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "paused": "en pause",
+    "{running} running · {queued} queued": "{running} en cours · {queued} en file",
     "Send": "Envoyer",
     "Mark as done": "Marquer comme fait",
     "Marked as done": "Marqué comme fait",
@@ -1477,6 +1483,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "paused": "pausiert",
+    "{running} running · {queued} queued": "{running} laufend · {queued} in Warteschlange",
     "Send": "Senden",
     "Mark as done": "Als erledigt markieren",
     "Marked as done": "Als erledigt markiert",
@@ -1970,6 +1978,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "paused": "em pausa",
+    "{running} running · {queued} queued": "{running} em curso · {queued} em fila",
     "Send": "Enviar",
     "Mark as done": "Marcar como feito",
     "Marked as done": "Marcado como feito",
@@ -2461,6 +2471,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "paused": "in pausa",
+    "{running} running · {queued} queued": "{running} in corso · {queued} in coda",
     "Send": "Invia",
     "Mark as done": "Segna come fatto",
     "Marked as done": "Segnato come fatto",
@@ -2953,6 +2965,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "paused": "已暂停",
+    "{running} running · {queued} queued": "{running} 运行中 · {queued} 排队中",
     "Send": "发送",
     "Mark as done": "标记为已完成",
     "Marked as done": "已标记为完成",
@@ -3431,6 +3445,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "paused": "一時停止中",
+    "{running} running · {queued} queued": "実行中 {running} · 待機 {queued}",
     "Send": "送信",
     "Mark as done": "完了にする",
     "Marked as done": "完了にしました",

@@ -354,7 +354,12 @@ const kBuiltInRailLaunchModes = <(String, String, String)>[
 Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String projectId, int railIndex) async {
   if (demoGuard(context, ref)) return;
   // Load the custom loop catalog up front (empty on a pre-loops desktop / no loops).
-  final customLoops = await ref.read(repoProvider)?.loops() ?? const [];
+  // The catalog also lists the built-in (`factory:*`) loops, already offered
+  // above as modes; only the person's own and gallery loops go in this list.
+  final customLoops = [
+    for (final loop in await ref.read(repoProvider)?.loops() ?? const <Map<String, dynamic>>[])
+      if (!'${loop['id']}'.startsWith('factory:')) loop,
+  ];
   if (!context.mounted) return;
   // Picked value: a bare mode, or `loop:<id>` for a custom loop.
   final picked = await showModalBottomSheet<String>(

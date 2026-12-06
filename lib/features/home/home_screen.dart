@@ -254,7 +254,7 @@ class _ProjectCard extends ConsumerWidget {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              '$running running · $queued queued${q.paused ? ' · paused' : ''}',
+                              '${context.trf('{running} running · {queued} queued', {'running': running, 'queued': queued})}${q.paused ? ' · ${context.tr('paused')}' : ''}',
                               style: TextStyle(
                                 color: context.colors.textMuted,
                                 fontSize: 12,

@@ -15,8 +15,9 @@ class _CaptureRepo extends DesktopRepository {
   final launches = <Map<String, Object?>>[];
   _CaptureRepo() : super(RpcChannel((_) {}));
 
+  List<Map<String, dynamic>> catalog = const [];
   @override
-  Future<List<Map<String, dynamic>>> loops() async => const [];
+  Future<List<Map<String, dynamic>>> loops() async => catalog;
 
   @override
   Future<({bool ok, String? error})> launchRail(
@@ -87,6 +88,36 @@ void main() {
     ]);
     expect(find.text('Rail launched (implement)'), findsOneWidget);
   });
+  testWidgets('built-in factory loops are not repeated as custom loops; gallery loops launch by id', (tester) async {
+    final repo = _CaptureRepo()
+      ..catalog = [
+        {'id': 'factory:implement', 'name': 'Implement', 'status': 'published'},
+        {'id': 'loop-freestyle', 'name': 'Freestyle', 'status': 'published'},
+      ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [repoProvider.overrideWithValue(repo)],
+        child: MaterialApp(
+          theme: buildAppTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) => TextButton(
+                onPressed: () => confirmLaunchRail(context, ref, 'p1', 0),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Implement'), findsOneWidget);
+    await tester.tap(find.text('Freestyle'));
+    await tester.pumpAndSettle();
+    expect(repo.launches.single['loopId'], 'loop-freestyle');
+  });
+
   test('picker copy is translated in every locale', () {
     final keys = [
       for (final m in kBuiltInRailLaunchModes) m.$3,
