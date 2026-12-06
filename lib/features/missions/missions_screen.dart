@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'mission_attachments.dart';
+import 'mission_images.dart';
 import 'mission_actions.dart';
 import 'pending_cards.dart';
 import '../deliveries/deliveries_screen.dart';
@@ -1094,6 +1095,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     );
   }
 
+  /// Loads a message image of [cid], fixed at build time so a later mission
+  /// switch cannot point the request at another mission.
+  MissionImageLoader _imageLoader(MissionRepository repo, String cid) =>
+      (aid) => repo.attachmentImage(widget.projectId, cid, aid);
+
   Widget _message(MissionMessage message) {
     if (message.role == 'system') {
       final card = message.card;
@@ -1119,6 +1125,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
               message.role == 'assistant' &&
               _snapshot?.messages.lastOrNull?.id == message.id,
         ),
+        if (message.attachments.isNotEmpty && _repo != null && _selected != null)
+          MissionImages(
+            cacheScope: '${widget.projectId}/$_selected',
+            attachments: message.attachments,
+            alignEnd: message.role == 'user',
+            load: _imageLoader(_repo!, _selected!),
+          ),
         if (message.role == 'user')
           Padding(
             padding: const EdgeInsets.only(right: 8, bottom: 12),

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'mission_models.dart';
 import 'rpc_channel.dart';
 
@@ -27,10 +29,11 @@ class MissionRepository {
     String method,
     String path, [
     Object? body,
+    Duration timeout = const Duration(seconds: 15),
   ]) async {
     // Mission transcripts/capabilities deliberately do not use the persistent
     // RPC cache: revoked grants and another paired Desktop must not reveal it.
-    final result = await _rpc.request(method, path, body: body);
+    final result = await _rpc.request(method, path, body: body, timeout: timeout);
     if (!result.ok) {
       throw MissionRequestException(
         result.status,
@@ -64,6 +67,12 @@ class MissionRepository {
   ).map(Mission.fromJson).toList();
   Future<MissionSnapshot> snapshot(String pid, String cid) async =>
       MissionSnapshot.fromJson(await _call('GET', _mission(pid, cid)));
+  /// The bytes of an image a mission message carries.
+  Future<Uint8List> attachmentImage(String pid, String cid, String aid) async {
+    // Up to 6 MB arrives as ~8 MB of base64 in DataChannel chunks: give it time.
+    final json = await _call('GET', '${_mission(pid, cid)}/attachments/${Uri.encodeComponent(aid)}', null, const Duration(seconds: 60));
+    return base64Decode('${json['base64'] ?? ''}');
+  }
   Future<List<ProjectRepositoryInfo>> repositories(String pid) async =>
       missionRows(
         (await _call(

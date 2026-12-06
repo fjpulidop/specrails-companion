@@ -82,11 +82,30 @@ class Mission {
   );
 }
 
+/// A file a mission message carries (an image the agent made, a photo sent
+/// from the phone). Desktop lists it without its stored path.
+class MissionAttachment {
+  final String id, name, mimeType;
+  final int size;
+  const MissionAttachment({required this.id, required this.name, required this.mimeType, this.size = 0});
+  factory MissionAttachment.fromJson(Map<String, dynamic> json) => MissionAttachment(
+    id: '${json['id'] ?? ''}',
+    name: '${json['name'] ?? ''}',
+    mimeType: '${json['mimeType'] ?? ''}',
+    size: json['size'] is num ? (json['size'] as num).toInt() : 0,
+  );
+
+  /// The images Desktop serves to the phone (`/attachments/:aid`, ≤ 6 MB).
+  bool get isImage =>
+      const {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}.contains(mimeType) && size <= 6 * 1024 * 1024;
+}
+
 class MissionMessage {
   final String id, role, content, receipt;
   final String? status;
   final Map<String, dynamic>? card;
   final List<Map<String, dynamic>> intents;
+  final List<MissionAttachment> attachments;
   const MissionMessage({
     required this.id,
     required this.role,
@@ -95,6 +114,7 @@ class MissionMessage {
     this.status,
     this.card,
     this.intents = const [],
+    this.attachments = const [],
   });
   factory MissionMessage.fromJson(Map<String, dynamic> json) => MissionMessage(
     id: '${json['id'] ?? ''}',
@@ -103,6 +123,7 @@ class MissionMessage {
     receipt: '${json['delivery_receipt'] ?? 'sent'}',
     status: json['delivery_status']?.toString(),
     intents: missionRows(json['intents']),
+    attachments: missionRows(json['attachments']).map(MissionAttachment.fromJson).where((a) => a.id.isNotEmpty).toList(),
     card: json['card'] is Map
         ? Map<String, dynamic>.from(json['card'] as Map)
         : null,
