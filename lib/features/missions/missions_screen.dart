@@ -660,7 +660,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   ),
                 ),
               ..._missions.map(
-                (mission) => ListTile(
+                // Right-click (mouse, iPad trackpad) opens the same actions as a long-press.
+                (mission) => GestureDetector(
+                  onSecondaryTap: _canOrganize ? () => _organize(mission.id, mission.title) : null,
+                  child: ListTile(
                   selected: mission.id == _selected,
                   leading: Icon(
                     mission.running
@@ -681,6 +684,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   trailing: const Icon(Icons.chevron_right, size: 18),
                   onTap: () => _select(mission.id),
                   onLongPress: _canOrganize ? () => _organize(mission.id, mission.title) : null,
+                ),
                 ),
               ),
             ],
