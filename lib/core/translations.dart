@@ -1,6 +1,7 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Away from home? Put both devices on the same VPN, such as Tailscale, and the app reaches your Mac as if you were there.": "Away from home? Put both devices on the same VPN, such as Tailscale, and the app reaches your Mac as if you were there.",
     "Activity and AI usage · last {days} days": "Activity and AI usage · last {days} days",
     "Analyze with AI": "Analyze with AI",
     "Description": "Description",
@@ -629,6 +630,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Away from home? Put both devices on the same VPN, such as Tailscale, and the app reaches your Mac as if you were there.": "¿Fuera de casa? Pon los dos dispositivos en la misma VPN, por ejemplo Tailscale, y la app llegará a tu Mac como si estuvieras allí.",
     "Activity and AI usage · last {days} days": "Actividad y uso de IA · últimos {days} días",
     "Analyze with AI": "Analizar con IA",
     "Description": "Descripción",
@@ -1257,6 +1259,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Away from home? Put both devices on the same VPN, such as Tailscale, and the app reaches your Mac as if you were there.": "Loin de chez vous ? Mettez les deux appareils sur le même VPN, comme Tailscale, et l'app rejoint votre Mac comme si vous y étiez.",
     "Activity and AI usage · last {days} days": "Activité et usage de l'IA · {days} derniers jours",
     "Analyze with AI": "Analyser avec l'IA",
     "Description": "Description",
@@ -1885,6 +1888,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Away from home? Put both devices on the same VPN, such as Tailscale, and the app reaches your Mac as if you were there.": "Unterwegs? Bring beide Geräte ins selbe VPN, etwa Tailscale, und die App erreicht deinen Mac wie zu Hause.",
     "Activity and AI usage · last {days} days": "Aktivität und KI-Nutzung · letzte {days} Tage",
     "Analyze with AI": "Mit KI analysieren",
     "Description": "Beschreibung",
@@ -2514,6 +2518,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Away from home? Put both devices on the same VPN, such as Tailscale, and the app reaches your Mac as if you were there.": "Fora de casa? Coloque os dois dispositivos na mesma VPN, como o Tailscale, e a app chega ao seu Mac como se estivesse lá.",
     "Activity and AI usage · last {days} days": "Atividade e uso de IA · últimos {days} dias",
     "Analyze with AI": "Analisar com IA",
     "Description": "Descrição",
@@ -3141,6 +3146,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Away from home? Put both devices on the same VPN, such as Tailscale, and the app reaches your Mac as if you were there.": "Fuori casa? Metti i due dispositivi sulla stessa VPN, come Tailscale, e l'app raggiunge il tuo Mac come se fossi lì.",
     "Activity and AI usage · last {days} days": "Attività e uso dell'IA · ultimi {days} giorni",
     "Analyze with AI": "Analizza con l'IA",
     "Description": "Descrizione",
@@ -3769,6 +3775,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Away from home? Put both devices on the same VPN, such as Tailscale, and the app reaches your Mac as if you were there.": "不在家？把两台设备加入同一个 VPN（例如 Tailscale），应用就能像在家一样连接到你的 Mac。",
     "Activity and AI usage · last {days} days": "活动与 AI 用量 · 最近 {days} 天",
     "Analyze with AI": "用 AI 分析",
     "Description": "描述",
@@ -4383,6 +4390,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Away from home? Put both devices on the same VPN, such as Tailscale, and the app reaches your Mac as if you were there.": "外出中ですか？2 台を Tailscale などの同じ VPN に入れれば、自宅にいるのと同じように Mac につながります。",
     "Activity and AI usage · last {days} days": "アクティビティと AI 利用 · 過去 {days} 日",
     "Analyze with AI": "AI で分析",
     "Description": "説明",

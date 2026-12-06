@@ -228,6 +228,12 @@ class _ProjectsBody extends ConsumerWidget {
                           'Keep Desktop open and both devices on the same network. We will reconnect automatically.',
                           textAlign: TextAlign.center,
                         ),
+                        const SizedBox(height: 8),
+                        AppText(
+                          'Away from home? Put both devices on the same VPN, such as Tailscale, and the app reaches your Mac as if you were there.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: context.colors.textMuted),
+                        ),
                         const SizedBox(height: 16),
                         OutlinedButton.icon(
                           onPressed: () => ref.read(reconnectControllerProvider)?.retryNow(),
