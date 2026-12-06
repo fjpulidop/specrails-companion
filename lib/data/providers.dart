@@ -244,13 +244,13 @@ final jobsProvider = FutureProvider.family<List<Job>, String>((ref, pid) async {
 });
 
 final spendingProvider =
-    FutureProvider.family<SpendingSummary, ({String pid, String? provider})>((
+    FutureProvider.family<SpendingSummary, ({String pid, String? provider, String period})>((
       ref,
       key,
     ) async {
       final repo = ref.watch(repoProvider);
       if (repo == null) return SpendingSummary.empty();
-      return repo.spending(key.pid, provider: key.provider);
+      return repo.spending(key.pid, provider: key.provider, period: key.period);
     });
 
 /// The installed providers for a project (for the Analytics engine filter +

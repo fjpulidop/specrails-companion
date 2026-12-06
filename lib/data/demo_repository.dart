@@ -252,7 +252,7 @@ class DemoRepository implements DesktopRepository {
   Future<List<Map<String, dynamic>>> activity(String pid) async => const [];
 
   @override
-  Future<SpendingSummary> spending(String pid, {String? provider}) async {
+  Future<SpendingSummary> spending(String pid, {String? provider, String period = '30d'}) async {
     final now = DateTime.now();
     final daily = List.generate(14, (i) {
       final d = now.subtract(Duration(days: 13 - i));

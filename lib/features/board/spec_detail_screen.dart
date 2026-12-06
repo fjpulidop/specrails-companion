@@ -1,3 +1,5 @@
+import '../deliveries/decision_flow.dart';
+import '../missions/mission_attachments.dart';
 import 'spec_status_control.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
@@ -39,14 +41,63 @@ class SpecDetailScreen extends ConsumerWidget {
     }
   }
 
+  /// Edit the title and description through Desktop's MCP `specrails_specs(update)`.
+  Future<void> _edit(BuildContext context, WidgetRef ref) async {
+    if (demoGuard(context, ref)) return;
+    final title = TextEditingController(text: ticket.title);
+    final description = TextEditingController(text: ticket.description);
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const AppText('Edit spec'),
+        content: SizedBox(
+          width: 560,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(key: const ValueKey('spec-edit-title'), controller: title, decoration: InputDecoration(labelText: ctx.tr('Title'))),
+            const SizedBox(height: 12),
+            TextField(key: const ValueKey('spec-edit-description'), controller: description, minLines: 6, maxLines: 14, decoration: InputDecoration(labelText: ctx.tr('Description'), alignLabelWithHint: true)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const AppText('Cancel')),
+          FilledButton(key: const ValueKey('spec-edit-save'), onPressed: () => Navigator.pop(ctx, true), child: const AppText('Save')),
+        ],
+      ),
+    );
+    if (save != true || !context.mounted) return;
+    final patch = {
+      if (title.text.trim().isNotEmpty && title.text.trim() != ticket.title) 'title': title.text.trim(),
+      if (description.text != ticket.description) 'description': description.text,
+    };
+    if (patch.isEmpty) return;
+    final env = await ref.read(mcpClientProvider)?.call('specrails_specs', {'action': 'update', 'ref': '${ticket.id}', 'project': projectId, 'patch': patch});
+    ref.invalidate(ticketsProvider(projectId));
+    if (!context.mounted || env == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(env.ok ? context.tr('Spec updated') : mcpFailureText(context, env))));
+    if (env.ok) Navigator.of(context).pop();
+  }
+
+  Future<void> _attachPhoto(BuildContext context, WidgetRef ref) async {
+    if (demoGuard(context, ref)) return;
+    final attached = await pickAndAttachTo(context, ref, tool: 'specrails_specs', target: {'ref': '${ticket.id}', 'project': projectId});
+    if (attached != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('{name} attached to the spec', {'name': attached.name}))));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ticket;
+    final caps = ref.watch(mobileCapabilitiesProvider).value;
     final repositories = t.repositoryIds.isEmpty ? null : ref.watch(missionRepositoriesProvider(projectId)).asData?.value;
     return Scaffold(
       appBar: AppBar(
         title: Text('#${t.id}'),
         actions: [
+          if (caps?.canMcp('specrails_specs', 'attach') ?? false)
+            IconButton(key: const ValueKey('spec-attach'), icon: const Icon(Icons.add_photo_alternate_outlined), tooltip: context.tr('Attach a photo or file'), onPressed: () => _attachPhoto(context, ref)),
+          if (caps?.canMcp('specrails_specs', 'update') ?? false)
+            IconButton(key: const ValueKey('spec-edit'), icon: const Icon(Icons.edit_outlined), tooltip: context.tr('Edit spec'), onPressed: () => _edit(context, ref)),
           IconButton(icon: Icon(Icons.delete_outline, color: context.colors.danger), tooltip: context.tr('Delete spec'), onPressed: () => _delete(context, ref)),
         ],
       ),

@@ -39,6 +39,7 @@ class AnalyticsTab extends ConsumerStatefulWidget {
 
 class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
   String? _provider; // null = all engines
+  String _period = '30d';
 
   @override
   Widget build(BuildContext context) {
@@ -46,10 +47,22 @@ class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
     final providers = ref
         .watch(projectProvidersProvider(pid))
         .maybeWhen(data: (l) => l, orElse: () => const <String>[]);
-    final key = (pid: pid, provider: _provider);
+    final key = (pid: pid, provider: _provider, period: _period);
     final spending = ref.watch(spendingProvider(key));
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: SegmentedButton<String>(
+            key: const ValueKey('analytics-period'),
+            segments: [
+              for (final p in const ['7d', '30d', '90d'])
+                ButtonSegment(value: p, label: Text(context.trf('{days} days', {'days': p.replaceAll('d', '')}))),
+            ],
+            selected: {_period},
+            onSelectionChanged: (s) => setState(() => _period = s.first),
+          ),
+        ),
         if (providers.length > 1)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -96,14 +109,14 @@ class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 5),
-                        AppText(
-                          'Activity and AI usage · last 30 days',
+                        Text(
+                          context.trf('Activity and AI usage · last {days} days', {'days': _period.replaceAll('d', '')}),
                           style: TextStyle(color: context.colors.textMuted),
                         ),
                       ],
                     ),
                   ),
-                  _Hero(s: s),
+                  _Hero(s: s, days: _period.replaceAll('d', '')),
                   const SizedBox(height: 8),
                   _KpiRow(s: s),
                   const SizedBox(height: 16),
@@ -142,7 +155,8 @@ class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
 
 class _Hero extends StatelessWidget {
   final SpendingSummary s;
-  const _Hero({required this.s});
+  final String days;
+  const _Hero({required this.s, this.days = '30'});
   @override
   Widget build(BuildContext context) {
     final c = context.colors, d = s.deltaPct;
@@ -190,8 +204,8 @@ class _Hero extends StatelessWidget {
             spacing: 8,
             runSpacing: 6,
             children: [
-              AppText(
-                'Last 30 days · USD',
+              Text(
+                context.trf('Last {days} days · USD', {'days': days}),
                 style: TextStyle(color: c.textMuted, fontSize: 12),
               ),
               if (d != null)
@@ -315,8 +329,8 @@ class _DailyChartState extends State<_DailyChart> {
 
   @override
   Widget build(BuildContext context) {
-    final pts = widget.daily.length > 30
-        ? widget.daily.sublist(widget.daily.length - 30)
+    final pts = widget.daily.length > 90
+        ? widget.daily.sublist(widget.daily.length - 90)
         : widget.daily;
     if (pts.isEmpty) return const SizedBox.shrink();
     final maxV = pts.fold<double>(0, (m, p) => p.costUsd > m ? p.costUsd : m);

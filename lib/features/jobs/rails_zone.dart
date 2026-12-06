@@ -1,3 +1,4 @@
+import '../../data/mission_providers.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -360,6 +361,13 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     for (final loop in await ref.read(repoProvider)?.loops() ?? const <Map<String, dynamic>>[])
       if (!'${loop['id']}'.startsWith('factory:')) loop,
   ];
+  // What runs like this one cost and took, from Desktop's history (MCP forecast).
+  String? forecast;
+  final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
+  if (caps != null && caps.canMcp('specrails_insights', 'forecast')) {
+    final env = await ref.read(mcpClientProvider)?.call('specrails_insights', {'action': 'forecast', 'project': projectId, 'options': {'loopId': 'factory:implement'}});
+    if (env != null && env.ok && env.summary.isNotEmpty) forecast = env.summary;
+  }
   if (!context.mounted) return;
   // Picked value: a bare mode, or `loop:<id>` for a custom loop.
   final picked = await showModalBottomSheet<String>(
@@ -368,6 +376,15 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     builder: (ctx) => SafeArea(
       child: ListView(shrinkWrap: true, children: [
         const Padding(padding: EdgeInsets.all(16), child: AppText('Launch', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+        if (forecast != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(children: [
+              Icon(Icons.insights_outlined, size: 16, color: ctx.colors.textMuted),
+              const SizedBox(width: 6),
+              Expanded(child: Text(forecast, key: const ValueKey('launch-forecast'), style: TextStyle(fontSize: 12, color: ctx.colors.textMuted))),
+            ]),
+          ),
         for (final (value, label, subtitle) in kBuiltInRailLaunchModes)
           ListTile(
             leading: const Icon(Icons.bolt_outlined, size: 20),

@@ -49,7 +49,12 @@ List<AttachmentSource> attachmentSources() => [
 /// `attach` (inline bytes, ≤ 5 MB). Photos are scaled down first. Returns the
 /// uploaded attachment, or null when the person backed out or it failed (the
 /// reason is shown).
-Future<PendingAttachment?> pickAndAttach(BuildContext context, WidgetRef ref, String missionId) async {
+Future<PendingAttachment?> pickAndAttach(BuildContext context, WidgetRef ref, String missionId) =>
+    pickAndAttachTo(context, ref, tool: 'specrails_missions', target: {'ref': 'mission:$missionId'});
+
+/// Picks a photo or file and attaches it to whatever [target] names through
+/// [tool]'s MCP `attach` (a mission, a spec…). Same limits and checks.
+Future<PendingAttachment?> pickAndAttachTo(BuildContext context, WidgetRef ref, {required String tool, required Map<String, dynamic> target}) async {
   final messenger = ScaffoldMessenger.of(context);
   final source = await showModalBottomSheet<AttachmentSource>(
     context: context,
@@ -97,13 +102,13 @@ Future<PendingAttachment?> pickAndAttach(BuildContext context, WidgetRef ref, St
   if (client == null) return null;
   final cleanName = name.replaceAll(RegExp(r'[/\\]'), '_');
   final type = mimeFor(cleanName);
-  final env = await client.call('specrails_missions', {
+  final env = await client.call(tool, {
     'action': 'attach',
-    'ref': 'mission:$missionId',
+    ...target,
     'options': {'file': cleanName, 'base64': base64Encode(bytes), 'mimeType': type},
   });
   if (!context.mounted) return null;
-  final id = env.data['attachmentId'];
+  final id = env.data['attachmentId'] ?? env.data['id'] ?? (env.ok ? cleanName : null);
   if (!env.ok || id is! String) {
     messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env)), backgroundColor: context.colors.danger));
     return null;

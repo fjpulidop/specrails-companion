@@ -1,3 +1,5 @@
+import '../../data/mission_providers.dart';
+import 'run_diagnosis_sheet.dart';
 import '../../core/localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -121,6 +123,14 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
       appBar: AppBar(
         title: const AppText('Job'),
         actions: [
+          if (job != null && const {'failed', 'error', 'canceled', 'cancelled', 'stopped'}.contains(job.status) &&
+              (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_runs', 'diagnose') ?? false))
+            TextButton.icon(
+              key: const ValueKey('job-diagnose'),
+              onPressed: () => showRunDiagnosis(context, ref, projectId: widget.projectId, jobId: widget.jobId),
+              icon: const Icon(Icons.troubleshoot, size: 18),
+              label: const AppText('Why it stopped'),
+            ),
           if (canCancel)
             TextButton(
               style: TextButton.styleFrom(foregroundColor: context.colors.danger),

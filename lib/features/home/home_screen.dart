@@ -1,3 +1,4 @@
+import '../today/today_screen.dart';
 import '../../core/desktop_connection.dart';
 import 'package:flutter/services.dart';
 import '../../data/mission_providers.dart';
@@ -203,6 +204,8 @@ class _ProjectsBody extends ConsumerWidget {
     return Column(
       children: [
         const InstallHint(),
+        // Today: what needs you, what runs, what landed, today's spend (Desktop's MCP).
+        if (!waiting && !demo) const Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 0), child: TodayCard()),
         Expanded(
           child: waiting
               ? Center(

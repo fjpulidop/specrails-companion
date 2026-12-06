@@ -135,9 +135,10 @@ class DesktopRepository {
     return extractList(r.json, 'activity');
   }
 
-  Future<SpendingSummary> spending(String pid, {String? provider}) async {
+  /// Spend over [period]: `7d`, `30d` (default) or `90d`.
+  Future<SpendingSummary> spending(String pid, {String? provider, String period = '30d'}) async {
     final q = provider != null ? '&provider=${Uri.encodeComponent(provider)}' : '';
-    final r = await _rpc.getJson('${_p(pid)}/spending?period=30d$q');
+    final r = await _rpc.getJson('${_p(pid)}/spending?period=${const {'7d', '30d', '90d'}.contains(period) ? period : '30d'}$q');
     return SpendingSummary.fromJson(r.map);
   }
 

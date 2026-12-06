@@ -38,6 +38,7 @@ void main() {
               spendingProvider((
                 pid: 'p',
                 provider: null,
+                period: '30d',
               )).overrideWith((ref) async => data),
             ],
             child: MaterialApp(
