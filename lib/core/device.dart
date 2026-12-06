@@ -8,3 +8,6 @@ bool get isDesktopWeb => kIsWeb && browserTouchPoints() == 0;
 
 /// Opens [url] in a new browser tab (no-op off web).
 void openExternal(String url) => openUrl(url);
+
+/// False on a web page the browser will not give the camera to (not HTTPS).
+bool get browserCameraAllowed => browserCameraAllowedImpl();

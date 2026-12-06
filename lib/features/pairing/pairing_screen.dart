@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../core/localization.dart';
 import 'dart:async';
 import 'package:app_links/app_links.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../core/device.dart';
 import '../../core/platform.dart';
 import '../../core/signaling.dart';
 import '../../core/theme.dart';
@@ -310,10 +312,14 @@ class _ScannerOrFallback extends StatefulWidget {
 class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBindingObserver {
   MobileScannerController? _controller;
 
+  /// A web page served over plain http (Companion opened by LAN IP): the
+  /// browser withholds the camera, so say that instead of a cryptic error.
+  bool get _insecurePage => kIsWeb && !browserCameraAllowed;
+
   @override
   void initState() {
     super.initState();
-    if (cameraScanSupported) {
+    if (cameraScanSupported && !_insecurePage) {
       _controller = MobileScannerController(autoStart: false);
       WidgetsBinding.instance.addObserver(this);
       _start();
@@ -321,8 +327,14 @@ class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBind
   }
 
   Future<void> _start() async {
+    final c = _controller;
+    if (c == null) return;
     try {
-      await _controller?.start();
+      // A failed start can leave the browser's reader half built, and the
+      // controller (not "running") will not stop it: every retry then fails
+      // with controllerAlreadyInitialized and hides the real error. Clear it.
+      if (c.value.error != null) await MobileScannerPlatform.instance.stop();
+      await c.start();
     } catch (_) {
       // Surfaced by errorBuilder; nothing to do here.
     }
@@ -355,6 +367,25 @@ class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBind
   @override
   Widget build(BuildContext context) {
     final c = _controller;
+    if (c == null && _insecurePage) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.no_photography_outlined, color: context.colors.textMuted, size: 40),
+              const SizedBox(height: 12),
+              AppText(
+                'The browser only shares the camera with secure (https) pages. Open Companion over https, or use "Enter code manually" below.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: context.colors.textMuted),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (c == null) {
       return Center(
         child: Padding(
