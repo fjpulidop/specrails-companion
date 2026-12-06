@@ -65,8 +65,16 @@ class PendingCardsPanel extends ConsumerStatefulWidget {
   ConsumerState<PendingCardsPanel> createState() => _PendingCardsPanelState();
 }
 
+/// Mission offers the composer and header already cover.
+const _offersElsewhere = {'send', 'abort', 'interrupt', 'intent'};
+
 class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
   List<PendingCard> _cards = const [];
+
+  /// Desktop's own next steps for the mission and its Intent (continue after a
+  /// usage limit, pause/resume/hand off/close the Intent…), already labelled
+  /// in the app language.
+  List<McpOffer> _offers = const [];
   String? _busy;
 
   String get _ref => 'mission:${widget.missionId}';
@@ -90,10 +98,24 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
     final env = await client.call('specrails_missions', {'action': 'get', 'ref': _ref, 'fields': ['cards']});
     if (!mounted || missionId != widget.missionId || !env.ok) return;
     final raw = env.data['pendingCards'] is List ? env.data['pendingCards'] as List : const [];
-    setState(() => _cards = [
-      for (final c in raw)
-        if (PendingCard.fromJson(c) case final card? when decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty) card,
-    ]);
+    final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
+    if (!mounted || missionId != widget.missionId) return;
+    bool runnable(McpOffer o) => o.needs.isEmpty && !_offersElsewhere.contains(o.id) && (caps?.canMcp(o.tool, '${o.args['action'] ?? ''}') ?? false);
+    var offers = env.offers.where(runnable).toList();
+    // An open Intent: its own lifecycle offers.
+    final intent = env.offers.where((o) => o.id == 'intent').firstOrNull;
+    if (intent != null && (caps?.canMcp(intent.tool, 'intent_get') ?? false)) {
+      final intentEnv = await client.run(intent);
+      if (!mounted || missionId != widget.missionId) return;
+      if (intentEnv.ok) offers = [...offers, ...intentEnv.offers.where(runnable)];
+    }
+    setState(() {
+      _offers = offers;
+      _cards = [
+        for (final c in raw)
+          if (PendingCard.fromJson(c) case final card? when decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty) card,
+      ];
+    });
   }
 
   Future<void> _decide(PendingCard card, String decision) async {
@@ -113,9 +135,20 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
     }
   }
 
+  Future<void> _runOffer(McpOffer offer) async {
+    setState(() => _busy = offer.id);
+    try {
+      final env = await runMcpOffer(context, ref, offer);
+      if (env?.ok == true) widget.onDecided?.call();
+      await _load();
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_cards.isEmpty) return const SizedBox.shrink();
+    if (_cards.isEmpty && _offers.isEmpty) return const SizedBox.shrink();
     final c = context.colors;
     return Container(
       key: const ValueKey('pending-cards'),
@@ -153,6 +186,20 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
             ),
             const SizedBox(height: 8),
           ],
+          if (_offers.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final offer in _offers)
+                  OutlinedButton(
+                    key: ValueKey('mission-offer-${offer.id}'),
+                    style: offer.weighty ? OutlinedButton.styleFrom(foregroundColor: c.danger) : null,
+                    onPressed: !widget.enabled || _busy != null ? null : () => _runOffer(offer),
+                    child: Text(offer.label),
+                  ),
+              ],
+            ),
         ],
       ),
     );

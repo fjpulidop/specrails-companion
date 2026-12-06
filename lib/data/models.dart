@@ -20,9 +20,13 @@ class Project {
   final String name;
   final List<String> providers;
   final List<String> repositoryNames;
-  Project({required this.id, required this.name, required this.providers, this.repositoryNames = const []});
+
+  /// Desktop's short project name, used in MCP refs (`mission:<id>`, `delivery:<slug>/<id>`).
+  final String? slug;
+  Project({required this.id, required this.name, required this.providers, this.repositoryNames = const [], this.slug});
   factory Project.fromJson(Map<String, dynamic> m) => Project(
         id: (m['id'] ?? '').toString(),
+        slug: m['slug'] is String ? m['slug'] as String : null,
         name: (m['name'] ?? m['slug'] ?? 'Project').toString(),
         providers: ((m['providers'] ?? const []) as List).map((e) => e.toString()).toList(),
         repositoryNames: m['repositories'] is List ? (m['repositories'] as List).whereType<Map>().map((e) => '${e['name'] ?? 'Repository'}').toList() : const [],

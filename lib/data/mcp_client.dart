@@ -11,6 +11,10 @@ class McpOffer {
   final bool needsConfirm;
   final String tool;
   final Map<String, dynamic> args;
+
+  /// Arguments the person must still give (`message`…): such an offer runs
+  /// from its own control (the composer), never as a bare button.
+  final List<String> needs;
   const McpOffer({
     required this.id,
     required this.label,
@@ -19,6 +23,7 @@ class McpOffer {
     this.effect,
     this.tier = 'write',
     this.needsConfirm = false,
+    this.needs = const [],
   });
 
   /// The delivery/card decision this offer runs (`decide.merge_local` → `merge_local`).
@@ -43,6 +48,7 @@ class McpOffer {
       needsConfirm: raw['needsConfirm'] == true,
       tool: call['tool'] as String,
       args: Map<String, dynamic>.from(call['args'] is Map ? call['args'] as Map : const {}),
+      needs: [for (final n in (raw['needs'] is List ? raw['needs'] as List : const [])) '$n'],
     );
   }
 }

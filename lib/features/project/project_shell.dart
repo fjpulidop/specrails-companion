@@ -18,10 +18,14 @@ import '../missions/missions_screen.dart';
 class ProjectShell extends ConsumerStatefulWidget {
   final String projectId;
   final String projectName;
+
+  /// Opens on this mission (from the cross-project Missions list).
+  final String? initialMissionId;
   const ProjectShell({
     super.key,
     required this.projectId,
     required this.projectName,
+    this.initialMissionId,
   });
 
   @override
@@ -142,6 +146,7 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         MissionsScreen(
           projectId: widget.projectId,
           projectName: widget.projectName,
+          initialMissionId: widget.initialMissionId,
         ),
         TabletProjectShell(
           projectId: widget.projectId,

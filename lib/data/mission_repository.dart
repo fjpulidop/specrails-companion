@@ -80,11 +80,13 @@ class MissionRepository {
     required String provider,
     String? model,
     int tier = 3,
+    String? effort,
   }) async {
     final result = await _call('POST', _base(pid), {
       'provider': provider,
       'model': ?model,
       'tierLevel': tier,
+      'reasoningEffort': ?effort,
     });
     final conversation = result['conversation'];
     if (conversation is! Map || conversation['id'] is! String) {
@@ -99,11 +101,13 @@ class MissionRepository {
     String text,
     String queueId, {
     String mode = 'queue',
+    List<String> attachmentIds = const [],
   }) async {
     await _call('POST', '${_mission(pid, cid)}/send', {
       'text': text,
       'queueId': queueId,
       'deliveryMode': mode,
+      if (attachmentIds.isNotEmpty) 'attachmentIds': attachmentIds,
     });
   }
 
@@ -278,6 +282,7 @@ class DemoMissionRepository extends MissionRepository {
     required String provider,
     String? model,
     int tier = 3,
+    String? effort,
   }) async => _readOnly();
   @override
   Future<void> send(
@@ -286,6 +291,7 @@ class DemoMissionRepository extends MissionRepository {
     String text,
     String queueId, {
     String mode = 'queue',
+    List<String> attachmentIds = const [],
   }) async => _readOnly();
   @override
   Future<void> abort(String pid, String cid) async => _readOnly();

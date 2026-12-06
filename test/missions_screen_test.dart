@@ -44,6 +44,7 @@ class _Repository extends MissionRepository {
     required String provider,
     String? model,
     int tier = 0,
+    String? effort,
   }) async {
     createdTier = tier;
     createdProvider = provider;
@@ -115,6 +116,7 @@ class _Repository extends MissionRepository {
     String text,
     String queueId, {
     String mode = 'queue',
+    List<String> attachmentIds = const [],
   }) async {
     sends.add((text: text, id: queueId, mode: mode));
     if (failSend) throw Exception('Response timed out');

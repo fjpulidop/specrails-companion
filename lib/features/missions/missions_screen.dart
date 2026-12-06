@@ -1,3 +1,5 @@
+import 'mission_attachments.dart';
+import 'mission_actions.dart';
 import 'pending_cards.dart';
 import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
@@ -22,10 +24,14 @@ import '../../data/providers.dart';
 /// reconnect never reconstructs a transcript from missed token deltas.
 class MissionsScreen extends ConsumerStatefulWidget {
   final String projectId, projectName;
+
+  /// Selected once the missions load (opened from another screen).
+  final String? initialMissionId;
   const MissionsScreen({
     super.key,
     required this.projectId,
     required this.projectName,
+    this.initialMissionId,
   });
   @override
   ConsumerState<MissionsScreen> createState() => _MissionsScreenState();
@@ -186,7 +192,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         if (!mounted || epoch != _epoch) return;
         setState(() => _repositories = repositories);
       }
-      if (capabilities.missions) await _refresh(epoch: epoch);
+      if (capabilities.missions) {
+        final initial = widget.initialMissionId;
+        if (initial != null && !_openedInitial) {
+          _openedInitial = true;
+          _select(initial);
+        } else {
+          await _refresh(epoch: epoch);
+        }
+      }
     } catch (error) {
       if (mounted && epoch == _epoch) setState(() => _error = '$error');
     } finally {
@@ -269,6 +283,34 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     });
   }
 
+  bool _openedInitial = false;
+
+  /// Uploaded attachments per mission, sent with that mission's next message.
+  final Map<String, List<PendingAttachment>> _attachments = {};
+  bool _attaching = false;
+
+  Future<void> _attach() async {
+    final cid = _selected;
+    if (cid == null) return;
+    setState(() => _attaching = true);
+    try {
+      final attachment = await pickAndAttach(context, ref, cid);
+      if (attachment != null && mounted) setState(() => (_attachments[cid] ??= []).add(attachment));
+    } finally {
+      if (mounted) setState(() => _attaching = false);
+    }
+  }
+
+  /// Rename, favorite, archive or trash missions (Desktop's MCP surface).
+  bool get _canOrganize => _capabilities?.canMcp('specrails_missions', 'update') ?? false;
+
+  Future<void> _organize(String id, String title) async {
+    final result = await showMissionActions(context, ref, missionId: id, title: title);
+    if (!mounted || result == null) return;
+    if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _selected == id) _select(null);
+    await _refresh();
+  }
+
   void _select(String? id) {
     if (id == null && _selected != null) _forwardMission = _selected;
     if (id != null) _forwardMission = null;
@@ -314,7 +356,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   }
 
   Future<void> _send() async {
-    final cid = _selected, text = _draft.text.trim();
+    final cid = _selected;
+    final attachments = [...?_attachments[cid]];
+    // A message with only attachments names them (Desktop needs some text).
+    final typed = _draft.text.trim();
+    final text = typed.isNotEmpty ? typed : attachments.map((a) => '📎 ${a.name}').join('\n');
     if (cid == null || text.isEmpty || !_canControl) return;
     // A timeout is ambiguous. Keep the same key when retrying identical text so
     // the durable Desktop inbox can acknowledge it without a second AI turn.
@@ -339,8 +385,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         text,
         request.id,
         mode: request.mode,
+        attachmentIds: [for (final a in attachments) a.id],
       );
       _attempts.remove(cid);
+      _attachments.remove(cid);
       _drafts.remove(cid);
       if (mounted && _selected == cid && _draft.text.trim() == text) {
         _draft.clear();
@@ -360,7 +408,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             ?.providers ??
         ['claude', 'codex'];
     final choice =
-        await showDialog<({String provider, String? model, int tier})>(
+        await showDialog<({String provider, String? model, int tier, String? effort})>(
           context: context,
           builder: (context) => _NewMissionDialog(
             repository: _repo!,
@@ -375,6 +423,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         provider: choice.provider,
         model: choice.model,
         tier: choice.tier,
+        effort: choice.effort,
       );
       if (mounted && widget.projectId == projectId) _select(id);
     });
@@ -601,6 +650,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   ),
                   trailing: const Icon(Icons.chevron_right, size: 18),
                   onTap: () => _select(mission.id),
+                  onLongPress: _canOrganize ? () => _organize(mission.id, mission.title) : null,
                 ),
               ),
             ],
@@ -668,6 +718,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                     Icons.stop_circle_outlined,
                     color: context.colors.danger,
                   ),
+                ),
+              if (_canOrganize)
+                IconButton(
+                  key: const ValueKey('mission-actions'),
+                  onPressed: () => _organize(_selected!, snapshot.mission.title),
+                  tooltip: context.tr('Mission actions'),
+                  icon: const Icon(Icons.more_vert),
                 ),
             ],
           ),
@@ -926,9 +983,22 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       ),
                     ],
                   ),
+                PendingAttachmentsBar(
+                  items: _attachments[_selected] ?? const [],
+                  onRemove: (a) => setState(() => _attachments[_selected!]?.remove(a)),
+                ),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    if (_capabilities?.canMcp('specrails_missions', 'attach') ?? false)
+                      IconButton(
+                        key: const ValueKey('mission-attach'),
+                        tooltip: context.tr('Attach a photo or file'),
+                        onPressed: _canControl && !_attaching ? _attach : null,
+                        icon: _attaching
+                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.add_photo_alternate_outlined),
+                      ),
                     Expanded(
                       child: TextField(
                         key: const ValueKey('mission-composer'),
@@ -947,7 +1017,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                     ),
                     const SizedBox(width: 8),
                     IconButton.filled(
-                      onPressed: _canControl && _draft.text.trim().isNotEmpty
+                      onPressed: _canControl && (_draft.text.trim().isNotEmpty || (_attachments[_selected]?.isNotEmpty ?? false))
                           ? _send
                           : null,
                       tooltip: snapshot.running && _mode == 'queue'
@@ -1154,8 +1224,11 @@ class _NewMissionDialog extends StatefulWidget {
 class _NewMissionDialogState extends State<_NewMissionDialog> {
   late String provider = widget.providers.first;
   int tier = 3;
-  String? model, modelError;
+  String? model, modelError, effort;
   List<Map<String, dynamic>> models = [];
+
+  /// Reasoning efforts the provider offers (Desktop's model catalog).
+  List<String> efforts = [];
   bool loading = true;
   int request = 0;
   @override
@@ -1170,16 +1243,17 @@ class _NewMissionDialogState extends State<_NewMissionDialog> {
       loading = true;
       model = null;
       models = [];
+      efforts = [];
+      effort = null;
       modelError = null;
     });
     try {
       final catalog = await widget.repository.models(provider);
       if (!mounted || current != request) return;
-      setState(
-        () => models = missionRows(
-          catalog['models'],
-        ).where((row) => row['value'] is String).toList(),
-      );
+      setState(() {
+        models = missionRows(catalog['models']).where((row) => row['value'] is String).toList();
+        efforts = [for (final e in (catalog['efforts'] is List ? catalog['efforts'] as List : const [])) '$e'];
+      });
     } catch (_) {
       if (mounted && current == request) {
         setState(
@@ -1242,6 +1316,20 @@ class _NewMissionDialogState extends State<_NewMissionDialog> {
                 ? null
                 : (value) => setState(() => model = value == '' ? null : value),
           ),
+          if (efforts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('effort-$provider-$request'),
+              initialValue: effort ?? '',
+              isExpanded: true,
+              decoration: InputDecoration(labelText: context.tr('Effort')),
+              items: [
+                const DropdownMenuItem(value: '', child: AppText('Provider default')),
+                for (final e in efforts) DropdownMenuItem(value: e, child: AppText(effortLabel(e))),
+              ],
+              onChanged: (value) => setState(() => effort = value == '' ? null : value),
+            ),
+          ],
           const SizedBox(height: 12),
           DropdownButton<int>(
             isExpanded: true,
@@ -1284,6 +1372,7 @@ class _NewMissionDialogState extends State<_NewMissionDialog> {
           provider: provider,
           model: model,
           tier: tier,
+          effort: effort,
         )),
         child: const AppText('Create'),
       ),
@@ -1463,3 +1552,15 @@ Future<void> openAppUrl(BuildContext context, String url) async {
     );
   }
 }
+
+/// Interface key for a reasoning effort.
+String effortLabel(String effort) => switch (effort) {
+  'minimal' => 'Minimal',
+  'low' => 'Low',
+  'medium' => 'Medium',
+  'high' => 'High',
+  'xhigh' => 'Very high',
+  'max' => 'Max',
+  'ultra' => 'Ultra',
+  _ => effort,
+};

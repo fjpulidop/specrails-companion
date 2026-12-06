@@ -1,3 +1,5 @@
+import '../../data/mission_providers.dart';
+import '../missions/all_missions_screen.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -77,15 +79,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? Badge(key: const ValueKey('inbox-badge'), label: Text(count > 99 ? '99+' : '$count'), child: icon)
         : icon;
     void select(int i) => ref.read(homeTabProvider.notifier).set(i);
+    // Missions across projects, where Desktop serves them to the phone (tab 2).
+    final missions = ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_missions', 'list') ?? false;
+    final shown = !missions && tab == 2 ? 0 : tab;
     final workspace = IndexedStack(
-      index: tab,
-      children: const [_ProjectsBody(), InboxScreen()],
+      index: shown,
+      children: [const _ProjectsBody(), const InboxScreen(), if (missions) const AllMissionsScreen()],
     );
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          tab == 1
+          shown == 1
               ? context.tr('Inbox')
+              : shown == 2
+              ? context.tr('Missions')
               : demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? 'Specrails Desktop'),
         ),
         actions: [
@@ -105,12 +112,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         children: [
           if (tablet)
             NavigationRail(
-              selectedIndex: tab,
+              selectedIndex: shown,
               onDestinationSelected: select,
               labelType: NavigationRailLabelType.all,
               destinations: [
                 NavigationRailDestination(icon: const Icon(Icons.folder_open), label: const AppText('Projects')),
                 NavigationRailDestination(icon: badge(const Icon(Icons.inbox_outlined)), label: const AppText('Inbox')),
+                if (missions) const NavigationRailDestination(icon: Icon(Icons.forum_outlined), label: AppText('Missions')),
               ],
             ),
           if (tablet) const VerticalDivider(width: 1),
@@ -120,7 +128,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       bottomNavigationBar: tablet
           ? null
           : NavigationBar(
-              selectedIndex: tab,
+              selectedIndex: shown,
               onDestinationSelected: select,
               destinations: [
                 NavigationDestination(icon: const Icon(Icons.folder_open), label: context.tr('Projects')),
@@ -129,6 +137,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   selectedIcon: badge(const Icon(Icons.inbox)),
                   label: context.tr('Inbox'),
                 ),
+                if (missions) NavigationDestination(icon: const Icon(Icons.forum_outlined), label: context.tr('Missions')),
               ],
             ),
     );

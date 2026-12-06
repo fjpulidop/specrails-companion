@@ -1,0 +1,164 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../data/mission_providers.dart';
+import '../deliveries/decision_flow.dart';
+
+const _tool = 'specrails_missions';
+
+/// What happened to a mission from its actions sheet (the caller refreshes or leaves it).
+enum MissionActionResult { renamed, favorited, archived, unarchived, trashed }
+
+/// Rename, favorite, archive or move a mission to the trash, through Desktop's
+/// MCP surface (the same marks every Desktop window and MCP client sees).
+/// A trashed mission gets an Undo that restores it.
+Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title}) async {
+  final client = ref.read(mcpClientProvider);
+  final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
+  if (client == null || caps == null) return null;
+  final missionRef = 'mission:$missionId';
+  final env = await client.call(_tool, {'action': 'get', 'ref': missionRef});
+  if (!context.mounted) return null;
+  final favorite = env.data['favorite'] == true;
+  final archived = env.data['archived'] == true;
+  final picked = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: context.colors.surface,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: ListView(shrinkWrap: true, children: [
+        if (title != null)
+          Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 8), child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+        if (caps.canMcp(_tool, 'ask'))
+          ListTile(
+            key: const ValueKey('mission-action-ask'),
+            leading: const Icon(Icons.help_outline),
+            title: AppText('Ask aside'),
+            subtitle: AppText('A question about this mission that is not added to it.'),
+            onTap: () => Navigator.pop(ctx, 'ask'),
+          ),
+        if (caps.canMcp(_tool, 'update')) ...[
+          ListTile(key: const ValueKey('mission-action-rename'), leading: const Icon(Icons.drive_file_rename_outline), title: AppText('Rename'), onTap: () => Navigator.pop(ctx, 'rename')),
+          ListTile(
+            key: const ValueKey('mission-action-favorite'),
+            leading: Icon(favorite ? Icons.star : Icons.star_border),
+            title: AppText(favorite ? 'Remove from favorites' : 'Add to favorites'),
+            onTap: () => Navigator.pop(ctx, 'favorite'),
+          ),
+        ],
+        if (!archived && caps.canMcp(_tool, 'archive'))
+          ListTile(key: const ValueKey('mission-action-archive'), leading: const Icon(Icons.archive_outlined), title: AppText('Archive'), onTap: () => Navigator.pop(ctx, 'archive')),
+        if (archived && caps.canMcp(_tool, 'unarchive'))
+          ListTile(key: const ValueKey('mission-action-unarchive'), leading: const Icon(Icons.unarchive_outlined), title: AppText('Unarchive'), onTap: () => Navigator.pop(ctx, 'unarchive')),
+        if (caps.canMcp(_tool, 'delete'))
+          ListTile(
+            key: const ValueKey('mission-action-trash'),
+            leading: Icon(Icons.delete_outline, color: ctx.colors.danger),
+            title: AppText('Move to trash', style: TextStyle(color: ctx.colors.danger)),
+            onTap: () => Navigator.pop(ctx, 'trash'),
+          ),
+      ]),
+    ),
+  );
+  if (picked == null || !context.mounted) return null;
+  final messenger = ScaffoldMessenger.of(context);
+  Future<bool> run(Map<String, dynamic> args, {String? done, SnackBarAction? action}) async {
+    final result = await client.call(_tool, {'ref': missionRef, ...args});
+    if (!context.mounted) return result.ok;
+    // The newest outcome replaces the previous one (its Undo must be reachable now).
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content: Text(result.ok ? (done ?? result.summary) : mcpFailureText(context, result)),
+      action: result.ok ? action : null,
+    ));
+    return result.ok;
+  }
+
+  switch (picked) {
+    case 'ask':
+      final question = await _askQuestion(context);
+      if (question == null || question.isEmpty || !context.mounted) return null;
+      final answer = await client.call(_tool, {'action': 'ask', 'ref': missionRef, 'message': question});
+      if (!context.mounted) return null;
+      if (!answer.ok) {
+        messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, answer))));
+        return null;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: context.colors.surface,
+        builder: (ctx) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .75),
+            child: ListView(padding: const EdgeInsets.all(20), shrinkWrap: true, children: [
+              Text(question, style: TextStyle(color: ctx.colors.textMuted)),
+              const SizedBox(height: 12),
+              MarkdownBody(key: const ValueKey('mission-ask-answer'), data: '${answer.data['answer'] ?? ''}', selectable: true),
+            ]),
+          ),
+        ),
+      );
+      return null;
+    case 'rename':
+      final name = await _askName(context, title ?? '');
+      if (name == null || !context.mounted) return null;
+      // An empty name goes back to the automatic title, as on Desktop.
+      return await run({'action': 'update', 'title': name.isEmpty ? null : name}, done: context.tr('Mission renamed')) ? MissionActionResult.renamed : null;
+    case 'favorite':
+      return await run({'action': 'update', 'options': {'favorite': !favorite}}, done: context.tr(favorite ? 'Removed from favorites' : 'Added to favorites')) ? MissionActionResult.favorited : null;
+    case 'archive':
+      return await run({'action': 'archive'}, done: context.tr('Mission archived'), action: SnackBarAction(label: context.tr('Undo'), onPressed: () => client.call(_tool, {'action': 'unarchive', 'ref': missionRef}))) ? MissionActionResult.archived : null;
+    case 'unarchive':
+      return await run({'action': 'unarchive'}, done: context.tr('Mission restored')) ? MissionActionResult.unarchived : null;
+    case 'trash':
+      return await run({'action': 'delete'}, done: context.tr('Mission moved to the trash'), action: SnackBarAction(label: context.tr('Undo'), onPressed: () => client.call(_tool, {'action': 'restore', 'ref': missionRef}))) ? MissionActionResult.trashed : null;
+  }
+  return null;
+}
+
+Future<String?> _askQuestion(BuildContext context) {
+  final controller = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: AppText('Ask aside'),
+      content: TextField(
+        key: const ValueKey('mission-ask-field'),
+        controller: controller,
+        autofocus: true,
+        minLines: 2,
+        maxLines: 6,
+        decoration: InputDecoration(hintText: ctx.tr('What do you want to know?')),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: AppText('Cancel')),
+        FilledButton(key: const ValueKey('mission-ask-send'), onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: AppText('Ask')),
+      ],
+    ),
+  );
+}
+
+Future<String?> _askName(BuildContext context, String current) {
+  final controller = TextEditingController(text: current)..selection = TextSelection(baseOffset: 0, extentOffset: current.length);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: AppText('Rename mission'),
+      content: TextField(
+        key: const ValueKey('mission-rename-field'),
+        controller: controller,
+        autofocus: true,
+        maxLength: 120,
+        decoration: InputDecoration(hintText: ctx.tr('Leave empty for the automatic title')),
+        onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: AppText('Cancel')),
+        FilledButton(key: const ValueKey('mission-rename-save'), onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: AppText('Save')),
+      ],
+    ),
+  );
+}
