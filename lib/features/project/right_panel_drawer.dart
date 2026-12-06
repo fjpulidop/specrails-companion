@@ -1,3 +1,5 @@
+import '../../data/mission_providers.dart';
+import '../deliveries/deliveries_screen.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,6 +80,13 @@ class RightPanelDrawer extends ConsumerWidget {
                   ref.read(projectTabProvider.notifier).set(0);
                   _close(context);
                 },
+              ),
+            if (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_deliveries', 'list') ?? false)
+              _NavRow(
+                key: const ValueKey('drawer-deliveries'),
+                icon: Icons.rate_review_outlined,
+                label: 'Deliveries',
+                onTap: () => _push(context, DeliveriesScreen(projectId: projectId, projectName: projectName)),
               ),
             _NavRow(
               icon: Icons.work_outline,
@@ -207,7 +216,7 @@ class _NavRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  const _NavRow({required this.icon, required this.label, required this.onTap});
+  const _NavRow({super.key, required this.icon, required this.label, required this.onTap});
   @override
   Widget build(BuildContext context) => ListTile(
     leading: Icon(icon, color: context.colors.textPrimary),

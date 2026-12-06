@@ -1,3 +1,4 @@
+import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
 import 'mission_rail_card.dart';
 import 'mission_cards.dart';
@@ -1069,6 +1070,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                         );
                         setState(() {});
                       }
+                    : null,
+                onReview: part.kind == 'delivery' &&
+                        part.data['prDeliveryId'] is String &&
+                        (_capabilities?.canMcp('specrails_deliveries', 'get') ?? false)
+                    ? () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => DeliveryScreen(
+                            deliveryRef: part.data['prDeliveryId'] as String,
+                            projectId: widget.projectId,
+                          ),
+                        ),
+                      )
                     : null,
               ),
         onChoose: actionable && _canControl && !_acting

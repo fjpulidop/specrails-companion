@@ -1,0 +1,505 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../data/delivery_models.dart';
+import '../../data/mcp_client.dart';
+import '../../data/mission_providers.dart';
+import 'decision_flow.dart';
+
+const _tool = 'specrails_deliveries';
+
+/// Width from which a delivery shows its files and the open diff side by side.
+const deliverySplitWidth = 900.0;
+
+/// The project's deliveries, the ones waiting for a decision first.
+class DeliveriesScreen extends ConsumerStatefulWidget {
+  final String projectId;
+  final String projectName;
+  const DeliveriesScreen({super.key, required this.projectId, required this.projectName});
+  @override
+  ConsumerState<DeliveriesScreen> createState() => _DeliveriesScreenState();
+}
+
+class _DeliveriesScreenState extends ConsumerState<DeliveriesScreen> {
+  List<DeliverySummary>? _items;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_load);
+  }
+
+  Future<void> _load() async {
+    final client = ref.read(mcpClientProvider);
+    if (client == null) {
+      setState(() => _error = context.tr('Desktop is unreachable. Retry when connected.'));
+      return;
+    }
+    final env = await client.call(_tool, {'action': 'list', 'project': widget.projectId, 'limit': 50});
+    if (!mounted) return;
+    setState(() {
+      if (env.ok) {
+        final raw = env.data['items'] is List ? env.data['items'] as List : const [];
+        _items = [for (final i in raw) ?DeliverySummary.fromJson(i)];
+        _error = null;
+      } else {
+        _error = mcpFailureText(context, env);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items;
+    Widget body;
+    if (_error != null && items == null) {
+      body = ListView(children: [
+        const SizedBox(height: 96),
+        Icon(Icons.cloud_off, size: 44, color: context.colors.textMuted),
+        const SizedBox(height: 12),
+        Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: context.colors.textMuted)),
+        const SizedBox(height: 12),
+        Center(child: OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: AppText('Retry'))),
+      ]);
+    } else if (items == null) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (items.isEmpty) {
+      body = ListView(children: [
+        const SizedBox(height: 96),
+        Icon(Icons.inventory_2_outlined, size: 48, color: context.colors.textMuted),
+        const SizedBox(height: 12),
+        AppText('No deliveries yet', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        AppText('When a rail finishes, its work shows up here to review and decide.', textAlign: TextAlign.center, style: TextStyle(color: context.colors.textMuted)),
+      ]);
+    } else {
+      body = ListView(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: [
+          for (final item in items)
+            DeliveryTile(
+              item: item,
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeliveryScreen(deliveryRef: item.ref, projectId: widget.projectId)));
+                _load();
+              },
+            ),
+        ],
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text('${context.tr('Deliveries')} · ${widget.projectName}')),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: body)),
+      ),
+    );
+  }
+}
+
+class DeliveryTile extends StatelessWidget {
+  final DeliverySummary item;
+  final VoidCallback onTap;
+  const DeliveryTile({super.key, required this.item, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      child: ListTile(
+        key: ValueKey('delivery-${item.ref}'),
+        onTap: onTap,
+        leading: Icon(item.needsYou ? Icons.rate_review_outlined : Icons.inventory_2_outlined, color: item.needsYou ? c.warning : c.textMuted),
+        title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(item.label, style: TextStyle(color: item.needsYou ? c.warning : c.textMuted, fontSize: 12)),
+        trailing: const Icon(Icons.chevron_right),
+      ),
+    );
+  }
+}
+
+/// One delivery: what changed, how it was checked, the diff and CI, and the
+/// decisions Desktop offers right now. Phones stack it; a wide screen shows
+/// the files next to the open diff.
+class DeliveryScreen extends ConsumerStatefulWidget {
+  final String deliveryRef;
+  final String? projectId;
+  const DeliveryScreen({super.key, required this.deliveryRef, this.projectId});
+  @override
+  ConsumerState<DeliveryScreen> createState() => _DeliveryScreenState();
+}
+
+class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
+  DeliveryDetail? _detail;
+  ChangesPage? _changes;
+  List<ChangedFile> _files = [];
+  List<PrCi>? _ci;
+  bool _ciFixAvailable = false;
+  String? _error;
+  bool _busy = false;
+  String? _openPath;
+
+  Map<String, dynamic> get _target => {'ref': widget.deliveryRef, 'project': ?widget.projectId};
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_load);
+  }
+
+  Future<McpEnvelope?> _get(List<String> fields, [Map<String, dynamic> extra = const {}]) async {
+    final client = ref.read(mcpClientProvider);
+    if (client == null) return null;
+    return client.call(_tool, {'action': 'get', ..._target, if (fields.isNotEmpty) 'fields': fields, ...extra});
+  }
+
+  Future<void> _load() async {
+    final env = await _get(['changes', 'ci']);
+    if (!mounted) return;
+    if (env == null || !env.ok) {
+      setState(() => _error = env == null ? context.tr('Desktop is unreachable. Retry when connected.') : mcpFailureText(context, env));
+      return;
+    }
+    final ci = env.data['ci'] is Map ? env.data['ci'] as Map : const {};
+    setState(() {
+      _error = null;
+      _detail = DeliveryDetail.fromEnvelope(env);
+      _changes = ChangesPage.fromEnvelope(env);
+      _files = _changes!.files;
+      _ci = [for (final p in (ci['prs'] is List ? ci['prs'] as List : const [])) ?PrCi.fromJson(p)];
+      _ciFixAvailable = ci['fixAvailable'] == true;
+      if (_openPath == null && _files.isNotEmpty && MediaQuery.sizeOf(context).width >= deliverySplitWidth) _openPath = _files.first.path;
+    });
+  }
+
+  Future<void> _moreFiles() async {
+    final cursor = _changes?.cursor;
+    if (cursor == null) return;
+    final env = await _get(['changes'], {'cursor': cursor});
+    if (!mounted || env == null || !env.ok) return;
+    final page = ChangesPage.fromEnvelope(env);
+    setState(() {
+      _changes = page;
+      _files = [..._files, ...page.files];
+    });
+  }
+
+  Future<void> _decide(McpOffer offer) async {
+    setState(() => _busy = true);
+    try {
+      final env = await runMcpOffer(context, ref, offer);
+      if (env != null) await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = _detail;
+    final wide = MediaQuery.sizeOf(context).width >= deliverySplitWidth;
+    Widget body;
+    if (_error != null && detail == null) {
+      body = Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)));
+    } else if (detail == null) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (wide) {
+      body = Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(width: 400, child: RefreshIndicator(onRefresh: _load, child: ListView(children: [..._summary(detail), ..._fileList(selectable: true)]))),
+        const VerticalDivider(width: 1),
+        Expanded(
+          child: _openPath == null
+              ? Center(child: AppText('Select a file to see its changes.', style: TextStyle(color: context.colors.textMuted)))
+              : FileDiffView(key: ValueKey(_openPath), deliveryRef: widget.deliveryRef, projectId: widget.projectId, path: _openPath!),
+        ),
+      ]);
+    } else {
+      body = RefreshIndicator(
+        onRefresh: _load,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: ListView(children: [..._summary(detail), ..._fileList(selectable: false)])),
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(detail?.title ?? context.tr('Delivery'), maxLines: 1, overflow: TextOverflow.ellipsis)),
+      body: body,
+      bottomNavigationBar: detail == null || detail.offers.isEmpty ? null : _offerBar(detail),
+    );
+  }
+
+  Widget _offerBar(DeliveryDetail detail) {
+    final c = context.colors;
+    return SafeArea(
+      child: Container(
+        decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.end,
+          children: [
+            for (final (i, offer) in detail.offers.indexed)
+              i == 0
+                  ? FilledButton(
+                      key: ValueKey('offer-${offer.id}'),
+                      onPressed: _busy ? null : () => _decide(offer),
+                      child: Text(offer.label),
+                    )
+                  : OutlinedButton(
+                      key: ValueKey('offer-${offer.id}'),
+                      style: offer.weighty && offer.decision == 'discard' ? OutlinedButton.styleFrom(foregroundColor: c.danger) : null,
+                      onPressed: _busy ? null : () => _decide(offer),
+                      child: Text(offer.label),
+                    ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _summary(DeliveryDetail d) {
+    final c = context.colors;
+    final tone = switch (d.variant) { 'success' => c.success, 'failed' => c.danger, 'partial' => c.warning, _ => c.textMuted };
+    Widget section(String title, List<Widget> children) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AppText(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .4, color: c.textMuted)),
+        const SizedBox(height: 6),
+        ...children,
+      ]),
+    );
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        child: Row(children: [
+          Icon(Icons.circle, size: 10, color: tone),
+          const SizedBox(width: 8),
+          Expanded(child: Text(d.label, key: const ValueKey('delivery-label'), style: TextStyle(fontWeight: FontWeight.w700, color: tone))),
+          if (d.total > 0) Text('${d.succeeded}/${d.total}', style: TextStyle(color: c.textMuted)),
+        ]),
+      ),
+      if (d.branch != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+          child: Text('${d.branch} → ${d.base ?? ''}', style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: c.textMuted)),
+        ),
+      if (d.specs.isNotEmpty)
+        section('Specs', [for (final s in d.specs) Text('• ${s.title ?? s.ref.split('/').last}')]),
+      if (d.whatChanged.isNotEmpty) section('What changed', [for (final w in d.whatChanged) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(w))]),
+      if (d.verification.isNotEmpty) section('How it was checked', [for (final v in d.verification) Text('• ${verificationText(context, v)}')]),
+      if (d.watchOut.isNotEmpty || d.humanChecks > 0)
+        section('Look at', [
+          for (final w in d.watchOut) Text('• $w'),
+          if (d.humanChecks > 0) Text(context.trf('{count} checks need human eyes', {'count': d.humanChecks})),
+        ]),
+      section('Merge', [
+        Row(children: [
+          Icon(d.conflictFiles > 0 ? Icons.warning_amber_rounded : Icons.merge_type, size: 16, color: d.conflictFiles > 0 ? c.warning : c.textMuted),
+          const SizedBox(width: 6),
+          Expanded(child: Text(d.conflictFiles > 0 ? context.trf('{count} files conflict with the base', {'count': d.conflictFiles}) : context.tr(mergeStatusText(d.mergeStatus)))),
+        ]),
+      ]),
+      if (_ci != null && (_ci!.isNotEmpty || d.prUrl != null))
+        section('CI', [
+          for (final pr in _ci!) _CiRow(pr: pr),
+          if (_ci!.isEmpty) AppText('No CI reported yet.', style: TextStyle(color: c.textMuted)),
+          if (_ciFixAvailable && _ci!.any((p) => p.state == 'red')) AppText('Desktop can fix the failing checks: pick it from the options below.', style: TextStyle(fontSize: 12, color: c.textMuted)),
+        ]),
+      if (d.costUsd != null) section('Cost', [Text('\$${d.costUsd!.toStringAsFixed(2)}')]),
+    ];
+  }
+
+  List<Widget> _fileList({required bool selectable}) {
+    final c = context.colors;
+    final changes = _changes;
+    if (changes == null) return const [];
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
+        child: Text(
+          '${context.tr('Files changed')} · ${changes.fileCount}  +${changes.additions} −${changes.deletions}',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .4, color: c.textMuted),
+        ),
+      ),
+      if (!changes.available) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: AppText('The changes are not available on Desktop right now.', style: TextStyle(color: c.textMuted))),
+      for (final f in _files)
+        ListTile(
+          key: ValueKey('file-${f.path}'),
+          dense: true,
+          selected: selectable && f.path == _openPath,
+          leading: Icon(fileStatusIcon(f.status), size: 18),
+          title: Text(f.path, style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5)),
+          trailing: Text('+${f.additions} −${f.deletions}', style: TextStyle(fontSize: 12, color: c.textMuted)),
+          onTap: () {
+            if (selectable) {
+              setState(() => _openPath = f.path);
+            } else {
+              Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: Text(f.path.split('/').last), bottom: PreferredSize(preferredSize: const Size.fromHeight(18), child: Text(f.path, style: TextStyle(fontSize: 11, color: c.textMuted)))),
+                  body: FileDiffView(deliveryRef: widget.deliveryRef, projectId: widget.projectId, path: f.path),
+                ),
+              ));
+            }
+          },
+        ),
+      if (changes.cursor != null)
+        Padding(padding: const EdgeInsets.all(12), child: OutlinedButton(onPressed: _moreFiles, child: AppText('Show more files'))),
+      const SizedBox(height: 24),
+    ];
+  }
+}
+
+class _CiRow extends StatelessWidget {
+  final PrCi pr;
+  const _CiRow({required this.pr});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final (icon, color, text) = switch (pr.state) {
+      'green' => (Icons.check_circle_outline, c.success, context.tr('Checks passed')),
+      'red' => (Icons.cancel_outlined, c.danger, context.trf('{count} checks failing', {'count': pr.failing.length})),
+      'pending' => (Icons.timelapse, c.warning, context.trf('{count} checks running', {'count': pr.pending})),
+      'conflict' => (Icons.warning_amber_rounded, c.warning, context.tr('The PR has conflicts')),
+      'closed' => (Icons.block, c.textMuted, context.tr('The PR is closed')),
+      'none' => (Icons.remove_circle_outline, c.textMuted, context.tr('No checks configured')),
+      _ => (Icons.help_outline, c.textMuted, context.tr('CI status unknown')),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Expanded(child: Text('${pr.prNumber != null ? 'PR #${pr.prNumber} · ' : ''}$text${pr.repository != null ? ' · ${pr.repository}' : ''}')),
+          if (pr.prUrl != null)
+            IconButton(
+              tooltip: context.tr('Open the pull request'),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              onPressed: () => launchUrl(Uri.parse(pr.prUrl!), mode: LaunchMode.externalApplication),
+            ),
+        ]),
+        for (final f in pr.failing.take(6)) Padding(padding: const EdgeInsets.only(left: 22), child: Text('• $f', style: TextStyle(fontSize: 12, color: c.textMuted))),
+      ]),
+    );
+  }
+}
+
+/// One file's diff, paged as Desktop sends it.
+class FileDiffView extends ConsumerStatefulWidget {
+  final String deliveryRef;
+  final String? projectId;
+  final String path;
+  const FileDiffView({super.key, required this.deliveryRef, required this.path, this.projectId});
+  @override
+  ConsumerState<FileDiffView> createState() => _FileDiffViewState();
+}
+
+class _FileDiffViewState extends ConsumerState<FileDiffView> {
+  final List<DiffHunk> _hunks = [];
+  String? _cursor;
+  bool _binary = false, _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_load);
+  }
+
+  Future<void> _load({String? cursor}) async {
+    final client = ref.read(mcpClientProvider);
+    if (client == null) return;
+    setState(() => _loading = true);
+    final env = await client.call(_tool, {
+      'action': 'get',
+      'ref': widget.deliveryRef,
+      'project': ?widget.projectId,
+      'fields': ['file_diff'],
+      'path': widget.path,
+      'cursor': ?cursor,
+    });
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (!env.ok) {
+        _error = mcpFailureText(context, env);
+        return;
+      }
+      final diff = FileDiff.fromEnvelope(env, widget.path);
+      _binary = diff.binary;
+      _hunks.addAll(diff.hunks);
+      _cursor = diff.cursor;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    if (_error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!)));
+    if (_loading && _hunks.isEmpty) return const Center(child: CircularProgressIndicator());
+    if (_binary) return Center(child: AppText('Binary file: open it on Desktop.', style: TextStyle(color: c.textMuted)));
+    if (_hunks.isEmpty) return Center(child: AppText('No line changes.', style: TextStyle(color: c.textMuted)));
+    const mono = TextStyle(fontFamily: 'monospace', fontSize: 12.5, height: 1.45);
+    return ListView(
+      key: const ValueKey('file-diff'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      children: [
+        for (final hunk in _hunks) ...[
+          Container(
+            color: c.surfaceAlt,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Text(hunk.header, style: mono.copyWith(color: c.textMuted)),
+          ),
+          for (final line in hunk.lines)
+            Container(
+              width: double.infinity,
+              color: line.startsWith('+')
+                  ? c.success.withValues(alpha: .12)
+                  : line.startsWith('-')
+                  ? c.danger.withValues(alpha: .12)
+                  : null,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Semantics(
+                label: line.startsWith('+') ? context.tr('Added line') : line.startsWith('-') ? context.tr('Removed line') : null,
+                child: SelectableText(line.isEmpty ? ' ' : line, style: mono),
+              ),
+            ),
+        ],
+        if (_cursor != null)
+          Padding(padding: const EdgeInsets.all(12), child: OutlinedButton(onPressed: _loading ? null : () => _load(cursor: _cursor), child: AppText('Show more lines'))),
+      ],
+    );
+  }
+}
+
+IconData fileStatusIcon(String status) => switch (status) {
+  'added' => Icons.add_box_outlined,
+  'deleted' || 'removed' => Icons.indeterminate_check_box_outlined,
+  'renamed' => Icons.drive_file_rename_outline,
+  _ => Icons.edit_note,
+};
+
+/// Interface key for a merge preview status.
+String mergeStatusText(String status) => switch (status) {
+  'clean' => 'Merges cleanly into the base',
+  'conflicts' => 'Conflicts with the base',
+  'already_merged' => 'Already in the base',
+  _ => 'Merge check not run yet',
+};
+
+/// The review packet's verification codes, as the person reads them.
+String verificationText(BuildContext context, String code) => context.tr(switch (code) {
+  'verificationPassed' => 'Verification passed',
+  'verificationFailed' => 'Verification failed',
+  'testFilesChanged' => 'Test files changed',
+  'noTestFilesChanged' => 'No test files changed',
+  'noVerificationReported' => 'No verification was reported',
+  'filesChanged' => 'Files changed',
+  _ => code,
+});

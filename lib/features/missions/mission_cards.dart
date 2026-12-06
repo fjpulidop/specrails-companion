@@ -8,12 +8,16 @@ class MissionCard extends StatelessWidget {
   final bool showDesktopHint;
   final Widget? configuration;
   final ValueChanged<String>? onChoose;
+
+  /// Opens the delivery to review and decide it (delivery cards, when Desktop serves it).
+  final VoidCallback? onReview;
   const MissionCard({
     super.key,
     required this.part,
     this.showDesktopHint = true,
     this.configuration,
     this.onChoose,
+    this.onReview,
   });
 
   @override
@@ -377,7 +381,15 @@ class MissionCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      if (kind == 'delivery') ...[
+                      if (kind == 'delivery' && onReview != null) ...[
+                        const SizedBox(height: 14),
+                        FilledButton.icon(
+                          key: const ValueKey('delivery-card-review'),
+                          onPressed: onReview,
+                          icon: const Icon(Icons.rate_review_outlined, size: 18),
+                          label: const AppText('Review and decide'),
+                        ),
+                      ] else if (kind == 'delivery') ...[
                         const SizedBox(height: 14),
                         AppText(
                           'Delivery state reported by Desktop. Review and integration remain on Desktop.',

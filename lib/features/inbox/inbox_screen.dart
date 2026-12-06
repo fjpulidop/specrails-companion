@@ -1,3 +1,5 @@
+import '../../data/mission_providers.dart';
+import '../deliveries/deliveries_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
@@ -152,6 +154,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final inbox = ref.watch(inboxProvider);
     final items = ref.watch(visibleInboxProvider);
     final groups = groupInbox(items);
+    final canReview = ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_deliveries', 'get') ?? false;
     final colors = context.colors;
 
     Widget body;
@@ -203,6 +206,14 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   highlighted: _flash == item.id,
                   onAction: (a) => _run(item, a),
                   onSnooze: (until, label) => _snooze(item, until, label),
+                  onReview: item.kind == InboxKind.review && canReview
+                      ? () async {
+                          await Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => DeliveryScreen(deliveryRef: item.sourceId ?? item.id.split(':').last, projectId: item.projectId),
+                          ));
+                          _refresh();
+                        }
+                      : null,
                 ),
               ),
           ],
@@ -243,11 +254,15 @@ class InboxRow extends StatelessWidget {
   final void Function(InboxAction action) onAction;
   /// [until] null marks the row Done.
   final void Function(DateTime? until, String label) onSnooze;
+
+  /// Opens the delivery to read its changes and decide (review rows, when Desktop serves it).
+  final VoidCallback? onReview;
   const InboxRow({
     super.key,
     required this.item,
     required this.onAction,
     required this.onSnooze,
+    this.onReview,
     this.busy = false,
     this.highlighted = false,
   });
@@ -298,6 +313,17 @@ class InboxRow extends StatelessWidget {
                   Text(headline, key: ValueKey('inbox-headline-${item.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: colors.textMuted)),
                 ],
                 const SizedBox(height: 10),
+                if (onReview != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: OutlinedButton.icon(
+                      key: ValueKey('inbox-review-${item.id}'),
+                      style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                      onPressed: onReview,
+                      icon: const Icon(Icons.rate_review_outlined, size: 16),
+                      label: const AppText('Review changes'),
+                    ),
+                  ),
                 if (primary != null)
                   Tooltip(
                     message: primary.enabled ? '' : context.tr('Turned off in Desktop settings (Settings ▸ MCP)'),

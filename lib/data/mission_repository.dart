@@ -178,6 +178,9 @@ class DemoMissionRepository extends MissionRepository {
     repositories: true,
     reason:
         'Demo · observation only. Pair Desktop to send messages or run actions.',
+    mcp: {
+      'specrails_deliveries': {'list', 'get', 'decide'},
+    },
   );
   @override
   Future<List<Mission>> missions(String pid) async => [

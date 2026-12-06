@@ -1,0 +1,180 @@
+import 'rpc_channel.dart';
+
+/// One legal next step Desktop offers for an entity (an MCP v2 `state.offers`
+/// entry): its label and effect are already in the app language, and [call]
+/// is the exact tool call that runs it.
+class McpOffer {
+  final String id;
+  final String label;
+  final String? effect;
+  final String tier;
+  final bool needsConfirm;
+  final String tool;
+  final Map<String, dynamic> args;
+  const McpOffer({
+    required this.id,
+    required this.label,
+    required this.tool,
+    required this.args,
+    this.effect,
+    this.tier = 'write',
+    this.needsConfirm = false,
+  });
+
+  /// The delivery/card decision this offer runs (`decide.merge_local` → `merge_local`).
+  String get decision => '${args['decision'] ?? id.split('.').last}';
+
+  /// Asks for a written note before it runs (request changes).
+  bool get needsNote => decision == 'request_changes';
+
+  /// Cannot be undone, or reaches outside this machine (push, PR, merge, discard).
+  bool get weighty => tier == 'destructive';
+
+  static McpOffer? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final call = raw['call'] is Map ? raw['call'] as Map : const {};
+    final id = raw['id'];
+    if (id is! String || call['tool'] is! String) return null;
+    return McpOffer(
+      id: id,
+      label: '${raw['label'] ?? id}',
+      effect: raw['effect'] is String ? raw['effect'] as String : null,
+      tier: '${raw['tier'] ?? 'write'}',
+      needsConfirm: raw['needsConfirm'] == true,
+      tool: call['tool'] as String,
+      args: Map<String, dynamic>.from(call['args'] is Map ? call['args'] as Map : const {}),
+    );
+  }
+}
+
+/// An action Desktop holds until the person says yes: what it will do, and the
+/// token to resend with (bound to this device, single use).
+class McpConfirmation {
+  final String effect;
+  final bool irreversible;
+  final String token;
+  final String tool;
+  final Map<String, dynamic> resendArgs;
+  final double? forecastUsd;
+  const McpConfirmation({
+    required this.effect,
+    required this.irreversible,
+    required this.token,
+    required this.tool,
+    required this.resendArgs,
+    this.forecastUsd,
+  });
+}
+
+/// The MCP v2 envelope as the phone reads it.
+class McpEnvelope {
+  final bool ok;
+  final String summary;
+  final Map<String, dynamic> data;
+  final String? stateLabel;
+  final String? stateStatus;
+  final String? version;
+  final List<McpOffer> offers;
+  final String? errorCode;
+  final String? errorMessage;
+  final McpConfirmation? confirmation;
+  final String? cursor;
+  final int? total;
+
+  const McpEnvelope({
+    required this.ok,
+    this.summary = '',
+    this.data = const {},
+    this.stateLabel,
+    this.stateStatus,
+    this.version,
+    this.offers = const [],
+    this.errorCode,
+    this.errorMessage,
+    this.confirmation,
+    this.cursor,
+    this.total,
+  });
+
+  bool get needsConfirmation => confirmation != null;
+
+  /// Desktop's MCP permission tier for this action is off (Settings ▸ MCP):
+  /// the v2 pipeline answers `unauthorized` with the tier to turn on.
+  bool get tierDisabled => errorCode == 'unauthorized';
+
+  /// The delivery or card changed since the phone read it: re-read and decide again.
+  bool get stale => errorCode == 'stale';
+
+  factory McpEnvelope.failure(String code, String message) =>
+      McpEnvelope(ok: false, errorCode: code, errorMessage: message, summary: message);
+
+  factory McpEnvelope.fromJson(Object? raw, {String tool = ''}) {
+    if (raw is! Map) return McpEnvelope.failure('bad_response', 'Desktop sent an unreadable answer.');
+    final state = raw['state'] is Map ? raw['state'] as Map : const {};
+    final error = raw['error'] is Map ? raw['error'] as Map : null;
+    final page = raw['page'] is Map ? raw['page'] as Map : const {};
+    McpConfirmation? confirmation;
+    if (error != null && error['code'] == 'confirmation_required' && error['confirmToken'] is String) {
+      final preview = error['preview'] is Map ? error['preview'] as Map : const {};
+      final resend = error['resend'] is Map ? error['resend'] as Map : const {};
+      final cost = preview['cost'] is Map ? preview['cost'] as Map : const {};
+      confirmation = McpConfirmation(
+        effect: '${preview['effect'] ?? raw['summary'] ?? ''}',
+        irreversible: preview['reversible'] == false || preview['class'] == 'irreversible',
+        token: error['confirmToken'] as String,
+        tool: '${resend['tool'] ?? tool}',
+        resendArgs: Map<String, dynamic>.from(resend['args'] is Map ? resend['args'] as Map : const {}),
+        forecastUsd: cost['forecastUsd'] is num ? (cost['forecastUsd'] as num).toDouble() : null,
+      );
+    }
+    final data = raw['data'];
+    return McpEnvelope(
+      ok: raw['ok'] == true,
+      summary: '${raw['summary'] ?? ''}',
+      data: data is Map ? Map<String, dynamic>.from(data) : const {},
+      stateLabel: state['label'] is String ? state['label'] as String : null,
+      stateStatus: state['status'] is String ? state['status'] as String : null,
+      version: state['version'] is String ? state['version'] as String : null,
+      offers: [
+        for (final o in (state['offers'] is List ? state['offers'] as List : const []))
+          ?McpOffer.fromJson(o),
+      ],
+      errorCode: error?['code'] is String ? error!['code'] as String : null,
+      errorMessage: error?['message'] is String ? error!['message'] as String : null,
+      confirmation: confirmation,
+      cursor: page['cursor'] is String ? page['cursor'] as String : null,
+      total: page['total'] is num ? (page['total'] as num).toInt() : null,
+    );
+  }
+}
+
+/// Calls Desktop's MCP v2 tools through the gateway (`POST /v1/mcp/:tool`).
+/// Desktop runs the same pipeline an MCP client gets: offers, version guards,
+/// permission tiers, confirmations and text in [language].
+class McpClient {
+  final RpcChannel _rpc;
+  final String Function() language;
+  McpClient(this._rpc, {required this.language});
+
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
+    final r = await _rpc.request(
+      'POST',
+      '/v1/mcp/${Uri.encodeComponent(tool)}',
+      body: {...args, 'lang': language()},
+      timeout: const Duration(seconds: 90),
+    );
+    if (r.status == 0 || r.status == 408) return McpEnvelope.failure('offline', 'Desktop is unreachable. Retry when connected.');
+    if (r.ok || (r.json is Map && (r.json as Map)['v'] == 2)) return McpEnvelope.fromJson(r.json, tool: tool);
+    final m = r.map;
+    final code = '${m['error'] ?? 'http_${r.status}'}';
+    return McpEnvelope.failure(code, '${m['detail'] ?? code}');
+  }
+
+  /// Runs [offer] as Desktop proposed it, with [extra] arguments (a note).
+  Future<McpEnvelope> run(McpOffer offer, {Map<String, dynamic> extra = const {}}) =>
+      call(offer.tool, {...offer.args, ...extra});
+
+  /// Resends a held call after the person said yes.
+  Future<McpEnvelope> confirm(McpConfirmation confirmation) =>
+      call(confirmation.tool, {...confirmation.resendArgs, 'confirm': confirmation.token});
+}

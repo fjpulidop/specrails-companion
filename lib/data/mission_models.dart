@@ -4,6 +4,9 @@ class MobileCapabilities {
   final int version;
   final bool missions, control, processes, repositories;
   final String? reason;
+
+  /// MCP v2 tool → actions Desktop runs for this phone (`POST /v1/mcp/:tool`).
+  final Map<String, Set<String>> mcp;
   const MobileCapabilities({
     this.version = 1,
     this.missions = false,
@@ -11,7 +14,11 @@ class MobileCapabilities {
     this.processes = false,
     this.repositories = false,
     this.reason,
+    this.mcp = const {},
   });
+
+  /// Whether this Desktop lets the phone run `tool(action)` through MCP.
+  bool canMcp(String tool, String action) => mcp[tool]?.contains(action) ?? false;
   factory MobileCapabilities.fromJson(Map<String, dynamic> json) {
     final features = json['features'] is Map
         ? json['features'] as Map
@@ -23,6 +30,11 @@ class MobileCapabilities {
       processes: features['missionProcesses'] == true,
       repositories: features['repositories'] == true,
       reason: json['missionsUnavailableReason']?.toString(),
+      mcp: {
+        if (features['mcp'] is Map)
+          for (final e in (features['mcp'] as Map).entries)
+            if (e.value is List) '${e.key}': {for (final a in e.value as List) '$a'},
+      },
     );
   }
 }

@@ -1,0 +1,111 @@
+import 'mcp_client.dart';
+import 'rpc_channel.dart';
+
+/// Demo stand-in for Desktop's MCP surface: one delivery waiting for review,
+/// with a summary, changed files and a diff, so the review screens can be
+/// explored without a Desktop. Decisions answer with the demo notice.
+class DemoMcpClient extends McpClient {
+  DemoMcpClient({required super.language}) : super(RpcChannel((_) {}));
+
+  static const _ref = 'delivery:demo/d1';
+  static const demoNotice = 'Demo · observation only. Pair Desktop to send messages or run actions.';
+
+  static const _offers = [
+    {
+      'id': 'decide.create_pr',
+      'label': 'Create the pull request',
+      'tier': 'destructive',
+      'needsConfirm': true,
+      'effect': 'Opens a PR on the remote for review.',
+      'call': {'tool': 'specrails_deliveries', 'args': {'action': 'decide', 'ref': _ref, 'decision': 'create_pr'}},
+    },
+    {
+      'id': 'decide.request_changes',
+      'label': 'Request changes',
+      'tier': 'ai-spawn',
+      'needsConfirm': true,
+      'effect': 'Starts a new revision with your note.',
+      'call': {'tool': 'specrails_deliveries', 'args': {'action': 'decide', 'ref': _ref, 'decision': 'request_changes'}},
+    },
+  ];
+
+  static const _item = {
+    'ref': _ref,
+    'title': '#12 Checkout: totals with taxes',
+    'specs': ['spec:demo/12'],
+    'decision': 'on_review',
+    'status': 'ready_for_review',
+    'label': 'Ready for review',
+    'needsYou': true,
+    'updatedAt': '2026-12-06T09:20:00Z',
+  };
+
+  @override
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
+    final action = args['action'];
+    if (tool != 'specrails_deliveries' || action == 'decide') return McpEnvelope.failure('demo', demoNotice);
+    if (action == 'list') {
+      return McpEnvelope.fromJson({
+        'v': 2,
+        'ok': true,
+        'summary': '1 delivery; 1 waits for you.',
+        'data': {
+          'items': [_item],
+        },
+      });
+    }
+    final fields = args['fields'] is List ? args['fields'] as List : const [];
+    return McpEnvelope.fromJson({
+      'v': 2,
+      'ok': true,
+      'summary': '#12: Ready for review.',
+      'data': {
+        ..._item,
+        'specs': [
+          {'ref': 'spec:demo/12', 'title': 'Checkout totals include taxes'},
+        ],
+        'base': 'main',
+        'branch': 'specrails/rail-1-checkout-taxes',
+        'loop': 'Implement',
+        'review': {
+          'variant': 'success',
+          'counts': {'succeeded': 1, 'failed': 0, 'total': 1},
+          'whatChanged': [
+            {'spec': 12, 'text': 'Totals now add the tax rate of the shipping country.'},
+          ],
+          'verification': ['verificationPassed', 'testFilesChanged'],
+          'watchOut': ['Rounding happens per line, not on the total.'],
+          'humanChecks': 1,
+        },
+        'mergePreview': {'status': 'clean', 'conflictFileCount': 0},
+        if (fields.contains('changes'))
+          'changes': {
+            'available': true,
+            'totals': {'files': 2, 'additions': 14, 'deletions': 3},
+            'files': [
+              {'path': 'src/checkout/totals.ts', 'status': 'modified', 'add': 9, 'del': 3},
+              {'path': 'src/checkout/totals.test.ts', 'status': 'modified', 'add': 5, 'del': 0},
+            ],
+          },
+        if (fields.contains('file_diff'))
+          'file_diff': {
+            'path': args['path'],
+            'status': 'modified',
+            'binary': false,
+            'hunks': [
+              {
+                'header': '@@ -10,6 +10,12 @@',
+                'text': ' export function total(lines: Line[], country: Country) {\n-  return lines.reduce((sum, l) => sum + l.price, 0)\n+  const rate = taxRate(country)\n+  return lines.reduce((sum, l) => sum + round(l.price * (1 + rate)), 0)\n }',
+              },
+            ],
+          },
+        if (fields.contains('ci'))
+          'ci': {
+            'fixAvailable': false,
+            'prs': const [],
+          },
+      },
+      'state': {'status': 'ready_for_review', 'label': 'Ready for review', 'offers': _offers, 'version': 'demo1'},
+    });
+  }
+}

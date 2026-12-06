@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'providers.dart';
 import 'mission_repository.dart';
 import 'mission_models.dart';
+import 'mcp_client.dart';
+import 'demo_mcp_client.dart';
+import '../core/localization.dart';
 
 final missionRepositoryProvider = Provider<MissionRepository?>((ref) {
   if (ref.watch(demoModeProvider)) return DemoMissionRepository();
@@ -19,3 +22,24 @@ final missionRepositoriesProvider = FutureProvider.autoDispose
         return [];
       }
     });
+
+/// What this Desktop serves the phone (missions, MCP actions…), re-read when
+/// the pairing changes. Null while unpaired.
+final mobileCapabilitiesProvider = FutureProvider<MobileCapabilities?>((ref) async {
+  final repository = ref.watch(missionRepositoryProvider);
+  if (repository == null) return null;
+  try {
+    return await repository.capabilities();
+  } catch (_) {
+    return null;
+  }
+});
+
+/// Desktop's MCP v2 tools through the gateway, answering in the app language.
+final mcpClientProvider = Provider<McpClient?>((ref) {
+  if (ref.watch(demoModeProvider)) {
+    return DemoMcpClient(language: () => ref.read(languageProvider));
+  }
+  if (ref.watch(desktopProvider) == null) return null;
+  return McpClient(ref.watch(desktopSessionProvider).rpc, language: () => ref.read(languageProvider));
+});
