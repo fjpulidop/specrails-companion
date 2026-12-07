@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -121,6 +122,9 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final rows = _rows;
+    final projectNames = {
+      for (final p in ref.watch(projectsProvider).asData?.value ?? const <Project>[]) ...{p.id: p.name, if (p.slug != null) p.slug!: p.name},
+    };
     Widget list;
     if (_error != null && rows == null) {
       list = Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)));
@@ -135,6 +139,7 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
       ]);
     } else {
       list = ListView.builder(
+        padding: const EdgeInsets.only(top: 6, bottom: 24),
         itemCount: rows.length,
         itemBuilder: (context, i) {
           final row = rows[i];
@@ -145,7 +150,8 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
             title: Text(row.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text(
               [
-                if (row.projectSlug != null) row.projectSlug!,
+                // The project's name, as the menu shows it (not its slug).
+                if (row.projectSlug != null) projectNames[row.projectSlug] ?? row.projectSlug!,
                 if (running) context.tr('Working'),
                 if (row.archived) context.tr('Archived'),
                 if (row.snippet != null) row.snippet!,
@@ -165,17 +171,37 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+        // A pill, as the menu's Search.
         child: TextField(
           key: const ValueKey('all-missions-search'),
           controller: _query,
           textInputAction: TextInputAction.search,
+          style: TextStyle(fontSize: 17, color: c.textPrimary),
           decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
+            prefixIcon: Icon(isApple(context) ? CupertinoIcons.search : Icons.search, size: 19, color: c.textMuted),
+            suffixIcon: _query.text.isEmpty
+                ? null
+                : IconButton(
+                    key: const ValueKey('all-missions-search-clear'),
+                    tooltip: context.tr('Clear'),
+                    icon: Icon(isApple(context) ? CupertinoIcons.xmark_circle_fill : Icons.cancel, size: 19, color: c.textMuted),
+                    onPressed: () {
+                      _query.clear();
+                      setState(() {});
+                      _load();
+                    },
+                  ),
             hintText: context.tr('Search missions'),
-            isDense: true,
-            border: const OutlineInputBorder(),
+            hintStyle: TextStyle(color: c.textMuted, fontSize: 17),
+            filled: true,
+            fillColor: c.surfaceAlt,
+            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide(color: c.border, width: .5)),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide(color: c.border, width: .5)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide(color: c.border, width: .5)),
           ),
           onChanged: (_) {
+            setState(() {});
             _debounce?.cancel();
             _debounce = Timer(const Duration(milliseconds: 350), _load);
           },
@@ -197,7 +223,19 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
           },
         ),
       ),
-      Expanded(child: RefreshIndicator.adaptive(onRefresh: _load, child: Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: list)))),
+      // Rows scrolling under the filter fade out instead of being cut at its edge.
+      Expanded(
+        child: ShaderMask(
+          shaderCallback: (rect) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x00000000), Color(0xFF000000)],
+            stops: [0, 1],
+          ).createShader(Rect.fromLTWH(0, 0, rect.width, 14)),
+          blendMode: BlendMode.dstIn,
+          child: RefreshIndicator.adaptive(onRefresh: _load, child: Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: list))),
+        ),
+      ),
     ]);
   }
 }

@@ -77,6 +77,27 @@ class DemoMcpClient extends McpClient {
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     final action = args['action'];
+    // Every mission (All missions), as Desktop lists them: working first.
+    if (tool == 'specrails_missions' && action == 'list' && (args['filter'] is! Map || !(args['filter'] as Map).containsKey('project'))) {
+      final filter = args['filter'] is Map ? args['filter'] as Map : const {};
+      const all = [
+        {'ref': 'mission:demo-mission', 'title': 'Checkout across web and API', 'project': 'demo-project', 'status': 'running'},
+        {'ref': 'mission:demo-review', 'title': 'Review the accessibility spec', 'project': 'demo-project', 'status': 'idle', 'favorite': true},
+      ];
+      return McpEnvelope.fromJson({
+        'v': 2,
+        'ok': true,
+        'summary': 'Missions.',
+        'data': {
+          'items': [
+            // No archived samples; Favorites keeps the starred one.
+            if (filter['archived'] != true)
+              for (final m in all)
+                if (filter['favorite'] != true || m['favorite'] == true) m,
+          ],
+        },
+      });
+    }
     // The menu's search over the sample missions and specs.
     if (action == 'search' && (tool == 'specrails_missions' || tool == 'specrails_specs')) {
       final q = '${args['query'] ?? ''}'.toLowerCase();
