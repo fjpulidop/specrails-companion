@@ -57,8 +57,11 @@ the brand only through the graphite palette and the N-a1 mark.
 ## Tokens
 
 - Palette: `AppPalette` in `lib/core/theme.dart` (graphite dark default;
-  light mirror). Colour is functional only: `info` for live work, `success`,
-  `warning` (queued), `danger` (stop, destructive).
+  light mirror). Colour is functional: `info` for live work, `success`,
+  `warning` (queued, held), `danger` (stop, destructive). The one other use:
+  each mission card kind has its own muted accent (`cardAccent`) on its title
+  bar — a soft gradient, the tinted icon and a fine border — so a card's kind
+  reads at a glance; a state (failed, held, integrated) replaces it.
 - Type: the system face — San Francisco on iOS/macOS native, Roboto on
   Android. iOS body 17 pt with −0.4 tracking; Material body 16. Nav titles
   17 pt semibold (iOS) / 20 pt (Material). Menu title 28 pt bold.

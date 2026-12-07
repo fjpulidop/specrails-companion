@@ -50,6 +50,20 @@ class AppPalette {
       light ? const Color(0xFFBA7008) : const Color(0xFFF0AF4C);
   Color get danger => light ? const Color(0xFFC11F1F) : const Color(0xFFE87373);
 
+  /// A mission card's accent by kind, so each kind is told at a glance in the
+  /// chat: muted hues that hold contrast on graphite and on white. States
+  /// (failed, held, integrated) override it where the card shows one.
+  Color cardAccent(String kind) => switch (kind) {
+    'intent-draft' => light ? const Color(0xFF6D4FD1) : const Color(0xFFB39DFA),
+    'problem-frame' => light ? const Color(0xFFB03A73) : const Color(0xFFF2A0C4),
+    'flow-offer' => light ? const Color(0xFF3F4FC4) : const Color(0xFF8FA2F7),
+    'workspace-plan' => light ? const Color(0xFF11807A) : const Color(0xFF4FD1C5),
+    'spec-draft' => info,
+    'rail-launch' => light ? const Color(0xFFB5531A) : const Color(0xFFF59E6B),
+    'delivery' => info,
+    _ => textMuted,
+  };
+
   /// Text on a danger fill: white on the deep light-theme red, graphite on the
   /// soft dark-theme red (white there falls under 3:1).
   Color get onDanger => light ? Colors.white : const Color(0xFF1A1A1A);

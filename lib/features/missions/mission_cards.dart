@@ -68,7 +68,14 @@ class MissionCard extends StatelessWidget {
     // A run still owned by the rail but held (paused, a question, a limit…):
     // the card says so instead of "In progress".
     final hold = d['decision'] == 'building' && d['hold'] is String ? d['hold'] as String : null;
-    final tone = failed ? c.error : hold != null ? context.colors.warning : c.primary;
+    final integrated = const {'accepted', 'merged', 'integrated', 'partially_integrated'}.contains(d['decision']);
+    final tone = failed
+        ? context.colors.danger
+        : hold != null
+        ? context.colors.warning
+        : integrated
+        ? context.colors.success
+        : context.colors.cardAccent(kind);
     Widget prose(String value) => MissionMarkdown(text: value);
     Widget label(String value) => Padding(
       padding: const EdgeInsets.only(top: 14, bottom: 8),
@@ -186,7 +193,7 @@ class MissionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: tone.withValues(alpha: .24)),
+        border: Border.all(color: tone.withValues(alpha: .32)),
         boxShadow: [
           BoxShadow(
             color: c.shadow.withValues(alpha: .04),
@@ -206,8 +213,8 @@ class MissionCard extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    tone.withValues(alpha: .12),
-                    tone.withValues(alpha: .025),
+                    tone.withValues(alpha: .2),
+                    tone.withValues(alpha: .04),
                   ],
                 ),
               ),
