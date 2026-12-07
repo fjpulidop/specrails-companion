@@ -34,7 +34,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     if (!mounted) return;
     final m = ScaffoldMessenger.of(context);
     m.hideCurrentSnackBar();
-    m.showSnackBar(SnackBar(content: Text(message), action: action));
+    // An Undo stays a few seconds, then goes (as any toast).
+    m.showSnackBar(SnackBar(content: Text(message), action: action, persist: false, duration: const Duration(seconds: 6)));
   }
 
   /// Reveal and briefly highlight a row (a tapped notification, a deep link).

@@ -83,6 +83,9 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
     messenger.showSnackBar(SnackBar(
       content: Text(result.ok ? (done ?? result.summary) : mcpFailureText(context, result)),
       action: result.ok ? action : null,
+      // An Undo stays a few seconds, then goes (as any toast).
+      persist: false,
+      duration: const Duration(seconds: 6),
     ));
     return result.ok;
   }

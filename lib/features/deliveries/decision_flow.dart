@@ -70,6 +70,9 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
       action: env.tierDisabled || env.errorCode == 'demo'
           ? null
           : SnackBarAction(label: context.tr('Try again'), onPressed: () => runMcpOffer(context, ref, offer, quiet: quiet)),
+      // It goes on its own after a while, Try again or not.
+      persist: false,
+      duration: const Duration(seconds: 8),
     ));
   }
   return env;

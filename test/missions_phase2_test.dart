@@ -130,6 +130,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mission-action-trash')));
     await tester.pumpAndSettle();
     expect(mcp.calls.last, containsPair('action', 'delete'));
+    // The toast with Undo goes on its own after a few seconds.
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+    await tester.tap(find.text('actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mission-action-trash')));
+    await tester.pumpAndSettle();
     final before = mcp.calls.length;
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
