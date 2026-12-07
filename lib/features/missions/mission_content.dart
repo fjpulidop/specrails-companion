@@ -60,54 +60,7 @@ class MissionContent extends StatelessWidget {
     this.onChoose,
     this.cardBuilder,
   });
-  /// Copy, from a long press on the bubble (the platform's own menu style).
-  Future<void> _copyMenu(BuildContext context, String body) async {
-    HapticFeedback.mediumImpact();
-    final copy = context.tr('Copy');
-    final copied = context.tr('Copied');
-    final messenger = ScaffoldMessenger.of(context);
-    Future<void> doCopy() async {
-      await Clipboard.setData(ClipboardData(text: body));
-      messenger.showSnackBar(SnackBar(content: Text(copied), duration: const Duration(seconds: 1)));
-    }
-
-    if (isApple(context)) {
-      await showCupertinoModalPopup<void>(
-        context: context,
-        builder: (ctx) => CupertinoActionSheet(
-          actions: [
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.pop(ctx);
-                doCopy();
-              },
-              child: Text(copy),
-            ),
-          ],
-          cancelButton: CupertinoActionSheetAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-          ),
-        ),
-      );
-    } else {
-      await showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        builder: (ctx) => SafeArea(
-          child: ListTile(
-            leading: const Icon(Icons.copy_outlined),
-            title: Text(copy),
-            onTap: () {
-              Navigator.pop(ctx);
-              doCopy();
-            },
-          ),
-        ),
-      );
-    }
-  }
+  Widget _selectable({required bool enabled, required Widget child}) => enabled ? SelectionArea(child: child) : child;
 
   /// A chat bubble: the person's on the right in the primary colour, the
   /// agent's on the left in a grey bubble, each with its speaker-side corner
@@ -121,8 +74,10 @@ class MissionContent extends StatelessWidget {
       alignment: user ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: width < 700 ? width * .84 : 620),
-        child: GestureDetector(
-          onLongPress: live || body.trim().isEmpty ? null : () => _copyMenu(context, body),
+        // Text selects as anywhere on the platform: a long press picks a
+        // word with handles, the magnifier and the system's Copy / Select All.
+        child: _selectable(
+          enabled: !live && body.trim().isNotEmpty,
           child: Container(
             margin: const EdgeInsets.symmetric(vertical: 2),
             padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
