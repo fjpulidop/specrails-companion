@@ -17,7 +17,9 @@ enum MissionActionResult { renamed, favorited, archived, unarchived, trashed, in
 /// A trashed mission gets an Undo that restores it.
 /// [intentOffers]: the open Intent's destructive moves (discard…), kept out of
 /// the quick row above the composer and listed here, in red, as iOS does.
-Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, List<McpOffer> intentOffers = const []}) async {
+/// [onUndone]: an Undo (from archive or trash) brought the mission back; the
+/// caller reloads its list.
+Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, List<McpOffer> intentOffers = const [], VoidCallback? onUndone}) async {
   final client = ref.read(mcpClientProvider);
   final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
   if (client == null || caps == null) return null;
@@ -104,11 +106,19 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
     case 'favorite':
       return await run({'action': 'update', 'options': {'favorite': !favorite}}, done: context.tr(favorite ? 'Removed from favorites' : 'Added to favorites')) ? MissionActionResult.favorited : null;
     case 'archive':
-      return await run({'action': 'archive'}, done: context.tr('Mission archived'), action: SnackBarAction(label: context.tr('Undo'), onPressed: () => client.call(_tool, {'action': 'unarchive', 'ref': missionRef}))) ? MissionActionResult.archived : null;
+      return await run({'action': 'archive'}, done: context.tr('Mission archived'), action: SnackBarAction(label: context.tr('Undo'), onPressed: () async {
+        if ((await client.call(_tool, {'action': 'unarchive', 'ref': missionRef})).ok) onUndone?.call();
+      })) ? MissionActionResult.archived : null;
     case 'unarchive':
       return await run({'action': 'unarchive'}, done: context.tr('Mission restored')) ? MissionActionResult.unarchived : null;
     case 'trash':
-      return await run({'action': 'delete'}, done: context.tr('Mission moved to the trash'), action: SnackBarAction(label: context.tr('Undo'), onPressed: () => client.call(_tool, {'action': 'restore', 'ref': missionRef}))) ? MissionActionResult.trashed : null;
+      // Desktop archives a mission before it goes to the trash, and a restore
+      // leaves it archived: Undo puts it back where it was, in the list.
+      return await run({'action': 'delete'}, done: context.tr('Mission moved to the trash'), action: SnackBarAction(label: context.tr('Undo'), onPressed: () async {
+        if (!(await client.call(_tool, {'action': 'restore', 'ref': missionRef})).ok) return;
+        if (!archived) await client.call(_tool, {'action': 'unarchive', 'ref': missionRef});
+        onUndone?.call();
+      })) ? MissionActionResult.trashed : null;
   }
   return null;
 }

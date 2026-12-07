@@ -231,7 +231,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
   /// A recent mission's actions (long press), the same sheet a project's
   /// list opens. Archiving or trashing the open mission leaves it.
   Future<void> _organize(_Recent r) async {
-    final result = await showMissionActions(context, ref, missionId: r.id, title: r.title);
+    final result = await showMissionActions(context, ref, missionId: r.id, title: r.title, onUndone: () { if (mounted) _loadRecents(); });
     if (!mounted || result == null) return;
     if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _view.kind == _Kind.mission && _view.missionId == r.id) {
       _show(const _View(_Kind.compose));

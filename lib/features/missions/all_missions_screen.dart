@@ -154,7 +154,7 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
             ),
             onTap: () => _open(row),
             onLongPress: () async {
-              final result = await showMissionActions(context, ref, missionId: row.id, title: row.title);
+              final result = await showMissionActions(context, ref, missionId: row.id, title: row.title, onUndone: () { if (mounted) _load(); });
               if (result != null) _load();
             },
           );

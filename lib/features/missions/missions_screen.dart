@@ -466,6 +466,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       title: title,
       onOpenBeside: widget.onOpenBeside == null || id == _selected ? null : () => widget.onOpenBeside!(id),
       intentOffers: id == _selected ? _intentMenuOffers : const [],
+      onUndone: () { if (mounted) _refresh(); },
     );
     if (!mounted || result == null) return;
     if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _selected == id) _select(null);
