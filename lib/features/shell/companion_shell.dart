@@ -31,6 +31,7 @@ import '../missions/all_missions_screen.dart';
 import '../search/global_search.dart';
 import '../missions/missions_screen.dart';
 import '../missions/mission_actions.dart';
+import '../missions/mission_attachments.dart';
 import '../missions/model_picker.dart';
 import '../project/project_live.dart';
 import '../project/project_shell.dart';
@@ -1308,18 +1309,36 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     }
   }
 
+  /// Photos and files picked before the mission exists: they upload to it
+  /// once it is created, and go with the first message.
+  final List<PickedFile> _picked = [];
+
+  Future<void> _pick() async {
+    final file = await pickAttachmentFile(context);
+    if (file != null && mounted) setState(() => _picked.add(file));
+  }
+
   Future<void> _start(Project project) async {
-    final text = _draft.text.trim();
+    final typed = _draft.text.trim();
     final repo = ref.read(missionRepositoryProvider);
-    if (text.isEmpty || repo == null || _sending) return;
+    if ((typed.isEmpty && _picked.isEmpty) || repo == null || _sending) return;
+    // A message with only attachments names them (Desktop needs some text).
+    final text = typed.isNotEmpty ? typed : _picked.map((f) => '📎 ${f.name}').join('\n');
     HapticFeedback.lightImpact();
     setState(() => _sending = true);
     try {
       final engine = _engine(project);
       final id = await repo.create(project.id, provider: engine.provider, model: engine.model, effort: engine.effort);
+      final ids = <String>[];
+      for (final file in List.of(_picked)) {
+        if (!mounted) return;
+        final uploaded = await uploadAttachment(context, ref, file, tool: 'specrails_missions', target: {'ref': 'mission:$id'});
+        if (uploaded != null) ids.add(uploaded.id);
+      }
       final queueId = List.generate(16, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-      await repo.send(project.id, id, text, queueId);
+      await repo.send(project.id, id, text, queueId, attachmentIds: ids);
       _draft.clear();
+      _picked.clear();
       widget.onStarted(project.id, project.name, id);
     } catch (e) {
       if (mounted) {
@@ -1336,7 +1355,8 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     final apple = isApple(context);
     final projects = ref.watch(projectsProvider).asData?.value ?? const <Project>[];
     final project = _project(projects);
-    final canSend = project != null && _draft.text.trim().isNotEmpty && !_sending;
+    final canSend = project != null && (_draft.text.trim().isNotEmpty || _picked.isNotEmpty) && !_sending;
+    final canAttach = project != null && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_missions', 'attach') ?? false);
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -1392,13 +1412,20 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
                   ],
                 ),
               ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: PendingAttachmentsBar(
+                items: [for (final f in _picked) f.chip],
+                onRemove: (a) => setState(() => _picked.removeWhere((f) => f.chip.id == a.id)),
+              ),
+            ),
             ComposerBottomGap(
               rest: composerRestGap,
               child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Container(
                 constraints: const BoxConstraints(minHeight: composerHeight),
-                padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
+                padding: EdgeInsets.fromLTRB(canAttach ? 4 : 16, 4, 6, 4),
                 decoration: BoxDecoration(
                   color: c.surfaceAlt,
                   borderRadius: BorderRadius.circular(26),
@@ -1407,6 +1434,17 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    // Attach inside the pill, as Claude's and ChatGPT's.
+                    if (canAttach)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 3),
+                        child: IconButton(
+                          key: const ValueKey('compose-attach'),
+                          tooltip: context.tr('Attach a photo or file'),
+                          onPressed: _sending ? null : _pick,
+                          icon: Icon(apple ? CupertinoIcons.plus : Icons.add, size: 24, color: c.textMuted),
+                        ),
+                      ),
                     Expanded(
                       child: TextField(
                         key: const ValueKey('compose-field'),

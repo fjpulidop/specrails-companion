@@ -52,9 +52,21 @@ List<AttachmentSource> attachmentSources() => [
 Future<PendingAttachment?> pickAndAttach(BuildContext context, WidgetRef ref, String missionId) =>
     pickAndAttachTo(context, ref, tool: 'specrails_missions', target: {'ref': 'mission:$missionId'});
 
-/// Picks a photo or file and attaches it to whatever [target] names through
-/// [tool]'s MCP `attach` (a mission, a spec…). Same limits and checks.
-Future<PendingAttachment?> pickAndAttachTo(BuildContext context, WidgetRef ref, {required String tool, required Map<String, dynamic> target}) async {
+/// A photo or file picked on the phone, not uploaded yet (New mission keeps
+/// it until the mission exists).
+class PickedFile {
+  final String name;
+  final String type;
+  final Uint8List bytes;
+  const PickedFile({required this.name, required this.type, required this.bytes});
+
+  /// As a chip of [PendingAttachmentsBar] (its id is a local stand-in).
+  PendingAttachment get chip => PendingAttachment(id: 'local:$name', name: name, type: type, size: bytes.length, preview: type.startsWith('image/') ? bytes : null);
+}
+
+/// Picks a photo or file (photos scaled down, ≤ 5 MB). Null when the person
+/// backed out or it cannot be sent (the reason is shown).
+Future<PickedFile?> pickAttachmentFile(BuildContext context) async {
   final messenger = ScaffoldMessenger.of(context);
   final source = await showModalBottomSheet<AttachmentSource>(
     context: context,
@@ -98,22 +110,36 @@ Future<PendingAttachment?> pickAndAttachTo(BuildContext context, WidgetRef ref, 
     messenger.showSnackBar(SnackBar(content: Text(context.trf('Files up to {size} MB can be attached from the phone.', {'size': 5}))));
     return null;
   }
+  final cleanName = name.replaceAll(RegExp(r'[/\\]'), '_');
+  return PickedFile(name: cleanName, type: mimeFor(cleanName), bytes: bytes);
+}
+
+/// Uploads [file] to whatever [target] names through [tool]'s MCP `attach`
+/// (inline bytes). Null when it failed (the reason is shown).
+Future<PendingAttachment?> uploadAttachment(BuildContext context, WidgetRef ref, PickedFile file, {required String tool, required Map<String, dynamic> target}) async {
+  final messenger = ScaffoldMessenger.of(context);
   final client = ref.read(mcpClientProvider);
   if (client == null) return null;
-  final cleanName = name.replaceAll(RegExp(r'[/\\]'), '_');
-  final type = mimeFor(cleanName);
   final env = await client.call(tool, {
     'action': 'attach',
     ...target,
-    'options': {'file': cleanName, 'base64': base64Encode(bytes), 'mimeType': type},
+    'options': {'file': file.name, 'base64': base64Encode(file.bytes), 'mimeType': file.type},
   });
   if (!context.mounted) return null;
-  final id = env.data['attachmentId'] ?? env.data['id'] ?? (env.ok ? cleanName : null);
+  final id = env.data['attachmentId'] ?? env.data['id'] ?? (env.ok ? file.name : null);
   if (!env.ok || id is! String) {
     messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env)), backgroundColor: context.colors.danger));
     return null;
   }
-  return PendingAttachment(id: id, name: cleanName, type: type, size: bytes.length, preview: type.startsWith('image/') ? bytes : null);
+  return PendingAttachment(id: id, name: file.name, type: file.type, size: file.bytes.length, preview: file.type.startsWith('image/') ? file.bytes : null);
+}
+
+/// Picks a photo or file and attaches it to whatever [target] names through
+/// [tool]'s MCP `attach` (a mission, a spec…). Same limits and checks.
+Future<PendingAttachment?> pickAndAttachTo(BuildContext context, WidgetRef ref, {required String tool, required Map<String, dynamic> target}) async {
+  final file = await pickAttachmentFile(context);
+  if (file == null || !context.mounted) return null;
+  return uploadAttachment(context, ref, file, tool: tool, target: target);
 }
 
 /// The attachments that go with the next message, each removable before sending.

@@ -174,6 +174,24 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('attach and send sit inside the message pill, as Claude\'s', (tester) async {
+    await size(tester, const Size(390, 844));
+    final repository = _Repository()
+      ..caps = const MobileCapabilities(version: 2, missions: true, control: true, repositories: true, processes: true, mcp: {
+        'specrails_missions': {'attach'},
+      });
+    await tester.pumpWidget(app(repository));
+    await settle(tester);
+    await tester.tap(find.text('Mission A'));
+    await settle(tester);
+    final pill = find.byKey(const ValueKey('mission-composer-pill'));
+    expect(find.descendant(of: pill, matching: find.byKey(const ValueKey('mission-attach'))), findsOneWidget);
+    expect(find.descendant(of: pill, matching: find.byKey(const ValueKey('mission-composer'))), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'Hi');
+    await tester.pump();
+    expect(find.descendant(of: pill, matching: find.byKey(const ValueKey('mission-send'))), findsOneWidget);
+  });
+
   testWidgets(
     'sending follows the latest message without pulling readers down later',
     (tester) async {

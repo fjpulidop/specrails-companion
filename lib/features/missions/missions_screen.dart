@@ -1293,7 +1293,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       color: Colors.transparent,
       child: ComposerBottomGap(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(6, 8, 8, 0),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1330,7 +1330,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 items: _attachments[_selected] ?? const [],
                 onRemove: (a) => setState(() => _attachments[_selected!]?.remove(a)),
               ),
-              Row(
+              // One pill, as Claude's and ChatGPT's: attach inside on the left,
+              // the text in the middle, send (or stop) inside on the right.
+              Container(
+                key: const ValueKey('mission-composer-pill'),
+                constraints: const BoxConstraints(minHeight: 46),
+                padding: const EdgeInsets.fromLTRB(4, 4, 5, 4),
+                decoration: BoxDecoration(
+                  color: c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: c.border, width: 0.5),
+                ),
+                child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   if (canAttach)
@@ -1343,7 +1354,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                           : Icon(apple ? CupertinoIcons.plus : Icons.add, size: 24, color: c.textMuted),
                     )
                   else
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 10),
                   Expanded(
                     // ⌘↵ / Ctrl+↵ sends from a hardware keyboard (iPad, Android tablets).
                     child: CallbackShortcuts(
@@ -1368,19 +1379,19 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                           hintText: context.tr(_intentPaused ? 'Intent paused: resume it to continue' : 'Message the mission…'),
                           counterText: '',
                           isDense: true,
-                          filled: true,
-                          fillColor: c.surfaceAlt,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
-                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: c.border, width: 0.5)),
-                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: c.textMuted, width: 0.8)),
-                          disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+                          // The pill around it is the field's shape.
+                          filled: false,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
                     // Grows from 60 %: the incoming button takes a tap from its first frame.
@@ -1424,6 +1435,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                           ),
                   ),
                 ],
+              ),
               ),
             ],
           ),
