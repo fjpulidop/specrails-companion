@@ -28,6 +28,9 @@ final missionRepositoriesProvider = FutureProvider.autoDispose
 final mobileCapabilitiesProvider = FutureProvider<MobileCapabilities?>((ref) async {
   final repository = ref.watch(missionRepositoryProvider);
   if (repository == null) return null;
+  // Read again whenever the link changes: a read made before the DataChannel
+  // opened (app start, a reconnect) fails, and must not hide features for good.
+  ref.watch(linkStateProvider);
   try {
     return await repository.capabilities();
   } catch (_) {

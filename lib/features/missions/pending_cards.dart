@@ -86,6 +86,10 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
   void initState() {
     super.initState();
     Future.microtask(_load);
+    // Desktop's capabilities arrive (or change) after the panel opened: offer again.
+    ref.listenManual(mobileCapabilitiesProvider, (prev, next) {
+      if (next.hasValue && next.value != prev?.value) _load();
+    });
   }
 
   @override
