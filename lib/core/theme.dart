@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 /// Role-based tokens shared with specrails.dev. Every widget resolves its
@@ -100,6 +101,9 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.dark, TargetPlatform
     colorScheme: scheme,
     brightness: brightness,
     platform: platform,
+    // Apple devices: San Francisco natively; the web app (which cannot use
+    // it) sets Inter, its closest open face. Android keeps Roboto.
+    fontFamily: apple && kIsWeb ? 'Inter' : null,
     // iOS: no Material ink ripple; taps highlight like UIKit cells.
     splashFactory: apple ? NoSplash.splashFactory : null,
   );
@@ -132,6 +136,8 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.dark, TargetPlatform
       primaryContrastingColor: c.onPrimary,
       barBackgroundColor: c.background.withValues(alpha: .86),
       scaffoldBackgroundColor: c.background,
+      // Cupertino controls (action sheets, segmented controls) in the same face.
+      textTheme: apple && kIsWeb ? _interCupertinoText(c) : null,
     ),
     textTheme: base.textTheme.apply(
       bodyColor: c.textPrimary,
@@ -171,4 +177,23 @@ Color statusColor(BuildContext context, String status) {
     'canceled' || 'cancelled' => c.warning,
     _ => c.textMuted,
   };
+}
+
+
+/// Cupertino's text styles in Inter, for the web app on Apple devices.
+CupertinoTextThemeData _interCupertinoText(AppPalette c) {
+  const base = CupertinoTextThemeData();
+  TextStyle inter(TextStyle s) => s.copyWith(fontFamily: 'Inter', inherit: false);
+  return CupertinoTextThemeData(
+    primaryColor: c.primary,
+    textStyle: inter(base.textStyle).copyWith(color: c.textPrimary),
+    actionTextStyle: inter(base.actionTextStyle).copyWith(color: c.primary),
+    actionSmallTextStyle: inter(base.actionSmallTextStyle).copyWith(color: c.primary),
+    tabLabelTextStyle: inter(base.tabLabelTextStyle),
+    navTitleTextStyle: inter(base.navTitleTextStyle).copyWith(color: c.textPrimary),
+    navLargeTitleTextStyle: inter(base.navLargeTitleTextStyle).copyWith(color: c.textPrimary),
+    navActionTextStyle: inter(base.navActionTextStyle).copyWith(color: c.primary),
+    pickerTextStyle: inter(base.pickerTextStyle).copyWith(color: c.textPrimary),
+    dateTimePickerTextStyle: inter(base.dateTimePickerTextStyle).copyWith(color: c.textPrimary),
+  );
 }

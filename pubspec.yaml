@@ -113,6 +113,19 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
+  # The web app on iPhone/iPad cannot reach San Francisco (the engine draws
+  # text itself, and SF may not ship in a web page): Inter, its closest open
+  # face (OFL, assets/fonts/inter/OFL.txt). Native builds keep the system face.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/inter/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/inter/Inter-Bold.ttf
+          weight: 700
+
 flutter_launcher_icons:
   # Sources are rendered from tool/brand/*.svg by tool/brand/render.sh.
   image_path: "assets/icon/app_icon_full.png"
