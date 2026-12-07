@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'mission_attachments.dart';
 import 'mission_images.dart';
@@ -358,6 +359,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     }
   }
 
+  /// The open Intent's state (`paused`…), and its destructive moves for the
+  /// "…" menu: both from the row of next steps above the composer.
+  String? _intentState;
+  List<McpOffer> _intentMenuOffers = const [];
+  bool get _intentPaused => _intentState == 'paused';
+
+  void _onIntent(String? state, List<McpOffer> menuOffers) {
+    if (!mounted || (state == _intentState && listEquals(menuOffers.map((o) => o.id).toList(), _intentMenuOffers.map((o) => o.id).toList()))) return;
+    setState(() {
+      _intentState = state;
+      _intentMenuOffers = menuOffers;
+    });
+  }
+
   /// Rename, favorite, archive or trash missions (Desktop's MCP surface).
   bool get _canOrganize => _capabilities?.canMcp('specrails_missions', 'update') ?? false;
 
@@ -368,6 +383,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       missionId: id,
       title: title,
       onOpenBeside: widget.onOpenBeside == null || id == _selected ? null : () => widget.onOpenBeside!(id),
+      intentOffers: id == _selected ? _intentMenuOffers : const [],
     );
     if (!mounted || result == null) return;
     if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _selected == id) _select(null);
@@ -745,6 +761,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         ? null
         : snapshot.running
         ? (_tool == null ? context.tr('Working…') : context.trf('Using {tool}…', {'tool': _tool}))
+        : _intentPaused
+        // A paused Intent stays said where the eye goes first, not only on a button.
+        ? '${context.tr('Intent paused')} · ${widget.projectName}'
         : '${widget.projectName} · ${modelChipLabel(context, ModelChoice(snapshot.mission.provider, model: snapshot.mission.model))}';
     return Scaffold(
       appBar: AppNavBar(
@@ -889,6 +908,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   }
 
   Widget _detail() {
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureDock());
     if (_selected == null) {
       return const Center(
         child: AppText(
@@ -974,7 +995,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             child: ListView(
               key: const ValueKey('mission-conversation'),
               controller: _conversationScroll,
-              padding: const EdgeInsets.all(16),
+              // The last message clears the floating dock (next steps + composer).
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + _dockHeight),
               children: [
                 if (snapshot.truncated)
                   AppText(
@@ -1027,7 +1049,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           // Back to the latest message, as in any chat.
           Positioned(
             right: 14,
-            bottom: 12,
+            bottom: 12 + _dockHeight,
             child: IgnorePointer(
               ignoring: !_showJump,
               child: AnimatedScale(
@@ -1061,20 +1083,55 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
               ),
             ),
           ),
+          // The mission's next steps and the composer float over the end of
+          // the conversation, which fades out behind them (as in the chat apps).
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [bg.withValues(alpha: 0), bg.withValues(alpha: .94), bg],
+                  stops: const [0, .35, 1],
+                ),
+              ),
+              child: Column(
+                key: _dockKey,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 14),
+                  if (_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)
+                    PendingCardsPanel(
+                      // Card decisions sit on the cards in the chat; this keeps the mission's own next steps.
+                      showCards: false,
+                      missionId: _selected!,
+                      revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
+                      enabled: _canControl,
+                      onDecided: _refresh,
+                      onIntent: _onIntent,
+                    ),
+                  _composer(snapshot),
+                ],
+              ),
+            ),
+          ),
           ]),
         ),
-        if (_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)
-          PendingCardsPanel(
-            // Card decisions sit on the cards in the chat; this keeps the mission's own next steps.
-            showCards: false,
-            missionId: _selected!,
-            revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
-            enabled: _canControl,
-            onDecided: _refresh,
-          ),
-        _composer(snapshot),
       ],
     );
+  }
+
+  /// Height of the floating dock, so the conversation's end clears it.
+  final _dockKey = GlobalKey();
+  double _dockHeight = 72;
+
+  void _measureDock() {
+    final h = _dockKey.currentContext?.size?.height;
+    if (h != null && (h - _dockHeight).abs() > 0.5 && mounted) setState(() => _dockHeight = h);
   }
 
   /// The message bar, as in any messaging app: attach on the left, a rounded
@@ -1086,11 +1143,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     final hasText = _draft.text.trim().isNotEmpty || (_attachments[_selected]?.isNotEmpty ?? false);
     final stopping = snapshot.running && !hasText;
     final canAttach = _capabilities?.canMcp('specrails_missions', 'attach') ?? false;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.background,
-        border: Border(top: BorderSide(color: c.border, width: 0.5)),
-      ),
+    // Part of the conversation, as in the chat apps: the chat's own
+    // background, no box or hairline around the bar.
+    return ColoredBox(
+      color: Colors.transparent,
       child: ComposerBottomGap(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(6, 8, 8, 0),
@@ -1165,7 +1221,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                         textCapitalization: TextCapitalization.sentences,
                         style: TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0),
                         decoration: InputDecoration(
-                          hintText: context.tr('Message the mission…'),
+                          hintText: context.tr(_intentPaused ? 'Intent paused: resume it to continue' : 'Message the mission…'),
                           counterText: '',
                           isDense: true,
                           filled: true,
@@ -1449,6 +1505,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     if (message.role == 'system') {
       final card = message.card;
       if (card == null) return const SizedBox.shrink();
+      if (card['kind'] == 'flow-boundary') {
+        final line = intentBoundaryLine(card);
+        if (line == null) return const SizedBox.shrink();
+        return _SystemLine(
+          key: ValueKey('intent-line-${message.id}'),
+          icon: line.icon(isApple(context)),
+          text: message.at == null ? context.tr(line.text) : '${context.tr(line.text)} · ${_clock(message.at!)}',
+        );
+      }
       return MissionRailCard(
         key: ValueKey('delivery:${widget.projectId}:$_selected:${message.id}'),
         part: MissionPart('delivery', data: card),
@@ -1478,10 +1543,19 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             load: _imageLoader(_repo!, _selected!),
           ),
         ..._detachedCards(message),
-        if (message.role != 'user' && message.at != null)
+        // Under each agent turn: copy it, and when it was said; a wider gap
+        // than between lines keeps one turn apart from the next.
+        if (message.role != 'user')
           Padding(
-            padding: const EdgeInsets.only(left: 8, bottom: 10),
-            child: Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+            padding: const EdgeInsets.only(left: 2, bottom: 18),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (message.content.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-${message.id}'), text: message.content),
+              if (message.at != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+                ),
+            ]),
           ),
         if (message.role == 'user')
           Padding(
@@ -2383,6 +2457,82 @@ class NewMissionButton extends StatelessWidget {
                 const SizedBox(width: 6),
                 AppText('New mission', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: enabled ? c.onPrimary : c.textMuted)),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How an Intent boundary row reads in the chat: a centred system line in
+/// plain words ("Intent paused · 13:34"). Null for Back to Intent, which its
+/// own briefing already tells.
+({String text, IconData Function(bool apple) icon})? intentBoundaryLine(Map<String, dynamic> card) {
+  final reason = '${card['reason'] ?? ''}';
+  return switch (('${card['event'] ?? ''}', reason)) {
+    ('entered', 'started') => (text: 'Intent started', icon: (a) => a ? CupertinoIcons.play_circle : Icons.play_circle_outline),
+    ('paused', _) => (text: 'Intent paused', icon: (a) => a ? CupertinoIcons.pause_circle : Icons.pause_circle_outline),
+    ('resumed', _) => (text: 'Intent resumed', icon: (a) => a ? CupertinoIcons.play_circle : Icons.play_circle_outline),
+    ('left', 'handed_off') => (text: 'Handed off to a rail', icon: (a) => a ? CupertinoIcons.arrow_right_circle : Icons.arrow_circle_right_outlined),
+    ('left', 'discarded') => (text: 'Intent discarded', icon: (a) => a ? CupertinoIcons.trash : Icons.delete_outline),
+    ('left', 'closed') => (text: 'Intent closed, branch kept', icon: (a) => a ? CupertinoIcons.checkmark_circle : Icons.check_circle_outline),
+    _ => null,
+  };
+}
+
+/// Copies an agent turn: the icon turns into a check for a moment (no toast),
+/// with a light tap of haptics, as the chat apps do.
+class CopyTurnButton extends StatefulWidget {
+  final String text;
+  const CopyTurnButton({super.key, required this.text});
+  @override
+  State<CopyTurnButton> createState() => _CopyTurnButtonState();
+}
+
+class _CopyTurnButtonState extends State<CopyTurnButton> {
+  bool _copied = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.text));
+    HapticFeedback.lightImpact();
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    return Semantics(
+      button: true,
+      label: context.tr(_copied ? 'Copied' : 'Copy'),
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: _copy,
+        child: SizedBox(
+          width: 36,
+          height: 32,
+          child: Center(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              child: Icon(
+                _copied ? (apple ? CupertinoIcons.checkmark_alt : Icons.check) : (apple ? CupertinoIcons.doc_on_doc : Icons.copy_outlined),
+                key: ValueKey(_copied),
+                size: 17,
+                color: _copied ? c.success : c.textMuted,
+              ),
             ),
           ),
         ),

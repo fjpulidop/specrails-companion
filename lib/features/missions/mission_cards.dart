@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme.dart';
 import '../../core/localization.dart';
 import 'mission_protocol.dart';
 import 'mission_content.dart';
@@ -64,7 +65,10 @@ class MissionCard extends StatelessWidget {
       _ => Icons.info_outline,
     };
     final failed = '${d['decision']}'.contains('failed');
-    final tone = failed ? c.error : c.primary;
+    // A run still owned by the rail but held (paused, a question, a limit…):
+    // the card says so instead of "In progress".
+    final hold = d['decision'] == 'building' && d['hold'] is String ? d['hold'] as String : null;
+    final tone = failed ? c.error : hold != null ? context.colors.warning : c.primary;
     Widget prose(String value) => MissionMarkdown(text: value);
     Widget label(String value) => Padding(
       padding: const EdgeInsets.only(top: 14, bottom: 8),
@@ -310,6 +314,8 @@ class MissionCard extends StatelessWidget {
                               Icon(
                                 failed
                                     ? Icons.error_outline
+                                    : hold != null
+                                    ? Icons.pause_circle_outline
                                     : d['decision'] == 'building'
                                     ? Icons.pending_outlined
                                     : Icons.radio_button_checked,
@@ -319,7 +325,7 @@ class MissionCard extends StatelessWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: AppText(
-                                  deliveryLabel(d['decision']),
+                                  hold != null ? runHoldLabel(hold) : deliveryLabel(d['decision']),
                                   style: TextStyle(
                                     color: tone,
                                     fontWeight: FontWeight.w700,
@@ -564,6 +570,19 @@ class MissionCard extends StatelessWidget {
     );
   }
 }
+
+/// Why a run that still owns its rail is not working right now (Desktop's
+/// run holds), in plain words.
+String runHoldLabel(String kind) => switch (kind) {
+  'paused' => 'Paused',
+  'question' => 'Waiting for your answer',
+  'approval' => 'Waiting for your approval',
+  'provider_limit' => 'Paused: usage limit reached',
+  'budget' => 'Paused at its budget',
+  'restart' || 'interrupted' => 'Interrupted: waiting to restart',
+  'queued' => 'Queued',
+  _ => 'Paused',
+};
 
 String deliveryLabel(dynamic status) => switch (status) {
   'building' => 'In progress',

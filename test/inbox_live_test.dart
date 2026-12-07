@@ -134,7 +134,8 @@ void main() {
       final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1'), inboxItem('p1:question:r2')];
       await pumpHome(tester, repo);
       expect(find.descendant(of: find.byKey(const ValueKey('inbox-badge')), matching: find.text('2')), findsOneWidget);
-      await tester.tap(find.text('Inbox'));
+      // Icon-only bar: the destination is found by its spoken label.
+      await tester.tap(find.bySemanticsLabel('Inbox'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsOneWidget);
     });

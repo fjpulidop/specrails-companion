@@ -68,7 +68,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('card-m1:spec-draft:0-create')));
     await tester.pumpAndSettle();
     expect(mcp.calls.where((c) => c['action'] == 'card_decide').single, containsPair('cardId', 'm1:spec-draft:0'));
-    expect(find.text('Spec #9 created.'), findsOneWidget);
+    // No toast with Desktop's summary: the change shows where it happens.
+    expect(find.text('Spec #9 created.'), findsNothing);
     expect(find.byKey(const ValueKey('pending-cards')), findsNothing, reason: 'nothing left to decide');
   });
 

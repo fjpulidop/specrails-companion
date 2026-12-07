@@ -217,6 +217,9 @@ class MissionMarkdown extends StatelessWidget {
           fontStyle: muted ? FontStyle.italic : null,
         ),
         listBullet: TextStyle(color: color ?? Theme.of(context).colorScheme.onSurface),
+        // Room between paragraphs and list items: a long turn reads in steps.
+        blockSpacing: 12,
+        listIndent: 22,
         strong: TextStyle(fontWeight: FontWeight.w700, color: color),
         a: TextStyle(
           color: color ?? colors.primary,

@@ -1,4 +1,7 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
@@ -64,7 +67,11 @@ class PendingCardsPanel extends ConsumerStatefulWidget {
 
   /// False where the chat shows each card's decisions on the card itself.
   final bool showCards;
-  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true});
+
+  /// The open Intent's state (`paused`…, null without one) and its destructive
+  /// moves (discard…), which belong in the chat's "…" menu, not in this row.
+  final void Function(String? intentState, List<McpOffer> menuOffers)? onIntent;
+  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true, this.onIntent});
   @override
   ConsumerState<PendingCardsPanel> createState() => _PendingCardsPanelState();
 }
@@ -80,6 +87,24 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
   /// in the app language.
   List<McpOffer> _offers = const [];
   String? _busy;
+
+  /// The last move's failure, told on its own line under the row, with Retry.
+  ({String message, VoidCallback? retry})? _failure;
+  final _scroll = ScrollController();
+  bool _moreRight = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Whether the row runs past the right edge (it fades there).
+  void _measure() {
+    if (!_scroll.hasClients) return;
+    final more = _scroll.position.maxScrollExtent - _scroll.offset > 4;
+    if (more != _moreRight) setState(() => _moreRight = more);
+  }
 
   String get _ref => 'mission:${widget.missionId}';
 
@@ -117,8 +142,10 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
       for (final o in env.offers.where(runnable))
         if (!o.id.startsWith('option.') && seen.add('${o.tool}:${o.args['action']}')) o,
     ];
+    final intent = env.data['intent'] is Map ? env.data['intent'] as Map : null;
+    widget.onIntent?.call(intent?['state'] is String ? intent!['state'] as String : null, [for (final o in offers) if (o.weighty) o]);
     setState(() {
-      _offers = offers;
+      _offers = [for (final o in offers) if (!o.weighty) o];
       _cards = [
         for (final c in raw)
           if (PendingCard.fromJson(c) case final card? when widget.showCards && decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty) card,
@@ -135,19 +162,37 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
         tool: 'specrails_missions',
         args: {'action': 'card_decide', 'ref': _ref, 'cardId': card.id, 'decision': decision},
       );
-      final env = await runMcpOffer(context, ref, offer);
-      if (env?.ok == true) widget.onDecided?.call();
+      // Retry runs the whole decision again, so a success reloads the row.
+      final env = await runMcpOffer(context, ref, offer, quiet: true, onFailure: (m, retry) => _failed(m, retry == null ? null : () => _decide(card, decision)));
+      _succeeded(env, offer.label);
       await _load();
     } finally {
       if (mounted) setState(() => _busy = null);
     }
   }
 
+  void _failed(String message, VoidCallback? retry) {
+    if (mounted) setState(() => _failure = (message: message, retry: retry));
+  }
+
+  /// Done: no toast. The change shows where it happens (the row, the header,
+  /// a line in the chat from Desktop); a tap of haptics, and VoiceOver hears it.
+  void _succeeded(McpEnvelope? env, String label) {
+    if (env?.ok != true || !mounted) return;
+    HapticFeedback.selectionClick();
+    SemanticsService.sendAnnouncement(View.of(context), label, Directionality.of(context));
+    setState(() => _failure = null);
+    widget.onDecided?.call();
+  }
+
   Future<void> _runOffer(McpOffer offer) async {
-    setState(() => _busy = offer.id);
+    setState(() {
+      _busy = offer.id;
+      _failure = null;
+    });
     try {
-      final env = await runMcpOffer(context, ref, offer);
-      if (env?.ok == true) widget.onDecided?.call();
+      final env = await runMcpOffer(context, ref, offer, quiet: true, onFailure: (m, retry) => _failed(m, retry == null ? null : () => _runOffer(offer)));
+      _succeeded(env, offer.label);
       await _load();
     } finally {
       if (mounted) setState(() => _busy = null);
@@ -186,11 +231,14 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
       ),
     );
     final enabled = widget.enabled && _busy == null;
-    // One slim, scrollable row of the mission's next steps above the composer.
-    return SizedBox(
-      key: const ValueKey('pending-cards'),
-      height: 46,
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    final row = NotificationListener<ScrollNotification>(
+      onNotification: (_) {
+        _measure();
+        return false;
+      },
       child: ListView(
+        controller: _scroll,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
         children: [
@@ -207,10 +255,52 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
               ValueKey('mission-offer-${offer.id}'),
               offer.label,
               enabled ? () => _runOffer(offer) : null,
-              danger: offer.weighty,
             ),
         ],
       ),
+    );
+    final failure = _failure;
+    // One slim, scrollable row of the mission's next steps above the composer;
+    // it fades at the right edge while more of it waits there.
+    return Column(
+      key: const ValueKey('pending-cards'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 46,
+          child: _moreRight
+              ? ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (rect) => const LinearGradient(
+                    colors: [Colors.black, Colors.black, Colors.transparent],
+                    stops: [0, .86, 1],
+                  ).createShader(rect),
+                  child: row,
+                )
+              : row,
+        ),
+        if (failure != null)
+          Padding(
+            key: const ValueKey('pending-cards-failure'),
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
+            child: Row(
+              children: [
+                Icon(isApple(context) ? CupertinoIcons.exclamationmark_circle : Icons.error_outline, size: 16, color: c.danger),
+                const SizedBox(width: 6),
+                Expanded(child: Text(failure.message, style: TextStyle(fontSize: 13, color: c.textMuted))),
+                if (failure.retry != null)
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _failure = null);
+                      failure.retry!();
+                    },
+                    child: AppText('Try again'),
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

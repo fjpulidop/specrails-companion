@@ -182,7 +182,10 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         MissionCard(
-          part: widget.part,
+          // Desktop's live hold of the run (paused, a question…) tells its state.
+          part: running && _active?['hold'] is Map && (_active!['hold'] as Map)['kind'] is String
+              ? MissionPart(widget.part.kind, text: widget.part.text, proposalIndex: widget.part.proposalIndex, data: {...widget.part.data, 'hold': (_active!['hold'] as Map)['kind']})
+              : widget.part,
           showDesktopHint: false,
           configuration:
               widget.part.kind == 'rail-launch' &&

@@ -160,10 +160,6 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// Room [AppTabBar] keeps over its icons and under its labels above a home
-/// indicator: the same on both sides, so the items sit centred in the bar.
-const _tabBarMargin = 12.0;
-
 /// A destination of [AppTabBar].
 class AppTab {
   final IconData icon;
@@ -190,61 +186,69 @@ class AppTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-    if (!isApple(context)) {
-      return NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: onSelect,
-        destinations: [
-          for (final t in tabs)
-            NavigationDestination(icon: _icon(t, active: false), selectedIcon: _icon(t, active: true), label: t.label),
-        ],
-      );
-    }
-    // iOS: the icon with its label right under it, the pair centred in the
-    // bar — as much room over the icon as under the label, the home
-    // indicator included — not the system bar's whole inset piled below.
+    // As in the chat apps people know: a few small icons grouped in the
+    // middle, no labels (each is spoken by VoiceOver/TalkBack and shown on a
+    // long press), the current one sitting in a soft pill that glides between
+    // them. The bar sits low, just above the home indicator.
     final indicator = MediaQuery.viewPaddingOf(context).bottom > 0;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: c.background.withValues(alpha: .86),
-            border: Border(top: BorderSide(color: c.border, width: 0.5)),
-          ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: indicator ? _tabBarMargin : 6),
-            child: Row(
-              children: [
-                for (var i = 0; i < tabs.length; i++)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: i == index,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => onSelect(i),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconTheme.merge(
-                              data: IconThemeData(size: 26, color: i == index ? c.primary : c.textMuted),
-                              child: _icon(tabs[i], active: i == index),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              tabs[i].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, letterSpacing: 0.1, color: i == index ? c.primary : c.textMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+    return ColoredBox(
+      // No bar of its own: the icons float on the conversation (a chat's
+      // composer dock fades the messages out behind them).
+      color: Colors.transparent,
+      child: Padding(
+        padding: EdgeInsets.only(top: 6, bottom: indicator ? 20 : 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: _TabButton(tab: tabs[i], active: i == index, onTap: () => onSelect(i), icon: _icon(tabs[i], active: i == index)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One icon of [AppTabBar]: it sinks under the finger and springs back, and
+/// the current one sits in a pill that fades and grows in.
+class _TabButton extends StatelessWidget {
+  final AppTab tab;
+  final bool active;
+  final VoidCallback onTap;
+  final Widget icon;
+  const _TabButton({required this.tab, required this.active, required this.onTap, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final reduce = MediaQuery.of(context).disableAnimations;
+    return Semantics(
+      button: true,
+      selected: active,
+      label: tab.label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: tab.label,
+        triggerMode: TooltipTriggerMode.longPress,
+        child: Pressable(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: reduce ? Duration.zero : const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            width: 64,
+            height: 40,
+            decoration: BoxDecoration(
+              color: active ? c.surfaceAlt : c.surfaceAlt.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Center(
+              child: IconTheme.merge(
+                data: IconThemeData(size: 22, color: active ? c.textPrimary : c.textMuted),
+                child: icon,
+              ),
             ),
           ),
         ),

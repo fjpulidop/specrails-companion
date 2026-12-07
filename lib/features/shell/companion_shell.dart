@@ -187,6 +187,9 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
         // A mission belongs to its project: the project's places stay one tap
         // away under the composer (Missions leads back to the project's list).
         return Scaffold(
+          // The chat runs under the icons: they float on the conversation.
+          extendBody: true,
+          backgroundColor: Colors.transparent,
           body: chat,
           bottomNavigationBar: ProjectSectionsBar(
             selected: 0,

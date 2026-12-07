@@ -3,18 +3,21 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../deliveries/decision_flow.dart';
 
 const _tool = 'specrails_missions';
 
 /// What happened to a mission from its actions sheet (the caller refreshes or leaves it).
-enum MissionActionResult { renamed, favorited, archived, unarchived, trashed }
+enum MissionActionResult { renamed, favorited, archived, unarchived, trashed, intentChanged }
 
 /// Rename, favorite, archive or move a mission to the trash, through Desktop's
 /// MCP surface (the same marks every Desktop window and MCP client sees).
 /// A trashed mission gets an Undo that restores it.
-Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside}) async {
+/// [intentOffers]: the open Intent's destructive moves (discard…), kept out of
+/// the quick row above the composer and listed here, in red, as iOS does.
+Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, List<McpOffer> intentOffers = const []}) async {
   final client = ref.read(mcpClientProvider);
   final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
   if (client == null || caps == null) return null;
@@ -59,6 +62,13 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
           ListTile(key: const ValueKey('mission-action-archive'), leading: const Icon(Icons.archive_outlined), title: AppText('Archive'), onTap: () => Navigator.pop(ctx, 'archive')),
         if (archived && caps.canMcp(_tool, 'unarchive'))
           ListTile(key: const ValueKey('mission-action-unarchive'), leading: const Icon(Icons.unarchive_outlined), title: AppText('Unarchive'), onTap: () => Navigator.pop(ctx, 'unarchive')),
+        for (final offer in intentOffers)
+          ListTile(
+            key: ValueKey('mission-action-offer-${offer.id}'),
+            leading: Icon(Icons.delete_sweep_outlined, color: ctx.colors.danger),
+            title: Text(offer.label, style: TextStyle(color: ctx.colors.danger)),
+            onTap: () => Navigator.pop(ctx, 'offer:${offer.id}'),
+          ),
         if (caps.canMcp(_tool, 'delete'))
           ListTile(
             key: const ValueKey('mission-action-trash'),
@@ -83,6 +93,13 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
     return result.ok;
   }
 
+  if (picked.startsWith('offer:')) {
+    final offer = intentOffers.where((o) => 'offer:${o.id}' == picked).firstOrNull;
+    if (offer == null) return null;
+    // Desktop asks for its own confirmation; the history line tells the outcome.
+    final env = await runMcpOffer(context, ref, offer, quiet: true);
+    return env?.ok == true ? MissionActionResult.intentChanged : null;
+  }
   switch (picked) {
     case 'beside':
       onOpenBeside?.call();

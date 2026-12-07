@@ -31,7 +31,9 @@ String mcpPersonText(String text) => text.replaceFirst(RegExp(r'^specrails_\w+\(
 /// call for a yes, then resends with the confirmation. Returns the final
 /// envelope (null when the person backed out).
 /// [quiet]: the result shows where it happens (a chat card): no success toast.
-Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer offer, {bool quiet = false}) async {
+/// [onFailure]: the failure shows where the move was made (its own line with
+/// Retry) instead of a toast.
+Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer offer, {bool quiet = false, void Function(String message, VoidCallback? retry)? onFailure}) async {
   final client = ref.read(mcpClientProvider);
   final messenger = ScaffoldMessenger.of(context);
   if (client == null) {
@@ -57,6 +59,11 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
     if (!quiet) messenger.showSnackBar(SnackBar(content: Text(env.summary.isEmpty ? context.tr('Done') : env.summary)));
   } else {
     HapticFeedback.heavyImpact();
+    final canRetry = !(env.tierDisabled || env.errorCode == 'demo');
+    if (onFailure != null) {
+      onFailure(mcpFailureText(context, env), canRetry ? () => runMcpOffer(context, ref, offer, quiet: quiet, onFailure: onFailure) : null);
+      return env;
+    }
     // Plain words and a way forward, not a red wall: "Try again" reruns the move.
     messenger.showSnackBar(SnackBar(
       content: Text(mcpFailureText(context, env)),
