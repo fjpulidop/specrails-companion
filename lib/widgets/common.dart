@@ -336,14 +336,16 @@ class LinkHalo extends StatefulWidget {
 }
 
 class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
-  late final AnimationController _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
-  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+  late final AnimationController _spin;
+  late final AnimationController _pulse;
 
   bool get _busy => widget.state == LinkState.connecting || widget.state == LinkState.reconnecting;
 
   @override
   void initState() {
     super.initState();
+    _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+    _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
     _sync();
   }
 

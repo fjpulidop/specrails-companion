@@ -15,6 +15,7 @@ import '../../widgets/edge_navigation.dart';
 import 'mission_rail_card.dart';
 import 'tool_activity.dart';
 import 'context_ring.dart';
+import 'header_pill.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
 import '../../core/localization.dart';
@@ -23,7 +24,6 @@ import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/adaptive.dart';
-import '../../widgets/common.dart';
 import 'mission_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -874,7 +874,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onTitleTap: snapshot == null ? null : _showInfo,
       onSubtitleTap: snapshot == null || !_canChangeModel ? null : _changeModel,
       actions: [
-        _HeaderPill(
+        MissionHeaderPill(
           context: usage == null || _selected == null
               ? null
               : () => showContextSheet(context, usage: usage),
@@ -2339,74 +2339,6 @@ class _SmoothTextState extends State<SmoothText> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) => widget.builder(widget.text.substring(0, min(_shown, widget.text.length)));
-}
-
-/// The header's actions in one native pill (iOS: a capsule holding the
-/// context ring and "…", as in the Claude app); Android: plain icon buttons.
-class _HeaderPill extends ConsumerWidget {
-  final ContextUsage? usage;
-  final VoidCallback? context, more;
-  const _HeaderPill({required this.usage, required this.context, required this.more});
-
-  @override
-  Widget build(BuildContext ctx, WidgetRef ref) {
-    // The link's state, as a halo round the pill (the status dot of the
-    // screens without one); none in the demo.
-    final manager = ref.watch(connectionManagerProvider);
-    final link = ref.watch(demoModeProvider) || manager == null ? null : (ref.watch(linkStateProvider).asData?.value ?? manager.currentLink);
-    final c = ctx.colors;
-    final apple = isApple(ctx);
-    final ring = usage == null
-        ? null
-        : Semantics(
-            button: true,
-            label: usage!.known ? ctx.trf('Context used: {percent}%', {'percent': usage!.percent!.round()}) : ctx.tr('Context'),
-            excludeSemantics: true,
-            child: InkResponse(
-              key: const ValueKey('context-ring'),
-              onTap: context,
-              radius: 20,
-              child: SizedBox(width: 44, height: 44, child: Center(child: ContextRing(usage: usage!, size: 20))),
-            ),
-          );
-    final dots = more == null
-        ? null
-        : Semantics(
-            button: true,
-            label: ctx.tr('Mission actions'),
-            excludeSemantics: true,
-            child: InkResponse(
-              key: const ValueKey('mission-actions'),
-              onTap: more,
-              radius: 20,
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: Icon(apple ? CupertinoIcons.ellipsis : Icons.more_vert, size: 20, color: c.textPrimary),
-              ),
-            ),
-          );
-    final items = [?ring, ?dots];
-    if (items.isEmpty) return link == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(right: 12), child: LinkIndicator(state: link));
-    // Mirrors the menu button on the left: same height, same inset from the edge.
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: LinkHalo(
-        state: link,
-        child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: c.surfaceAlt,
-          shape: StadiumBorder(side: BorderSide(color: c.border.withValues(alpha: .6), width: .5)),
-          shadows: [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 10, offset: const Offset(0, 2))],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Row(mainAxisSize: MainAxisSize.min, children: items),
-        ),
-      ),
-      ),
-    );
-  }
 }
 
 /// The slim live bar under the navigation bar while the mission's apps run.
