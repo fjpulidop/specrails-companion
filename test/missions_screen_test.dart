@@ -240,7 +240,9 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Queue message'));
       await settle(tester);
-      expect(find.textContaining('Response timed out'), findsOneWidget);
+      // The failure is told in plain words in the chat, with a way to try again.
+      expect(find.text('Desktop took too long to answer. Try again.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('mission-retry')), findsOneWidget);
       expect(
         tester
             .widget<TextField>(find.byKey(const ValueKey('mission-composer')))
@@ -249,7 +251,7 @@ void main() {
         'Implement #17',
       );
       repository.failSend = false;
-      await tester.tap(find.byTooltip('Queue message'));
+      await tester.tap(find.byKey(const ValueKey('mission-retry')));
       await settle(tester);
       expect(repository.sends, hasLength(2));
       expect(repository.sends[0].id, repository.sends[1].id);

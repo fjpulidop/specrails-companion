@@ -20,6 +20,7 @@ import '../../widgets/adaptive.dart';
 import 'mission_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../data/connection_manager.dart';
 import '../../data/mission_models.dart';
@@ -411,14 +412,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     _refresh();
   }
 
+  /// A failed send or action, told in the chat where it happened, with a way
+  /// to try again when that can help.
+  ({String message, VoidCallback? retry})? _inline;
+
   Future<void> _act(
-    Future<void> Function(MissionRepository repository) action,
-  ) async {
+    Future<void> Function(MissionRepository repository) action, {
+    VoidCallback? retry,
+  }) async {
     if (!_canControl || _repo == null) return;
     final epoch = _epoch;
     setState(() {
       _acting = true;
       _error = null;
+      _inline = null;
     });
     try {
       await action(_repo!);
@@ -428,7 +435,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         if (error is MissionRequestException && error.revokesAccess) {
           _forgetMission('$error');
         } else {
-          setState(() => _error = '$error');
+          final friendly = friendlyError(context, error);
+          setState(() => _inline = (message: friendly.message, retry: friendly.retryable ? retry : null));
         }
       }
     } finally {
@@ -551,7 +559,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       if (mounted && _selected == cid && _draft.text.trim() == text) {
         _draft.clear();
       }
-    });
+    }, retry: () => _send(choice: choice));
   }
 
   Future<void> _newMission() async {
@@ -639,7 +647,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     if (_loading) return _page(const Center(child: CircularProgressIndicator.adaptive()));
     return _page(Column(
       children: [
-        if (_error != null) _notice(_error!, error: true, action: _load),
+        if (_error != null) _notice(friendlyError(context, _error!).message, error: true, action: _load),
         if (!_online)
           _notice(
             'Disconnected · showing the last received state. Controls resume after reconnect.',
@@ -986,6 +994,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                     onTap: _canControl ? () => _queuedActions(message) : null,
                   ),
                 ),
+                if (_inline case final failed?)
+                  _ErrorLine(key: const ValueKey('mission-inline-error'), message: failed.message, onRetry: failed.retry),
                 // The chat says it too, as a system line, where the work is happening.
                 for (final process in running)
                   _SystemLine(
@@ -2154,4 +2164,52 @@ class _RoundIconButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+
+/// A failure in the chat, where it happened: what went wrong in plain words,
+/// and "Try again" when that can help.
+class _ErrorLine extends StatelessWidget {
+  final String message;
+  final VoidCallback? onRetry;
+  const _ErrorLine({super.key, required this.message, this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Center(
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 520),
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          decoration: BoxDecoration(
+            color: c.danger.withValues(alpha: .1),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: c.danger.withValues(alpha: .3), width: 0.5),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(apple ? CupertinoIcons.exclamationmark_circle : Icons.error_outline, size: 18, color: c.danger),
+              const SizedBox(width: 10),
+              Flexible(child: Text(message, style: TextStyle(fontSize: 14, color: c.textPrimary, height: 1.3))),
+              if (onRetry != null) ...[
+                const SizedBox(width: 6),
+                TextButton(
+                  key: const ValueKey('mission-retry'),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    onRetry!();
+                  },
+                  child: AppText('Try again', style: TextStyle(fontWeight: FontWeight.w600, color: c.primary)),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../data/demo_mcp_client.dart';
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
+import '../../core/friendly_errors.dart';
 import '../../data/rpc_channel.dart';
 
 /// What to tell the person when an MCP call did not go through (interface key
@@ -14,11 +15,11 @@ import '../../data/rpc_channel.dart';
 String mcpFailureText(BuildContext context, McpEnvelope env) {
   if (env.tierDisabled) return context.tr(tierDisabledMessage);
   if (env.stale) return context.tr('This changed on Desktop. Review it again.');
-  if (env.errorCode == 'offline') return context.tr('Desktop is unreachable. Retry when connected.');
+  if (env.errorCode == 'offline') return friendlyError(context, 'offline').message;
   if (env.errorCode == 'demo') return context.tr(DemoMcpClient.demoNotice);
   if (env.errorCode == 'action_not_allowed_for_companion') return context.tr('Decide this on Desktop.');
   final text = mcpPersonText(env.summary.isNotEmpty ? env.summary : (env.errorMessage ?? ''));
-  return text.isEmpty ? context.tr('Something went wrong. Try again.') : text;
+  return friendlyError(context, text.isEmpty ? (env.errorCode ?? '') : text).message;
 }
 
 /// Desktop's text for a person: without the `specrails_tool(action): ` prefix
@@ -56,7 +57,13 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
     if (!quiet) messenger.showSnackBar(SnackBar(content: Text(env.summary.isEmpty ? context.tr('Done') : env.summary)));
   } else {
     HapticFeedback.heavyImpact();
-    messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env)), backgroundColor: context.colors.danger));
+    // Plain words and a way forward, not a red wall: "Try again" reruns the move.
+    messenger.showSnackBar(SnackBar(
+      content: Text(mcpFailureText(context, env)),
+      action: env.tierDisabled || env.errorCode == 'demo'
+          ? null
+          : SnackBarAction(label: context.tr('Try again'), onPressed: () => runMcpOffer(context, ref, offer, quiet: quiet)),
+    ));
   }
   return env;
 }
