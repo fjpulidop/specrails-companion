@@ -29,6 +29,19 @@ class DemoMcpClient extends McpClient {
     },
   ];
 
+  static const _demoSettings = <String, Map<String, Object?>>{
+    'general': {'values': {'prePrompt': 'Prefer small, reviewable changes. Keep the storefront accessible.', 'jiraPostClarifications': false, 'baselineOnTouch': true}},
+    'agent_instructions': {'values': {'instructions': ''}, 'effective': 'global'},
+    'runtime': {'values': {'enabled': true, 'approvalBeforeArchive': false}},
+    'verification': {'values': {'verification': [{'label': 'Tests', 'command': 'npm test'}, {'label': 'Types', 'command': 'npm run typecheck'}], 'setup': []}},
+    'subagents': {'values': {'allowSubagents': true}},
+    'branch': {'values': {'integrationBranch': 'main'}, 'effectiveBranch': 'main'},
+    'env': {'values': {'agentEnvMode': 'minimal', 'worktreeEnvFiles': false, 'worktreeEnvPassthrough': ['STRIPE_TEST_KEY', 'DATABASE_URL']}},
+    'budget': {'values': {'dailyBudgetUsd': 20, 'weeklyBudgetUsd': null, 'monthlyBudgetUsd': 200, 'runCapUsd': 5, 'jobCostThresholdUsd': 2, 'reviewWipLimit': 3}},
+    'telemetry': {'values': {'pipelineTelemetryEnabled': true, 'agentAuditRetentionDays': 30}},
+    'guardrails': {'values': {'noSecretsInDiff': true, 'testsMustPass': true}},
+  };
+
   static const _item = {
     'ref': _ref,
     'title': '#12 Checkout: totals with taxes',
@@ -43,6 +56,18 @@ class DemoMcpClient extends McpClient {
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
     final action = args['action'];
+    // A project's settings, as Desktop would read them (changes stay demo-only).
+    if (tool == 'specrails_settings' && action == 'get') {
+      final wanted = args['options'] is Map && (args['options'] as Map)['sections'] is List ? ((args['options'] as Map)['sections'] as List).cast<Object>() : const <Object>[];
+      return McpEnvelope.fromJson({
+        'v': 2,
+        'ok': true,
+        'summary': 'Project settings.',
+        'data': {
+          'sections': {for (final s in wanted) if (_demoSettings.containsKey(s)) '$s': _demoSettings[s]},
+        },
+      });
+    }
     if (tool != 'specrails_deliveries' || action == 'decide') return McpEnvelope.failure('demo', demoNotice);
     if (action == 'list') {
       return McpEnvelope.fromJson({

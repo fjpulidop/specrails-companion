@@ -8,7 +8,7 @@ import '../../data/providers.dart';
 import '../../widgets/common.dart';
 import '../analytics/analytics_tab.dart';
 import '../jobs/job_history_screen.dart';
-import '../settings/settings_screen.dart';
+import 'project_settings_screen.dart';
 import '../code/code_explorer_screen.dart';
 
 /// The swipe-in right panel — the companion's faithful echo of the desktop
@@ -108,7 +108,8 @@ class RightPanelDrawer extends ConsumerWidget {
             _NavRow(
               icon: Icons.settings_outlined,
               label: 'Settings',
-              onTap: () => _push(context, const SettingsScreen()),
+              // The project's own settings (the app's live in the menu's Settings).
+              onTap: () => _push(context, ProjectSettingsScreen(projectId: projectId, projectName: projectName)),
             ),
             _NavRow(
               icon: Icons.code,
