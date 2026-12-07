@@ -322,3 +322,132 @@ class ReadableWidth extends StatelessWidget {
 /// US dollars in the app language's number format (\$4.50, 4,50 US\$…).
 String formatUsd(BuildContext context, num value) =>
     NumberFormat.simpleCurrency(name: 'USD', locale: Localizations.localeOf(context).languageCode).format(value);
+
+/// The link to Desktop as a halo around a capsule (the mission header's
+/// pill): green when live, red when down, and while it connects an amber
+/// light runs round the edge like a spinner. A change of state sends one
+/// pulse out from the edge, so the eye catches it. [state] null: no halo.
+class LinkHalo extends StatefulWidget {
+  final LinkState? state;
+  final Widget child;
+  const LinkHalo({super.key, required this.state, required this.child});
+  @override
+  State<LinkHalo> createState() => _LinkHaloState();
+}
+
+class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+
+  bool get _busy => widget.state == LinkState.connecting || widget.state == LinkState.reconnecting;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant LinkHalo old) {
+    super.didUpdateWidget(old);
+    if (old.state != widget.state) _sync();
+  }
+
+  void _sync() {
+    if (_busy) {
+      if (!_spin.isAnimating) _spin.repeat();
+    } else {
+      _spin.stop();
+    }
+    // On arrival too: the status dot of the screen before grows into the halo.
+    if (widget.state != null) _pulse.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    if (state == null) return widget.child;
+    final c = context.colors;
+    final color = switch (state) {
+      LinkState.online => c.success,
+      LinkState.connecting || LinkState.reconnecting => c.warning,
+      LinkState.offline || LinkState.revoked => c.danger,
+    };
+    final label = switch (state) {
+      LinkState.online => 'Live',
+      LinkState.connecting => 'Connecting',
+      LinkState.reconnecting => 'Reconnecting',
+      LinkState.offline => 'Offline',
+      LinkState.revoked => 'Revoked',
+    };
+    final reduce = MediaQuery.of(context).disableAnimations;
+    return Semantics(
+      label: context.tr(label),
+      child: Tooltip(
+        message: context.tr(label),
+        triggerMode: TooltipTriggerMode.manual,
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_spin, _pulse]),
+          child: widget.child,
+          builder: (context, child) => CustomPaint(
+            foregroundPainter: _HaloPainter(
+              color: color,
+              spin: _busy && !reduce ? _spin.value : null,
+              pulse: reduce ? 0 : _pulse.value,
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HaloPainter extends CustomPainter {
+  final Color color;
+
+  /// 0…1 while connecting (where the running light is); null when steady.
+  final double? spin;
+  final double pulse;
+  _HaloPainter({required this.color, required this.spin, required this.pulse});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(.75);
+    final shape = RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2));
+    Paint stroke(double width, {double alpha = 1, Shader? shader, double blur = 0}) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..color = color.withValues(alpha: alpha)
+      ..shader = shader
+      ..maskFilter = blur > 0 ? MaskFilter.blur(BlurStyle.normal, blur) : null;
+    if (spin == null) {
+      canvas.drawRRect(shape, stroke(4, alpha: .35, blur: 3)); // glow
+      canvas.drawRRect(shape, stroke(1.5));
+    } else {
+      // A faint track, and a light running round it.
+      canvas.drawRRect(shape, stroke(1.5, alpha: .25));
+      final runner = SweepGradient(
+        colors: [color.withValues(alpha: 0), color, color.withValues(alpha: 0)],
+        stops: const [0, .5, 1],
+        transform: GradientRotation(spin! * 2 * 3.141592653589793),
+      ).createShader(rect);
+      canvas.drawRRect(shape, stroke(4, shader: runner, blur: 3));
+      canvas.drawRRect(shape, stroke(1.8, shader: runner));
+    }
+    if (pulse > 0 && pulse < 1) {
+      final grown = shape.inflate(7 * pulse);
+      canvas.drawRRect(grown, stroke(1.5, alpha: (1 - pulse) * .7));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HaloPainter old) => old.color != color || old.spin != spin || old.pulse != pulse;
+}

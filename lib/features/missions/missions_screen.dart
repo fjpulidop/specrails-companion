@@ -23,6 +23,7 @@ import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/adaptive.dart';
+import '../../widgets/common.dart';
 import 'mission_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -2343,13 +2344,17 @@ class _SmoothTextState extends State<SmoothText> with SingleTickerProviderStateM
 
 /// The header's actions in one native pill (iOS: a capsule holding the
 /// context ring and "…", as in the Claude app); Android: plain icon buttons.
-class _HeaderPill extends StatelessWidget {
+class _HeaderPill extends ConsumerWidget {
   final ContextUsage? usage;
   final VoidCallback? context, more;
   const _HeaderPill({required this.usage, required this.context, required this.more});
 
   @override
-  Widget build(BuildContext ctx) {
+  Widget build(BuildContext ctx, WidgetRef ref) {
+    // The link's state, as a halo round the pill (the status dot of the
+    // screens without one); none in the demo.
+    final manager = ref.watch(connectionManagerProvider);
+    final link = ref.watch(demoModeProvider) || manager == null ? null : (ref.watch(linkStateProvider).asData?.value ?? manager.currentLink);
     final c = ctx.colors;
     final apple = isApple(ctx);
     final ring = usage == null
@@ -2383,12 +2388,13 @@ class _HeaderPill extends StatelessWidget {
             ),
           );
     final items = [?ring, ?dots];
-    if (items.isEmpty) return const SizedBox.shrink();
-    if (!apple) return Row(mainAxisSize: MainAxisSize.min, children: items);
+    if (items.isEmpty) return link == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(right: 12), child: LinkIndicator(state: link));
     // Mirrors the menu button on the left: same height, same inset from the edge.
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: DecoratedBox(
+      child: LinkHalo(
+        state: link,
+        child: DecoratedBox(
         decoration: ShapeDecoration(
           color: c.surfaceAlt,
           shape: StadiumBorder(side: BorderSide(color: c.border.withValues(alpha: .6), width: .5)),
@@ -2398,6 +2404,7 @@ class _HeaderPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 2),
           child: Row(mainAxisSize: MainAxisSize.min, children: items),
         ),
+      ),
       ),
     );
   }

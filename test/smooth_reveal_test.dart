@@ -44,4 +44,21 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('link-dot-offline')));
     expect(retried, 1);
   });
+
+  testWidgets('the header pill wears the link as a halo; connecting animates', (tester) async {
+    Future<void> show(LinkState? state) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: Center(child: LinkHalo(state: state, child: const SizedBox(width: 90, height: 44)))),
+        ));
+    await show(LinkState.online);
+    expect(find.bySemanticsLabel('Live'), findsOneWidget);
+    await tester.pumpAndSettle(); // the arrival pulse ends; steady after
+    await show(LinkState.reconnecting);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.hasRunningAnimations, isTrue); // the running light
+    await show(LinkState.offline);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Offline'), findsOneWidget);
+    await show(null);
+    expect(find.bySemanticsLabel('Offline'), findsNothing);
+  });
 }
