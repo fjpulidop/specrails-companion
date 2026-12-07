@@ -57,18 +57,41 @@ class ProjectRepositoryInfo {
       );
 }
 
+/// How full the mission's provider session is, as the provider reports it
+/// (never estimated). Null fields: not known yet (right after a compaction).
+class ContextUsage {
+  final int? used, window;
+  final double? percent;
+  final bool compacted;
+  const ContextUsage({this.used, this.window, this.percent, this.compacted = false});
+  static ContextUsage? fromJson(Object? json) {
+    if (json is! Map) return null;
+    int? n(Object? v) => v is num ? v.round() : null;
+    return ContextUsage(
+      used: n(json['usedTokens']),
+      window: n(json['windowTokens']),
+      percent: json['percent'] is num ? (json['percent'] as num).toDouble() : null,
+      compacted: json['compacted'] == true,
+    );
+  }
+
+  bool get known => used != null && window != null && percent != null;
+}
+
 class Mission {
   final String id, title, provider;
   /// Model and reasoning effort; null = the provider's default.
   final String? model, effort, updatedAt;
   final int tier;
   final bool running;
+  final ContextUsage? context;
   const Mission({
     required this.id,
     required this.title,
     this.provider = 'claude',
     this.model,
     this.effort,
+    this.context,
     this.updatedAt,
     this.tier = 0,
     this.running = false,
@@ -82,6 +105,7 @@ class Mission {
     updatedAt: json['updated_at']?.toString(),
     tier: (json['tier_level'] as num?)?.toInt() ?? 0,
     running: json['isStreaming'] == true,
+    context: ContextUsage.fromJson(json['contextUsage']),
   );
 }
 

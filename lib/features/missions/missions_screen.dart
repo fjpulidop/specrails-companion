@@ -13,6 +13,7 @@ import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
 import 'mission_rail_card.dart';
 import 'tool_activity.dart';
+import 'context_ring.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
 import '../../core/localization.dart';
@@ -749,8 +750,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       }
     });
     if (_loading) return _page(const Center(child: CircularProgressIndicator.adaptive()));
+    final strip = _error != null || !_online || (_capabilities?.reason != null && !(widget.asPage && _isDemo)) || _capabilities?.missions != true;
+    _insetTaken = strip;
     return _page(Column(
       children: [
+        if (strip) SizedBox(height: _topInset),
         if (_error != null) _notice(friendlyError(context, _error!).message, error: true, action: _load),
         if (!_online)
           _notice(
@@ -835,12 +839,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     ));
   }
 
-  /// The chat's own screen: one navigation bar carrying the mission, its live
-  /// status and its actions; tapping the title opens the mission's details.
+  /// The chat's own screen: the mission, its live status and its actions
+  /// float on the conversation (no bar of their own, as in the Claude and
+  /// Codex apps); tapping the title opens the mission's details.
   Widget _page(Widget body) {
     if (!widget.asPage) return body;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: _navBar(),
+      body: body,
+    );
+  }
+
+  AppNavBar _navBar() {
     final snapshot = _snapshot;
-    final apple = isApple(context);
     final status = snapshot == null
         ? null
         : snapshot.running
@@ -849,28 +861,40 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         // A paused Intent stays said where the eye goes first, not only on a button.
         ? '${context.tr('Intent paused')} · ${widget.projectName}'
         : '${widget.projectName} · ${modelChipLabel(context, ModelChoice(snapshot.mission.provider, model: snapshot.mission.model))}';
-    return Scaffold(
-      appBar: AppNavBar(
-        title: Text(snapshot?.mission.title ?? context.tr('Mission')),
-        subtitle: status == null ? null : (_isDemo ? '${context.tr('Demo')} · $status' : status),
-        subtitleColor: snapshot?.running == true ? context.colors.info : null,
-        previousTitle: widget.projectName,
-        leading: widget.leading,
-        onTitleTap: snapshot == null ? null : _showInfo,
-        onSubtitleTap: snapshot == null || !_canChangeModel ? null : _changeModel,
-        actions: [
-          if (_canOrganize && _selected != null)
-            IconButton(
-              key: const ValueKey('mission-actions'),
-              tooltip: context.tr('Mission actions'),
-              onPressed: () => _organize(_selected!, snapshot?.mission.title ?? ''),
-              icon: Icon(apple ? CupertinoIcons.ellipsis_circle : Icons.more_vert),
-            ),
-        ],
-      ),
-      body: body,
+    final usage = snapshot?.mission.context;
+    return AppNavBar(
+      floating: true,
+      title: Text(snapshot?.mission.title ?? context.tr('Mission')),
+      subtitle: status == null ? null : (_isDemo ? '${context.tr('Demo')} · $status' : status),
+      subtitleColor: snapshot?.running == true ? context.colors.info : null,
+      previousTitle: widget.projectName,
+      leading: widget.leading,
+      onTitleTap: snapshot == null ? null : _showInfo,
+      onSubtitleTap: snapshot == null || !_canChangeModel ? null : _changeModel,
+      actions: [
+        _HeaderPill(
+          context: usage == null || _selected == null
+              ? null
+              : () => showContextSheet(
+                  context,
+                  ref,
+                  usage: usage,
+                  missionId: _selected!,
+                  busy: snapshot?.running ?? false,
+                  inIntent: _intentState != null,
+                  canRenew: _capabilities?.canMcp('specrails_missions', 'renew') ?? false,
+                  onRenewed: _refresh,
+                ),
+          usage: usage,
+          more: _canOrganize && _selected != null ? () => _organize(_selected!, snapshot?.mission.title ?? '') : null,
+        ),
+      ],
     );
   }
+
+  /// How far the floating header reaches down the screen: the conversation
+  /// starts under it and scrolls beneath it.
+  double get _topInset => widget.asPage ? MediaQuery.paddingOf(context).top + _navBar().preferredSize.height : 0;
 
   /// A one-line status strip (demo, offline, an error): it never pushes the
   /// chat down by more than a line; a tap shows the whole text.
@@ -1063,6 +1087,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ),
         // Apps the mission started: a slim live bar (like a call in progress)
         // instead of cards in the chat; it opens them in a sheet.
+        if (running.isNotEmpty && !_insetTaken) SizedBox(height: _topInset),
         if (running.isNotEmpty) _ActivityBar(processes: running, onTap: _showProcesses),
         Expanded(
           child: Stack(children: [Positioned.fill(child: NotificationListener<ScrollNotification>(
@@ -1080,7 +1105,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               key: const ValueKey('mission-conversation'),
               controller: _conversationScroll,
               // The last message clears the floating dock (next steps + composer).
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + _dockHeight),
+              padding: EdgeInsets.fromLTRB(16, 16 + (_insetTaken || running.isNotEmpty ? 0 : _topInset), 16, 16 + _dockHeight),
               children: [
                 if (snapshot.truncated)
                   AppText(
@@ -1215,6 +1240,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   }
 
   /// Height of the floating dock, so the conversation's end clears it.
+  /// Something above the conversation (a notice) already sits under the
+  /// floating header, so the conversation needs no room for it.
+  bool _insetTaken = false;
   final _dockKey = GlobalKey();
   double _dockHeight = 72;
 
@@ -2305,6 +2333,68 @@ class _SmoothTextState extends State<SmoothText> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) => widget.builder(widget.text.substring(0, min(_shown, widget.text.length)));
+}
+
+/// The header's actions in one native pill (iOS: a capsule holding the
+/// context ring and "…", as in the Claude app); Android: plain icon buttons.
+class _HeaderPill extends StatelessWidget {
+  final ContextUsage? usage;
+  final VoidCallback? context, more;
+  const _HeaderPill({required this.usage, required this.context, required this.more});
+
+  @override
+  Widget build(BuildContext ctx) {
+    final c = ctx.colors;
+    final apple = isApple(ctx);
+    final ring = usage == null
+        ? null
+        : Semantics(
+            button: true,
+            label: usage!.known ? ctx.trf('Context used: {percent}%', {'percent': usage!.percent!.round()}) : ctx.tr('Context'),
+            excludeSemantics: true,
+            child: InkResponse(
+              key: const ValueKey('context-ring'),
+              onTap: context,
+              radius: 20,
+              child: SizedBox(width: 44, height: 44, child: Center(child: ContextRing(usage: usage!, size: 20))),
+            ),
+          );
+    final dots = more == null
+        ? null
+        : Semantics(
+            button: true,
+            label: ctx.tr('Mission actions'),
+            excludeSemantics: true,
+            child: InkResponse(
+              key: const ValueKey('mission-actions'),
+              onTap: more,
+              radius: 20,
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Icon(apple ? CupertinoIcons.ellipsis : Icons.more_vert, size: 20, color: c.textPrimary),
+              ),
+            ),
+          );
+    final items = [?ring, ?dots];
+    if (items.isEmpty) return const SizedBox.shrink();
+    if (!apple) return Row(mainAxisSize: MainAxisSize.min, children: items);
+    // Mirrors the menu button on the left: same height, same inset from the edge.
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: c.surfaceAlt,
+          shape: StadiumBorder(side: BorderSide(color: c.border.withValues(alpha: .6), width: .5)),
+          shadows: [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 10, offset: const Offset(0, 2))],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Row(mainAxisSize: MainAxisSize.min, children: items),
+        ),
+      ),
+    );
+  }
 }
 
 /// The slim live bar under the navigation bar while the mission's apps run.

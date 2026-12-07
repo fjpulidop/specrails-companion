@@ -183,6 +183,7 @@ class DemoMissionRepository extends MissionRepository {
     model: 'Sonnet',
     tier: 2,
     running: true,
+    context: ContextUsage(used: 118400, window: 200000, percent: 59.2),
   );
   @override
   Future<MobileCapabilities> capabilities() async => const MobileCapabilities(

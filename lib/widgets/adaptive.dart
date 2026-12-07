@@ -32,6 +32,11 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
   final Widget? leading;
   final PreferredSizeWidget? bottom;
 
+  /// No bar of its own: the title and buttons float on the content, which
+  /// fades out under them (a chat, as in the Claude and Codex apps). The
+  /// screen's body runs under it (`extendBodyBehindAppBar`).
+  final bool floating;
+
   const AppNavBar({
     super.key,
     required this.title,
@@ -43,7 +48,22 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
     this.onSubtitleTap,
     this.leading,
     this.bottom,
+    this.floating = false,
   });
+
+  /// The fade a floating bar lays over the content: solid where the status
+  /// bar and title sit, clear at its lower edge.
+  static BoxDecoration floatingFade(BuildContext context) {
+    final b = context.colors.background;
+    return BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [b, b.withValues(alpha: .94), b.withValues(alpha: 0)],
+        stops: const [0, .62, 1],
+      ),
+    );
+  }
 
   static bool get _appleBar => appPlatform == TargetPlatform.iOS || appPlatform == TargetPlatform.macOS;
 
@@ -51,7 +71,7 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
   double get _barHeight => _appleBar ? (subtitle != null ? 52 : 44) : (subtitle != null ? 64 : 56);
 
   @override
-  Size get preferredSize => Size.fromHeight(_barHeight + (bottom?.preferredSize.height ?? 0));
+  Size get preferredSize => Size.fromHeight(_barHeight + (floating ? 8 : 0) + (bottom?.preferredSize.height ?? 0));
 
   Widget _title(BuildContext context, {required bool apple}) {
     final c = context.colors;
@@ -117,6 +137,11 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
         actions: actions,
         bottom: bottom,
         toolbarHeight: _barHeight,
+        backgroundColor: floating ? Colors.transparent : null,
+        surfaceTintColor: floating ? Colors.transparent : null,
+        elevation: floating ? 0 : null,
+        scrolledUnderElevation: floating ? 0 : null,
+        flexibleSpace: floating ? DecoratedBox(decoration: floatingFade(context)) : null,
       );
     }
     final canPop = ModalRoute.of(context)?.canPop ?? false;
@@ -141,6 +166,19 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
         ),
       ),
     );
+    if (floating) {
+      return DecoratedBox(
+        decoration: floatingFade(context),
+        child: IconTheme.merge(
+          data: IconThemeData(color: c.primary),
+          // A touch lower than a system bar: the fade needs room under the title.
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [bar, ?bottom]),
+          ),
+        ),
+      );
+    }
     return ClipRect(
       child: BackdropFilter(
         // The system bar material: content scrolls under a frosted bar.
