@@ -130,9 +130,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mission-action-trash')));
     await tester.pumpAndSettle();
     expect(mcp.calls.last, containsPair('action', 'delete'));
+    final before = mcp.calls.length;
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(mcp.calls.last, containsPair('action', 'restore'));
+    // Desktop archived it on the way to the trash: Undo restores it and brings
+    // it back out of the archive, to the list it left.
+    expect([for (final c in mcp.calls.skip(before)) c['action']], ['restore', 'unarchive']);
   });
 
   testWidgets('the mission panel offers Desktop\'s next steps and the Intent\'s, never send or stop', (tester) async {
