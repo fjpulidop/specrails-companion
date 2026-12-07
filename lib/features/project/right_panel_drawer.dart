@@ -35,7 +35,6 @@ class RightPanelDrawer extends ConsumerWidget {
     final paused = ref
         .watch(queueProvider(projectId))
         .maybeWhen(data: (q) => q.paused, orElse: () => false);
-    final demo = ref.watch(demoModeProvider);
     return Drawer(
       backgroundColor: context.colors.surface,
       width: MediaQuery.of(context).size.width.clamp(0, 360).toDouble(),
@@ -159,15 +158,7 @@ class RightPanelDrawer extends ConsumerWidget {
                 child: AppText(paused ? 'Resume' : 'Pause'),
               ),
             ),
-            if (!demo)
-              ListTile(
-                leading: Icon(Icons.link_off, color: context.colors.danger),
-                title: AppText(
-                  'Unpair this Desktop',
-                  style: TextStyle(color: context.colors.danger),
-                ),
-                onTap: () => _unpair(context, ref),
-              ),
+            // Unpairing is app-wide: it lives in Settings, not in a project.
           ],
         ),
       ),
@@ -181,35 +172,6 @@ class RightPanelDrawer extends ConsumerWidget {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
   }
 
-  Future<void> _unpair(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.colors.surface,
-        title: const AppText('Unpair?'),
-        content: const AppText(
-          'This device will forget Specrails Desktop. You can pair again with a new QR.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const AppText('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: context.colors.danger,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const AppText('Unpair'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await ref.read(desktopProvider.notifier).unpair();
-      if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-    }
-  }
 }
 
 class _NavRow extends StatelessWidget {
