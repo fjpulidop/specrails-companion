@@ -24,6 +24,10 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Tapping the title (iOS convention for "details", as in Messages).
   final VoidCallback? onTitleTap;
+
+  /// Tapping the status line under the title (a chat's model, as in the
+  /// Claude app): it then shows a small chevron.
+  final VoidCallback? onSubtitleTap;
   final Widget? leading;
   final PreferredSizeWidget? bottom;
 
@@ -35,6 +39,7 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions = const [],
     this.previousTitle,
     this.onTitleTap,
+    this.onSubtitleTap,
     this.leading,
     this.bottom,
   });
@@ -63,18 +68,40 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
             crossAxisAlignment: apple ? CrossAxisAlignment.center : CrossAxisAlignment.start,
             children: [
               heading,
-              Text(
-                subtitle!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: subtitleColor ?? c.textMuted, fontWeight: FontWeight.w400),
-              ),
+              _subtitleLine(context, apple: apple),
             ],
           );
     if (onTitleTap == null) return body;
     return Semantics(
       button: true,
       child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTitleTap, child: body),
+    );
+  }
+
+  Widget _subtitleLine(BuildContext context, {required bool apple}) {
+    final c = context.colors;
+    final color = subtitleColor ?? c.textMuted;
+    final line = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w400)),
+        ),
+        if (onSubtitleTap != null) ...[
+          const SizedBox(width: 2),
+          Icon(apple ? CupertinoIcons.chevron_down : Icons.expand_more, size: 11, color: color),
+        ],
+      ],
+    );
+    if (onSubtitleTap == null) return line;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        key: const ValueKey('nav-subtitle'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onSubtitleTap,
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: line),
+      ),
     );
   }
 
@@ -224,7 +251,8 @@ class AppListSection extends StatelessWidget {
           apple
               ? ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: ColoredBox(color: c.surface, child: Column(children: rows)),
+                  // A Material surface, so a row's press highlight shows on it.
+                  child: Material(color: c.surface, child: Column(children: rows)),
                 )
               : Column(children: rows),
           if (footer != null)

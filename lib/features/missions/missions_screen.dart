@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'mission_attachments.dart';
 import 'mission_images.dart';
+import 'model_picker.dart';
 import 'mission_actions.dart';
 import 'pending_cards.dart';
 import '../deliveries/decision_flow.dart';
@@ -732,7 +733,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         ? null
         : snapshot.running
         ? (_tool == null ? context.tr('Working…') : context.trf('Using {tool}…', {'tool': _tool}))
-        : '${snapshot.mission.provider} · ${snapshot.mission.model ?? context.tr('Default model')}';
+        : '${providerLabel(snapshot.mission.provider)} · ${snapshot.mission.model ?? context.tr('Default model')}';
     return Scaffold(
       appBar: AppNavBar(
         title: Text(snapshot?.mission.title ?? context.tr('Mission')),
@@ -741,6 +742,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         previousTitle: widget.projectName,
         leading: widget.leading,
         onTitleTap: snapshot == null ? null : _showInfo,
+        onSubtitleTap: snapshot == null || !_canChangeModel ? null : _changeModel,
         actions: [
           if (_canOrganize && _selected != null)
             IconButton(
@@ -1195,6 +1197,41 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     ),
   );
 
+  bool get _canChangeModel => _canControl && (_capabilities?.canMcp('specrails_missions', 'update') ?? false);
+
+  /// Switch the mission's provider, model or effort (Desktop's MCP update);
+  /// the next turn runs on it.
+  Future<void> _changeModel() async {
+    final snapshot = _snapshot, repo = _repo, cid = _selected;
+    if (snapshot == null || repo == null || cid == null) return;
+    final projects = ref.read(projectsProvider).asData?.value ?? const [];
+    final providers = projects.where((p) => p.id == widget.projectId).firstOrNull?.providers ?? const <String>[];
+    final current = ModelChoice(snapshot.mission.provider, model: snapshot.mission.model);
+    final picked = await showModelPicker(
+      context,
+      repository: repo,
+      providers: providers.isEmpty ? const ['claude', 'codex'] : providers,
+      current: current,
+    );
+    if (picked == null || picked == current || !mounted) return;
+    final client = ref.read(mcpClientProvider);
+    if (client == null) return;
+    final env = await client.call('specrails_missions', {
+      'action': 'update',
+      'ref': 'mission:$cid',
+      'provider': picked.provider,
+      'model': picked.model,
+      if (picked.effort != null) 'effort': picked.effort,
+    });
+    if (!mounted) return;
+    if (env.ok) {
+      HapticFeedback.lightImpact();
+      await _refresh();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mcpFailureText(context, env))));
+    }
+  }
+
   /// The mission's details (tap on its title): model, repositories, apps.
   Future<void> _showInfo() async {
     final snapshot = _snapshot;
@@ -1208,10 +1245,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           AppListSection(
             children: [
               AppListTile(
-                navigates: false,
+                key: const ValueKey('info-model'),
+                navigates: _canChangeModel,
                 leading: Icon(apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined),
-                title: Text(snapshot.mission.provider),
+                title: Text(providerLabel(snapshot.mission.provider)),
                 subtitle: Text(snapshot.mission.model ?? context.tr('Default model')),
+                onTap: _canChangeModel
+                    ? () {
+                        Navigator.pop(ctx);
+                        _changeModel();
+                      }
+                    : null,
               ),
               AppListTile(
                 navigates: false,

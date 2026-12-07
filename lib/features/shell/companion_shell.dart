@@ -21,6 +21,7 @@ import '../../widgets/splash_mark.dart';
 import '../inbox/inbox_screen.dart';
 import '../missions/all_missions_screen.dart';
 import '../missions/missions_screen.dart';
+import '../missions/model_picker.dart';
 import '../project/project_live.dart';
 import '../project/project_shell.dart';
 import '../settings/settings_screen.dart';
@@ -566,6 +567,24 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
   String? _projectId;
   bool _sending = false;
 
+  /// The engine the new mission starts on (null: the project's first provider, its default model).
+  ModelChoice? _choice;
+
+  ModelChoice _engine(Project project) =>
+      _choice ?? ModelChoice(project.providers.firstOrNull ?? 'claude');
+
+  Future<void> _pickModel(Project project) async {
+    final repo = ref.read(missionRepositoryProvider);
+    if (repo == null) return;
+    final picked = await showModelPicker(
+      context,
+      repository: repo,
+      providers: project.providers.isEmpty ? const ['claude', 'codex'] : project.providers,
+      current: _engine(project),
+    );
+    if (picked != null && mounted) setState(() => _choice = picked);
+  }
+
   @override
   void dispose() {
     _draft.dispose();
@@ -615,7 +634,13 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
         ),
       );
     }
-    if (picked != null && mounted) setState(() => _projectId = picked);
+    // A model belongs to the project's providers: start from its default again.
+    if (picked != null && mounted) {
+      setState(() {
+        if (picked != _projectId) _choice = null;
+        _projectId = picked;
+      });
+    }
   }
 
   Future<void> _start(Project project) async {
@@ -625,8 +650,8 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     HapticFeedback.lightImpact();
     setState(() => _sending = true);
     try {
-      final provider = project.providers.firstOrNull ?? 'claude';
-      final id = await repo.create(project.id, provider: provider);
+      final engine = _engine(project);
+      final id = await repo.create(project.id, provider: engine.provider, model: engine.model, effort: engine.effort);
       final queueId = List.generate(16, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
       await repo.send(project.id, id, text, queueId);
       _draft.clear();
@@ -677,22 +702,26 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
             if (project != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Pressable(
-                  onTap: projects.length > 1 ? () => _pickProject(projects) : null,
-                  child: Container(
-                    key: const ValueKey('compose-project'),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(16), border: Border.all(color: c.border, width: 0.5)),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(apple ? CupertinoIcons.folder : Icons.folder_outlined, size: 15, color: c.textMuted),
-                      const SizedBox(width: 6),
-                      Text(project.name, style: TextStyle(fontSize: 14, color: c.textPrimary)),
-                      if (projects.length > 1) ...[
-                        const SizedBox(width: 4),
-                        Icon(apple ? CupertinoIcons.chevron_down : Icons.expand_more, size: 13, color: c.textMuted),
-                      ],
-                    ]),
-                  ),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _ComposeChip(
+                      key: const ValueKey('compose-project'),
+                      icon: apple ? CupertinoIcons.folder : Icons.folder_outlined,
+                      label: project.name,
+                      expandable: projects.length > 1,
+                      onTap: projects.length > 1 ? () => _pickProject(projects) : null,
+                    ),
+                    _ComposeChip(
+                      key: const ValueKey('compose-model'),
+                      icon: apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined,
+                      label: modelChipLabel(context, _engine(project)),
+                      expandable: true,
+                      onTap: () => _pickModel(project),
+                    ),
+                  ],
                 ),
               ),
             Padding(
@@ -750,6 +779,46 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// A small pill above the new-mission composer (project, model): it opens
+/// its picker.
+class _ComposeChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool expandable;
+  final VoidCallback? onTap;
+  const _ComposeChip({super.key, required this.icon, required this.label, this.expandable = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    return Semantics(
+      button: onTap != null,
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(17), border: Border.all(color: c.border, width: 0.5)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 15, color: c.textMuted),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 180),
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: c.textPrimary)),
+            ),
+            if (expandable) ...[
+              const SizedBox(width: 4),
+              Icon(apple ? CupertinoIcons.chevron_down : Icons.expand_more, size: 13, color: c.textMuted),
+            ],
+          ]),
         ),
       ),
     );

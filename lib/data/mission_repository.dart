@@ -283,7 +283,23 @@ class DemoMissionRepository extends MissionRepository {
     'truncated': false,
   };
   @override
-  Future<Map<String, dynamic>> models(String provider) async => {'models': []};
+  // Sample catalogs, so the demo shows the model picker as it is with a Desktop.
+  Future<Map<String, dynamic>> models(String provider) async => provider == 'codex'
+      ? {
+          'models': [
+            {'value': 'gpt-6', 'label': 'GPT-6'},
+            {'value': 'gpt-6-mini', 'label': 'GPT-6 mini'},
+          ],
+          'efforts': ['low', 'medium', 'high'],
+        }
+      : {
+          'models': [
+            {'value': 'claude-opus', 'label': 'Opus'},
+            {'value': 'claude-sonnet', 'label': 'Sonnet'},
+            {'value': 'claude-haiku', 'label': 'Haiku'},
+          ],
+          'efforts': ['low', 'medium', 'high'],
+        };
   Never _readOnly() => throw StateError('Demo is read-only');
   @override
   Future<String> create(
