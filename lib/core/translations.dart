@@ -1,6 +1,8 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Run failure briefing": "Run failure briefing",
+    "Automatic turn · Back to Intent": "Automatic turn · Back to Intent",
     "Command": "Command",
     "Checking Specrails": "Checking Specrails",
     "Checking the mission": "Checking the mission",
@@ -754,6 +756,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Run failure briefing": "Informe del fallo del run",
+    "Automatic turn · Back to Intent": "Turno automático · Vuelta al Intent",
     "Command": "Comando",
     "Checking Specrails": "Consultando Specrails",
     "Checking the mission": "Revisando la misión",
@@ -1507,6 +1511,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Run failure briefing": "Rapport d’échec du run",
+    "Automatic turn · Back to Intent": "Tour automatique · Retour à l’Intent",
     "Command": "Commande",
     "Checking Specrails": "Consulte Specrails",
     "Checking the mission": "Consulte la mission",
@@ -2260,6 +2266,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Run failure briefing": "Bericht zum Run-Fehler",
+    "Automatic turn · Back to Intent": "Automatischer Zug · Zurück zum Intent",
     "Command": "Befehl",
     "Checking Specrails": "Prüft Specrails",
     "Checking the mission": "Prüft die Mission",
@@ -3014,6 +3022,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Run failure briefing": "Relatório da falha do run",
+    "Automatic turn · Back to Intent": "Turno automático · De volta ao Intent",
     "Command": "Comando",
     "Checking Specrails": "A consultar o Specrails",
     "Checking the mission": "A rever a missão",
@@ -3766,6 +3776,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Run failure briefing": "Rapporto sul fallimento del run",
+    "Automatic turn · Back to Intent": "Turno automatico · Ritorno all’Intent",
     "Command": "Comando",
     "Checking Specrails": "Consulta Specrails",
     "Checking the mission": "Controlla la missione",
@@ -4519,6 +4531,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Run failure briefing": "运行失败简报",
+    "Automatic turn · Back to Intent": "自动回合 · 返回 Intent",
     "Command": "命令",
     "Checking Specrails": "正在查看 Specrails",
     "Checking the mission": "正在查看任务",
@@ -5258,6 +5272,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Run failure briefing": "実行失敗の報告",
+    "Automatic turn · Back to Intent": "自動ターン · Intent に戻る",
     "Command": "コマンド",
     "Checking Specrails": "Specrails を確認中",
     "Checking the mission": "ミッションを確認中",

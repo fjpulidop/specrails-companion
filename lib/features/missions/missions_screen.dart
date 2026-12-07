@@ -1524,6 +1524,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         onReview: _reviewOf(card),
       );
     }
+    // A turn Desktop wrote for the agent is not the person speaking: the
+    // Intent's opening turn is already the "Intent started" line; the others
+    // read as a quiet line that opens what the agent was told.
+    if (message.role == 'user' && message.automatic != null) {
+      if (message.automatic == 'opening') return const SizedBox.shrink();
+      return AutomaticTurnLine(
+        key: ValueKey('automatic-${message.id}'),
+        label: message.automatic == 'briefing' ? 'Run failure briefing' : 'Automatic turn · Back to Intent',
+        text: message.content,
+      );
+    }
     return Column(
       crossAxisAlignment: message.role == 'user'
           ? CrossAxisAlignment.end
@@ -2190,6 +2201,54 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
 
 /// A centred system line in the chat ("npm run dev · Storefront"), like a
 /// messaging app's event row; tapping opens what it is about.
+/// A turn Desktop sent the agent on its own: a centred line like the Intent
+/// lines; tapping it shows what the agent was told.
+class AutomaticTurnLine extends StatefulWidget {
+  final String label, text;
+  const AutomaticTurnLine({super.key, required this.label, required this.text});
+  @override
+  State<AutomaticTurnLine> createState() => _AutomaticTurnLineState();
+}
+
+class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    return Column(
+      children: [
+        Semantics(
+          expanded: _open,
+          child: _SystemLine(
+            icon: apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined,
+            text: context.tr(widget.label),
+            onTap: widget.text.trim().isEmpty ? null : () => setState(() => _open = !_open),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_open
+              ? const SizedBox(width: double.infinity)
+              : Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(24, 2, 24, 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: c.surfaceAlt.withValues(alpha: .5),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: c.textMuted.withValues(alpha: .18)),
+                  ),
+                  child: MissionMarkdown(text: widget.text, muted: true),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
 class _SystemLine extends StatelessWidget {
   final IconData icon;
   final String text;

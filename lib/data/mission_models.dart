@@ -107,6 +107,10 @@ class MissionMessage {
   final List<Map<String, dynamic>> intents;
   final List<MissionAttachment> attachments;
 
+  /// A user turn Desktop wrote, not the person: `opening` (the Intent's first
+  /// turn), `automatic` (Back to Intent) or `briefing` (a run failed).
+  final String? automatic;
+
   /// When it was written (local time); null when Desktop did not say.
   final DateTime? at;
   const MissionMessage({
@@ -119,6 +123,7 @@ class MissionMessage {
     this.intents = const [],
     this.attachments = const [],
     this.at,
+    this.automatic,
   });
   factory MissionMessage.fromJson(Map<String, dynamic> json) => MissionMessage(
     id: '${json['id'] ?? ''}',
@@ -129,6 +134,7 @@ class MissionMessage {
     intents: missionRows(json['intents']),
     attachments: missionRows(json['attachments']).map(MissionAttachment.fromJson).where((a) => a.id.isNotEmpty).toList(),
     at: parseDesktopTime(json['created_at']),
+    automatic: json['automatic'] is String && (json['automatic'] as String).isNotEmpty ? json['automatic'] as String : null,
     card: json['card'] is Map
         ? Map<String, dynamic>.from(json['card'] as Map)
         : null,
