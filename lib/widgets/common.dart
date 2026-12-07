@@ -455,12 +455,14 @@ class _HaloPainter extends CustomPainter {
       ..shader = shader
       ..maskFilter = blur > 0 ? MaskFilter.blur(BlurStyle.normal, blur) : null;
     if (spin == null && breath != null) {
-      // Working: the light swells out and fades back, like a breath.
+      // Working: the light brightens and fades back, like a breath. It stays
+      // within ~6 px of the pill, inside the room the header leaves round it
+      // (the screen's edge, the bar under it), so nothing cuts it.
       final b = breath!;
-      canvas.drawRRect(shape, stroke(4 + 6 * b, alpha: .25 + .4 * b, blur: 3 + 6 * b));
-      canvas.drawRRect(shape, stroke(1.5 + .5 * b));
+      canvas.drawRRect(shape, stroke(3 + b, alpha: .25 + .55 * b, blur: 1.8 + .8 * b));
+      canvas.drawRRect(shape, stroke(1.5 + .5 * b, alpha: .75 + .25 * b));
     } else if (spin == null) {
-      canvas.drawRRect(shape, stroke(4, alpha: .35, blur: 3)); // glow
+      canvas.drawRRect(shape, stroke(3, alpha: .35, blur: 2)); // glow
       canvas.drawRRect(shape, stroke(1.5));
     } else {
       // A faint track, and a light running round it.
@@ -470,11 +472,11 @@ class _HaloPainter extends CustomPainter {
         stops: const [0, .5, 1],
         transform: GradientRotation(spin! * 2 * 3.141592653589793),
       ).createShader(rect);
-      canvas.drawRRect(shape, stroke(4, shader: runner, blur: 3));
+      canvas.drawRRect(shape, stroke(3, shader: runner, blur: 2));
       canvas.drawRRect(shape, stroke(1.8, shader: runner));
     }
     if (pulse > 0 && pulse < 1) {
-      final grown = shape.inflate(7 * pulse);
+      final grown = shape.inflate(6 * pulse);
       canvas.drawRRect(grown, stroke(1.5, alpha: (1 - pulse) * .7));
     }
   }
