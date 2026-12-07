@@ -48,6 +48,9 @@ class MissionRailCard extends ConsumerStatefulWidget {
   final bool enabled, canLaunch;
   final String? messageId;
   final Map<String, dynamic>? intent;
+
+  /// Opens the delivery's review (changes, checks, decisions) on the phone.
+  final VoidCallback? onReview;
   const MissionRailCard({
     super.key,
     required this.part,
@@ -57,6 +60,7 @@ class MissionRailCard extends ConsumerStatefulWidget {
     this.canLaunch = false,
     this.messageId,
     this.intent,
+    this.onReview,
   });
   @override
   ConsumerState<MissionRailCard> createState() => _MissionRailCardState();
@@ -182,6 +186,7 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         MissionCard(
+          onReview: widget.onReview,
           // Desktop's live hold of the run (paused, a question…) tells its state.
           part: running && _active?['hold'] is Map && (_active!['hold'] as Map)['kind'] is String
               ? MissionPart(widget.part.kind, text: widget.part.text, proposalIndex: widget.part.proposalIndex, data: {...widget.part.data, 'hold': (_active!['hold'] as Map)['kind']})

@@ -1,5 +1,8 @@
 import '../../widgets/common.dart';
+import '../../widgets/adaptive.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/localization.dart';
@@ -143,6 +146,12 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
   bool _busy = false;
   String? _openPath;
 
+  /// The decision just made (its label), told on the screen instead of a toast.
+  String? _done;
+
+  /// A decision that failed, with Try again.
+  ({String message, VoidCallback? retry})? _failure;
+
   Map<String, dynamic> get _target => {'ref': widget.deliveryRef, 'project': ?widget.projectId};
 
   @override
@@ -191,13 +200,65 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
   }
 
   Future<void> _decide(McpOffer offer) async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
     try {
-      final env = await runMcpOffer(context, ref, offer);
+      // Desktop asks for its own yes (a PR, a merge, a discard) and for the
+      // note a change request needs; the outcome shows here, not in a toast.
+      final env = await runMcpOffer(context, ref, offer, quiet: true, onFailure: (message, retry) {
+        if (mounted) setState(() => _failure = (message: message, retry: retry == null ? null : () => _decide(offer)));
+      });
+      if (env != null && env.ok) {
+        HapticFeedback.mediumImpact();
+        setState(() => _done = offer.label);
+      }
       if (env != null) await _load();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// The rest of the decisions, in the system's sheet; destructive ones in red.
+  Future<void> _more(List<McpOffer> offers) async {
+    final apple = isApple(context);
+    final c = context.colors;
+    McpOffer? picked;
+    if (apple) {
+      picked = await showCupertinoModalPopup<McpOffer>(
+        context: context,
+        builder: (ctx) => CupertinoActionSheet(
+          actions: [
+            for (final o in offers)
+              CupertinoActionSheetAction(
+                key: ValueKey('more-${o.id}'),
+                isDestructiveAction: o.weighty && (o.decision == 'discard' || o.decision.contains('discard')),
+                onPressed: () => Navigator.pop(ctx, o),
+                child: Text(o.label),
+              ),
+          ],
+          cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(ctx), child: Text(context.tr('Cancel'))),
+        ),
+      );
+    } else {
+      picked = await showModalBottomSheet<McpOffer>(
+        context: context,
+        backgroundColor: c.surface,
+        builder: (ctx) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final o in offers)
+              ListTile(
+                key: ValueKey('more-${o.id}'),
+                title: Text(o.label, style: TextStyle(color: o.decision.contains('discard') ? c.danger : null)),
+                subtitle: o.effect == null ? null : Text(o.effect!),
+                onTap: () => Navigator.pop(ctx, o),
+              ),
+          ]),
+        ),
+      );
+    }
+    if (picked != null && mounted) await _decide(picked);
   }
 
   @override
@@ -224,42 +285,114 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
         onRefresh: _load,
         child: Align(
           alignment: Alignment.topCenter,
-          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: ListView(children: [..._summary(detail), ..._fileList(selectable: false)])),
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: ListView(padding: const EdgeInsets.only(bottom: 180), children: [..._summary(detail), ..._fileList(selectable: false)])),
         ),
       );
     }
+    final c = context.colors;
+    final tone = detail == null ? null : switch (detail.variant) { 'success' => c.success, 'failed' => c.danger, 'partial' => c.warning, _ => c.info };
     return Scaffold(
-      appBar: AppBar(title: Text(detail?.title ?? context.tr('Delivery'), maxLines: 1, overflow: TextOverflow.ellipsis)),
-      body: body,
-      bottomNavigationBar: detail == null || detail.offers.isEmpty ? null : _offerBar(detail),
+      appBar: AppNavBar(
+        title: Text(detail?.title ?? context.tr('Delivery')),
+        subtitle: detail?.label,
+        subtitleColor: tone,
+        actions: [
+          if (detail?.prUrl != null)
+            IconButton(
+              tooltip: context.tr('Open the pull request'),
+              onPressed: () => launchUrl(Uri.parse(detail!.prUrl!), mode: LaunchMode.externalApplication),
+              icon: Icon(isApple(context) ? CupertinoIcons.arrow_up_right_square : Icons.open_in_new),
+            ),
+        ],
+      ),
+      body: Stack(children: [
+        Positioned.fill(child: body),
+        if (detail != null && (detail.offers.isNotEmpty || _done != null || _failure != null))
+          Positioned(left: 0, right: 0, bottom: 0, child: _offerBar(detail)),
+      ]),
     );
   }
 
+  /// The decision dock, floating over the review like the chat's composer:
+  /// Desktop's first offer as the one big button, a change request beside
+  /// it, the rest under "More options". After a decision it says what was
+  /// done and leads back to the mission.
   Widget _offerBar(DeliveryDetail detail) {
     final c = context.colors;
-    return SafeArea(
-      child: Container(
-        decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.end,
-          children: [
-            for (final (i, offer) in detail.offers.indexed)
-              i == 0
-                  ? FilledButton(
-                      key: ValueKey('offer-${offer.id}'),
-                      onPressed: _busy ? null : () => _decide(offer),
-                      child: Text(offer.label),
-                    )
-                  : OutlinedButton(
-                      key: ValueKey('offer-${offer.id}'),
-                      style: offer.weighty && offer.decision == 'discard' ? OutlinedButton.styleFrom(foregroundColor: c.danger) : null,
-                      onPressed: _busy ? null : () => _decide(offer),
-                      child: Text(offer.label),
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    final offers = detail.offers;
+    final primary = offers.firstOrNull;
+    final changes = offers.skip(1).where((o) => o.needsNote).firstOrNull;
+    final rest = [for (final o in offers.skip(1)) if (o != changes) o];
+    final failure = _failure;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [bg.withValues(alpha: 0), bg.withValues(alpha: .96), bg], stops: const [0, .3, 1]),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (_done != null)
+              Padding(
+                key: const ValueKey('delivery-done'),
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(children: [
+                  Icon(isApple(context) ? CupertinoIcons.checkmark_circle_fill : Icons.check_circle, color: c.success, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(_done!, style: TextStyle(fontWeight: FontWeight.w600, color: c.textPrimary))),
+                  TextButton(onPressed: () => Navigator.maybePop(context), child: AppText('Back to the mission')),
+                ]),
+              ),
+            if (failure != null)
+              Padding(
+                key: const ValueKey('delivery-failure'),
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(children: [
+                  Icon(isApple(context) ? CupertinoIcons.exclamationmark_circle : Icons.error_outline, color: c.danger, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(failure.message, style: TextStyle(fontSize: 14, color: c.textMuted))),
+                  if (failure.retry != null) TextButton(onPressed: failure.retry, child: AppText('Try again')),
+                ]),
+              ),
+            if (primary != null)
+              SizedBox(
+                height: 50,
+                child: FilledButton(
+                  key: ValueKey('offer-${primary.id}'),
+                  onPressed: _busy ? null : () => _decide(primary),
+                  style: FilledButton.styleFrom(shape: const StadiumBorder()),
+                  // Disabled while Desktop answers (or asks for its yes).
+                  child: Text(primary.label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            if (changes != null || rest.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(children: [
+                  if (changes != null)
+                    Expanded(
+                      child: OutlinedButton(
+                        key: ValueKey('offer-${changes.id}'),
+                        onPressed: _busy ? null : () => _decide(changes),
+                        style: OutlinedButton.styleFrom(shape: const StadiumBorder(), minimumSize: const Size.fromHeight(44)),
+                        child: Text(changes.label),
+                      ),
                     ),
-          ],
+                  if (changes != null && rest.isNotEmpty) const SizedBox(width: 8),
+                  if (rest.isNotEmpty)
+                    Expanded(
+                      child: OutlinedButton(
+                        key: const ValueKey('delivery-more'),
+                        onPressed: _busy ? null : () => _more(rest),
+                        style: OutlinedButton.styleFrom(shape: const StadiumBorder(), minimumSize: const Size.fromHeight(44)),
+                        child: AppText('More options'),
+                      ),
+                    ),
+                ]),
+              ),
+          ]),
         ),
       ),
     );
@@ -289,7 +422,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
       if (d.branch != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-          child: Text('${d.branch} → ${d.base ?? ''}', style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: c.textMuted)),
+          child: Text('${d.branch} → ${d.base ?? ''}', style: TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFallback, fontSize: 12, color: c.textMuted)),
         ),
       if (d.specs.isNotEmpty)
         section('Specs', [for (final s in d.specs) Text('• ${s.title ?? s.ref.split('/').last}')]),
@@ -298,7 +431,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
       if (d.watchOut.isNotEmpty || d.humanChecks > 0)
         section('Look at', [
           for (final w in d.watchOut) Text('• $w'),
-          if (d.humanChecks > 0) Text(context.trf('{count} checks need human eyes', {'count': d.humanChecks})),
+          if (d.humanChecks > 0) Text(d.humanChecks == 1 ? context.tr('One check needs human eyes') : context.trf('{count} checks need human eyes', {'count': d.humanChecks})),
         ]),
       section('Merge', [
         Row(children: [
@@ -336,17 +469,15 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
           dense: true,
           selected: selectable && f.path == _openPath,
           leading: Icon(fileStatusIcon(f.status), size: 18),
-          title: Text(f.path, style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5)),
+          title: Text(f.path, style: const TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFallback, fontSize: 12.5)),
           trailing: Text('+${f.additions} −${f.deletions}', style: TextStyle(fontSize: 12, color: c.textMuted)),
           onTap: () {
             if (selectable) {
               setState(() => _openPath = f.path);
             } else {
-              Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => Scaffold(
-                  appBar: AppBar(title: Text(f.path.split('/').last), bottom: PreferredSize(preferredSize: const Size.fromHeight(18), child: Text(f.path, style: TextStyle(fontSize: 11, color: c.textMuted)))),
-                  body: FileDiffView(deliveryRef: widget.deliveryRef, projectId: widget.projectId, path: f.path),
-                ),
+              pushScreen(context, (_) => Scaffold(
+                appBar: AppNavBar(title: Text(f.path.split('/').last), subtitle: f.path),
+                body: FileDiffView(deliveryRef: widget.deliveryRef, projectId: widget.projectId, path: f.path),
               ));
             }
           },
@@ -448,7 +579,7 @@ class _FileDiffViewState extends ConsumerState<FileDiffView> {
     if (_loading && _hunks.isEmpty) return const Center(child: CircularProgressIndicator());
     if (_binary) return Center(child: AppText('Binary file: open it on Desktop.', style: TextStyle(color: c.textMuted)));
     if (_hunks.isEmpty) return Center(child: AppText('No line changes.', style: TextStyle(color: c.textMuted)));
-    const mono = TextStyle(fontFamily: 'monospace', fontSize: 12.5, height: 1.45);
+    const mono = TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFallback, fontSize: 12.5, height: 1.45);
     return ListView(
       key: const ValueKey('file-diff'),
       padding: const EdgeInsets.symmetric(vertical: 8),

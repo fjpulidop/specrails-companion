@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
@@ -463,7 +464,7 @@ class _CodeFileScreenState extends ConsumerState<CodeFileScreen> {
   Widget build(BuildContext context) {
     final content = _page?['content'] as String? ?? '';
     final start = (_page?['startLine'] as num?)?.toInt() ?? 1;
-    const style = TextStyle(fontFamily: 'monospace', fontSize: 13, height: 1.6);
+    const style = TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFallback, fontSize: 13, height: 1.6);
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.path.split('/').last),

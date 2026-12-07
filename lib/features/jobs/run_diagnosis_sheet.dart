@@ -84,7 +84,7 @@ class _DiagnosisSheetState extends ConsumerState<_DiagnosisSheet> {
                     for (final s in strings(analysis['nextSteps'])) Padding(padding: const EdgeInsets.only(top: 6), child: Text('→ $s')),
                   ] else if (diagnosis != null) ...[
                     if (diagnosis['detail'] is String) ...[const SizedBox(height: 12), Text('${diagnosis['detail']}')],
-                    for (final t in strings(diagnosis['failingTests'])) Padding(padding: const EdgeInsets.only(top: 4), child: Text('• $t', style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: c.textMuted))),
+                    for (final t in strings(diagnosis['failingTests'])) Padding(padding: const EdgeInsets.only(top: 4), child: Text('• $t', style: TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFallback, fontSize: 12, color: c.textMuted))),
                   ],
                   if (env.ok && analysis == null && diagnosis != null && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_runs', 'diagnose') ?? false)) ...[
                     const SizedBox(height: 16),

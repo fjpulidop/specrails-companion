@@ -416,15 +416,24 @@ class MissionCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      if (kind == 'delivery' && onReview != null) ...[
+                      // Decided from the phone: the review opens from the card. A
+                      // delivery still building has nothing to review yet.
+                      if (kind == 'delivery' && onReview != null && d['decision'] != 'building' && hold == null) ...[
                         const SizedBox(height: 14),
-                        FilledButton.icon(
-                          key: const ValueKey('delivery-card-review'),
-                          onPressed: onReview,
-                          icon: const Icon(Icons.rate_review_outlined, size: 18),
-                          label: const AppText('Review and decide'),
-                        ),
-                      ] else if (kind == 'delivery') ...[
+                        d['decision'] == 'on_review' || d['decision'] == 'pending'
+                            ? FilledButton.icon(
+                                key: const ValueKey('delivery-card-review'),
+                                onPressed: onReview,
+                                icon: const Icon(Icons.rate_review_outlined, size: 18),
+                                label: const AppText('Review and decide'),
+                              )
+                            : OutlinedButton.icon(
+                                key: const ValueKey('delivery-card-review'),
+                                onPressed: onReview,
+                                icon: const Icon(Icons.difference_outlined, size: 18),
+                                label: const AppText('See the changes'),
+                              ),
+                      ] else if (kind == 'delivery' && onReview == null) ...[
                         const SizedBox(height: 14),
                         AppText(
                           'Review and merge on Desktop.',

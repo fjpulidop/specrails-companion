@@ -74,6 +74,11 @@ class AppPalette {
   Color get border => light ? const Color(0xFFD6D8E1) : const Color(0xFF2E2E2E);
 }
 
+/// Commands, paths and code: Roboto Mono, bundled so the web app shows a real
+/// monospace face (the browser engine has none of its own).
+const monoFont = 'RobotoMono';
+const monoFallback = ['Menlo', 'monospace'];
+
 extension CompanionPalette on BuildContext {
   AppPalette get colors =>
       AppPalette(Theme.of(this).brightness == Brightness.light);

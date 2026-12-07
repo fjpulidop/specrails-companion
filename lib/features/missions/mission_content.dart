@@ -226,7 +226,7 @@ class MissionMarkdown extends StatelessWidget {
           decoration: TextDecoration.underline,
         ),
         code: TextStyle(
-          fontFamily: 'monospace',
+          fontFamily: monoFont, fontFamilyFallback: monoFallback,
           fontSize: 13,
           color: colors.primary,
         ),

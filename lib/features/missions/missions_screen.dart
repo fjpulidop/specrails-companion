@@ -1520,6 +1520,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         projectId: widget.projectId,
         conversationId: _selected ?? '',
         enabled: _canControl,
+        onReview: _reviewOf(card),
       );
     }
     return Column(
@@ -1593,6 +1594,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     );
   }
 
+  /// The delivery a card speaks of, reviewed and decided on the phone (when
+  /// Desktop lets the phone read deliveries); back in the chat, it refreshes.
+  VoidCallback? _reviewOf(Map<String, dynamic> card) {
+    final id = card['prDeliveryId'];
+    if (id is! String || id.isEmpty || !(_capabilities?.canMcp('specrails_deliveries', 'get') ?? false)) return null;
+    return () async {
+      await pushScreen(context, (_) => DeliveryScreen(deliveryRef: id, projectId: widget.projectId));
+      if (mounted) await _refresh();
+    };
+  }
+
   /// "22:43" in the person's locale.
   String _clock(DateTime at) => MaterialLocalizations.of(context).formatTimeOfDay(
     TimeOfDay.fromDateTime(at),
@@ -1650,18 +1662,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                 part: part,
                 actions: live || message == null ? const [] : _cardActions(message.id, part.kind, 0),
                 onChoose: actionable && _canControl && !live ? _sendChoice : null,
-                onReview: part.kind == 'delivery' &&
-                        part.data['prDeliveryId'] is String &&
-                        (_capabilities?.canMcp('specrails_deliveries', 'get') ?? false)
-                    ? () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => DeliveryScreen(
-                            deliveryRef: part.data['prDeliveryId'] as String,
-                            projectId: widget.projectId,
-                          ),
-                        ),
-                      )
-                    : null,
+                onReview: part.kind == 'delivery' ? _reviewOf(part.data) : null,
               ),
         showOptions: actionable && !live,
         // A quick reply, as in any chat: the choice is sent as the person's answer.
@@ -1966,7 +1967,7 @@ class _ProcessLogsState extends State<_ProcessLogs> {
                             (row) => Text(
                               '${row['source'] ?? ''}  ${row['line'] ?? row['text'] ?? ''}',
                               style: TextStyle(
-                                fontFamily: 'monospace',
+                                fontFamily: monoFont, fontFamilyFallback: monoFallback,
                                 fontSize: 12,
                                 color: row['source'] == 'stderr'
                                     ? context.colors.warning

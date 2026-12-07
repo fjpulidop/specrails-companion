@@ -1,6 +1,10 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "One check needs human eyes": "One check needs human eyes",
+    "Back to the mission": "Back to the mission",
+    "More options": "More options",
+    "See the changes": "See the changes",
     "One line": "One line",
     "Run": "Run",
     "Stopped": "Stopped",
@@ -729,6 +733,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "One check needs human eyes": "Una comprobación necesita ojos humanos",
+    "Back to the mission": "Volver a la misión",
+    "More options": "Más opciones",
+    "See the changes": "Ver los cambios",
     "One line": "1 línea",
     "Run": "Ejecución",
     "Stopped": "Detenido",
@@ -1457,6 +1465,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "One check needs human eyes": "Une vérification demande un regard humain",
+    "Back to the mission": "Retour à la mission",
+    "More options": "Plus d’options",
+    "See the changes": "Voir les changements",
     "One line": "1 ligne",
     "Run": "Exécution",
     "Stopped": "Arrêté",
@@ -2185,6 +2197,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "One check needs human eyes": "Eine Prüfung braucht menschliche Augen",
+    "Back to the mission": "Zurück zur Mission",
+    "More options": "Weitere Optionen",
+    "See the changes": "Änderungen ansehen",
     "One line": "1 Zeile",
     "Run": "Lauf",
     "Stopped": "Gestoppt",
@@ -2914,6 +2930,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "One check needs human eyes": "Uma verificação precisa de olhos humanos",
+    "Back to the mission": "Voltar à missão",
+    "More options": "Mais opções",
+    "See the changes": "Ver as alterações",
     "One line": "1 linha",
     "Run": "Execução",
     "Stopped": "Parado",
@@ -3641,6 +3661,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "One check needs human eyes": "Un controllo richiede occhi umani",
+    "Back to the mission": "Torna alla missione",
+    "More options": "Altre opzioni",
+    "See the changes": "Vedi le modifiche",
     "One line": "1 riga",
     "Run": "Esecuzione",
     "Stopped": "Fermato",
@@ -4369,6 +4393,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "One check needs human eyes": "有 1 项检查需要人工查看",
+    "Back to the mission": "返回任务",
+    "More options": "更多选项",
+    "See the changes": "查看更改",
     "One line": "1 行",
     "Run": "运行",
     "Stopped": "已停止",
@@ -5083,6 +5111,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "One check needs human eyes": "1 件の確認に人の目が必要です",
+    "Back to the mission": "ミッションに戻る",
+    "More options": "その他のオプション",
+    "See the changes": "変更を見る",
     "One line": "1 行",
     "Run": "実行",
     "Stopped": "停止",

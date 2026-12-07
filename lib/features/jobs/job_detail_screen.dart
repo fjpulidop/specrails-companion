@@ -742,7 +742,7 @@ class _LineView extends StatelessWidget {
             data: text,
             styleSheet: MarkdownStyleSheet(
               p: TextStyle(fontSize: apple ? 16 : 15, height: 1.4, color: line.kind == RunLineKind.result ? c.success : c.textPrimary),
-              code: TextStyle(fontSize: 13, fontFamily: 'monospace', color: c.info),
+              code: TextStyle(fontSize: 13, fontFamily: monoFont, fontFamilyFallback: monoFallback, color: c.info),
               listBullet: TextStyle(fontSize: 15, color: c.textPrimary),
               blockSpacing: 10,
             ),
@@ -767,7 +767,7 @@ class _LineView extends StatelessWidget {
                 line.text.isEmpty ? (line.verb ?? '') : line.text,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontFamily: 'monospace', fontSize: 12.5, color: c.textPrimary.withValues(alpha: .85)),
+                style: TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFallback, fontSize: 12.5, color: c.textPrimary.withValues(alpha: .85)),
               ),
             ),
           ]),
@@ -809,7 +809,7 @@ class _LineView extends StatelessWidget {
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(20), children: [
             Text([if (line.role != null) line.role!, if (line.verb != null) line.verb!].join(' · '), style: TextStyle(fontSize: 13, color: c.textMuted, fontWeight: FontWeight.w600)),
             const SizedBox(height: 10),
-            SelectableText(line.text, style: TextStyle(fontFamily: 'monospace', fontSize: 13, height: 1.45, color: c.textPrimary)),
+            SelectableText(line.text, style: TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFallback, fontSize: 13, height: 1.45, color: c.textPrimary)),
             const SizedBox(height: 16),
             Align(
               alignment: Alignment.centerLeft,

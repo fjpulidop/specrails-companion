@@ -140,7 +140,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
     await tester.pumpAndSettle();
     expect(mcp.calls.where((c) => c['confirm'] == 'ct-1'), hasLength(1));
-    expect(find.text('Merged #7.'), findsOneWidget);
+    // Told on the screen (no toast), with the way back to the mission.
+    expect(find.byKey(const ValueKey('delivery-done')), findsOneWidget);
+    expect(find.text('Back to the mission'), findsOneWidget);
   });
 
   testWidgets('request changes asks for a note and sends it with the decision', (tester) async {
