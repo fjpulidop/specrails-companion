@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter/painting.dart' show EdgeInsets;
@@ -47,4 +48,12 @@ EdgeInsets browserSafeAreaImpl() {
 /// Calls [onChange] when the insets may have changed (rotation, resize).
 void onBrowserResizeImpl(void Function() onChange) {
   web.window.addEventListener('resize', ((web.Event _) => onChange()).toJS);
+}
+
+/// True when the page runs as an installed app (opened from the Home Screen),
+/// not in a browser tab.
+bool browserStandaloneImpl() {
+  if (web.window.matchMedia('(display-mode: standalone)').matches) return true;
+  final nav = web.window.navigator as JSObject;
+  return nav.getProperty<JSAny?>('standalone'.toJS)?.dartify() == true;
 }

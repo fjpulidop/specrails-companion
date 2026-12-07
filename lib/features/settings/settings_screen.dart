@@ -33,17 +33,20 @@ class SettingsScreen extends ConsumerWidget {
             header: context.tr('Appearance'),
             children: [
               const ListTile(title: AppText('Language'), trailing: LanguagePicker()),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                child: AppSegmented<ThemeMode>(
-                  key: const ValueKey('theme-mode'),
-                  segments: {
-                    ThemeMode.system: context.tr('System'),
-                    ThemeMode.light: context.tr('Light'),
-                    ThemeMode.dark: context.tr('Dark'),
-                  },
-                  value: ref.watch(themeModeProvider),
-                  onChanged: (v) => ref.read(themeModeProvider.notifier).set(v),
+              ListTile(
+                title: const AppText('Theme'),
+                trailing: SizedBox(
+                  width: 230,
+                  child: AppSegmented<ThemeMode>(
+                    key: const ValueKey('theme-mode'),
+                    segments: {
+                      ThemeMode.system: context.tr('System'),
+                      ThemeMode.light: context.tr('Light'),
+                      ThemeMode.dark: context.tr('Dark'),
+                    },
+                    value: ref.watch(themeModeProvider),
+                    onChanged: (v) => ref.read(themeModeProvider.notifier).set(v),
+                  ),
                 ),
               ),
             ],

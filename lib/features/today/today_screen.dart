@@ -41,7 +41,6 @@ String providerName(Object? id) {
   final value = '$id';
   if (value == 'claude') return 'Claude';
   if (value == 'codex') return 'Codex';
-  if (value == 'gemini') return 'Gemini';
   return value.isEmpty ? '' : value[0].toUpperCase() + value.substring(1);
 }
 

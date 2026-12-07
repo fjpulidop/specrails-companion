@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+
+import '../../data/models.dart' show companionProviders;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../data/providers.dart';
@@ -336,7 +338,7 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       if (!mounted) return;
       _rails = missionRows(responses[0]['rails']);
       _tickets = missionRows(responses[1]['tickets']);
-      _providers = cardStrings(responses[2]['providers']);
+      _providers = companionProviders(responses[2]['providers']);
       _loops = [
         ...missionRows(responses[3]['loops']),
         ...missionRows(responses[4]['factoryLoops']),

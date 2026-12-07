@@ -197,7 +197,13 @@ class AppTabBar extends StatelessWidget {
         ],
       );
     }
-    return CupertinoTabBar(
+    // The bar sits low, its items centred in the strip above the home
+    // indicator: half of the bottom inset under it, not all of it.
+    final mq = MediaQuery.of(context);
+    final inset = mq.viewPadding.bottom;
+    return MediaQuery(
+      data: mq.copyWith(viewPadding: mq.viewPadding.copyWith(bottom: inset / 2)),
+      child: CupertinoTabBar(
       currentIndex: index,
       onTap: onSelect,
       activeColor: c.primary,
@@ -210,6 +216,7 @@ class AppTabBar extends StatelessWidget {
         for (final t in tabs)
           BottomNavigationBarItem(icon: _icon(t, active: false), activeIcon: _icon(t, active: true), label: t.label),
       ],
+      ),
     );
   }
 }

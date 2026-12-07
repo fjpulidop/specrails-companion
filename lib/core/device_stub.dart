@@ -15,3 +15,5 @@ bool browserCameraAllowedImpl() => true;
 /// Native apps get their safe area from the OS.
 EdgeInsets browserSafeAreaImpl() => EdgeInsets.zero;
 void onBrowserResizeImpl(void Function() onChange) {}
+
+bool browserStandaloneImpl() => false;

@@ -28,7 +28,7 @@ class Project {
         id: (m['id'] ?? '').toString(),
         slug: m['slug'] is String ? m['slug'] as String : null,
         name: (m['name'] ?? m['slug'] ?? 'Project').toString(),
-        providers: ((m['providers'] ?? const []) as List).map((e) => e.toString()).toList(),
+        providers: companionProviders(m['providers']),
         repositoryNames: m['repositories'] is List ? (m['repositories'] as List).whereType<Map>().map((e) => '${e['name'] ?? 'Repository'}').toList() : const [],
       );
 }
@@ -258,7 +258,7 @@ class DefaultSpecModel {
   factory DefaultSpecModel.fromJson(Map<String, dynamic> m) => DefaultSpecModel(
         model: (m['model'] ?? '').toString(),
         allowed: ((m['allowed'] ?? const []) as List).map((e) => SpecModelOption.fromJson(e as Map<String, dynamic>)).toList(),
-        providers: ((m['providers'] ?? const []) as List).map((e) => e.toString()).toList(),
+        providers: companionProviders(m['providers']),
       );
 }
 
@@ -340,3 +340,14 @@ List<Map<String, dynamic>> extractList(dynamic json, String key) {
   }
   return const [];
 }
+
+/// The engines the Companion offers: Claude and Codex. Desktop may list more
+/// (Gemini, Kimi…); they are not chosen from the phone.
+const companionProviderIds = ['claude', 'codex'];
+
+/// [raw] (Desktop's provider list) narrowed to [companionProviderIds], in
+/// Desktop's order.
+List<String> companionProviders(Object? raw) => [
+  for (final p in (raw is List ? raw : const []))
+    if (companionProviderIds.contains('$p')) '$p',
+];

@@ -1,6 +1,7 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Theme": "Theme",
     "One repository": "One repository",
     "Review and merge on Desktop.": "Review and merge on Desktop.",
     "After this turn": "After this turn",
@@ -685,6 +686,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Theme": "Tema",
     "One repository": "Un repositorio",
     "Review and merge on Desktop.": "Revisa e integra en Desktop.",
     "After this turn": "Tras este turno",
@@ -1369,6 +1371,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Theme": "Thème",
     "One repository": "Un dépôt",
     "Review and merge on Desktop.": "Relisez et intégrez dans Desktop.",
     "After this turn": "Après ce tour",
@@ -2053,6 +2056,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Theme": "Design",
     "One repository": "Ein Repository",
     "Review and merge on Desktop.": "In Desktop prüfen und zusammenführen.",
     "After this turn": "Nach diesem Zug",
@@ -2738,6 +2742,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Theme": "Tema",
     "One repository": "Um repositório",
     "Review and merge on Desktop.": "Revise e integre no Desktop.",
     "After this turn": "Após este turno",
@@ -3421,6 +3426,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Theme": "Tema",
     "One repository": "Un repository",
     "Review and merge on Desktop.": "Rivedi e integra su Desktop.",
     "After this turn": "Dopo questo turno",
@@ -4105,6 +4111,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Theme": "主题",
     "One repository": "一个仓库",
     "Review and merge on Desktop.": "在 Desktop 上审核并合并。",
     "After this turn": "本轮之后",
@@ -4775,6 +4782,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Theme": "テーマ",
     "One repository": "1 つのリポジトリ",
     "Review and merge on Desktop.": "Desktop でレビューして統合します。",
     "After this turn": "このターンの後",

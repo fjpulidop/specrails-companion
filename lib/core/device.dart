@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart' show kIsWeb, TargetPlatform, defaultTar
 import 'package:flutter/widgets.dart';
 import 'device_stub.dart' if (dart.library.js_interop) 'device_web.dart';
 
+/// True when the web app runs installed (from the Home Screen), not in a tab.
+bool get isInstalledWebApp => kIsWeb && browserStandaloneImpl();
+
 /// True for a desktop browser (a mouse, no touch). Phones and tablets report
 /// touch points → false. We use this to show the desktop explainer landing
 /// instead of the companion app: pairing only makes sense from a phone/tablet.
