@@ -331,7 +331,6 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
       _closeMenu();
       pushScreen(context, (_) => const SettingsScreen());
     },
-    onRefresh: _loadRecents,
   );
 
   @override
@@ -489,7 +488,6 @@ class _MenuPanel extends ConsumerStatefulWidget {
   final ValueChanged<Project> onProject;
   final ValueChanged<_Recent> onMission, onOrganize;
   final VoidCallback onAll, onInbox, onCompose, onSettings;
-  final Future<void> Function() onRefresh;
   const _MenuPanel({
     required this.view,
     required this.recents,
@@ -501,7 +499,6 @@ class _MenuPanel extends ConsumerStatefulWidget {
     required this.onInbox,
     required this.onCompose,
     required this.onSettings,
-    required this.onRefresh,
   });
   @override
   ConsumerState<_MenuPanel> createState() => _MenuPanelState();
@@ -585,9 +582,10 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
         right: false,
         child: Stack(
           children: [
-            RefreshIndicator.adaptive(
-              onRefresh: widget.onRefresh,
-              child: ListView(
+            // No pull-to-refresh here (it reads as a web page): Recents
+            // reload each time the menu opens. Nor any bounce past the top.
+            ListView(
+                physics: const ClampingScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 110),
                 children: [
                   Padding(
@@ -683,7 +681,6 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                     ),
                 ],
               ),
-            ),
             // Both buttons sit on the line of the new-mission composer beside
             // the menu: their centres at the composer's centre.
             Positioned(
