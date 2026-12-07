@@ -4,10 +4,9 @@ import 'models.dart';
 import 'rpc_channel.dart';
 
 /// Typed access to Desktop for the screens. Projects, specs, rails, runs, the
-/// queue, loops, profiles and spend go through Desktop's MCP v2 tools
-/// (`POST /v1/mcp/:tool`, the same surface an MCP client gets: permission
-/// tiers, confirmations, localized text); the inbox and the Explore chat still
-/// use the `/v1` routes. Calls travel over the WebRTC DataChannel as RPC (the
+/// queue, loops, profiles, spend, the inbox and the Explore chat go through
+/// Desktop's MCP v2 tools (`POST /v1/mcp/:tool`, the same surface an MCP client
+/// gets: permission tiers, confirmations, localized text). Calls travel over the WebRTC DataChannel as RPC (the
 /// desktop authorizes the device once at pairing). Reads replay their last
 /// answer while Desktop is unreachable; actions return success booleans.
 class DesktopRepository {
@@ -16,14 +15,19 @@ class DesktopRepository {
   DesktopRepository(this._rpc, {McpClient? mcp}) : _mcp = mcp ?? McpClient(_rpc, language: () => 'en');
 
   static const _b = '/v1';
+
+  /// Ref ids MCP writes as they are (others percent-encoded).
+  static final _safeRefId = RegExp(r'^[A-Za-z0-9._~:@-]+$');
   String _p(String pid) => '$_b/projects/${Uri.encodeComponent(pid)}';
 
   /// Pages a list read to the end (bounded): every item of every page.
-  Future<List<Map<String, dynamic>>> _all(String tool, Map<String, dynamic> args, String what, {int maxPages = 20}) async {
+  /// [cached]: replayed from the offline cache while Desktop is unreachable.
+  Future<List<Map<String, dynamic>>> _all(String tool, Map<String, dynamic> args, String what, {int maxPages = 20, bool cached = true}) async {
     final out = <Map<String, dynamic>>[];
     String? cursor;
     for (var page = 0; page < maxPages; page++) {
-      final env = await _mcp.read(tool, {...args, 'cursor': ?cursor});
+      final pageArgs = {...args, 'cursor': ?cursor};
+      final env = cached ? await _mcp.read(tool, pageArgs) : await _mcp.call(tool, pageArgs);
       _ensureOk(env, what);
       out.addAll(_items(env.data));
       cursor = env.cursor;
@@ -43,14 +47,6 @@ class DesktopRepository {
   void _ensureOk(McpEnvelope env, String what) {
     if (env.ok) return;
     throw Exception('Failed to load $what (${env.errorCode ?? env.errorMessage ?? 'error'})');
-  }
-
-  /// The same for a `/v1` read: `getJson` already replays a cached value as
-  /// `ok` when one exists, so this only throws on a genuine, uncached failure.
-  void _ensureRestOk(RpcResult r, String what) {
-    if (r.ok) return;
-    final detail = (r.json is Map && (r.json as Map)['error'] != null) ? (r.json as Map)['error'] : 'status ${r.status}';
-    throw Exception('Failed to load $what ($detail)');
   }
 
   // ─── Reads ──────────────────────────────────────────────────────────────
@@ -265,112 +261,106 @@ class DesktopRepository {
       ? tierDisabledMessage
       : (env.errorMessage ?? (env.summary.isNotEmpty ? env.summary : (env.errorCode ?? 'error')));
 
-  // ─── Explore chat (`/v1`) ─────────────────────────────────────────────────
+  // ─── Explore chat ─────────────────────────────────────────────────────────
+  /// A new Explore conversation (`specrails_missions(chat_create)`): its id
+  /// (the one the `chat_stream` / `spec_draft.update` frames carry).
   Future<({String? id, String? error})> createConversation(String pid, {required String model, required ContextScope scope, String? engine}) async {
-    final r = await _rpc.postJson('${_p(pid)}/chat/conversations', {
-      'kind': 'explore',
+    final env = await _mcp.call('specrails_missions', {
+      'action': 'chat_create',
+      'project': pid,
       'model': model,
-      'aiEngine': ?engine,
-      'contextScope': scope.toJson(),
+      'provider': ?engine,
+      'options': {'kind': 'explore', 'contextScope': scope.toJson()},
     });
-    if (!r.ok) return (id: null, error: r.errorText);
-    final conv = (r.map['conversation'] is Map<String, dynamic>) ? r.map['conversation'] as Map<String, dynamic> : r.map;
-    return (id: conv['id']?.toString(), error: null);
+    if (!env.ok) return (id: null, error: _failure(env));
+    final ref = env.data['ref'];
+    return ref is String && ref.isNotEmpty ? (id: refId(ref), error: null) : (id: null, error: _failure(env));
   }
 
+  /// Sends a turn; the reply streams over the event channel, so this does not wait for it.
   Future<({bool ok, String? error})> sendMessage(String pid, String cid, String text) async {
-    final r = await _rpc.postJson('${_p(pid)}/chat/conversations/${Uri.encodeComponent(cid)}/messages', {'text': text, 'lightweight': true});
-    return (ok: r.ok, error: r.ok ? null : (r.errorText));
+    final env = await _mcp.call('specrails_missions', {
+      'action': 'chat_send',
+      'project': pid,
+      'ref': _chatRef(cid),
+      'message': text,
+      'options': {'lightweight': true, 'waitMs': 0},
+    });
+    return (ok: env.ok, error: env.ok ? null : _failure(env));
   }
+
+  static String _chatRef(String cid) => 'chat:${_safeRefId.hasMatch(cid) ? cid : Uri.encodeComponent(cid)}';
 
   Future<void> interruptStream(String pid, String cid) async {
-    await _rpc.deleteJson('${_p(pid)}/chat/conversations/${Uri.encodeComponent(cid)}/messages/stream');
-  }
-
-  Future<SpecDraft?> specDraft(String pid, String cid) async {
-    final r = await _rpc.getJson('${_p(pid)}/chat/conversations/${Uri.encodeComponent(cid)}/spec-draft');
-    if (!r.ok) return null;
-    return SpecDraft.fromJson(r.map);
+    await _mcp.call('specrails_missions', {'action': 'chat_abort', 'project': pid, 'ref': _chatRef(cid)});
   }
 
   // ─── Needs-you inbox (decision remote) ───────────────────────────────────
-  /// The Desktop inbox across the projects this device may see, with the safe
-  /// actions each row offers. Never read through the persistent RPC cache: an
-  /// old decision list must not outlive the state it described.
+  /// The Desktop inbox across the projects this device may see, each row with
+  /// Desktop's offers. Never read through the offline cache: an old decision
+  /// list must not outlive the state it described.
   Future<InboxSnapshot> inbox() async {
-    final r = await _rpc.request('GET', '$_b/inbox');
-    _ensureRestOk(r, 'inbox');
-    return InboxSnapshot.fromJson(r.json);
+    final items = await _all('specrails_inbox', {'action': 'list', 'view': 'detail', 'limit': 100}, 'inbox', cached: false);
+    return InboxSnapshot.fromMcp(items);
   }
 
   /// The question a paused run waits on, or null when none is pending.
-  Future<String?> inboxQuestion(String pid, String runId) async {
-    final r = await _rpc.getJson('${_p(pid)}/inbox/runs/${Uri.encodeComponent(runId)}/question');
-    _ensureRestOk(r, 'question');
-    final m = r.map;
-    return m['pending'] == true && m['question'] is String ? m['question'] as String : null;
+  Future<String?> inboxQuestion(InboxItem item) async {
+    final env = await _mcp.read('specrails_inbox', {'action': 'open', 'ref': item.ref});
+    // Answered (or gone) since the list was read: nothing waits any more.
+    if (!env.ok && env.errorCode == 'not_found') return null;
+    _ensureOk(env, 'question');
+    final question = env.data['question'];
+    return question is Map && question['kind'] != 'approval' && question['text'] is String && (question['text'] as String).trim().isNotEmpty
+        ? question['text'] as String
+        : null;
   }
 
-  Future<InboxOutcome> answerQuestion(String pid, String runId, String answer) async =>
-      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/answer', {'runId': runId, 'answer': answer}));
+  Future<InboxOutcome> answerQuestion(InboxItem item, String answer) => _inboxAction(item, InboxActionId.answer, extra: {'answer': answer});
 
-  /// Resume a paused run. A run held at its per-run cap answers with
+  /// Resume a held run (or continue a failed one). Desktop may ask for a yes
+  /// first ([InboxConfirm]). A run held at its per-run cap answers with
   /// [InboxOverBudget] (`isRunCap`); resend with [ignoreCap] or [raiseTo].
-  Future<InboxOutcome> resumeRun(String pid, String runId, {bool ignoreCap = false, double? raiseTo}) async =>
-      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/resume', {
-        'runId': runId,
-        if (ignoreCap) 'runCap': 'ignore',
-        'runCapUsd': ?raiseTo,
-      }));
+  Future<InboxOutcome> resumeRun(InboxItem item, {bool ignoreCap = false, double? raiseTo}) => _inboxAction(
+        item,
+        InboxActionId.resume,
+        options: {if (ignoreCap) 'runCap': 'ignore', 'runCapUsd': ?raiseTo},
+      );
 
-  Future<InboxOutcome> retryRun(String pid, String sourceId, int railIndex) async =>
-      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/retry', {'sourceId': sourceId, 'railIndex': railIndex}));
+  /// Approve what the agent asks for (an approval card).
+  Future<InboxOutcome> approve(InboxItem item) => _inboxAction(item, InboxActionId.approve);
 
-  Future<InboxOutcome> createDraftPr(String pid, String prDeliveryId) async =>
-      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/create-pr', {'prDeliveryId': prDeliveryId, 'expectedDecision': 'on_review'}));
+  /// Start the failed attempt over on its rail, from the same source.
+  Future<InboxOutcome> retryRun(InboxItem item) => _inboxAction(item, InboxActionId.retry);
 
-  /// Snooze ([until]) or mark Done (no [until]) a row on Desktop, at the
-  /// version the person saw. Shared with Desktop and MCP: Desktop hides it from
-  /// every surface, and a new version brings it back. False when Desktop
-  /// refused or could not be reached (an older Desktop has no such route).
+  /// Push the branch and open a draft PR (Desktop always asks first).
+  Future<InboxOutcome> createDraftPr(InboxItem item) => _inboxAction(item, InboxActionId.createPr);
+
+  /// Resend an action Desktop held for the person's yes.
+  Future<InboxOutcome> confirmInboxAction(McpConfirmation confirmation) async => inboxOutcomeOf(await _mcp.confirm(confirmation));
+
+  Future<InboxOutcome> _inboxAction(InboxItem item, InboxActionId id, {Map<String, dynamic> extra = const {}, Map<String, dynamic> options = const {}}) async {
+    final offer = item.actions.where((a) => a.id == id).firstOrNull?.offer;
+    if (offer == null) return const InboxStale();
+    final call = options.isEmpty ? offer : offer.withOptions(options);
+    return inboxOutcomeOf(await _mcp.run(call, extra: extra));
+  }
+
+  /// Snooze ([until]) or mark Done (no [until]) a row on Desktop. Shared with
+  /// Desktop and MCP: Desktop hides it from every surface. Done is about the
+  /// state the person saw: Desktop refuses it when the row changed since (a new
+  /// state stays in front of them). False when Desktop refused or could not
+  /// be reached.
   Future<bool> dismissInboxItem(InboxItem item, {DateTime? until}) async {
-    final r = await _rpc.postJson('$_b/inbox/dismissals', {
-      'itemId': item.id,
-      'version': item.version,
-      if (until != null) 'until': until.toUtc().toIso8601String(),
-    });
-    return r.ok;
+    final env = until != null
+        ? await _mcp.call('specrails_inbox', {'action': 'snooze', 'ref': item.ref, 'until': until.toUtc().toIso8601String()})
+        : await _mcp.call('specrails_inbox', {'action': 'done', 'ref': item.ref, if (item.version.isNotEmpty) 'options': {'version': item.version}});
+    return env.ok;
   }
 
   /// Bring a snoozed or done row back everywhere.
   Future<bool> restoreInboxItem(String itemId) async =>
-      (await _rpc.deleteJson('$_b/inbox/dismissals/${Uri.encodeComponent(itemId)}')).ok;
-
-  static const _staleCodes = {
-    'no_pending_question',
-    'relaunch_source_stale',
-    'relaunch_source_missing',
-    'relaunch_source_active',
-    'relaunch_source_busy',
-    'runtime_run_active',
-    'runtime_run_completed',
-    'stale_decision',
-  };
-
-  InboxOutcome _inboxOutcome(RpcResult r) {
-    final m = r.map;
-    if (r.ok) return InboxDone(prUrl: m['prUrl'] is String ? m['prUrl'] as String : null);
-    final error = '${m['error'] ?? ''}';
-    if (r.status == 403 && error == 'tier_disabled') return const InboxTierOff();
-    if (r.status == 409 && error == 'daily_budget_exceeded') {
-      double num0(Object? v) => v is num ? v.toDouble() : 0;
-      return InboxOverBudget(period: '${m['period'] ?? 'day'}', budgetUsd: num0(m['budgetUsd']), spentUsd: num0(m['spentUsd']));
-    }
-    if (r.status == 404 || _staleCodes.contains(error)) return const InboxStale();
-    if (r.status == 0 || r.status == 408) return const InboxFailed('offline');
-    final detail = m['detail'] ?? m['error'];
-    return InboxFailed(detail == null ? 'HTTP ${r.status}' : '$detail');
-  }
+      (await _mcp.call('specrails_inbox', {'action': 'done', 'ref': inboxRefOf(itemId), 'options': {'undo': true}})).ok;
 }
 
 /// A `specrails_rails(list)` item in the shape the rail screens read.

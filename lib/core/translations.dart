@@ -1,6 +1,8 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Approve": "Approve",
+    "Approved": "Approved",
     "Spec moved to trash": "Spec moved to trash",
     "Could not move the spec to trash": "Could not move the spec to trash",
     "{n} earlier lines stay on Desktop": "{n} earlier lines stay on Desktop",
@@ -818,6 +820,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Approve": "Aprobar",
+    "Approved": "Aprobado",
     "Spec moved to trash": "Spec movida a la papelera",
     "Could not move the spec to trash": "No se pudo mover la spec a la papelera",
     "{n} earlier lines stay on Desktop": "{n} líneas anteriores quedan en Desktop",
@@ -1635,6 +1639,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Approve": "Approuver",
+    "Approved": "Approuvé",
     "Spec moved to trash": "Spec déplacée dans la corbeille",
     "Could not move the spec to trash": "Impossible de déplacer la spec dans la corbeille",
     "{n} earlier lines stay on Desktop": "{n} lignes précédentes restent sur Desktop",
@@ -2452,6 +2458,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Approve": "Genehmigen",
+    "Approved": "Genehmigt",
     "Spec moved to trash": "Spec in den Papierkorb verschoben",
     "Could not move the spec to trash": "Die Spec konnte nicht in den Papierkorb verschoben werden",
     "{n} earlier lines stay on Desktop": "{n} frühere Zeilen bleiben auf Desktop",
@@ -3270,6 +3278,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Approve": "Aprovar",
+    "Approved": "Aprovado",
     "Spec moved to trash": "Spec movida para a lixeira",
     "Could not move the spec to trash": "Não foi possível mover a spec para a lixeira",
     "{n} earlier lines stay on Desktop": "{n} linhas anteriores ficam no Desktop",
@@ -4086,6 +4096,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Approve": "Approva",
+    "Approved": "Approvato",
     "Spec moved to trash": "Spec spostata nel cestino",
     "Could not move the spec to trash": "Impossibile spostare la spec nel cestino",
     "{n} earlier lines stay on Desktop": "{n} righe precedenti restano su Desktop",
@@ -4903,6 +4915,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Approve": "批准",
+    "Approved": "已批准",
     "Spec moved to trash": "规格已移至废纸篓",
     "Could not move the spec to trash": "无法将规格移至废纸篓",
     "{n} earlier lines stay on Desktop": "前面 {n} 行保留在 Desktop 上",
@@ -5706,6 +5720,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Approve": "承認",
+    "Approved": "承認しました",
     "Spec moved to trash": "スペックをゴミ箱に移動しました",
     "Could not move the spec to trash": "スペックをゴミ箱に移動できませんでした",
     "{n} earlier lines stay on Desktop": "それ以前の {n} 行は Desktop にあります",

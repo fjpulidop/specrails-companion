@@ -29,7 +29,7 @@ class InboxState {
 const _nudgeDebounce = Duration(milliseconds: 400);
 const _pollEvery = Duration(seconds: 60);
 
-/// Loads `GET /v1/inbox` and keeps it fresh: on first read, when the link comes
+/// Loads Desktop's inbox (`specrails_inbox(list)`) and keeps it fresh: on first read, when the link comes
 /// (back) online, on every `inbox.changed` nudge (debounced) and every minute
 /// as a safety net. It also tells the system about rows that appeared since the
 /// previous read, so a tap on that notification lands on the row.
@@ -117,12 +117,12 @@ final inboxAnnouncerProvider = Provider<void Function(InboxItem item)>(
 
 final inboxProvider = NotifierProvider<InboxController, InboxState>(InboxController.new);
 
-/// Snooze and Done, shared with Desktop and MCP through `/v1/inbox/dismissals`
-/// (Desktop then leaves the row out of `GET /v1/inbox` on every surface).
+/// Snooze and Done, shared with Desktop and MCP through `specrails_inbox`
+/// snooze / done (Desktop then leaves the row out of the inbox on every surface).
 ///
 /// The local map (`id|version` -> epoch ms) hides the row at once and keeps it
-/// hidden while the request is on the wire, offline, or against an older
-/// Desktop without the route. A changed version brings the row back either way.
+/// hidden while the request is on the wire or offline. A changed version
+/// brings the row back either way (Desktop refuses a Done on a newer state).
 class InboxSnoozeController extends Notifier<Map<String, int>> {
   /// A Done row stays hidden locally for this long; Desktop owns it after that.
   static const doneHoldMs = 30 * 24 * 60 * 60 * 1000;

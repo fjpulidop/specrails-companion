@@ -233,4 +233,36 @@ void main() {
     expect(ran.runIds, ['r5']);
     expect(ran.deliveryId, 'd9');
   });
+
+  test('Explore: a chat is created, talked to and stopped through specrails_missions', () async {
+    final mcp = FakeMcp((tool, args) => switch (args['action']) {
+          'chat_create' => {'data': {'ref': 'chat:c-7', 'project': 'shop', 'kind': 'explore'}},
+          _ => {'data': {'ref': 'chat:c-7'}},
+        });
+    final repo = repoWith(mcp);
+    final created = await repo.createConversation('p1', model: 'sonnet', scope: const ContextScope(specrails: true), engine: 'claude');
+    expect(created, (id: 'c-7', error: null));
+    expect(mcp.calls.last, {
+      'tool': 'specrails_missions',
+      'action': 'chat_create',
+      'project': 'p1',
+      'model': 'sonnet',
+      'provider': 'claude',
+      'options': {'kind': 'explore', 'contextScope': const ContextScope(specrails: true).toJson()},
+    });
+    // The reply streams over the event channel: the send does not wait for it.
+    expect(await repo.sendMessage('p1', 'c-7', 'How does login work?'), (ok: true, error: null));
+    expect(mcp.calls.last, {'tool': 'specrails_missions', 'action': 'chat_send', 'project': 'p1', 'ref': 'chat:c-7', 'message': 'How does login work?', 'options': {'lightweight': true, 'waitMs': 0}});
+    await repo.interruptStream('p1', 'c-7');
+    expect(mcp.calls.last, {'tool': 'specrails_missions', 'action': 'chat_abort', 'project': 'p1', 'ref': 'chat:c-7'});
+  });
+
+  test('Explore: Desktop\'s refusal reaches the screen as its words', () async {
+    final repo = repoWith(FakeMcp((_, _) => {'ok': false, 'summary': 'specrails_missions(chat_send): The AI-spawn tier is off.', 'error': {'code': 'unauthorized', 'message': 'The AI-spawn tier is off.'}}));
+    final sent = await repo.sendMessage('p1', 'c-7', 'hi');
+    expect(sent.ok, isFalse);
+    expect(sent.error, tierDisabledMessage);
+    final created = await repo.createConversation('p1', model: 'sonnet', scope: const ContextScope());
+    expect(created.id, isNull);
+  });
 }

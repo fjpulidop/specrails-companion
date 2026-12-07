@@ -15,6 +15,9 @@ class McpOffer {
   /// Arguments the person must still give (`message`…): such an offer runs
   /// from its own control (the composer), never as a bare button.
   final List<String> needs;
+
+  /// Its permission tier is off on Desktop (Settings ▸ MCP): running it is refused.
+  final bool off;
   const McpOffer({
     required this.id,
     required this.label,
@@ -24,7 +27,24 @@ class McpOffer {
     this.tier = 'write',
     this.needsConfirm = false,
     this.needs = const [],
+    this.off = false,
   });
+
+  /// The same call with [options] added to its `options` (a cap choice…).
+  McpOffer withOptions(Map<String, dynamic> options) => McpOffer(
+        id: id,
+        label: label,
+        effect: effect,
+        tier: tier,
+        needsConfirm: needsConfirm,
+        needs: needs,
+        off: off,
+        tool: tool,
+        args: {
+          ...args,
+          'options': {...(args['options'] is Map ? Map<String, dynamic>.from(args['options'] as Map) : const <String, dynamic>{}), ...options},
+        },
+      );
 
   /// The delivery/card decision this offer runs (`decide.merge_local` → `merge_local`).
   String get decision => '${args['decision'] ?? id.split('.').last}';
@@ -49,6 +69,7 @@ class McpOffer {
       tool: call['tool'] as String,
       args: Map<String, dynamic>.from(call['args'] is Map ? call['args'] as Map : const {}),
       needs: [for (final n in (raw['needs'] is List ? raw['needs'] as List : const [])) '$n'],
+      off: raw['off'] == true,
     );
   }
 }
@@ -83,6 +104,9 @@ class McpEnvelope {
   final List<McpOffer> offers;
   final String? errorCode;
   final String? errorMessage;
+
+  /// The whole `error` object (its extras: `budget`, `http`…); empty on success.
+  final Map<String, dynamic> error;
   final McpConfirmation? confirmation;
   final String? cursor;
   final int? total;
@@ -97,6 +121,7 @@ class McpEnvelope {
     this.offers = const [],
     this.errorCode,
     this.errorMessage,
+    this.error = const {},
     this.confirmation,
     this.cursor,
     this.total,
@@ -110,6 +135,12 @@ class McpEnvelope {
 
   /// The delivery or card changed since the phone read it: re-read and decide again.
   bool get stale => errorCode == 'stale';
+
+  /// The HTTP status Desktop's own route answered with, when the failure came from one.
+  int? get httpStatus {
+    final http = error['http'];
+    return http is Map && http['status'] is num ? (http['status'] as num).toInt() : null;
+  }
 
   factory McpEnvelope.failure(String code, String message) =>
       McpEnvelope(ok: false, errorCode: code, errorMessage: message, summary: message);
@@ -147,6 +178,7 @@ class McpEnvelope {
       ],
       errorCode: error?['code'] is String ? error!['code'] as String : null,
       errorMessage: error?['message'] is String ? error!['message'] as String : null,
+      error: error == null ? const {} : Map<String, dynamic>.from(error),
       confirmation: confirmation,
       cursor: page['cursor'] is String ? page['cursor'] as String : null,
       total: page['total'] is num ? (page['total'] as num).toInt() : null,

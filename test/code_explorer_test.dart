@@ -30,36 +30,63 @@ class CodeTransport extends FakeTransport {
         ],
       };
     }
-    if (uri.path.endsWith('/tree')) {
-      data = {
-        'entries': [
-          {'relativePath': 'src/main.dart', 'kind': 'file'},
-        ],
-      };
-    }
-    if (uri.path.endsWith('/find')) {
-      data = {
-        'entries': [
-          {'relativePath': 'src/main.dart', 'kind': 'file'},
-        ],
-      };
-    }
-    if (uri.path.endsWith('/file')) {
-      final second = uri.queryParameters['startLine'] == '201';
-      status = changed ? 409 : 200;
-      data = changed
-          ? {'error': 'file_changed'}
-          : {
-              'content': second
-                  ? 'second page'
-                  : 'const path = "/api/projects/list";',
-              'fileHash': 'a' * 64,
-              'startLine': second ? 201 : 1,
-              'endLine': second ? 201 : 200,
-              'totalLines': 201,
-              'nextLine': second ? null : 201,
-              'nextColumn': second ? null : 1,
-            };
+    // The explorer reads code through Desktop's MCP (specrails_integrations).
+    if (uri.path == '/v1/mcp/specrails_integrations') {
+      final body = Map<String, dynamic>.from(frame['body'] as Map);
+      final options = body['options'] is Map ? body['options'] as Map : const {};
+      switch (body['action']) {
+        case 'code_tree':
+          final second = body['cursor'] == 'c2';
+          data = {
+            'v': 2,
+            'ok': true,
+            'summary': 'tree',
+            'data': {
+              'items': [
+                second ? {'path': 'src/util.dart', 'kind': 'file'} : {'path': 'src/main.dart', 'kind': 'file'},
+              ],
+            },
+            'page': {'cursor': second ? null : 'c2', 'truncated': !second},
+          };
+        case 'code_find':
+          data = {
+            'v': 2,
+            'ok': true,
+            'summary': 'find',
+            'data': {
+              'items': [
+                {'path': 'src/main.dart', 'kind': 'file'},
+                {'path': '/etc/passwd', 'kind': 'file'},
+              ],
+              'truncated': false,
+            },
+          };
+        case 'code_read':
+          final second = options['startLine'] == 201;
+          data = changed
+              ? {
+                  'v': 2,
+                  'ok': false,
+                  'summary': 'specrails_integrations(code_read): The file changed since the previous page/search.',
+                  'error': {'code': 'conflict', 'message': 'The file changed.', 'retryable': false, 'backendCode': 'file_changed', 'http': {'method': 'GET', 'status': 409}},
+                }
+              : {
+                  'v': 2,
+                  'ok': true,
+                  'summary': 'read',
+                  'data': {
+                    'path': body['path'],
+                    'content': second ? 'second page' : 'const path = "/api/projects/list";',
+                    'fileHash': 'a' * 64,
+                    'startLine': second ? 201 : 1,
+                    'startColumn': 1,
+                    'endLine': second ? 201 : 200,
+                    'totalLines': 201,
+                    'nextLine': second ? null : 201,
+                    'nextColumn': second ? null : 1,
+                  },
+                };
+      }
     }
     scheduleMicrotask(
       () => emit({
@@ -94,7 +121,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // Two pages of Desktop's tree make one load (200 rows, as before).
+      final trees = transport.sent.where((f) => f['type'] == 'rpc' && f['body'] is Map && (f['body'] as Map)['action'] == 'code_tree').map((f) => f['body'] as Map).toList();
+      expect(trees.map((t) => t['cursor']), [null, 'c2']);
+      expect(trees.first['options'], {'filter': 'all'});
+      expect(find.text('Load more'), findsNothing);
       await tester.tap(find.text('src'));
+      await tester.pumpAndSettle();
+      expect(find.text('util.dart'), findsOneWidget);
       await tester.pumpAndSettle();
       await tester.tap(find.text('main.dart'));
       await tester.pumpAndSettle();
@@ -103,16 +137,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('second page'), findsOneWidget);
       final reads = transport.sent
-          .where(
-            (f) =>
-                f['type'] == 'rpc' &&
-                (f['path'] as String).contains('/code/file'),
-          )
+          .where((f) => f['type'] == 'rpc' && f['body'] is Map && (f['body'] as Map)['action'] == 'code_read')
+          .map((f) => f['body'] as Map)
           .toList();
-      expect(
-        Uri.parse(reads.last['path'] as String).queryParameters['expectedHash'],
-        'a' * 64,
-      );
+      expect(reads.first['options'], {'startLine': 1, 'startColumn': 1});
+      expect(reads.last['options'], {'startLine': 201, 'startColumn': 1, 'expectedHash': 'a' * 64});
+      expect([reads.last['project'], reads.last['repository'], reads.last['path']], ['p1', 'r1', 'src/main.dart']);
       await tester.tap(find.byTooltip('Previous'));
       await tester.pumpAndSettle();
       expect(find.text('const path = "/api/projects/list";'), findsOneWidget);
@@ -132,11 +162,14 @@ void main() {
       await tester.tap(find.byTooltip('Search'));
       await tester.pumpAndSettle();
       expect(find.text('src/main.dart'), findsOneWidget);
+      expect(find.text('/etc/passwd'), findsNothing, reason: 'only repository-relative paths are listed');
+      // Reads only: the explorer never calls anything but the code reads.
       expect(
         transport.sent
-            .where((f) => f['type'] == 'rpc')
-            .every((f) => f['method'] == 'GET'),
-        isTrue,
+            .where((f) => f['type'] == 'rpc' && f['method'] == 'POST')
+            .map((f) => (f['body'] as Map)['action'])
+            .toSet(),
+        {'code_tree', 'code_read', 'code_find'},
       );
     });
   }

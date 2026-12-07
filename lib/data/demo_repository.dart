@@ -1,5 +1,6 @@
 import 'desktop_repository.dart';
 import 'inbox_models.dart';
+import 'mcp_client.dart';
 import 'models.dart';
 
 const _demoNotice = 'Demo mode — pair with Specrails Desktop to run real actions';
@@ -330,9 +331,6 @@ class DemoRepository implements DesktopRepository {
         providers: ['claude', 'codex'],
       );
 
-  @override
-  Future<SpecDraft?> specDraft(String pid, String cid) async => null;
-
   // ─── Mutations: all blocked in demo mode ─────────────────────────────────
 
   @override
@@ -410,7 +408,7 @@ class DemoRepository implements DesktopRepository {
         at: now.subtract(const Duration(minutes: 7)),
         version: 'paused::',
         actions: const [InboxAction(InboxActionId.answer)],
-        runId: 'demo-1',
+        subject: 'run:acme-storefront/demo-1',
       ),
       InboxItem(
         id: '$_pid:review:demo-2',
@@ -421,14 +419,14 @@ class DemoRepository implements DesktopRepository {
         at: now.subtract(const Duration(hours: 2)),
         version: 'on_review::none',
         actions: const [InboxAction(InboxActionId.createPr)],
-        sourceId: 'demo-2',
-        expectedDecision: 'on_review',
+        subject: 'delivery:acme-storefront/demo-2',
+        decision: 'on_review',
       ),
     ], now);
   }
 
   @override
-  Future<String?> inboxQuestion(String pid, String runId) async => 'Should the toggle also follow the system theme by default?';
+  Future<String?> inboxQuestion(InboxItem item) async => 'Should the toggle also follow the system theme by default?';
 
   @override
   Future<bool> dismissInboxItem(InboxItem item, {DateTime? until}) async => true;
@@ -437,14 +435,20 @@ class DemoRepository implements DesktopRepository {
   Future<bool> restoreInboxItem(String itemId) async => true;
 
   @override
-  Future<InboxOutcome> answerQuestion(String pid, String runId, String answer) async => const InboxFailed(_demoNotice);
+  Future<InboxOutcome> answerQuestion(InboxItem item, String answer) async => const InboxFailed(_demoNotice);
 
   @override
-  Future<InboxOutcome> resumeRun(String pid, String runId, {bool ignoreCap = false, double? raiseTo}) async => const InboxFailed(_demoNotice);
+  Future<InboxOutcome> resumeRun(InboxItem item, {bool ignoreCap = false, double? raiseTo}) async => const InboxFailed(_demoNotice);
 
   @override
-  Future<InboxOutcome> retryRun(String pid, String sourceId, int railIndex) async => const InboxFailed(_demoNotice);
+  Future<InboxOutcome> approve(InboxItem item) async => const InboxFailed(_demoNotice);
 
   @override
-  Future<InboxOutcome> createDraftPr(String pid, String prDeliveryId) async => const InboxFailed(_demoNotice);
+  Future<InboxOutcome> retryRun(InboxItem item) async => const InboxFailed(_demoNotice);
+
+  @override
+  Future<InboxOutcome> createDraftPr(InboxItem item) async => const InboxFailed(_demoNotice);
+
+  @override
+  Future<InboxOutcome> confirmInboxAction(McpConfirmation confirmation) async => const InboxFailed(_demoNotice);
 }

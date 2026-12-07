@@ -70,10 +70,9 @@ void main() {
             age: const Duration(hours: 3),
             diagnosis: const InboxDiagnosis(kind: 'provider_limit', confident: true),
             actions: const [InboxAction(InboxActionId.retry)],
-            sourceId: 'run:r2',
-            railIndex: 1),
+            subject: 'run:two/r2'),
         inboxItem('p2:review:d9',
-            projectId: 'p2', projectName: 'Project Two', kind: InboxKind.review, title: 'Rate limit · #14', actions: const [InboxAction(InboxActionId.createPr)], sourceId: 'd9'),
+            projectId: 'p2', projectName: 'Project Two', kind: InboxKind.review, title: 'Rate limit · #14', actions: const [InboxAction(InboxActionId.createPr)], subject: 'delivery:two/d9'),
         inboxItem('p2:budget:cap-day', projectId: 'p2', projectName: 'Project Two', kind: InboxKind.budget, title: 'Project daily budget reached', actions: const []),
       ];
     await pumpInbox(tester, repo);
@@ -105,7 +104,7 @@ void main() {
     repo.items = [];
     await tester.tap(send);
     await tester.pumpAndSettle();
-    expect(repo.calls, contains('answer p1 r1 SQLite'));
+    expect(repo.calls, contains('answer p1:question:r1 SQLite'));
     expect(find.text('Answer sent'), findsOneWidget);
     expect(find.byKey(const ValueKey('inbox-empty')), findsOneWidget);
   });
@@ -137,14 +136,14 @@ void main() {
   });
 
   group('Resume', () {
-    final paused = inboxItem('p1:budget:r5', kind: InboxKind.budget, actions: const [InboxAction(InboxActionId.resume)], runId: 'r5');
+    final paused = inboxItem('p1:budget:r5', kind: InboxKind.budget, actions: const [InboxAction(InboxActionId.resume)], subject: 'run:one/r5');
 
     testWidgets('resumes in place', (tester) async {
       final repo = FakeInboxRepo()..items = [paused];
       await pumpInbox(tester, repo);
       await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:budget:r5')));
       await tester.pumpAndSettle();
-      expect(repo.calls, contains('resume p1 r5 ignore=false raise=null'));
+      expect(repo.calls, contains('resume p1:budget:r5 ignore=false raise=null'));
       expect(find.text('Resumed'), findsOneWidget);
     });
 
@@ -160,7 +159,7 @@ void main() {
       expect(tester.widget<TextField>(find.byKey(const ValueKey('runcap-amount'))).controller!.text, '10.40');
       await tester.tap(find.byKey(const ValueKey('runcap-ignore')));
       await tester.pumpAndSettle();
-      expect(repo.calls.where((c) => c.startsWith('resume')).toList(), ['resume p1 r5 ignore=false raise=null', 'resume p1 r5 ignore=true raise=null']);
+      expect(repo.calls.where((c) => c.startsWith('resume')).toList(), ['resume p1:budget:r5 ignore=false raise=null', 'resume p1:budget:r5 ignore=true raise=null']);
     });
 
     testWidgets('Raise needs an amount above what the run already spent', (tester) async {
@@ -177,7 +176,45 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('runcap-raise')));
       await tester.pumpAndSettle();
-      expect(repo.calls.where((c) => c.startsWith('resume')).last, 'resume p1 r5 ignore=false raise=8.0');
+      expect(repo.calls.where((c) => c.startsWith('resume')).last, 'resume p1:budget:r5 ignore=false raise=8.0');
+    });
+
+    testWidgets('a resume Desktop holds for a yes shows its cost preview, then the cap choice still works', (tester) async {
+      final repo = FakeInboxRepo()
+        ..items = [paused]
+        ..queuedOutcomes.addAll([
+          heldFor('Continues Implement · #7. It starts AI work that costs money.', token: 'r-1'),
+          const InboxOverBudget(period: 'run', budgetUsd: 5, spentUsd: 5.4),
+          heldFor('Continues Implement · #7 without its cap.', token: 'r-2'),
+          const InboxDone(),
+        ]);
+      await pumpInbox(tester, repo);
+      await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:budget:r5')));
+      await tester.pumpAndSettle();
+      expect(find.text('Continues Implement · #7. It starts AI work that costs money.'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('mcp-confirm-sheet')), matching: find.text('Resume')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('runcap-ignore')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
+      await tester.pumpAndSettle();
+      expect(repo.calls.where((c) => c.startsWith('resume') || c.startsWith('confirm')).toList(),
+          ['resume p1:budget:r5 ignore=false raise=null', 'confirm r-1', 'resume p1:budget:r5 ignore=true raise=null', 'confirm r-2']);
+      expect(find.text('Resumed'), findsOneWidget);
+    });
+
+    testWidgets('backing out of Desktop\'s preview runs nothing', (tester) async {
+      final repo = FakeInboxRepo()
+        ..items = [paused]
+        ..queuedOutcomes.add(heldFor('Continues Implement · #7.'));
+      await pumpInbox(tester, repo);
+      await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:budget:r5')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(repo.calls.where((c) => c.startsWith('confirm')), isEmpty);
+      expect(find.text('Resumed'), findsNothing);
     });
 
     testWidgets('a daily budget that still holds points to Desktop instead of looping', (tester) async {
@@ -194,36 +231,43 @@ void main() {
 
   testWidgets('Retry relaunches the exact source on its rail', (tester) async {
     final repo = FakeInboxRepo()
-      ..items = [inboxItem('p1:failed:r2', kind: InboxKind.failed, actions: const [InboxAction(InboxActionId.retry)], sourceId: 'run:r2', railIndex: 3)];
+      ..items = [inboxItem('p1:failed:r2', kind: InboxKind.failed, actions: const [InboxAction(InboxActionId.retry)], subject: 'run:one/r2')];
     await pumpInbox(tester, repo);
     await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:failed:r2')));
     await tester.pumpAndSettle();
-    expect(repo.calls, contains('retry p1 run:r2 3'));
+    expect(repo.calls, contains('retry p1:failed:r2'));
     expect(find.text('Retry started'), findsOneWidget);
   });
 
   group('Create draft PR', () {
-    final review = inboxItem('p1:review:d9', kind: InboxKind.review, actions: const [InboxAction(InboxActionId.createPr)], sourceId: 'd9', expectedDecision: 'on_review');
+    final review = inboxItem('p1:review:d9', kind: InboxKind.review, actions: const [InboxAction(InboxActionId.createPr)], subject: 'delivery:one/d9', decision: 'on_review');
 
-    testWidgets('asks first, and Cancel does nothing', (tester) async {
-      final repo = FakeInboxRepo()..items = [review];
+    testWidgets('Desktop asks first (its own preview), and Cancel does nothing', (tester) async {
+      final repo = FakeInboxRepo()
+        ..items = [review]
+        ..queuedOutcomes.add(heldFor('Create the pull request: pushes the branch. It changes an external system.'));
       await pumpInbox(tester, repo);
       await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:review:d9')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mcp-confirm-sheet')), findsOneWidget);
       expect(find.text('Create a draft PR?'), findsOneWidget);
+      expect(find.text('Create the pull request: pushes the branch. It changes an external system.'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(repo.calls.where((c) => c.startsWith('create-pr')), isEmpty);
+      expect(repo.calls.where((c) => c.startsWith('confirm')), isEmpty);
+      expect(find.text('Draft PR created'), findsNothing);
     });
 
     testWidgets('confirming creates it once', (tester) async {
-      final repo = FakeInboxRepo()..items = [review];
+      final repo = FakeInboxRepo()
+        ..items = [review]
+        ..queuedOutcomes.add(heldFor('Create the pull request.', token: 'pr-1'));
       await pumpInbox(tester, repo);
       await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:review:d9')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('confirm-create-pr')));
+      await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
       await tester.pumpAndSettle();
-      expect(repo.calls.where((c) => c.startsWith('create-pr')), ['create-pr p1 d9']);
+      expect(repo.calls.where((c) => c.startsWith('create-pr') || c.startsWith('confirm')), ['create-pr p1:review:d9', 'confirm pr-1']);
       expect(find.text('Draft PR created'), findsOneWidget);
     });
   });
@@ -239,7 +283,7 @@ void main() {
 
   testWidgets('a tier switched off after the list loaded is reported, not retried', (tester) async {
     final repo = FakeInboxRepo()
-      ..items = [inboxItem('p1:failed:r2', kind: InboxKind.failed, actions: const [InboxAction(InboxActionId.retry)], sourceId: 'run:r2', railIndex: 1)]
+      ..items = [inboxItem('p1:failed:r2', kind: InboxKind.failed, actions: const [InboxAction(InboxActionId.retry)], subject: 'run:one/r2')]
       ..nextOutcome = const InboxTierOff();
     await pumpInbox(tester, repo);
     await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:failed:r2')));
@@ -249,7 +293,7 @@ void main() {
 
   testWidgets('state that moved on Desktop refreshes the list with a note', (tester) async {
     final repo = FakeInboxRepo()
-      ..items = [inboxItem('p1:failed:r2', kind: InboxKind.failed, actions: const [InboxAction(InboxActionId.retry)], sourceId: 'run:r2', railIndex: 1)]
+      ..items = [inboxItem('p1:failed:r2', kind: InboxKind.failed, actions: const [InboxAction(InboxActionId.retry)], subject: 'run:one/r2')]
       ..nextOutcome = const InboxStale();
     await pumpInbox(tester, repo);
     repo.items = [];
@@ -352,8 +396,7 @@ void main() {
             title: 'A very long spec title that has to wrap onto a second line without breaking the layout · #4321',
             diagnosis: const InboxDiagnosis(kind: 'tests_failed', confident: true),
             actions: const [InboxAction(InboxActionId.retry)],
-            sourceId: 'run:r2',
-            railIndex: 1),
+            subject: 'run:one/r2'),
       ];
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;

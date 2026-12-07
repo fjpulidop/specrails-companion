@@ -2,6 +2,8 @@ import 'inbox_options_sheet.dart';
 import '../../data/mission_providers.dart';
 import '../deliveries/deliveries_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../deliveries/decision_flow.dart';
 import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
@@ -62,33 +64,51 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         _toast(context.tr('A budget is still reached. Raise it on Desktop or wait for the reset.'));
       case InboxFailed(:final detail):
         _toast(detail == 'offline' ? context.tr('Offline. Reconnect to Desktop and try again.') : context.tr('Could not complete that action.'));
+      case InboxConfirm():
+        break; // answered by [_confirmed] before it gets here
     }
     await _refresh();
+  }
+
+  /// Runs [call]; when Desktop holds it for a yes, shows Desktop's own preview
+  /// (what it does, what it may cost, whether it can be undone) under [title]
+  /// and resends with the confirmation. The row is busy only while a call is
+  /// on the wire. Null when the person backed out.
+  Future<InboxOutcome?> _confirmed(InboxItem item, String title, Future<InboxOutcome> Function() call) async {
+    final repo = ref.read(repoProvider);
+    if (repo == null) return null;
+    final outcome = await _withBusy(item, call);
+    if (outcome is! InboxConfirm) return outcome;
+    if (!mounted) return null;
+    final yes = await showMcpConfirmSheet(context, title, outcome.confirmation);
+    if (yes != true || !mounted) return null;
+    HapticFeedback.mediumImpact();
+    return _withBusy(item, () => repo.confirmInboxAction(outcome.confirmation));
   }
 
   Future<void> _run(InboxItem item, InboxAction action) async {
     if (demoGuard(context, ref)) return;
     final repo = ref.read(repoProvider);
     if (repo == null || _busy.contains(item.id)) return;
+    final label = inboxActionLabel(context, action.id);
     switch (action.id) {
       case InboxActionId.answer:
-        final runId = item.runId;
-        if (runId == null) return;
         final outcome = await showModalBottomSheet<InboxOutcome>(
           context: context,
           isScrollControlled: true,
           showDragHandle: true,
           builder: (_) => AnswerSheet(
             title: item.title,
-            loadQuestion: () => repo.inboxQuestion(item.projectId, runId),
-            send: (answer) => repo.answerQuestion(item.projectId, runId, answer),
+            loadQuestion: () => repo.inboxQuestion(item),
+            send: (answer) => repo.answerQuestion(item, answer),
           ),
         );
         if (outcome != null && mounted) await _finish(outcome, done: context.tr('Answer sent'));
+      case InboxActionId.approve:
+        final outcome = await _confirmed(item, label, () => repo.approve(item));
+        if (outcome != null && mounted) await _finish(outcome, done: context.tr('Approved'));
       case InboxActionId.resume:
-        final runId = item.runId;
-        if (runId == null) return;
-        InboxOutcome outcome = await _withBusy<InboxOutcome>(item, () => repo.resumeRun(item.projectId, runId));
+        var outcome = await _confirmed(item, label, () => repo.resumeRun(item));
         if (outcome is InboxOverBudget && outcome.isRunCap && mounted) {
           // The row is idle while the person decides; it is busy only on the wire.
           final choice = await showModalBottomSheet<RunCapChoice>(
@@ -97,31 +117,17 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             showDragHandle: true,
             builder: (_) => RunCapSheet(budget: outcome as InboxOverBudget),
           );
-          if (choice == null) return;
-          outcome = await _withBusy<InboxOutcome>(item, () => repo.resumeRun(item.projectId, runId, ignoreCap: choice.ignore, raiseTo: choice.raiseTo));
+          if (choice == null || !mounted) return;
+          outcome = await _confirmed(item, label, () => repo.resumeRun(item, ignoreCap: choice.ignore, raiseTo: choice.raiseTo));
         }
-        if (mounted) await _finish(outcome, done: context.tr('Resumed'));
+        if (outcome != null && mounted) await _finish(outcome, done: context.tr('Resumed'));
       case InboxActionId.retry:
-        final source = item.sourceId, rail = item.railIndex;
-        if (source == null || rail == null) return;
-        final outcome = await _withBusy(item, () => repo.retryRun(item.projectId, source, rail));
-        if (mounted) await _finish(outcome, done: context.tr('Retry started'));
+        final outcome = await _confirmed(item, label, () => repo.retryRun(item));
+        if (outcome != null && mounted) await _finish(outcome, done: context.tr('Retry started'));
       case InboxActionId.createPr:
-        final delivery = item.sourceId ?? item.id.split(':').last;
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const AppText('Create a draft PR?'),
-            content: const AppText('Desktop will push the branch and open a draft pull request. Nothing is merged.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const AppText('Cancel')),
-              FilledButton(key: const ValueKey('confirm-create-pr'), onPressed: () => Navigator.pop(ctx, true), child: const AppText('Create draft PR')),
-            ],
-          ),
-        );
-        if (ok != true || !mounted) return;
-        final outcome = await _withBusy(item, () => repo.createDraftPr(item.projectId, delivery));
-        if (mounted) await _finish(outcome, done: context.tr('Draft PR created'));
+        // Desktop always asks first (it pushes a branch): its preview is the confirmation.
+        final outcome = await _confirmed(item, context.tr('Create a draft PR?'), () => repo.createDraftPr(item));
+        if (outcome != null && mounted) await _finish(outcome, done: context.tr('Draft PR created'));
     }
   }
 
@@ -213,7 +219,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   onReview: item.kind == InboxKind.review && canReview
                       ? () async {
                           await Navigator.of(context).push(MaterialPageRoute(
-                            builder: (_) => DeliveryScreen(deliveryRef: item.sourceId ?? item.id.split(':').last, projectId: item.projectId),
+                            builder: (_) => DeliveryScreen(deliveryRef: item.deliveryId, projectId: item.projectId),
                           ));
                           _refresh();
                         }

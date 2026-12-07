@@ -6,6 +6,7 @@ import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/desktop_repository.dart';
 import 'package:specrails_companion/data/inbox_models.dart';
+import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/models.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
@@ -21,10 +22,8 @@ InboxItem inboxItem(
   String version = 'v1',
   InboxDiagnosis? diagnosis,
   List<InboxAction> actions = const [InboxAction(InboxActionId.answer)],
-  String? runId = 'r1',
-  String? sourceId,
-  int? railIndex,
-  String? expectedDecision,
+  String? subject,
+  String? decision,
 }) => InboxItem(
   id: id,
   projectId: projectId,
@@ -36,10 +35,8 @@ InboxItem inboxItem(
   version: version,
   diagnosis: diagnosis,
   actions: actions,
-  runId: runId,
-  sourceId: sourceId,
-  railIndex: railIndex,
-  expectedDecision: expectedDecision,
+  subject: subject,
+  decision: decision,
 );
 
 /// Desktop stand-in: serves a scripted inbox and records every decision.
@@ -69,32 +66,38 @@ class FakeInboxRepo extends DesktopRepository {
   Future<QueueSnapshot> queue(String pid) async => QueueSnapshot(jobs: const [], paused: false, activeJobId: null);
 
   @override
-  Future<String?> inboxQuestion(String pid, String runId) async {
-    calls.add('question $pid $runId');
+  Future<String?> inboxQuestion(InboxItem item) async {
+    calls.add('question ${item.id}');
     return question;
   }
 
   @override
-  Future<InboxOutcome> answerQuestion(String pid, String runId, String answer) async {
-    calls.add('answer $pid $runId $answer');
+  Future<InboxOutcome> answerQuestion(InboxItem item, String answer) async {
+    calls.add('answer ${item.id} $answer');
     return _next();
   }
 
   @override
-  Future<InboxOutcome> resumeRun(String pid, String runId, {bool ignoreCap = false, double? raiseTo}) async {
-    calls.add('resume $pid $runId ignore=$ignoreCap raise=$raiseTo');
+  Future<InboxOutcome> resumeRun(InboxItem item, {bool ignoreCap = false, double? raiseTo}) async {
+    calls.add('resume ${item.id} ignore=$ignoreCap raise=$raiseTo');
     return _next();
   }
 
   @override
-  Future<InboxOutcome> retryRun(String pid, String sourceId, int railIndex) async {
-    calls.add('retry $pid $sourceId $railIndex');
+  Future<InboxOutcome> retryRun(InboxItem item) async {
+    calls.add('retry ${item.id}');
     return _next();
   }
 
   @override
-  Future<InboxOutcome> createDraftPr(String pid, String prDeliveryId) async {
-    calls.add('create-pr $pid $prDeliveryId');
+  Future<InboxOutcome> createDraftPr(InboxItem item) async {
+    calls.add('create-pr ${item.id}');
+    return _next();
+  }
+
+  @override
+  Future<InboxOutcome> confirmInboxAction(McpConfirmation confirmation) async {
+    calls.add('confirm ${confirmation.token}');
     return _next();
   }
 
@@ -113,6 +116,11 @@ class FakeInboxRepo extends DesktopRepository {
     return dismissalsSupported;
   }
 }
+
+/// Desktop holding an action for a yes (its preview), as [FakeInboxRepo] can answer.
+InboxConfirm heldFor(String effect, {String token = 't1', bool irreversible = false}) => InboxConfirm(
+      McpConfirmation(effect: effect, irreversible: irreversible, token: token, tool: 'specrails_runs', resendArgs: const {}),
+    );
 
 /// A MaterialApp in [language] wrapping [home], with the inbox repository wired in.
 Widget inboxApp({
