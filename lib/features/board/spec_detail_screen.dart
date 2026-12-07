@@ -10,6 +10,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/mission_providers.dart';
 import '../../widgets/common.dart';
+import '../../widgets/adaptive.dart';
 
 /// Full-screen spec/ticket detail with a back button. Reached by tapping a spec
 /// in a rail's detail (and reusable anywhere a spec needs a dedicated view).
@@ -83,7 +84,7 @@ class SpecDetailScreen extends ConsumerWidget {
     final caps = ref.watch(mobileCapabilitiesProvider).value;
     final repositories = t.repositoryIds.isEmpty ? null : ref.watch(missionRepositoriesProvider(projectId)).asData?.value;
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppNavBar(floating: true, 
         title: Text('#${t.id}'),
         actions: [
           if (caps?.canMcp('specrails_specs', 'attach') ?? false)

@@ -13,6 +13,7 @@ import '../../core/signaling.dart';
 import '../../core/theme.dart';
 import '../../data/pairing_service.dart';
 import '../../data/providers.dart';
+import '../../widgets/adaptive.dart';
 
 /// The pairing flow has three steps, driven by the serverless double-QR
 /// handshake: scan the desktop's offer, show our answer back, then connect.
@@ -189,7 +190,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const AppText('Pair with Specrails Desktop')),
+      appBar: AppNavBar(floating: true, title: const AppText('Pair with Specrails Desktop')),
       body: switch (_phase) {
         _Phase.scan => _buildScan(),
         _Phase.answer => _buildAnswer(),

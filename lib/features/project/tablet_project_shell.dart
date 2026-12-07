@@ -47,7 +47,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
       constraints.maxWidth >= Breakpoints.specsRailsSideBySide ? _wide(constraints.maxWidth) : _narrow()));
     if (widget.embedded) return canvas;
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppNavBar(floating: true, 
         title: Text(widget.projectName),
         actions: [
           const LinkPill(),

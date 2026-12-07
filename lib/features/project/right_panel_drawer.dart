@@ -11,6 +11,7 @@ import '../jobs/job_history_screen.dart';
 import 'project_settings_screen.dart';
 import '../code/code_explorer_screen.dart';
 import '../../widgets/swipe_back_route.dart';
+import '../../widgets/adaptive.dart';
 
 /// The swipe-in right panel — the companion's faithful echo of the desktop
 /// ProjectRightSidebar, mounted as a [Scaffold.endDrawer] (free right→left
@@ -202,7 +203,7 @@ class _ScreenScaffold extends StatelessWidget {
   const _ScreenScaffold({required this.title, required this.child});
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: AppText(title), actions: const [LinkPill()]),
+    appBar: AppNavBar(floating: true, title: AppText(title), actions: const [LinkPill()]),
     body: child,
   );
 }

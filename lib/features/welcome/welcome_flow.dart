@@ -10,6 +10,7 @@ import '../../widgets/install_hint.dart';
 import '../../widgets/splash_mark.dart';
 import '../pairing/pairing_screen.dart';
 import '../../widgets/swipe_back_route.dart';
+import '../../widgets/adaptive.dart';
 
 /// Boot gate: shows the Specrails splash (the desktop app's exact loading animation)
 /// while the stored connection loads — and for at least one full animation
@@ -206,7 +207,7 @@ class DemoIntroScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const AppText('Before the demo')),
+      appBar: AppNavBar(floating: true, title: const AppText('Before the demo')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -334,7 +335,7 @@ Questions? Open an issue at github.com/fjpulidop or write to the address listed 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const AppText('Privacy Policy')),
+      appBar: AppNavBar(floating: true, title: const AppText('Privacy Policy')),
       body: const SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.all(20),

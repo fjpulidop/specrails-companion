@@ -11,6 +11,7 @@ import '../jobs/job_detail_screen.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
 import '../../widgets/swipe_back_route.dart';
+import '../../widgets/adaptive.dart';
 
 class RailRequestFailure implements Exception {
   final int status;
@@ -606,7 +607,7 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       return Padding(padding: const EdgeInsets.only(top: 16), child: content);
     }
     return Scaffold(
-      appBar: AppBar(title: const AppText('Configure rail')),
+      appBar: AppNavBar(floating: true, title: const AppText('Configure rail')),
       body: content,
     );
   }

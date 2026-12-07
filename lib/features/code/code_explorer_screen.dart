@@ -6,6 +6,7 @@ import '../../core/localization.dart';
 import '../../data/mcp_client.dart';
 import '../../data/providers.dart';
 import '../../widgets/swipe_back_route.dart';
+import '../../widgets/adaptive.dart';
 
 /// A `/v1` read the explorer still makes (capabilities, the repositories).
 Future<Map<String, dynamic>> codeRequest(WidgetRef ref, String path) async {
@@ -277,7 +278,7 @@ class _CodeExplorerScreenState extends ConsumerState<CodeExplorerScreen> {
         if (!didPop && _folder.isNotEmpty) _up();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: AppNavBar(floating: true, 
           title: const AppText('Code'),
           leading: BackButton(
             onPressed: () {
@@ -528,7 +529,7 @@ class _CodeFileScreenState extends ConsumerState<CodeFileScreen> {
     final start = (_page?['startLine'] as num?)?.toInt() ?? 1;
     const style = TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFallback, fontSize: 13, height: 1.6);
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppNavBar(floating: true, 
         title: Text(widget.path.split('/').last),
         actions: [
           IconButton(

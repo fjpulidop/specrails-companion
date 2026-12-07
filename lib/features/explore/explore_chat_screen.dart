@@ -6,6 +6,7 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../widgets/adaptive.dart';
 
 /// Explore Spec as a conversational agent — the mobile twin of the desktop app's Explore
 /// chat. Streams the assistant over WS, surfaces the live structured spec-draft,
@@ -170,13 +171,13 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
   Widget build(BuildContext context) {
     if (_fatalError != null) {
       return Scaffold(
-        appBar: AppBar(title: const AppText('Explore')),
+        appBar: AppNavBar(floating: true, title: const AppText('Explore')),
         body: Center(child: Padding(padding: const EdgeInsets.all(24), child: AppText(_fatalError!, textAlign: TextAlign.center, style: TextStyle(color: context.colors.danger)))),
       );
     }
     final d = _draft;
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppNavBar(floating: true, 
         title: const AppText('Explore spec'),
         actions: [
           if (d != null && d.committable)

@@ -8,6 +8,7 @@ import '../../widgets/common.dart';
 import '../deliveries/decision_flow.dart';
 import '../deliveries/deliveries_screen.dart';
 import '../../widgets/swipe_back_route.dart';
+import '../../widgets/adaptive.dart';
 
 /// Everything "Today" reads from Desktop's MCP surface, fetched together.
 class TodayData {
@@ -121,7 +122,7 @@ class TodayScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(todayProvider);
     return Scaffold(
-      appBar: AppBar(title: const AppText('Today')),
+      appBar: AppNavBar(floating: true, title: const AppText('Today')),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(todayProvider.future),
         child: async.when(

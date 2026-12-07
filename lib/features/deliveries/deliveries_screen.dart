@@ -97,7 +97,7 @@ class _DeliveriesScreenState extends ConsumerState<DeliveriesScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text('${context.tr('Deliveries')} · ${widget.projectName}')),
+      appBar: AppNavBar(floating: true, title: Text('${context.tr('Deliveries')} · ${widget.projectName}')),
       body: RefreshIndicator(
         onRefresh: _load,
         child: Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: body)),

@@ -11,6 +11,7 @@ import '../deliveries/decision_flow.dart';
 import '../explore/explore_chat_screen.dart';
 import 'spec_minigames.dart';
 import '../../widgets/swipe_back_route.dart';
+import '../../widgets/adaptive.dart';
 
 enum SpecMode { quick, explore, raw }
 
@@ -222,7 +223,7 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
     return PopScope(
       canPop: !busy,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: AppNavBar(floating: true, 
           leading: busy ? const SizedBox.shrink() : IconButton(tooltip: MaterialLocalizations.of(context).backButtonTooltip, icon: const BackButtonIcon(), onPressed: _back),
           title: AppText(_phase == _Phase.form ? titles[_step]! : 'Creating spec'),
         ),
