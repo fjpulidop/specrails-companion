@@ -89,6 +89,12 @@ class Job {
   final int? numTurns;
   final int? tokensIn;
   final int? tokensOut;
+
+  /// The provider that ran it (a loop's model lives on its loop run).
+  final String? provider;
+
+  /// Desktop's reading of why a failed run stopped (`kind`, `phase`, `detail`…).
+  final Map<String, dynamic>? failureDiagnosis;
   Job({
     required this.id,
     required this.command,
@@ -101,6 +107,8 @@ class Job {
     this.numTurns,
     this.tokensIn,
     this.tokensOut,
+    this.provider,
+    this.failureDiagnosis,
   });
   factory Job.fromJson(Map<String, dynamic> m) => Job(
         id: (m['id'] ?? '').toString(),
@@ -114,6 +122,8 @@ class Job {
         numTurns: _toInt(_pick(m, ['num_turns', 'numTurns'])),
         tokensIn: _toInt(_pick(m, ['tokens_in', 'tokensIn'])),
         tokensOut: _toInt(_pick(m, ['tokens_out', 'tokensOut'])),
+        provider: m['provider']?.toString(),
+        failureDiagnosis: m['failureDiagnosis'] is Map ? Map<String, dynamic>.from(m['failureDiagnosis'] as Map) : null,
       );
 }
 
@@ -205,12 +215,28 @@ class JobEvent {
   final int seq;
   final String type;
   final String text;
-  JobEvent({required this.seq, required this.type, required this.text});
+
+  /// The structured payload of step boundaries and the run's close
+  /// (`loop_step`, `loop_step_end`, `loop_graph`, `loop_completion`).
+  final Map<String, dynamic>? payload;
+  JobEvent({required this.seq, required this.type, required this.text, this.payload});
   factory JobEvent.fromJson(Map<String, dynamic> m) {
     final type = (m['event_type'] ?? '').toString();
-    return JobEvent(seq: _toInt(m['seq']) ?? 0, type: type, text: _extractEventText(m['payload']));
+    Map<String, dynamic>? payload;
+    if (structuralJobEvents.contains(type)) {
+      final raw = m['payload'];
+      try {
+        final decoded = raw is String ? jsonDecode(raw) : raw;
+        if (decoded is Map) payload = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    return JobEvent(seq: _toInt(m['seq']) ?? 0, type: type, text: payload == null ? _extractEventText(m['payload']) : '', payload: payload);
   }
 }
+
+/// Events that shape a run's log (its steps and its close) rather than say
+/// anything themselves.
+const structuralJobEvents = {'loop_step', 'loop_step_end', 'loop_graph', 'loop_completion'};
 
 /// Pull a human-readable snippet out of a stream-json event payload.
 String _extractEventText(dynamic payload) {

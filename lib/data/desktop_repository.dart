@@ -59,9 +59,19 @@ class DesktopRepository {
     final inner = (m['job'] is Map<String, dynamic>) ? m['job'] as Map<String, dynamic> : m;
     final events = ((m['events'] ?? const []) as List)
         .map((e) => JobEvent.fromJson(e as Map<String, dynamic>))
-        .where((e) => const {'assistant', 'user', 'log', 'result'}.contains(e.type) && e.text.trim().isNotEmpty)
+        // Lines that say something, plus the step boundaries and the run's
+        // close: the phone groups the log by step as Desktop does.
+        .where((e) => (const {'assistant', 'user', 'log', 'result'}.contains(e.type) && e.text.trim().isNotEmpty) || e.payload != null)
         .toList();
     return (job: Job.fromJson(inner), events: events);
+  }
+
+  /// A loop run's engine (its provider and model live there, not on the job).
+  Future<({String? provider, String? model})> loopRunEngine(String pid, String id) async {
+    final r = await _rpc.getJson('${_p(pid)}/loop-runs/${Uri.encodeComponent(id)}');
+    if (!r.ok) return (provider: null, model: null);
+    final run = r.map['loopRun'] is Map ? r.map['loopRun'] as Map : r.map;
+    return (provider: run['provider']?.toString(), model: run['model']?.toString());
   }
 
   Future<QueueSnapshot> queue(String pid) async {

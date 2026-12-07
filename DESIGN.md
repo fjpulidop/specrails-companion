@@ -54,6 +54,21 @@ the brand only through the graphite palette and the N-a1 mark.
   (danger fill). While working with text typed, a segmented control picks
   Queue next turn / Steer current work.
 
+## Run log
+
+- `JobDetailScreen` answers "how did it end, why, what now" before the log:
+  an outcome card (where it stopped, the run's required action or Desktop's
+  diagnosis, "Show in log" / "Why it stopped"), then only the metrics the run
+  recorded (no "—" tiles; a Core run has no turns, its model may be by role).
+- Summary | Log (remembered). Summary: one row per step (status, what the agent
+  last said or why it stopped, duration). Log: steps as folding sections,
+  the stopping step open; lines by kind — agent prose in body text (long turns
+  folded), tool/shell calls on one monospace line (tap: all of it + Copy),
+  runtime events in words with their tone, notes dimmed; long press copies.
+- Live runs follow the newest line until the person scrolls up; a pill
+  ("↓ 3 new · Live") brings them back. The status bar tap goes to the top.
+- `run_log_model.dart` groups the events by step as Desktop's loop log does.
+
 ## Tokens
 
 - Palette: `AppPalette` in `lib/core/theme.dart` (graphite dark default;

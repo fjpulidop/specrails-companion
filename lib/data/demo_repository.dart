@@ -208,16 +208,18 @@ class DemoRepository implements DesktopRepository {
       durationMs: 31 * 60 * 1000,
       numTurns: 81,
     ),
+    // A loop run that stopped: no model or turns on the job (they live on the
+    // loop run and its close), a diagnosis, and a log grouped by step.
     Job(
       id: 'demo-job-f',
-      command: '/specrails:implement #9 --yes',
+      command: 'loop: Intent → Spec #9',
       status: 'failed',
       startedAt: DateTime.now().subtract(const Duration(days: 2)).toIso8601String(),
       finishedAt: DateTime.now().subtract(const Duration(days: 2)).toIso8601String(),
-      costUsd: 0.34,
-      model: 'claude-sonnet-4-6',
-      durationMs: 6 * 60 * 1000,
-      numTurns: 12,
+      costUsd: 0.404,
+      provider: 'codex',
+      durationMs: 124 * 1000,
+      failureDiagnosis: {'kind': 'verification_missing', 'phase': 'check', 'detail': 'No verification command is configured for this project.'},
     ),
   ];
 
@@ -229,8 +231,48 @@ class DemoRepository implements DesktopRepository {
       _jobs.where((j) => j.id == jid).firstOrNull;
 
   @override
+  Future<({String? provider, String? model})> loopRunEngine(String pid, String id) async =>
+      id == 'demo-job-f' ? (provider: 'codex', model: 'gpt-6.2-sol') : (provider: null, model: null);
+
+  static List<JobEvent> _loopEvents() {
+    var seq = 0;
+    JobEvent log(String text) => JobEvent(seq: ++seq, type: 'log', text: text);
+    JobEvent say(String text) => JobEvent(seq: ++seq, type: 'assistant', text: text);
+    JobEvent step(int i, String title) => JobEvent(seq: ++seq, type: 'loop_step', text: '', payload: {'index': i, 'kind': 'ai-step', 'title': title});
+    JobEvent end(int i, String status, int ms) => JobEvent(seq: ++seq, type: 'loop_step_end', text: '', payload: {'index': i, 'status': status, 'durationMs': ms});
+    return [
+      log('Role route: codex/gpt-6.2-sol — Configured base role selection'),
+      step(0, 'derive'),
+      log('[deriver] tool tasks.md'),
+      log('[deriver] tool status'),
+      log('[deriver] tool validate'),
+      say('The spec has 3 tasks and five requirements. I derived the change `simple-informational-page`.'),
+      log('[runtime] step_succeeded: derive'),
+      end(0, 'ok', 38000),
+      step(1, 'tag'),
+      log('Core loaded the pinned OpenSpec apply skill and current planning context for this turn.'),
+      say("I'm using the pinned `openspec-apply-change` skill. The spec-driven workflow has 3 of 3 implementation tasks complete. I'll check which tests can demonstrate the five requirements."),
+      log('[fixer] tool load_skill'),
+      log('[fixer] shell [path] -lc "git status --short --untracked-files=all && git log -5 --oneline --decorate && git ls-files"'),
+      log('[fixer] shell [path] -lc "git diff --name-status main...HEAD && git diff --name-status main && sed -n \'1,150p\' cart.test.ts"'),
+      log('[fixer] tool write_progress'),
+      log('[runtime] step_succeeded: tag'),
+      end(1, 'ok', 52000),
+      step(2, 'check'),
+      log('[runtime] step_blocked: check — no verification command is configured for this project and the plan proposed none, so the run cannot check any change. Add a check the run can execute (for example a "test" script in package.json, or a verification command in the project settings), then retry the run.'),
+      end(2, 'failed', 4000),
+      JobEvent(seq: ++seq, type: 'loop_completion', text: '', payload: {
+        'version': 1, 'execution': 'core', 'steps': 3, 'deciderEvaluations': 0, 'turns': null, 'costUsd': 0.404, 'costUncertain': false, 'engineVersion': 2,
+        'completion': {'ok': false, 'verified': false, 'reasons': ['No verification command is configured'], 'blocker': {'kind': 'setup', 'reason': 'verification', 'command': '', 'args': [], 'cwd': '', 'requiredAction': 'Add a test script or a verification command in the project settings, then retry the run.'}},
+        'core': null,
+      }),
+    ];
+  }
+
+  @override
   Future<({Job? job, List<JobEvent> events})> jobDetail(String pid, String jid) async {
     final j = await job(pid, jid);
+    if (jid == 'demo-job-f') return (job: j, events: _loopEvents());
     return (
       job: j,
       events: [
