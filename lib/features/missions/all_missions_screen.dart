@@ -10,6 +10,7 @@ import '../../data/providers.dart';
 import '../deliveries/decision_flow.dart';
 import '../project/project_shell.dart';
 import 'mission_actions.dart';
+import '../../widgets/swipe_back_route.dart';
 
 const _tool = 'specrails_missions';
 
@@ -110,7 +111,7 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
       return;
     }
     ref.read(activeProjectProvider.notifier).set(project.id);
-    await Navigator.of(context).push(MaterialPageRoute(
+    await Navigator.of(context).push(AppPageRoute(
       builder: (_) => ProjectShell(projectId: project.id, projectName: project.name, initialMissionId: row.id),
     ));
     _load();

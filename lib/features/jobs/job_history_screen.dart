@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
 import 'job_detail_screen.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// Full-screen list of every rail execution (running / completed / failed).
 /// Reached from the "Execution history" button on the Rails tab so the Rails
@@ -54,7 +55,7 @@ class _JobTile extends StatelessWidget {
         title: Text(job.command, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(shortCost(job.costUsd), style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
         trailing: StatusPill(job.status),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JobDetailScreen(projectId: projectId, jobId: job.id))),
+        onTap: () => Navigator.push(context, AppPageRoute(builder: (_) => JobDetailScreen(projectId: projectId, jobId: job.id))),
       ),
     );
   }

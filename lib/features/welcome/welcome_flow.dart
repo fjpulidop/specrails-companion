@@ -9,6 +9,7 @@ import '../../data/providers.dart';
 import '../../widgets/install_hint.dart';
 import '../../widgets/splash_mark.dart';
 import '../pairing/pairing_screen.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// Boot gate: shows the Specrails splash (the desktop app's exact loading animation)
 /// while the stored connection loads — and for at least one full animation
@@ -110,7 +111,7 @@ class WelcomeScreen extends ConsumerWidget {
                       subtitle: 'Scan the QR shown by Specrails Desktop',
                       accent: context.colors.primary,
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const PairingScreen(canGoBack: true)),
+                        AppPageRoute(builder: (_) => const PairingScreen(canGoBack: true)),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -120,13 +121,13 @@ class WelcomeScreen extends ConsumerWidget {
                       subtitle: 'Explore the app with sample data — no desktop needed',
                       accent: context.colors.secondary,
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const DemoIntroScreen()),
+                        AppPageRoute(builder: (_) => const DemoIntroScreen()),
                       ),
                     ),
                     const Spacer(flex: 2),
                     TextButton(
                       onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+                        AppPageRoute(builder: (_) => const PrivacyPolicyScreen()),
                       ),
                       child: AppText('Privacy Policy',
                           style: TextStyle(color: context.colors.textMuted, fontSize: 12)),

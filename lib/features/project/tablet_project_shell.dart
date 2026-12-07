@@ -14,6 +14,7 @@ import '../board/specs_zone.dart';
 import '../jobs/job_history_screen.dart';
 import '../jobs/rails_zone.dart';
 import 'right_panel_drawer.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// The iPad/tablet "project selected" canvas: a persistent SPECS zone and RAILS
 /// zone under one shared surface, with the desktop's right sidebar reborn as a
@@ -138,7 +139,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
         icon: Icon(Icons.add_circle_outline, color: context.colors.primary),
         onPressed: () {
           if (demoGuard(context, ref)) return;
-          Navigator.of(context).push(MaterialPageRoute(
+          Navigator.of(context).push(AppPageRoute(
             builder: (_) => AddSpecFlow(projectId: _pid, projectName: widget.projectName),
           ));
         },
@@ -165,7 +166,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
         tooltip: context.tr('Execution history'),
         icon: Icon(Icons.history, color: context.colors.textMuted),
         onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => JobHistoryScreen(projectId: _pid)),
+          AppPageRoute(builder: (_) => JobHistoryScreen(projectId: _pid)),
         ),
       ),
       child: RefreshIndicator(

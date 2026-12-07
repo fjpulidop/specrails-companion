@@ -10,6 +10,7 @@ import '../analytics/analytics_tab.dart';
 import '../jobs/job_history_screen.dart';
 import 'project_settings_screen.dart';
 import '../code/code_explorer_screen.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// The swipe-in right panel — the companion's faithful echo of the desktop
 /// ProjectRightSidebar, mounted as a [Scaffold.endDrawer] (free right→left
@@ -170,7 +171,7 @@ class RightPanelDrawer extends ConsumerWidget {
 
   void _push(BuildContext context, Widget screen) {
     Scaffold.of(context).closeEndDrawer();
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    Navigator.of(context).push(AppPageRoute(builder: (_) => screen));
   }
 
 }

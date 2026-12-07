@@ -7,6 +7,7 @@ import '../../data/mission_providers.dart';
 import '../../widgets/common.dart';
 import '../deliveries/decision_flow.dart';
 import '../deliveries/deliveries_screen.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// Everything "Today" reads from Desktop's MCP surface, fetched together.
 class TodayData {
@@ -90,7 +91,7 @@ class TodayCard extends ConsumerWidget {
       key: const ValueKey('today-card'),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TodayScreen())),
+        onTap: () => Navigator.of(context).push(AppPageRoute(builder: (_) => const TodayScreen())),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -165,7 +166,7 @@ class _Lane extends StatelessWidget {
           title: Text('${r['title'] ?? r['ref'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text([r['project'], r['label'] ?? context.tr(liveStatusLabel(r['status']))].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
           onTap: '${r['ref'] ?? ''}'.startsWith('delivery:')
-              ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeliveryScreen(deliveryRef: '${r['ref']}')))
+              ? () => Navigator.of(context).push(AppPageRoute(builder: (_) => DeliveryScreen(deliveryRef: '${r['ref']}')))
               : null,
         ),
     ]);

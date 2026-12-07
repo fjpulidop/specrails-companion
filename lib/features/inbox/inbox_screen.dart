@@ -14,6 +14,7 @@ import '../../data/providers.dart';
 import '../../widgets/common.dart';
 import 'inbox_format.dart';
 import 'inbox_sheets.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// The decision surface: everything across projects that waits for the person,
 /// grouped by project, newest first, with the one safe action each row offers.
@@ -218,7 +219,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   onSnooze: (until, label) => _snooze(item, until, label),
                   onReview: item.kind == InboxKind.review && canReview
                       ? () async {
-                          await Navigator.of(context).push(MaterialPageRoute(
+                          await Navigator.of(context).push(AppPageRoute(
                             builder: (_) => DeliveryScreen(deliveryRef: item.deliveryId, projectId: item.projectId),
                           ));
                           _refresh();

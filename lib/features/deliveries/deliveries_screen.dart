@@ -11,6 +11,7 @@ import '../../data/delivery_models.dart';
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import 'decision_flow.dart';
+import '../../widgets/swipe_back_route.dart';
 
 const _tool = 'specrails_deliveries';
 
@@ -88,7 +89,7 @@ class _DeliveriesScreenState extends ConsumerState<DeliveriesScreen> {
               item: item,
               attempt: attempt,
               onTap: () async {
-                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeliveryScreen(deliveryRef: item.ref, projectId: widget.projectId)));
+                await Navigator.of(context).push(AppPageRoute(builder: (_) => DeliveryScreen(deliveryRef: item.ref, projectId: widget.projectId)));
                 _load();
               },
             ),

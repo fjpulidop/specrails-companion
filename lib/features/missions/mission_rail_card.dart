@@ -10,6 +10,7 @@ import '../../data/mission_models.dart';
 import '../jobs/job_detail_screen.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
+import '../../widgets/swipe_back_route.dart';
 
 class RailRequestFailure implements Exception {
   final int status;
@@ -219,7 +220,7 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
             child: OutlinedButton.icon(
               onPressed: widget.enabled
                   ? () => Navigator.of(context).push(
-                      MaterialPageRoute(
+                      AppPageRoute(
                         builder: (_) => JobDetailScreen(
                           projectId: widget.projectId,
                           jobId: _visibleRuns[i],

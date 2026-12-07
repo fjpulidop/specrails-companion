@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../widgets/common.dart';
 import 'add_spec_flow.dart';
 import 'specs_zone.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// Phone SPECS surface: the reusable [SpecsZone] under a Scaffold with the
 /// "Add spec" FAB. The tablet shell embeds [SpecsZone] directly (FAB lives in
@@ -21,7 +22,7 @@ class BoardScreen extends ConsumerWidget {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
           if (demoGuard(context, ref)) return;
-          Navigator.of(context).push(MaterialPageRoute(
+          Navigator.of(context).push(AppPageRoute(
             builder: (_) => AddSpecFlow(projectId: projectId, projectName: projectName),
           ));
         },

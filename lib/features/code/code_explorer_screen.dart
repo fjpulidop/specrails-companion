@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../data/mcp_client.dart';
 import '../../data/providers.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// A `/v1` read the explorer still makes (capabilities, the repositories).
 Future<Map<String, dynamic>> codeRequest(WidgetRef ref, String path) async {
@@ -411,7 +412,7 @@ class _CodeExplorerScreenState extends ConsumerState<CodeExplorerScreen> {
                         } else {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(
+                            AppPageRoute(
                               builder: (_) => CodeFileScreen(
                                 projectId: widget.projectId,
                                 repository: _repository!,

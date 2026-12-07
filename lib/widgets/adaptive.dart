@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/device.dart';
 import '../core/theme.dart';
+import 'swipe_back_route.dart';
 
 /// The app's chrome in each system's own terms: on Apple devices (native or
 /// the web app on them) the iOS navigation bar, tab bar and grouped lists; on
@@ -458,12 +459,10 @@ class AppListTile extends StatelessWidget {
   }
 }
 
-/// Pushes a screen with the system's transition: on iOS the edge-swipe back
-/// stays live.
+/// Pushes a screen with the system's transition; a swipe right from
+/// anywhere on it goes back ([AppPageRoute]).
 Future<T?> pushScreen<T>(BuildContext context, WidgetBuilder builder, {bool root = false}) =>
-    Navigator.of(context, rootNavigator: root).push<T>(
-      isApple(context) ? CupertinoPageRoute<T>(builder: builder) : MaterialPageRoute<T>(builder: builder),
-    );
+    Navigator.of(context, rootNavigator: root).push<T>(AppPageRoute<T>(builder: builder));
 
 
 /// Springs a tab icon when its tab becomes the current one.

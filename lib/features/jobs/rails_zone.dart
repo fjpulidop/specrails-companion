@@ -10,6 +10,7 @@ import '../../data/providers.dart';
 import '../../widgets/common.dart';
 import '../board/spec_detail_screen.dart';
 import 'job_detail_screen.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// Wraps a rail tile so it can become a drop target (tablet drag layer). Given
 /// the rail index, the rail map, and the built tile; returns the wrapped widget.
@@ -252,7 +253,7 @@ class _RailDetailSheet extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(8),
                         onTap: ticketById[id] == null
                             ? null
-                            : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SpecDetailScreen(projectId: projectId, ticket: ticketById[id]!))),
+                            : () => Navigator.of(context).push(AppPageRoute(builder: (_) => SpecDetailScreen(projectId: projectId, ticket: ticketById[id]!))),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Row(children: [
@@ -287,7 +288,7 @@ class _RailDetailSheet extends ConsumerWidget {
                     child: FilledButton.icon(
                       icon: const Icon(Icons.article_outlined),
                       onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => JobDetailScreen(projectId: projectId, jobId: jobId)),
+                        AppPageRoute(builder: (_) => JobDetailScreen(projectId: projectId, jobId: jobId)),
                       ),
                       label: const AppText('View running job log'),
                     ),

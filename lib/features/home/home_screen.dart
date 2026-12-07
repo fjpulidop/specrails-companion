@@ -21,6 +21,7 @@ import '../../widgets/install_hint.dart';
 import '../inbox/inbox_screen.dart';
 import '../project/project_shell.dart';
 import '../settings/settings_screen.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// Landing screen: a cross-project glance (running jobs + today's spend per
 /// project). Tap a project to enter it.
@@ -60,7 +61,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (project == null || !mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
     ref.read(activeProjectProvider.notifier).set(project.id);
-    Navigator.push(context, MaterialPageRoute(builder: (_) => ProjectShell(projectId: project.id, projectName: project.name)));
+    Navigator.push(context, AppPageRoute(builder: (_) => ProjectShell(projectId: project.id, projectName: project.name)));
   }
 
   /// A tapped inbox notification lands on the Inbox with that row revealed.

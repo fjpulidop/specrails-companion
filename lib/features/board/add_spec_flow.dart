@@ -10,6 +10,7 @@ import '../../data/providers.dart';
 import '../deliveries/decision_flow.dart';
 import '../explore/explore_chat_screen.dart';
 import 'spec_minigames.dart';
+import '../../widgets/swipe_back_route.dart';
 
 enum SpecMode { quick, explore, raw }
 
@@ -202,7 +203,7 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
   }
 
   void _startExplore() {
-    Navigator.of(context).pushReplacement(MaterialPageRoute(
+    Navigator.of(context).pushReplacement(AppPageRoute(
       builder: (_) => ExploreChatScreen(
         projectId: widget.projectId,
         projectName: widget.projectName,
