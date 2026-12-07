@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/breakpoints.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/connection_manager.dart';
@@ -34,7 +35,10 @@ enum _Kind { compose, mission, project, inbox, all }
 class _View {
   final _Kind kind;
   final String? projectId, projectName, missionId;
-  const _View(this.kind, {this.projectId, this.projectName, this.missionId});
+
+  /// A project's section: 0 Missions, 1 Board, 2 Analytics.
+  final int section;
+  const _View(this.kind, {this.projectId, this.projectName, this.missionId, this.section = 0});
 }
 
 /// A mission in the menu's Recents.
@@ -166,7 +170,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
     final v = _view;
     switch (v.kind) {
       case _Kind.mission:
-        return ProjectLive(
+        final chat = ProjectLive(
           key: ValueKey('live-${v.projectId}'),
           projectId: v.projectId!,
           child: MissionsScreen(
@@ -179,11 +183,22 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
             leading: menu,
           ),
         );
+        if (Breakpoints.isTablet(context)) return chat;
+        // A mission belongs to its project: the project's places stay one tap
+        // away under the composer (Missions leads back to the project's list).
+        return Scaffold(
+          body: chat,
+          bottomNavigationBar: ProjectSectionsBar(
+            selected: 0,
+            onSelect: (i) => _show(_View(_Kind.project, projectId: v.projectId, projectName: v.projectName, section: i)),
+          ),
+        );
       case _Kind.project:
         return ProjectShell(
-          key: ValueKey('project-${v.projectId}'),
+          key: ValueKey('project-${v.projectId}-${v.section}'),
           projectId: v.projectId!,
           projectName: v.projectName!,
+          initialSection: v.section,
           leading: menu,
           onOpenMission: (id) => _openMission(v.projectId!, v.projectName!, id),
         );

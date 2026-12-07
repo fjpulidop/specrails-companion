@@ -11,8 +11,10 @@ the brand only through the graphite palette and the N-a1 mark.
   one thin navigation bar and one composer. Nothing permanent sits between
   them; status that must stay visible is a single line.
 - **One navigation.** A side menu (round button top-left, or a swipe from the
-  left edge) is the only way between places. It pushes the chat aside; it
-  never stacks a second bar or tab bar on top of a screen.
+  left edge) moves between places: projects, recents, Inbox. Inside a project,
+  its three places (Missions · Board · Analytics) are the bottom tab bar on
+  phones — on the project and under the composer of each of its chats — so
+  they are one tap away without a second bar on top.
 - **Decisions sit where they are asked.** A card's buttons are on the card;
   reply options appear once, under the newest reply; nothing is repeated in a
   panel.
@@ -25,8 +27,9 @@ the brand only through the graphite palette and the N-a1 mark.
 
 - `CompanionShell` (`lib/features/shell/`): main area + side menu. Main views:
   new mission (mark, question, composer), a mission chat, a project
-  (Missions · Board · Analytics as a segmented control under the title),
-  Inbox, all missions. Wide screens (≥ 900) keep the menu beside the main area.
+  (Missions · Board · Analytics in the bottom tab bar on phones, a rail on
+  tablets), Inbox, all missions. A project's missions list has a floating
+  "New mission" pill bottom right, where the thumb is. Wide screens (≥ 900) keep the menu beside the main area.
 - Menu: title + link status + search; **Projects** (collapsible), **Recents**
   (missions, a blue dot while working, "See all"), **More** (Inbox). Settings
   (round, bottom-left) and New mission (filled, bottom-right) float at its foot.
@@ -72,6 +75,11 @@ the brand only through the graphite palette and the N-a1 mark.
 - Reduce Motion: no slides, springs or scaling; everything simply appears.
 
 ## Web specifics
+
+`viewport-fit=cover` makes the browser report the safe-area insets;
+`WebSafeArea` (`lib/core/device.dart`) hands them to Flutter, whose web engine
+does not, so an installed web app keeps its composer and bars clear of the
+home indicator and the status bar.
 
 `web/index.html` makes the browser behave like an app: no page bounce or
 pull-to-refresh, no pinch or double-tap zoom, no tap highlight or long-press

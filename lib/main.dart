@@ -103,6 +103,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
       theme: buildAppTheme(brightness: Brightness.light, platform: appPlatform),
       darkTheme: buildAppTheme(platform: appPlatform),
       themeMode: ref.watch(themeModeProvider),
+      builder: (context, child) => WebSafeArea(child: child!),
       // Splash (desktop loading animation) → Welcome (Pairing | Demo) / Home.
       home: const SplashGate(),
     );

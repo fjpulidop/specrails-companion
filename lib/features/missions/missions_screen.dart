@@ -805,11 +805,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   Widget _list() {
     final apple = isApple(context);
     final c = context.colors;
-    return RefreshIndicator.adaptive(
+    final list = RefreshIndicator.adaptive(
       onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 24),
+        // Room under the last row for the floating New mission button.
+        padding: const EdgeInsets.only(bottom: 96),
         children: [
           if (_forwardMission != null && _missions.any((m) => m.id == _forwardMission))
             Align(
@@ -820,20 +821,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                 icon: Icon(apple ? CupertinoIcons.chevron_forward : Icons.arrow_forward),
               ),
             ),
-          AppListSection(
-            footer: _repositories.isEmpty
-                ? context.tr('Talk to your missions. Desktop handles the work.')
-                : context.trf('{n} repositories · one shared backlog', {'n': _repositories.length}),
-            children: [
-              AppListTile(
-                key: const ValueKey('new-mission'),
-                navigates: false,
-                leading: Icon(apple ? CupertinoIcons.square_pencil : Icons.edit_square, color: _canControl ? c.primary : c.textMuted),
-                title: AppText('New mission', style: TextStyle(color: _canControl ? c.primary : c.textMuted, fontWeight: FontWeight.w600)),
-                onTap: _canControl ? _newMission : null,
-              ),
-            ],
-          ),
           if (_missions.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(32, 24, 32, 0),
@@ -873,8 +860,31 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   ),
               ],
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
+            child: Text(
+              _repositories.isEmpty
+                  ? context.tr('Talk to your missions. Desktop handles the work.')
+                  : _repositories.length == 1
+                  ? context.tr('One repository')
+                  : context.trf('{n} repositories · one shared backlog', {'n': _repositories.length}),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: c.textMuted),
+            ),
+          ),
         ],
       ),
+    );
+    // New mission sits where the thumb is, as a floating button (bottom right).
+    return Stack(
+      children: [
+        Positioned.fill(child: list),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: NewMissionButton(enabled: _canControl, onPressed: _newMission),
+        ),
+      ],
     );
   }
 
@@ -2318,6 +2328,65 @@ class _DayLine extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(10)),
           child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted)),
+        ),
+      ),
+    );
+  }
+}
+
+/// The floating "New mission" button of a project's missions list: a pill
+/// with the compose icon, in the primary colour, sinking under the finger.
+class NewMissionButton extends StatelessWidget {
+  final bool enabled;
+  final VoidCallback onPressed;
+  const NewMissionButton({super.key, required this.enabled, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    final icon = Icon(apple ? CupertinoIcons.plus : Icons.add, size: 20);
+    if (!apple) {
+      return FloatingActionButton.extended(
+        key: const ValueKey('new-mission'),
+        heroTag: null,
+        onPressed: enabled ? onPressed : null,
+        backgroundColor: enabled ? c.primary : c.surfaceAlt,
+        foregroundColor: enabled ? c.onPrimary : c.textMuted,
+        icon: icon,
+        label: AppText('New mission'),
+      );
+    }
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: Pressable(
+        key: const ValueKey('new-mission'),
+        onTap: enabled
+            ? () {
+                HapticFeedback.lightImpact();
+                onPressed();
+              }
+            : null,
+        child: Container(
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: enabled ? c.primary : c.surfaceAlt,
+            borderRadius: BorderRadius.circular(25),
+            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 16, offset: Offset(0, 6))],
+          ),
+          child: IconTheme.merge(
+            data: IconThemeData(color: enabled ? c.onPrimary : c.textMuted),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                icon,
+                const SizedBox(width: 6),
+                AppText('New mission', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: enabled ? c.onPrimary : c.textMuted)),
+              ],
+            ),
+          ),
         ),
       ),
     );

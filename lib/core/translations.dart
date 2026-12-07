@@ -1,6 +1,7 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "One repository": "One repository",
     "Review and merge on Desktop.": "Review and merge on Desktop.",
     "After this turn": "After this turn",
     "Add to current work": "Add to current work",
@@ -684,6 +685,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "One repository": "Un repositorio",
     "Review and merge on Desktop.": "Revisa e integra en Desktop.",
     "After this turn": "Tras este turno",
     "Add to current work": "Añadir al trabajo actual",
@@ -1367,6 +1369,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "One repository": "Un dépôt",
     "Review and merge on Desktop.": "Relisez et intégrez dans Desktop.",
     "After this turn": "Après ce tour",
     "Add to current work": "Ajouter au travail en cours",
@@ -2050,6 +2053,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "One repository": "Ein Repository",
     "Review and merge on Desktop.": "In Desktop prüfen und zusammenführen.",
     "After this turn": "Nach diesem Zug",
     "Add to current work": "Zur laufenden Arbeit hinzufügen",
@@ -2734,6 +2738,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "One repository": "Um repositório",
     "Review and merge on Desktop.": "Revise e integre no Desktop.",
     "After this turn": "Após este turno",
     "Add to current work": "Adicionar ao trabalho atual",
@@ -3416,6 +3421,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "One repository": "Un repository",
     "Review and merge on Desktop.": "Rivedi e integra su Desktop.",
     "After this turn": "Dopo questo turno",
     "Add to current work": "Aggiungi al lavoro in corso",
@@ -4099,6 +4105,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "One repository": "一个仓库",
     "Review and merge on Desktop.": "在 Desktop 上审核并合并。",
     "After this turn": "本轮之后",
     "Add to current work": "加入当前工作",
@@ -4768,6 +4775,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "One repository": "1 つのリポジトリ",
     "Review and merge on Desktop.": "Desktop でレビューして統合します。",
     "After this turn": "このターンの後",
     "Add to current work": "現在の作業に追加",

@@ -115,7 +115,7 @@ void main() {
 
   group('phone ProjectShell', () {
     testWidgets(
-      'shows its sections as one segmented control under the title and keeps the options drawer trigger',
+      'shows its sections in the bottom tab bar, New mission floating, and keeps the options drawer trigger',
       (tester) async {
         await _setSize(tester, const Size(390, 844)); // iPhone logical
         await tester.pumpWidget(
@@ -125,22 +125,19 @@ void main() {
         await tester
             .pump(); // postFrameCallback (tab init / WS wiring no-op in demo)
 
-        // One navigation: no second bottom bar, the project's views in the title bar.
-        expect(find.byType(NavigationBar), findsNothing);
         expect(find.byKey(const ValueKey('project-sections')), findsOneWidget);
         expect(find.byIcon(Icons.menu_open), findsOneWidget);
-        // Missions is primary; Board retains the earlier Specs/Rails workspace.
-        expect(find.text('New mission'), findsOneWidget);
-        await tester.tap(find.text('Board'));
+        expect(find.byKey(const ValueKey('new-mission')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('section-board')));
         await tester.pump();
-        expect(find.byType(SegmentedButton<int>), findsNWidgets(2));
+        expect(find.byType(SegmentedButton<int>), findsOneWidget); // Specs | Rails
         expect(find.text('SPECS'), findsOneWidget);
         await tester.tap(find.text('Rails'));
         await tester.pump();
         expect(find.text('RAILS'), findsOneWidget);
-        await tester.tap(find.text('Missions'));
+        await tester.tap(find.byKey(const ValueKey('section-missions')));
         await tester.pump();
-        expect(find.text('New mission'), findsOneWidget);
+        expect(find.byKey(const ValueKey('new-mission')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

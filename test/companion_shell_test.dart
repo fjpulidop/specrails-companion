@@ -48,7 +48,15 @@ void main() {
       // The chat owns the screen: its title bar, the conversation, the composer.
       expect(find.byKey(const ValueKey('mission-conversation')), findsOneWidget);
       expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
-      expect(find.byType(NavigationBar), findsNothing, reason: 'no second navigation');
+      // The project's places sit under the composer; Board opens the project there.
+      expect(find.byKey(const ValueKey('project-sections')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('section-board')));
+      await _wait(tester);
+      expect(find.text('SPECS'), findsOneWidget);
+      expect(find.byKey(const ValueKey('mission-composer')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('section-missions')));
+      await _wait(tester);
+      expect(find.byKey(const ValueKey('new-mission')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

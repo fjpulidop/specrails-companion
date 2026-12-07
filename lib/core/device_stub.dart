@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show TargetPlatform;
+import 'package:flutter/painting.dart' show EdgeInsets;
 
 /// Native builds know their platform already.
 TargetPlatform? browserPlatformImpl() => null;
@@ -10,3 +11,7 @@ void openUrl(String url) {}
 
 /// Native apps reach the camera through the OS, not a browser.
 bool browserCameraAllowedImpl() => true;
+
+/// Native apps get their safe area from the OS.
+EdgeInsets browserSafeAreaImpl() => EdgeInsets.zero;
+void onBrowserResizeImpl(void Function() onChange) {}

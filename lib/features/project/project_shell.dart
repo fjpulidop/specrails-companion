@@ -30,6 +30,9 @@ class ProjectShell extends ConsumerStatefulWidget {
   /// Hosted by the app shell: its menu button, and where a chosen mission opens.
   final Widget? leading;
   final ValueChanged<String>? onOpenMission;
+
+  /// The section it opens on (0 Missions, 1 Board, 2 Analytics).
+  final int initialSection;
   const ProjectShell({
     super.key,
     required this.projectId,
@@ -37,6 +40,7 @@ class ProjectShell extends ConsumerStatefulWidget {
     this.initialMissionId,
     this.leading,
     this.onOpenMission,
+    this.initialSection = 0,
   });
 
   @override
@@ -56,7 +60,7 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
     super.initState();
     // Missions is the primary workspace; legacy tab indices stay stable.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(projectTabProvider.notifier).set(3);
+      if (mounted) ref.read(projectTabProvider.notifier).set(projectSectionTabs[widget.initialSection.clamp(0, 2)]);
     });
   }
 
@@ -69,7 +73,7 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         ? 2
         : 1;
     void navigate(int value) =>
-        ref.read(projectTabProvider.notifier).set(const [3, 0, 2][value]);
+        ref.read(projectTabProvider.notifier).set(projectSectionTabs[value]);
     final tablet = Breakpoints.isTablet(context);
     final workspace = IndexedStack(
       index: selected,
@@ -117,45 +121,6 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         title: Text(widget.projectName),
         previousTitle: context.tr('Projects'),
         leading: widget.leading,
-        // Phones: the project's three views as one segmented control under the
-        // title (a single navigation, no second tab bar).
-        bottom: tablet
-            ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(44),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: isApple(context)
-                        ? CupertinoSlidingSegmentedControl<int>(
-                            key: const ValueKey('project-sections'),
-                            groupValue: selected,
-                            onValueChanged: (v) {
-                              if (v == null) return;
-                              HapticFeedback.selectionClick();
-                              navigate(v);
-                            },
-                            children: {
-                              0: AppText('Missions', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-                              1: AppText('Board', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-                              2: AppText('Analytics', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-                            },
-                          )
-                        : SegmentedButton<int>(
-                            key: const ValueKey('project-sections'),
-                            showSelectedIcon: false,
-                            segments: [
-                              ButtonSegment(value: 0, label: AppText('Missions')),
-                              ButtonSegment(value: 1, label: AppText('Board')),
-                              ButtonSegment(value: 2, label: AppText('Analytics')),
-                            ],
-                            selected: {selected},
-                            onSelectionChanged: (v) => navigate(v.first),
-                          ),
-                  ),
-                ),
-              ),
         actions: [
           const LinkPill(),
           Builder(
@@ -172,6 +137,9 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         projectName: widget.projectName,
         isTablet: tablet,
       ),
+      // Phones: the project's three places as the bottom tab bar, under the
+      // composer of a chat as in the system's own apps; tablets keep a rail.
+      bottomNavigationBar: tablet ? null : ProjectSectionsBar(selected: selected, onSelect: navigate),
       body: Row(
         children: [
           if (tablet)
@@ -199,5 +167,49 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         ],
       ),
     ));
+  }
+}
+
+/// [projectTabProvider]'s value for each section: Missions, Board, Analytics.
+const projectSectionTabs = [3, 0, 2];
+
+/// The project's three places — Missions, Board, Analytics — as the bottom
+/// tab bar of a phone, shown on the project and on its missions' chats.
+class ProjectSectionsBar extends StatelessWidget {
+  final int selected;
+  final ValueChanged<int> onSelect;
+  const ProjectSectionsBar({super.key, required this.selected, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final apple = isApple(context);
+    return AppTabBar(
+      key: const ValueKey('project-sections'),
+      index: selected,
+      onSelect: (i) {
+        if (i != selected) HapticFeedback.selectionClick();
+        onSelect(i);
+      },
+      tabs: [
+        AppTab(
+          key: const ValueKey('section-missions'),
+          icon: apple ? CupertinoIcons.chat_bubble_2 : Icons.forum_outlined,
+          activeIcon: apple ? CupertinoIcons.chat_bubble_2_fill : Icons.forum,
+          label: context.tr('Missions'),
+        ),
+        AppTab(
+          key: const ValueKey('section-board'),
+          icon: apple ? CupertinoIcons.square_grid_2x2 : Icons.view_kanban_outlined,
+          activeIcon: apple ? CupertinoIcons.square_grid_2x2_fill : Icons.view_kanban,
+          label: context.tr('Board'),
+        ),
+        AppTab(
+          key: const ValueKey('section-analytics'),
+          icon: apple ? CupertinoIcons.chart_bar : Icons.insights_outlined,
+          activeIcon: apple ? CupertinoIcons.chart_bar_fill : Icons.insights,
+          label: context.tr('Analytics'),
+        ),
+      ],
+    );
   }
 }
