@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'mission_attachments.dart';
 import 'mission_images.dart';
@@ -1136,6 +1137,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     text: message.text,
                     label: context.tr(message.mode == 'steer' ? 'Pending steering' : 'Queued for the next turn'),
                     onTap: _canControl ? () => _queuedActions(message) : null,
+                    // A double tap steers it in now: the quickest way to the agent.
+                    onDoubleTap: _canControl && message.mode != 'steer' ? () => _steerNow(message) : null,
                   ),
                 ),
                 if (_inline case final failed?)
@@ -1558,6 +1561,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     );
   }
 
+  /// Moves a queued message into the agent's current work (Steer now).
+  Future<void> _steerNow(PendingMissionMessage message) async {
+    final cid = _selected;
+    if (cid == null) return;
+    HapticFeedback.mediumImpact();
+    await _act((r) => r.steer(widget.projectId, cid, message.id));
+  }
+
   /// A queued message's choices, as the platform's action sheet.
   Future<void> _queuedActions(PendingMissionMessage message) async {
     HapticFeedback.selectionClick();
@@ -1599,7 +1610,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       case 'edit':
         await _edit(message);
       case 'steer':
-        await _act((r) => r.steer(widget.projectId, cid, message.id));
+        await _steerNow(message);
       case 'remove':
         await _act((r) => r.remove(widget.projectId, cid, message.id));
     }
@@ -2557,8 +2568,8 @@ class _SystemLine extends StatelessWidget {
 /// dimmed, with a clock and what will happen to it.
 class _QueuedBubble extends StatelessWidget {
   final String text, label;
-  final VoidCallback? onTap;
-  const _QueuedBubble({super.key, required this.text, required this.label, this.onTap});
+  final VoidCallback? onTap, onDoubleTap;
+  const _QueuedBubble({super.key, required this.text, required this.label, this.onTap, this.onDoubleTap});
 
   @override
   Widget build(BuildContext context) {
@@ -2571,8 +2582,12 @@ class _QueuedBubble extends StatelessWidget {
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: width < 700 ? width * .84 : 620),
-            child: GestureDetector(
+            child: Semantics(
+              onTapHint: onTap == null ? null : context.tr('Edit, steer or remove'),
+              customSemanticsActions: onDoubleTap == null ? null : {CustomSemanticsAction(label: context.tr('Steer now')): onDoubleTap!},
+              child: GestureDetector(
               onTap: onTap,
+              onDoubleTap: onDoubleTap,
               child: Container(
                 padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
                 decoration: BoxDecoration(
@@ -2586,6 +2601,7 @@ class _QueuedBubble extends StatelessWidget {
                 ),
                 child: Text(text, style: TextStyle(fontSize: isApple(context) ? 17 : 16, color: c.textMuted, letterSpacing: isApple(context) ? -0.4 : 0)),
               ),
+            ),
             ),
           ),
           Padding(

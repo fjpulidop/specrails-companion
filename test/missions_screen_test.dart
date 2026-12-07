@@ -294,6 +294,21 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('a double tap on a queued message steers it in now', (tester) async {
+    await size(tester, const Size(1280, 900));
+    final repository = _Repository();
+    await tester.pumpWidget(app(repository));
+    await settle(tester);
+    await tester.tap(find.text('Mission A'));
+    await settle(tester);
+    final bubble = find.descendant(of: find.byKey(const ValueKey('queued-q')), matching: find.byType(Text)).first;
+    await tester.tap(bubble);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(bubble);
+    await settle(tester);
+    expect(repository.steered, 'q');
+    expect(find.text('Steer now'), findsNothing); // no action sheet: it went straight in
+  });
   testWidgets(
     'queue edit conflict preserves the revision as a draft, then steer/remove use queue ID',
     (tester) async {
@@ -306,6 +321,8 @@ void main() {
       // A queued message is the person's own bubble; a tap offers its actions.
       final queued = find.byKey(const ValueKey('queued-q'));
       await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
+      // A single tap waits out the double-tap window (a double tap steers).
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
       await settle(tester);
@@ -330,11 +347,15 @@ void main() {
         findsOneWidget,
       );
       await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
+      // A single tap waits out the double-tap window (a double tap steers).
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Steer now'));
       await settle(tester);
       expect(repository.steered, 'q');
       await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
+      // A single tap waits out the double-tap window (a double tap steers).
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove queued message'));
       await settle(tester);

@@ -1,6 +1,7 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Edit, steer or remove": "Edit, steer or remove",
     "The conversation is filling the model's memory; answers may lose detail as it fills.": "The conversation is filling the model's memory; answers may lose detail as it fills.",
     "What do you want to know about this?": "What do you want to know about this?",
     "Context": "Context",
@@ -769,6 +770,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Edit, steer or remove": "Editar, guiar o quitar",
     "The conversation is filling the model's memory; answers may lose detail as it fills.": "La conversación está llenando la memoria del modelo; las respuestas pueden perder detalle a medida que se llena.",
     "What do you want to know about this?": "¿Qué quieres saber sobre esto?",
     "Context": "Contexto",
@@ -1537,6 +1539,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Edit, steer or remove": "Modifier, orienter ou retirer",
     "The conversation is filling the model's memory; answers may lose detail as it fills.": "La conversation remplit la mémoire du modèle ; les réponses peuvent perdre en détail à mesure qu’elle se remplit.",
     "What do you want to know about this?": "Que voulez-vous savoir à ce sujet ?",
     "Context": "Contexte",
@@ -2305,6 +2308,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Edit, steer or remove": "Bearbeiten, lenken oder entfernen",
     "The conversation is filling the model's memory; answers may lose detail as it fills.": "Das Gespräch füllt das Gedächtnis des Modells; die Antworten können dabei an Detail verlieren.",
     "What do you want to know about this?": "Was möchtest du dazu wissen?",
     "Context": "Kontext",
@@ -3074,6 +3078,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Edit, steer or remove": "Editar, guiar ou remover",
     "The conversation is filling the model's memory; answers may lose detail as it fills.": "A conversa está enchendo a memória do modelo; as respostas podem perder detalhes à medida que ela enche.",
     "What do you want to know about this?": "O que você quer saber sobre isto?",
     "Context": "Contexto",
@@ -3841,6 +3846,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Edit, steer or remove": "Modifica, guida o rimuovi",
     "The conversation is filling the model's memory; answers may lose detail as it fills.": "La conversazione sta riempiendo la memoria del modello; le risposte possono perdere dettaglio man mano che si riempie.",
     "What do you want to know about this?": "Cosa vuoi sapere su questo?",
     "Context": "Contesto",
@@ -4609,6 +4615,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Edit, steer or remove": "编辑、引导或移除",
     "The conversation is filling the model's memory; answers may lose detail as it fills.": "对话正在占满模型的记忆；随着占满，回答可能会丢失细节。",
     "What do you want to know about this?": "关于这段你想了解什么？",
     "Context": "上下文",
@@ -5363,6 +5370,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Edit, steer or remove": "編集・ガイド・削除",
     "The conversation is filling the model's memory; answers may lose detail as it fills.": "会話がモデルの記憶を埋めつつあります。埋まるにつれて回答の細部が失われることがあります。",
     "What do you want to know about this?": "これについて何を知りたいですか？",
     "Context": "コンテキスト",
