@@ -856,10 +856,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   AppNavBar _navBar() {
     final snapshot = _snapshot;
+    // What the agent is doing shows once, in the conversation (the live line
+    // above the composer); the bar keeps the mission's place and engine.
     final status = snapshot == null
         ? null
-        : snapshot.running
-        ? (_tool == null ? context.tr('Working…') : _activity(_tool!))
         : _intentPaused
         // A paused Intent stays said where the eye goes first, not only on a button.
         ? '${context.tr('Intent paused')} · ${widget.projectName}'
@@ -869,7 +869,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       floating: true,
       title: Text(snapshot?.mission.title ?? context.tr('Mission')),
       subtitle: status == null ? null : (_isDemo ? '${context.tr('Demo')} · $status' : status),
-      subtitleColor: snapshot?.running == true ? context.colors.info : null,
       previousTitle: widget.projectName,
       leading: widget.leading,
       onTitleTap: snapshot == null ? null : _showInfo,
