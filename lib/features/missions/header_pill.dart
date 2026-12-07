@@ -20,7 +20,10 @@ import 'context_ring.dart';
 class MissionHeaderPill extends ConsumerStatefulWidget {
   final ContextUsage? usage;
   final VoidCallback? context, more;
-  const MissionHeaderPill({super.key, required this.usage, required this.context, required this.more});
+
+  /// The agent is at work: the green halo breathes.
+  final bool working;
+  const MissionHeaderPill({super.key, required this.usage, required this.context, required this.more, this.working = false});
   @override
   ConsumerState<MissionHeaderPill> createState() => _HeaderPillState();
 }
@@ -130,6 +133,7 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
                 alignment: Alignment.centerRight,
                 child: LinkHalo(
                   state: link,
+                  working: widget.working,
                   child: SizedBox(
                     width: w,
                     height: h,

@@ -61,6 +61,39 @@ void main() {
     });
   }
 
+  testWidgets('a swipe from the left edge goes back to the screen seen before, not the flow\'s parent', (tester) async {
+    await _phone(tester);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    Future<void> back() async {
+      await tester.dragFrom(const Offset(4, 420), const Offset(160, 0));
+      await _wait(tester);
+    }
+
+    // New mission → a mission (from the menu) → its project's Board.
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await _wait(tester);
+    await tester.tap(find.text('Checkout across web and API').first);
+    await _wait(tester);
+    await tester.tap(find.byKey(const ValueKey('section-board')));
+    await _wait(tester);
+    expect(find.text('SPECS'), findsOneWidget);
+
+    await back(); // the mission the person came from (not the project's list)
+    expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+    await back(); // the new-mission screen before it
+    expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
+    final x = tester.getTopLeft(find.byKey(const ValueKey('compose-field'))).dx;
+    // Nothing before: a swipe from the edge opens the menu, as anywhere else.
+    await tester.dragFrom(const Offset(4, 420), const Offset(300, 0));
+    await _wait(tester);
+    expect(tester.getTopLeft(find.byKey(const ValueKey('compose-field'))).dx, greaterThan(x + 100));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a swipe from the left opens the menu and a swipe back closes it', (tester) async {
     await _phone(tester);
     await tester.pumpWidget(ProviderScope(

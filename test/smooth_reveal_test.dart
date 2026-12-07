@@ -61,4 +61,20 @@ void main() {
     await show(null);
     expect(find.bySemanticsLabel('Offline'), findsNothing);
   });
+
+  testWidgets('a live halo breathes while the agent works, and rests when it stops', (tester) async {
+    Future<void> show(bool working) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: Center(child: LinkHalo(state: LinkState.online, working: working, child: const SizedBox(width: 90, height: 44)))),
+        ));
+    await show(false);
+    await tester.pumpAndSettle();
+    expect(tester.hasRunningAnimations, isFalse);
+    await show(true);
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(tester.hasRunningAnimations, isTrue);
+    expect(find.bySemanticsLabel('Live · the agent is working'), findsOneWidget);
+    await show(false);
+    await tester.pumpAndSettle();
+    expect(tester.hasRunningAnimations, isFalse);
+  });
 }

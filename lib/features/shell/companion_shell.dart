@@ -28,6 +28,7 @@ import '../missions/model_picker.dart';
 import '../project/project_live.dart';
 import '../project/project_shell.dart';
 import '../settings/settings_screen.dart';
+import '../../widgets/edge_navigation.dart';
 
 /// What the main area shows. One at a time: the app has a single navigation,
 /// the side menu, and everything else opens in the main area.
@@ -40,6 +41,13 @@ class _View {
   /// A project's section: 0 Missions, 1 Board, 2 Analytics.
   final int section;
   const _View(this.kind, {this.projectId, this.projectName, this.missionId, this.section = 0});
+
+  @override
+  bool operator ==(Object other) =>
+      other is _View && other.kind == kind && other.projectId == projectId && other.missionId == missionId && other.section == section;
+
+  @override
+  int get hashCode => Object.hash(kind, projectId, missionId, section);
 }
 
 /// A mission in the menu's Recents.
@@ -125,10 +133,42 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
     }
   }
 
+  /// The screens the person saw, oldest first: Back (a swipe from the left
+  /// edge, Android's back) returns to the one they were on before, whatever
+  /// the flow — not to a screen's parent.
+  final _history = <_View>[];
+  bool _goingBack = false;
+
   void _show(_View view) {
-    setState(() => _view = view);
+    if (view != _view) {
+      _history.add(_view);
+      if (_history.length > 40) _history.removeAt(0);
+    }
+    setState(() {
+      _goingBack = false;
+      _view = view;
+    });
     _closeMenu();
   }
+
+  /// A drag that started in the left edge strip belongs to Back.
+  bool _edgeOwned = false;
+
+  /// To the screen seen before; with none, the menu opens instead.
+  void _back() {
+    if (_history.isEmpty) {
+      _openMenu();
+      return;
+    }
+    HapticFeedback.selectionClick();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _goingBack = true;
+      _view = _history.removeLast();
+    });
+    _closeMenu();
+  }
+
 
   /// The Inbox, optionally scrolled to the item the person tapped.
   void _openInbox([String? focus]) {
@@ -166,6 +206,40 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
     );
   }
 
+  /// The main area. Going back, the screen seen before slides in from the
+  /// left (as iOS's back); other moves stay instant.
+  Widget _stage({required bool wide}) {
+    final reduce = MediaQuery.of(context).disableAnimations;
+    // A swipe from the left edge goes back. The edge strip sits over the
+    // screen, so it wins over a board's or a chart's own horizontal drags.
+    return EdgeNavigation(
+      onBack: _history.isEmpty || _menuOpen ? null : _back,
+      child: AnimatedSwitcher(
+      duration: _goingBack && !reduce ? const Duration(milliseconds: 280) : Duration.zero,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeOutCubic,
+      layoutBuilder: (current, previous) => Stack(children: [...previous, ?current]),
+      transitionBuilder: (child, animation) {
+        final incoming = child.key == _stageKey(_view);
+        if (!_goingBack) return child;
+        return incoming
+            ? SlideTransition(
+                position: Tween(begin: const Offset(-.28, 0), end: Offset.zero).animate(animation),
+                child: FadeTransition(opacity: animation, child: child),
+              )
+            : SlideTransition(
+                position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(animation),
+                child: child,
+              );
+      },
+      child: KeyedSubtree(key: _stageKey(_view), child: _main(wide: wide)),
+      ),
+    );
+  }
+
+  /// One screen per place: a project's sections share it (they switch in place).
+  Key _stageKey(_View v) => ValueKey('${v.kind.name}|${v.projectId}|${v.missionId}');
+
   Widget _main({required bool wide}) {
     final menu = _menuButton(wide: wide);
     final v = _view;
@@ -199,10 +273,14 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
         );
       case _Kind.project:
         return ProjectShell(
-          key: ValueKey('project-${v.projectId}-${v.section}'),
+          key: ValueKey('project-${v.projectId}'),
           projectId: v.projectId!,
           projectName: v.projectName!,
           initialSection: v.section,
+          // A section the person moves to is a screen they saw: Back returns to it.
+          onSection: (i) {
+            if (i != _view.section) _show(_View(_Kind.project, projectId: v.projectId, projectName: v.projectName, section: i));
+          },
           leading: menu,
           onOpenMission: (id) => _openMission(v.projectId!, v.projectName!, id),
         );
@@ -270,16 +348,21 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
         children: [
           SizedBox(width: 320, child: _panel(wide: true)),
           VerticalDivider(width: 0.5, thickness: 0.5, color: context.colors.border),
-          Expanded(child: _main(wide: true)),
+          Expanded(child: _stage(wide: true)),
         ],
       );
     }
     final menuWidth = size.width * _menuFraction;
     final c = context.colors;
     return PopScope(
-      canPop: !_menuOpen,
+      canPop: !_menuOpen && _history.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _menuOpen) _closeMenu();
+        if (didPop) return;
+        if (_menuOpen) {
+          _closeMenu();
+        } else {
+          _back();
+        }
       },
       child: ColoredBox(
         color: c.backgroundDeep,
@@ -289,10 +372,25 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
           // The menu follows the finger from the first move, and a flick
           // decides by its direction (as UIKit's interactive transitions).
           dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragStart: (_) => _menu.stop(),
-          onHorizontalDragUpdate: (d) => _menu.value = (_menu.value + d.delta.dx / menuWidth).clamp(0.0, 1.0),
-          onHorizontalDragCancel: () => _animate(_menu.value > .5 ? 1 : 0),
+          onHorizontalDragStart: (d) {
+            // A drag from the left edge is Back (the edge strip's); it never
+            // also moves the menu.
+            _edgeOwned = !_menuOpen && _history.isNotEmpty && d.globalPosition.dx < 28;
+            if (!_edgeOwned) _menu.stop();
+          },
+          onHorizontalDragUpdate: (d) {
+            if (_edgeOwned) return;
+            _menu.value = (_menu.value + d.delta.dx / menuWidth).clamp(0.0, 1.0);
+          },
+          onHorizontalDragCancel: () {
+            if (_edgeOwned) return;
+            _animate(_menu.value > .5 ? 1 : 0);
+          },
           onHorizontalDragEnd: (d) {
+            if (_edgeOwned) {
+              _edgeOwned = false;
+              return;
+            }
             final v = d.primaryVelocity ?? 0;
             final open = v.abs() > 200 ? v > 0 : _menu.value > .5;
             if (open && !_menuOpen) HapticFeedback.selectionClick();
@@ -335,7 +433,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
                     ),
                   );
                 },
-                child: RepaintBoundary(child: _main(wide: false)),
+                child: RepaintBoundary(child: _stage(wide: false)),
               ),
             ],
           ),

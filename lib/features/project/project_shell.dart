@@ -31,8 +31,12 @@ class ProjectShell extends ConsumerStatefulWidget {
   final Widget? leading;
   final ValueChanged<String>? onOpenMission;
 
-  /// The section it opens on (0 Missions, 1 Board, 2 Analytics).
+  /// The section it opens on (0 Missions, 1 Board, 2 Analytics); a new value
+  /// moves it there (Back to a section seen before).
   final int initialSection;
+
+  /// The person moved to another section (the app's Back history records it).
+  final ValueChanged<int>? onSection;
   const ProjectShell({
     super.key,
     required this.projectId,
@@ -41,6 +45,7 @@ class ProjectShell extends ConsumerStatefulWidget {
     this.leading,
     this.onOpenMission,
     this.initialSection = 0,
+    this.onSection,
   });
 
   @override
@@ -65,6 +70,16 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
   }
 
   @override
+  void didUpdateWidget(covariant ProjectShell old) {
+    super.didUpdateWidget(old);
+    if (old.initialSection != widget.initialSection) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(projectTabProvider.notifier).set(projectSectionTabs[widget.initialSection.clamp(0, 2)]);
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tab = ref.watch(projectTabProvider).clamp(0, 3);
     final selected = tab == 3
@@ -72,8 +87,10 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         : tab == 2
         ? 2
         : 1;
-    void navigate(int value) =>
-        ref.read(projectTabProvider.notifier).set(projectSectionTabs[value]);
+    void navigate(int value) {
+      ref.read(projectTabProvider.notifier).set(projectSectionTabs[value]);
+      widget.onSection?.call(value);
+    }
     final tablet = Breakpoints.isTablet(context);
     final workspace = IndexedStack(
       index: selected,

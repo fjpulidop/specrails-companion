@@ -329,8 +329,12 @@ String formatUsd(BuildContext context, num value) =>
 /// pulse out from the edge, so the eye catches it. [state] null: no halo.
 class LinkHalo extends StatefulWidget {
   final LinkState? state;
+
+  /// The agent is at work: a live halo breathes (its light swells and fades),
+  /// so the pill reads as busy, not just connected.
+  final bool working;
   final Widget child;
-  const LinkHalo({super.key, required this.state, required this.child});
+  const LinkHalo({super.key, required this.state, this.working = false, required this.child});
   @override
   State<LinkHalo> createState() => _LinkHaloState();
 }
@@ -338,6 +342,7 @@ class LinkHalo extends StatefulWidget {
 class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
   late final AnimationController _spin;
   late final AnimationController _pulse;
+  late final AnimationController _breathe;
 
   bool get _busy => widget.state == LinkState.connecting || widget.state == LinkState.reconnecting;
 
@@ -346,6 +351,7 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
     super.initState();
     _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
     _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+    _breathe = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
     _sync();
   }
 
@@ -353,6 +359,18 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
   void didUpdateWidget(covariant LinkHalo old) {
     super.didUpdateWidget(old);
     if (old.state != widget.state) _sync();
+    if (old.working != widget.working) _syncBreath();
+  }
+
+  bool get _breathing => widget.working && widget.state == LinkState.online;
+
+  void _syncBreath() {
+    if (_breathing) {
+      if (!_breathe.isAnimating) _breathe.repeat(reverse: true);
+    } else {
+      _breathe.stop();
+      _breathe.value = 0;
+    }
   }
 
   void _sync() {
@@ -363,12 +381,14 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
     }
     // On arrival too: the status dot of the screen before grows into the halo.
     if (widget.state != null) _pulse.forward(from: 0);
+    _syncBreath();
   }
 
   @override
   void dispose() {
     _spin.dispose();
     _pulse.dispose();
+    _breathe.dispose();
     super.dispose();
   }
 
@@ -383,7 +403,7 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
       LinkState.offline || LinkState.revoked => c.danger,
     };
     final label = switch (state) {
-      LinkState.online => 'Live',
+      LinkState.online => widget.working ? 'Live · the agent is working' : 'Live',
       LinkState.connecting => 'Connecting',
       LinkState.reconnecting => 'Reconnecting',
       LinkState.offline => 'Offline',
@@ -396,13 +416,14 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
         message: context.tr(label),
         triggerMode: TooltipTriggerMode.manual,
         child: AnimatedBuilder(
-          animation: Listenable.merge([_spin, _pulse]),
+          animation: Listenable.merge([_spin, _pulse, _breathe]),
           child: widget.child,
           builder: (context, child) => CustomPaint(
             foregroundPainter: _HaloPainter(
               color: color,
               spin: _busy && !reduce ? _spin.value : null,
               pulse: reduce ? 0 : _pulse.value,
+              breath: _breathing && !reduce ? Curves.easeInOut.transform(_breathe.value) : null,
             ),
             child: child,
           ),
@@ -418,7 +439,10 @@ class _HaloPainter extends CustomPainter {
   /// 0…1 while connecting (where the running light is); null when steady.
   final double? spin;
   final double pulse;
-  _HaloPainter({required this.color, required this.spin, required this.pulse});
+
+  /// 0…1 while the agent works (how swollen the light is); null when still.
+  final double? breath;
+  _HaloPainter({required this.color, required this.spin, required this.pulse, this.breath});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -430,7 +454,12 @@ class _HaloPainter extends CustomPainter {
       ..color = color.withValues(alpha: alpha)
       ..shader = shader
       ..maskFilter = blur > 0 ? MaskFilter.blur(BlurStyle.normal, blur) : null;
-    if (spin == null) {
+    if (spin == null && breath != null) {
+      // Working: the light swells out and fades back, like a breath.
+      final b = breath!;
+      canvas.drawRRect(shape, stroke(4 + 6 * b, alpha: .25 + .4 * b, blur: 3 + 6 * b));
+      canvas.drawRRect(shape, stroke(1.5 + .5 * b));
+    } else if (spin == null) {
       canvas.drawRRect(shape, stroke(4, alpha: .35, blur: 3)); // glow
       canvas.drawRRect(shape, stroke(1.5));
     } else {
@@ -451,5 +480,5 @@ class _HaloPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_HaloPainter old) => old.color != color || old.spin != spin || old.pulse != pulse;
+  bool shouldRepaint(_HaloPainter old) => old.color != color || old.spin != spin || old.pulse != pulse || old.breath != breath;
 }

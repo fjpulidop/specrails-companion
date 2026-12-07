@@ -812,7 +812,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               builder: (context, size) {
                 final wide = size.maxWidth >= 900;
                 return EdgeNavigation(
-                  onBack: !wide && _selected != null
+                  // As a page of the app shell, Back is the shell's history.
+                  onBack: !wide && _selected != null && !widget.asPage
                       ? () => _select(null)
                       : null,
                   onForward:
@@ -879,6 +880,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               ? null
               : () => showContextSheet(context, usage: usage),
           usage: usage,
+          working: snapshot?.running ?? false,
           more: _canOrganize && _selected != null ? () => _organize(_selected!, snapshot?.mission.title ?? '') : null,
         ),
       ],
