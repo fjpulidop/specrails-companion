@@ -120,7 +120,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       },
     };
     return CallbackShortcuts(bindings: keys, child: Focus(autofocus: true, child: Scaffold(
-      appBar: AppNavBar(
+      appBar: AppNavBar(floating: true, 
         title: shown == 0 && !demo && (ref.watch(pairedDesktopsProvider).value?.length ?? 0) > 1
             // Several Desktops paired: the title switches between them.
             ? InkWell(

@@ -305,7 +305,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
       // The status bar tap scrolls the log back to the top, as on iOS.
       controller: _scroll,
       child: Scaffold(
-        appBar: AppNavBar(
+        appBar: AppNavBar(floating: true, 
           title: Text(_title(job)),
           subtitle: subtitle,
           subtitleColor: job == null ? null : _statusColor(context, job.status),

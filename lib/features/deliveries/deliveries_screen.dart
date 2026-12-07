@@ -345,7 +345,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
     final c = context.colors;
     final tone = detail == null ? null : switch (detail.variant) { 'success' => c.success, 'failed' => c.danger, 'partial' => c.warning, _ => c.info };
     return Scaffold(
-      appBar: AppNavBar(
+      appBar: AppNavBar(floating: true, 
         title: Text(detail?.title ?? context.tr('Delivery')),
         subtitle: detail?.label,
         subtitleColor: tone,
@@ -529,7 +529,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
               setState(() => _openPath = f.path);
             } else {
               pushScreen(context, (_) => Scaffold(
-                appBar: AppNavBar(title: Text(f.path.split('/').last), subtitle: f.path),
+                appBar: AppNavBar(floating: true, title: Text(f.path.split('/').last), subtitle: f.path),
                 body: FileDiffView(deliveryRef: widget.deliveryRef, projectId: widget.projectId, path: f.path),
               ));
             }

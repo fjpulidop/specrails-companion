@@ -112,7 +112,7 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppNavBar(title: AppText('Project settings'), subtitle: widget.projectName),
+      appBar: AppNavBar(floating: true, title: AppText('Project settings'), subtitle: widget.projectName),
       body: _loading
           ? const Center(child: CircularProgressIndicator.adaptive())
           : _error != null && _sections.isEmpty
@@ -332,7 +332,7 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
     final result = await pushScreen<String>(
       context,
       (ctx) => Scaffold(
-        appBar: AppNavBar(
+        appBar: AppNavBar(floating: true, 
           title: Text(title),
           actions: [
             TextButton(key: const ValueKey('ps-text-save'), onPressed: () => Navigator.pop(ctx, controller.text), child: AppText('Save')),

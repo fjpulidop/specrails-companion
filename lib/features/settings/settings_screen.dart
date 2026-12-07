@@ -25,7 +25,7 @@ class SettingsScreen extends ConsumerWidget {
       trailing: Text(v, style: TextStyle(color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()])),
     );
     return Scaffold(
-      appBar: AppNavBar(title: AppText('Settings')),
+      appBar: AppNavBar(floating: true, title: AppText('Settings')),
       body: ReadableWidth(child: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [

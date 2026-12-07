@@ -461,12 +461,12 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
         );
       case _Kind.inbox:
         return Scaffold(
-          appBar: AppNavBar(title: AppText('Inbox'), leading: menu, actions: const [LinkPill()]),
+          appBar: AppNavBar(floating: true, title: AppText('Inbox'), leading: menu, actions: const [LinkPill()]),
           body: const InboxScreen(),
         );
       case _Kind.all:
         return Scaffold(
-          appBar: AppNavBar(title: AppText('Missions'), leading: menu, actions: const [LinkPill()]),
+          appBar: AppNavBar(floating: true, title: AppText('Missions'), leading: menu, actions: const [LinkPill()]),
           body: const AllMissionsScreen(),
         );
       case _Kind.compose:
