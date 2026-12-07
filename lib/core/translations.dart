@@ -1,6 +1,8 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Yesterday": "Yesterday",
+    "Latest message": "Latest message",
     "Desktop can't start the agent's session right now. Restarting Specrails Desktop usually fixes it.": "Desktop can't start the agent's session right now. Restarting Specrails Desktop usually fixes it.",
     "Can't reach Desktop. Check it is open and on the same network, then try again.": "Can't reach Desktop. Check it is open and on the same network, then try again.",
     "Desktop took too long to answer. Try again.": "Desktop took too long to answer. Try again.",
@@ -676,6 +678,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Yesterday": "Ayer",
+    "Latest message": "Último mensaje",
     "Desktop can't start the agent's session right now. Restarting Specrails Desktop usually fixes it.": "Desktop no puede abrir la sesión del agente ahora mismo. Reiniciar Specrails Desktop suele arreglarlo.",
     "Can't reach Desktop. Check it is open and on the same network, then try again.": "No se llega a Desktop. Comprueba que esté abierto y en la misma red, y vuelve a intentarlo.",
     "Desktop took too long to answer. Try again.": "Desktop tardó demasiado en responder. Inténtalo otra vez.",
@@ -1351,6 +1355,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Yesterday": "Hier",
+    "Latest message": "Dernier message",
     "Desktop can't start the agent's session right now. Restarting Specrails Desktop usually fixes it.": "Desktop ne peut pas ouvrir la session de l’agent pour le moment. Redémarrer Specrails Desktop règle généralement le problème.",
     "Can't reach Desktop. Check it is open and on the same network, then try again.": "Impossible de joindre Desktop. Vérifiez qu’il est ouvert et sur le même réseau, puis réessayez.",
     "Desktop took too long to answer. Try again.": "Desktop a mis trop de temps à répondre. Réessayez.",
@@ -2026,6 +2032,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Yesterday": "Gestern",
+    "Latest message": "Neueste Nachricht",
     "Desktop can't start the agent's session right now. Restarting Specrails Desktop usually fixes it.": "Desktop kann die Sitzung des Agenten gerade nicht öffnen. Ein Neustart von Specrails Desktop behebt das meist.",
     "Can't reach Desktop. Check it is open and on the same network, then try again.": "Desktop ist nicht erreichbar. Prüfe, ob es geöffnet und im selben Netzwerk ist, und versuche es erneut.",
     "Desktop took too long to answer. Try again.": "Desktop hat zu lange gebraucht. Versuche es erneut.",
@@ -2702,6 +2710,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Yesterday": "Ontem",
+    "Latest message": "Última mensagem",
     "Desktop can't start the agent's session right now. Restarting Specrails Desktop usually fixes it.": "O Desktop não consegue abrir a sessão do agente agora. Reiniciar o Specrails Desktop costuma resolver.",
     "Can't reach Desktop. Check it is open and on the same network, then try again.": "Não é possível chegar ao Desktop. Confirme que está aberto e na mesma rede e tente de novo.",
     "Desktop took too long to answer. Try again.": "O Desktop demorou demasiado a responder. Tente de novo.",
@@ -3376,6 +3386,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Yesterday": "Ieri",
+    "Latest message": "Ultimo messaggio",
     "Desktop can't start the agent's session right now. Restarting Specrails Desktop usually fixes it.": "Desktop non riesce ad aprire la sessione dell’agente in questo momento. Di solito basta riavviare Specrails Desktop.",
     "Can't reach Desktop. Check it is open and on the same network, then try again.": "Desktop non è raggiungibile. Controlla che sia aperto e sulla stessa rete, poi riprova.",
     "Desktop took too long to answer. Try again.": "Desktop ha impiegato troppo a rispondere. Riprova.",
@@ -4051,6 +4063,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Yesterday": "昨天",
+    "Latest message": "最新消息",
     "Desktop can't start the agent's session right now. Restarting Specrails Desktop usually fixes it.": "Desktop 暂时无法启动代理会话。重启 Specrails Desktop 通常可以解决。",
     "Can't reach Desktop. Check it is open and on the same network, then try again.": "无法连接 Desktop。请确认它已打开并在同一网络中，然后重试。",
     "Desktop took too long to answer. Try again.": "Desktop 响应超时。请重试。",
@@ -4712,6 +4726,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Yesterday": "昨日",
+    "Latest message": "最新のメッセージ",
     "Desktop can't start the agent's session right now. Restarting Specrails Desktop usually fixes it.": "Desktop が今はエージェントのセッションを開始できません。Specrails Desktop を再起動すると通常は直ります。",
     "Can't reach Desktop. Check it is open and on the same network, then try again.": "Desktop に接続できません。起動していて同じネットワークにあるか確認し、もう一度お試しください。",
     "Desktop took too long to answer. Try again.": "Desktop の応答に時間がかかりすぎました。もう一度お試しください。",

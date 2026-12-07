@@ -179,10 +179,13 @@ void main() {
       await tester.tap(find.byTooltip('Queue message'));
       await tester.pumpAndSettle();
       expect(controller.position.extentAfter, lessThan(2));
-      await tester.drag(list, const Offset(0, 350));
+      expect(find.byKey(const ValueKey('jump-to-latest')), findsOneWidget);
+      await tester.drag(list, const Offset(0, 600));
       await tester.pumpAndSettle();
       final offset = controller.offset;
       expect(controller.position.extentAfter, greaterThan(80));
+      // Far from the latest message, the jump-down button is live.
+      expect(tester.widget<IgnorePointer>(find.ancestor(of: find.byKey(const ValueKey('jump-to-latest')), matching: find.byType(IgnorePointer)).first).ignoring, isFalse);
       await tester.enterText(find.byType(TextField).first, 'Draft');
       await settle(tester);
       expect(controller.offset, closeTo(offset, 1));
@@ -604,5 +607,13 @@ void main() {
     expect(find.text('Ready for review'), findsOneWidget);
     expect(find.textContaining('on_review'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+  test('Desktop timestamps read as local time', () {
+    final utc = parseDesktopTime('2026-12-06 22:43:22');
+    expect(utc, isNotNull);
+    expect(utc!.toUtc(), DateTime.utc(2026, 12, 6, 22, 43, 22));
+    expect(parseDesktopTime('2026-12-06T22:43:22.000Z')!.toUtc(), DateTime.utc(2026, 12, 6, 22, 43, 22));
+    expect(parseDesktopTime(null), isNull);
+    expect(parseDesktopTime('not a date'), isNull);
   });
 }

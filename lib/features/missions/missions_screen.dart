@@ -6,6 +6,7 @@ import 'mission_actions.dart';
 import 'pending_cards.dart';
 import '../deliveries/decision_flow.dart';
 import '../../data/mcp_client.dart';
+import '../../data/demo_mcp_client.dart';
 import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
 import 'mission_rail_card.dart';
@@ -103,6 +104,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   /// Messages already on screen: only ones arriving after the mission opened
   /// slide in, so opening a long mission does not replay its history.
   final _appeared = <String>{};
+
+  /// Scrolled up, away from the latest message: the jump-down button shows.
+  bool _showJump = false;
   bool _seededAppear = false;
 
   /// Live reply text received as `agent_stream` deltas since the last snapshot
@@ -652,7 +656,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           _notice(
             'Disconnected · showing the last received state. Controls resume after reconnect.',
           ),
-        if (_capabilities?.reason != null) _notice(_capabilities!.reason!),
+        if (_capabilities?.reason != null && !(widget.asPage && _isDemo)) _notice(_capabilities!.reason!),
         if (_capabilities?.missions != true)
           Expanded(
             child: Center(
@@ -741,11 +745,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         ? null
         : snapshot.running
         ? (_tool == null ? context.tr('Working…') : context.trf('Using {tool}…', {'tool': _tool}))
-        : '${providerLabel(snapshot.mission.provider)} · ${snapshot.mission.model ?? context.tr('Default model')}';
+        : '${widget.projectName} · ${modelChipLabel(context, ModelChoice(snapshot.mission.provider, model: snapshot.mission.model))}';
     return Scaffold(
       appBar: AppNavBar(
         title: Text(snapshot?.mission.title ?? context.tr('Mission')),
-        subtitle: status,
+        subtitle: status == null ? null : (_isDemo ? '${context.tr('Demo')} · $status' : status),
         subtitleColor: snapshot?.running == true ? context.colors.info : null,
         previousTitle: widget.projectName,
         leading: widget.leading,
@@ -946,12 +950,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         // instead of cards in the chat; it opens them in a sheet.
         if (running.isNotEmpty) _ActivityBar(processes: running, onTap: _showProcesses),
         Expanded(
-          child: NotificationListener<ScrollNotification>(
+          child: Stack(children: [Positioned.fill(child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
               if (notification is ScrollUpdateNotification &&
                   notification.dragDetails != null) {
                 _followLatest = notification.metrics.extentAfter < 80;
               }
+              // Far from the latest message: offer the way back down.
+              final far = notification.metrics.extentAfter > 400;
+              if (far != _showJump) setState(() => _showJump = far);
               return false;
             },
             child: ListView(
@@ -964,7 +971,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                     'Showing recent conversation excerpts. Open Desktop for the complete history.',
                     style: TextStyle(color: context.colors.textMuted),
                   ),
-                ...snapshot.messages.map(_message),
+                ..._messagesWithDays(snapshot.messages),
                 if (snapshot.running || _liveDelta.isNotEmpty)
                   _bubble(
                     snapshot.streamingText.isEmpty && _liveDelta.isEmpty
@@ -1006,7 +1013,45 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   ),
               ],
             ),
+          )),
+          // Back to the latest message, as in any chat.
+          Positioned(
+            right: 14,
+            bottom: 12,
+            child: IgnorePointer(
+              ignoring: !_showJump,
+              child: AnimatedScale(
+                scale: _showJump ? 1 : .6,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutBack,
+                child: AnimatedOpacity(
+                  opacity: _showJump ? 1 : 0,
+                  duration: const Duration(milliseconds: 160),
+                  child: _RoundIconButton(
+                    key: const ValueKey('jump-to-latest'),
+                    tooltip: context.tr('Latest message'),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      _scrollToLatest(force: true);
+                      setState(() => _showJump = false);
+                    },
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: context.colors.surfaceAlt,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: context.colors.border, width: 0.5),
+                        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 3))],
+                      ),
+                      child: Icon(isApple(context) ? CupertinoIcons.chevron_down : Icons.keyboard_arrow_down, size: 20, color: context.colors.textPrimary),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
+          ]),
         ),
         if (_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)
           PendingCardsPanel(
@@ -1206,6 +1251,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       ),
     ),
   );
+
+  /// The demo's own notice: in a chat it is the header's "Demo ·" instead.
+  bool get _isDemo => _capabilities?.reason == DemoMcpClient.demoNotice;
 
   bool get _canChangeModel => _canControl && (_capabilities?.canMcp('specrails_missions', 'update') ?? false);
 
@@ -1422,10 +1470,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             load: _imageLoader(_repo!, _selected!),
           ),
         ..._detachedCards(message),
+        if (message.role != 'user' && message.at != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 8, bottom: 10),
+            child: Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+          ),
         if (message.role == 'user')
           Padding(
             padding: const EdgeInsets.only(right: 8, bottom: 12),
-            child: Tooltip(
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (message.at != null) ...[
+                Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+                const SizedBox(width: 4),
+              ],
+              Tooltip(
               message:
                   message.status == 'interrupted' ||
                       message.status == 'cancelled'
@@ -1447,9 +1505,32 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                     : context.colors.textMuted,
               ),
             ),
+            ]),
           ),
       ],
     );
+  }
+
+  /// "22:43" in the person's locale.
+  String _clock(DateTime at) => MaterialLocalizations.of(context).formatTimeOfDay(
+    TimeOfDay.fromDateTime(at),
+    alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat,
+  );
+
+  /// The conversation with a day line wherever the date changes ("Today",
+  /// "Yesterday", a date), as in any messaging app.
+  List<Widget> _messagesWithDays(List<MissionMessage> messages) {
+    final out = <Widget>[];
+    DateTime? last;
+    for (final m in messages) {
+      final at = m.at;
+      if (at != null && (last == null || !DateUtils.isSameDay(last, at))) {
+        out.add(_DayLine(key: ValueKey('day-${at.year}-${at.month}-${at.day}'), day: at));
+        last = at;
+      }
+      out.add(_message(m));
+    }
+    return out;
   }
 
   Widget _bubble(
@@ -2208,6 +2289,35 @@ class _ErrorLine extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// A centred day line in the conversation: "Today", "Yesterday" or the date.
+class _DayLine extends StatelessWidget {
+  final DateTime day;
+  const _DayLine({super.key, required this.day});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final now = DateTime.now();
+    final l = MaterialLocalizations.of(context);
+    final label = DateUtils.isSameDay(day, now)
+        ? context.tr('Today')
+        : DateUtils.isSameDay(day, now.subtract(const Duration(days: 1)))
+        ? context.tr('Yesterday')
+        : l.formatMediumDate(day);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(10)),
+          child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted)),
         ),
       ),
     );

@@ -106,6 +106,9 @@ class MissionMessage {
   final Map<String, dynamic>? card;
   final List<Map<String, dynamic>> intents;
   final List<MissionAttachment> attachments;
+
+  /// When it was written (local time); null when Desktop did not say.
+  final DateTime? at;
   const MissionMessage({
     required this.id,
     required this.role,
@@ -115,6 +118,7 @@ class MissionMessage {
     this.card,
     this.intents = const [],
     this.attachments = const [],
+    this.at,
   });
   factory MissionMessage.fromJson(Map<String, dynamic> json) => MissionMessage(
     id: '${json['id'] ?? ''}',
@@ -124,6 +128,7 @@ class MissionMessage {
     status: json['delivery_status']?.toString(),
     intents: missionRows(json['intents']),
     attachments: missionRows(json['attachments']).map(MissionAttachment.fromJson).where((a) => a.id.isNotEmpty).toList(),
+    at: parseDesktopTime(json['created_at']),
     card: json['card'] is Map
         ? Map<String, dynamic>.from(json['card'] as Map)
         : null,
@@ -236,3 +241,13 @@ List<String> _httpUrls(Object? value) => [
           (Uri.tryParse(item)?.host.isNotEmpty ?? false))
         item,
 ];
+
+
+/// Desktop's timestamps: SQLite "YYYY-MM-DD HH:MM:SS" in UTC, or ISO-8601.
+/// Returned in local time; null when absent or unreadable.
+DateTime? parseDesktopTime(Object? raw) {
+  if (raw is! String || raw.isEmpty) return null;
+  var text = raw.trim();
+  if (RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}').hasMatch(text)) text = '${text.replaceFirst(' ', 'T')}Z';
+  return DateTime.tryParse(text)?.toLocal();
+}
