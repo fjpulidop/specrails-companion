@@ -1102,16 +1102,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                             groupValue: _mode,
                             onValueChanged: (v) => _canControl && v != null ? setState(() => _mode = v) : null,
                             children: {
-                              'queue': Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: AppText('Queue next turn', style: const TextStyle(fontSize: 13))),
-                              'steer': Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: AppText('Steer current work', style: const TextStyle(fontSize: 13))),
+                              'queue': Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: AppText('After this turn', style: const TextStyle(fontSize: 13))),
+                              'steer': Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: AppText('Add to current work', style: const TextStyle(fontSize: 13))),
                             },
                           )
                         : SegmentedButton<String>(
                             key: const ValueKey('follow-up-mode'),
                             showSelectedIcon: false,
                             segments: [
-                              ButtonSegment(value: 'queue', label: AppText('Queue next turn')),
-                              ButtonSegment(value: 'steer', label: AppText('Steer current work')),
+                              ButtonSegment(value: 'queue', label: AppText('After this turn')),
+                              ButtonSegment(value: 'steer', label: AppText('Add to current work')),
                             ],
                             selected: {_mode},
                             onSelectionChanged: _canControl ? (v) => setState(() => _mode = v.first) : null,

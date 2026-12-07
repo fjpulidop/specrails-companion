@@ -198,7 +198,7 @@ class MissionCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
@@ -210,12 +210,12 @@ class MissionCard extends StatelessWidget {
               child: Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(9),
+                    padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
                       color: c.surface,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Icon(icon, size: 20, color: tone),
+                    child: Icon(icon, size: 18, color: tone),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -414,7 +414,7 @@ class MissionCard extends StatelessWidget {
                       ] else if (kind == 'delivery') ...[
                         const SizedBox(height: 14),
                         AppText(
-                          'Delivery state reported by Desktop. Review and integration remain on Desktop.',
+                          'Review and merge on Desktop.',
                           style: TextStyle(
                             fontSize: 12,
                             height: 1.4,

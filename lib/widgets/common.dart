@@ -43,12 +43,28 @@ class StatusPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: AppText(
-        status,
+        statusLabel(status),
         style: TextStyle(color: c, fontSize: 11, fontWeight: FontWeight.w600),
       ),
     );
   }
 }
+
+/// A run or spec state in words ("In progress", not "in_progress"); an
+/// unknown state keeps Desktop's word, with underscores as spaces.
+String statusLabel(String status) => switch (status) {
+  'todo' || 'to_do' || 'open' => 'To Do',
+  'in_progress' || 'in-progress' => 'In progress',
+  'done' || 'completed' || 'closed' => 'Done',
+  'running' => 'Running',
+  'queued' || 'pending' => 'Queued',
+  'failed' || 'error' => 'Failed',
+  'canceled' || 'cancelled' => 'Cancelled',
+  'blocked' => 'Blocked',
+  'review' || 'in_review' || 'on_review' => 'In review',
+  'paused' => 'Paused',
+  _ => status.replaceAll('_', ' '),
+};
 
 /// «In Flow» chip for a spec a Desktop Flow session is building interactively.
 /// Read-only: renders nothing unless `metadata.flow.state` is active or paused.
