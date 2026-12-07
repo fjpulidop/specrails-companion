@@ -199,7 +199,7 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
       canPop: !busy,
       child: Scaffold(
         appBar: AppBar(
-          leading: busy ? const SizedBox.shrink() : IconButton(tooltip: MaterialLocalizations.of(context).backButtonTooltip, icon: const Icon(Icons.arrow_back), onPressed: _back),
+          leading: busy ? const SizedBox.shrink() : IconButton(tooltip: MaterialLocalizations.of(context).backButtonTooltip, icon: const BackButtonIcon(), onPressed: _back),
           title: AppText(_phase == _Phase.form ? titles[_step]! : 'Creating spec'),
         ),
         body: SafeArea(child: ReadableWidth(child: _body())),

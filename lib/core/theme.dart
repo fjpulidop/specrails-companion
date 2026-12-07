@@ -130,6 +130,10 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.dark, TargetPlatform
           ? TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.4)
           : null,
     ),
+    // Every Material app bar's back button is the iOS chevron on Apple devices.
+    actionIconTheme: apple
+        ? ActionIconThemeData(backButtonIconBuilder: (_) => const Icon(CupertinoIcons.back, size: 26))
+        : null,
     cupertinoOverrideTheme: CupertinoThemeData(
       brightness: brightness,
       primaryColor: c.primary,

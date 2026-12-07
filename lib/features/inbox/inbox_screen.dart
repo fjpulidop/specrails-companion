@@ -2,6 +2,7 @@ import 'inbox_options_sheet.dart';
 import '../../data/mission_providers.dart';
 import '../deliveries/deliveries_screen.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
@@ -368,7 +369,7 @@ class InboxRow extends StatelessWidget {
           PopupMenuButton<int>(
             key: ValueKey('inbox-more-${item.id}'),
             tooltip: context.tr('More actions'),
-            icon: Icon(Icons.more_vert, color: colors.textMuted),
+            icon: Icon(moreIcon(context), color: colors.textMuted),
             onSelected: (v) {
               final now = DateTime.now();
               if (v == 0) {

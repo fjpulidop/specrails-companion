@@ -905,7 +905,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   : IconButton(
                       onPressed: () => _select(null),
                       tooltip: context.tr('All missions'),
-                      icon: const Icon(Icons.arrow_back),
+                      icon: const BackButtonIcon(),
                     ),
               Expanded(
                 child: Column(
@@ -937,7 +937,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   key: const ValueKey('mission-actions'),
                   onPressed: () => _organize(_selected!, snapshot.mission.title),
                   tooltip: context.tr('Mission actions'),
-                  icon: const Icon(Icons.more_vert),
+                  icon: Icon(moreIcon(context)),
                 ),
             ],
           ),

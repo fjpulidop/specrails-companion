@@ -1,6 +1,7 @@
 import '../board/specs_columns_board.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/adaptive.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/breakpoints.dart';
@@ -88,14 +89,11 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
     child: Align(
       alignment: Alignment.centerRight,
-      child: SegmentedButton<bool>(
+      child: AppSegmented<bool>(
         key: const ValueKey('board-layout'),
-        segments: const [
-          ButtonSegment(value: false, label: AppText('Specs and rails'), icon: Icon(Icons.view_column_outlined)),
-          ButtonSegment(value: true, label: AppText('Board'), icon: Icon(Icons.view_week_outlined)),
-        ],
-        selected: {_columns},
-        onSelectionChanged: (s) => setState(() => _columns = s.first),
+        segments: {false: context.tr('Specs and rails'), true: context.tr('Board')},
+        value: _columns,
+        onChanged: (v) => setState(() => _columns = v),
       ),
     ),
   );
@@ -109,13 +107,11 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
         child: SizedBox(
           width: double.infinity,
-          child: SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: AppText('Specs'), icon: Icon(Icons.assignment_outlined)),
-              ButtonSegment(value: 1, label: AppText('Rails'), icon: Icon(Icons.play_circle_outline)),
-            ],
-            selected: {railsSelected ? 1 : 0},
-            onSelectionChanged: (s) => ref.read(projectTabProvider.notifier).set(s.first),
+          child: AppSegmented<int>(
+            key: const ValueKey('board-specs-rails'),
+            segments: {0: context.tr('Specs'), 1: context.tr('Rails')},
+            value: railsSelected ? 1 : 0,
+            onChanged: (v) => ref.read(projectTabProvider.notifier).set(v),
           ),
         ),
       ),

@@ -1,5 +1,6 @@
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
@@ -53,42 +54,31 @@ class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: SegmentedButton<String>(
+          child: AppSegmented<String>(
             key: const ValueKey('analytics-period'),
-            segments: [
-              for (final p in const ['7d', '30d', '90d'])
-                ButtonSegment(value: p, label: Text(context.trf('{days} days', {'days': p.replaceAll('d', '')}))),
-            ],
-            selected: {_period},
-            onSelectionChanged: (s) => setState(() => _period = s.first),
+            segments: {
+              for (final p in const ['7d', '30d', '90d']) p: context.trf('{days} days', {'days': p.replaceAll('d', '')}),
+            },
+            value: _period,
+            onChanged: (v) => setState(() => _period = v),
           ),
         ),
         if (providers.length > 1)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                for (final p in <String?>[null, ...providers])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(
-                        p == null ? context.tr('All') : _engineLabel(p),
-                      ),
-                      selected: _provider == p,
-                      onSelected: (_) => setState(() => _provider = p),
-                    ),
-                  ),
-              ],
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            // "All" is the empty string: segment keys cannot be null.
+            child: AppSegmented<String>(
+              key: const ValueKey('analytics-provider'),
+              segments: {'': context.tr('All'), for (final p in providers) p: _engineLabel(p)},
+              value: _provider ?? '',
+              onChanged: (v) => setState(() => _provider = v.isEmpty ? null : v),
             ),
           ),
         Expanded(
-          child: RefreshIndicator(
+          child: RefreshIndicator.adaptive(
             onRefresh: () async => ref.invalidate(spendingProvider(key)),
             child: spending.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: CircularProgressIndicator.adaptive()),
               error: (e, _) => ListView(
                 children: [
                   const SizedBox(height: 120),

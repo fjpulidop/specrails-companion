@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
@@ -181,20 +182,21 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: SegmentedButton<MissionFilter>(
-          segments: [
-            ButtonSegment(value: MissionFilter.all, label: AppText('All')),
-            ButtonSegment(value: MissionFilter.favorites, label: AppText('Favorites'), icon: const Icon(Icons.star_border, size: 16)),
-            ButtonSegment(value: MissionFilter.archived, label: AppText('Archived')),
-          ],
-          selected: {_filter},
-          onSelectionChanged: (s) {
-            setState(() => _filter = s.first);
+        child: AppSegmented<MissionFilter>(
+          key: const ValueKey('missions-filter'),
+          segments: {
+            MissionFilter.all: context.tr('All'),
+            MissionFilter.favorites: context.tr('Favorites'),
+            MissionFilter.archived: context.tr('Archived'),
+          },
+          value: _filter,
+          onChanged: (v) {
+            setState(() => _filter = v);
             _load();
           },
         ),
       ),
-      Expanded(child: RefreshIndicator(onRefresh: _load, child: Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: list)))),
+      Expanded(child: RefreshIndicator.adaptive(onRefresh: _load, child: Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: list)))),
     ]);
   }
 }

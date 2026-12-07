@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/device.dart';
 import '../core/theme.dart';
@@ -392,3 +393,49 @@ class _PressableState extends State<Pressable> {
     ),
   );
 }
+
+
+/// A choice between a few views or values: iOS's sliding segmented control,
+/// Material's segmented button.
+class AppSegmented<T extends Object> extends StatelessWidget {
+  final Map<T, String> segments;
+  final T value;
+  final ValueChanged<T>? onChanged;
+  const AppSegmented({super.key, required this.segments, required this.value, this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    if (isApple(context)) {
+      return SizedBox(
+        width: double.infinity,
+        child: CupertinoSlidingSegmentedControl<T>(
+          groupValue: value,
+          onValueChanged: (v) {
+            if (v == null || onChanged == null) return;
+            HapticFeedback.selectionClick();
+            onChanged!(v);
+          },
+          children: {
+            for (final e in segments.entries)
+              e.key: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+              ),
+          },
+        ),
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: SegmentedButton<T>(
+        showSelectedIcon: false,
+        segments: [for (final e in segments.entries) ButtonSegment(value: e.key, label: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis))],
+        selected: {value},
+        onSelectionChanged: onChanged == null ? null : (v) => onChanged!(v.first),
+      ),
+    );
+  }
+}
+
+/// The "more" glyph: iOS's ellipsis, Material's vertical dots.
+IconData moreIcon(BuildContext context) => isApple(context) ? CupertinoIcons.ellipsis : Icons.more_vert;
