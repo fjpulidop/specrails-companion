@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme.dart';
 import '../../core/localization.dart';
 import '../../widgets/adaptive.dart';
+import '../../widgets/common.dart';
 import 'mission_protocol.dart';
 import 'mission_cards.dart';
 
@@ -54,7 +55,7 @@ class MissionContent extends StatelessWidget {
 
   /// "Ask aside" in the selection menu: a question about the selected text
   /// that is not added to the mission. Null: not offered.
-  final ValueChanged<String>? onAskAside;
+  final AskAside? onAskAside;
   const MissionContent({
     super.key,
     required this.text,
@@ -65,8 +66,8 @@ class MissionContent extends StatelessWidget {
     this.cardBuilder,
     this.onAskAside,
   });
-  Widget _selectable({required bool enabled, required Widget child}) =>
-      enabled ? SelectableBubble(onAskAside: onAskAside, child: child) : child;
+  Widget _selectable({required bool enabled, required BorderRadius radius, required Widget child}) =>
+      enabled ? SelectableBubble(onAskAside: onAskAside, radius: radius, child: child) : child;
 
   /// A chat bubble: the person's on the right in the primary colour, the
   /// agent's on the left in a grey bubble, each with its speaker-side corner
@@ -82,10 +83,17 @@ class MissionContent extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: width < 700 ? width * .84 : 620),
         // Text selects as anywhere on the platform: a long press picks a
         // word with handles, the magnifier and the system's Copy / Select All.
-        child: _selectable(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: _selectable(
           enabled: !live && body.trim().isNotEmpty,
+          radius: BorderRadius.only(
+            topLeft: round,
+            topRight: round,
+            bottomLeft: user ? round : tucked,
+            bottomRight: user ? tucked : round,
+          ),
           child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 2),
             padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
             decoration: BoxDecoration(
               color: user ? userBubbleColor(context) : c.surfaceAlt,
@@ -97,6 +105,7 @@ class MissionContent extends StatelessWidget {
               ),
             ),
             child: child,
+          ),
           ),
         ),
       ),
@@ -377,10 +386,21 @@ Color userBubbleColor(BuildContext context) {
 
 /// Text that selects as anywhere on the platform (Copy, Select All), plus
 /// "Ask aside" with the selection when the mission offers it.
+/// Where an Ask aside about a message stands: the question is out (the
+/// message's halo breathes), its answer is open (the halo holds), or done.
+enum AskPhase { idle, asking, answered }
+
+/// Asks aside about [quote], moving [phase] along as the question goes out,
+/// the answer opens, and it closes.
+typedef AskAside = Future<void> Function(String quote, ValueNotifier<AskPhase> phase);
+
 class SelectableBubble extends StatefulWidget {
   final Widget child;
-  final ValueChanged<String>? onAskAside;
-  const SelectableBubble({super.key, required this.child, this.onAskAside});
+  final AskAside? onAskAside;
+
+  /// The bubble's corners (its halo follows them).
+  final BorderRadius radius;
+  const SelectableBubble({super.key, required this.child, this.onAskAside, this.radius = const BorderRadius.all(Radius.circular(20))});
   @override
   State<SelectableBubble> createState() => _SelectableBubbleState();
 }
@@ -388,27 +408,55 @@ class SelectableBubble extends StatefulWidget {
 class _SelectableBubbleState extends State<SelectableBubble> {
   String _selected = '';
 
+  /// A question asked aside about this message: a violet halo breathes round
+  /// it while the answer comes, holds while it is open, and fades when closed.
+  final _ask = ValueNotifier(AskPhase.idle);
+
+  @override
+  void dispose() {
+    _ask.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => SelectionArea(
     onSelectionChanged: (content) => _selected = content?.plainText ?? '',
     contextMenuBuilder: (menuContext, region) {
       final ask = widget.onAskAside;
       final text = _selected.trim();
+      final items = [...region.contextMenuButtonItems];
+      if (ask != null && text.isNotEmpty) {
+        // Right after Copy, so it shows on the first page of the menu (on a
+        // phone a third item would sit behind iOS's "›").
+        final copy = items.indexWhere((i) => i.type == ContextMenuButtonType.copy);
+        items.insert(
+          copy + 1,
+          ContextMenuButtonItem(
+            label: context.tr('Ask aside'),
+            onPressed: () {
+              region.hideToolbar();
+              ask(text, _ask).whenComplete(() {
+                if (mounted) _ask.value = AskPhase.idle;
+              });
+            },
+          ),
+        );
+      }
       return AdaptiveTextSelectionToolbar.buttonItems(
         anchors: region.contextMenuAnchors,
-        buttonItems: [
-          ...region.contextMenuButtonItems,
-          if (ask != null && text.isNotEmpty)
-            ContextMenuButtonItem(
-              label: context.tr('Ask aside'),
-              onPressed: () {
-                region.hideToolbar();
-                ask(text);
-              },
-            ),
-        ],
+        buttonItems: items,
       );
     },
-    child: widget.child,
+    child: ValueListenableBuilder<AskPhase>(
+      valueListenable: _ask,
+      child: widget.child,
+      builder: (context, phase, child) => BreathingHalo(
+        color: context.colors.aside,
+        visible: phase != AskPhase.idle,
+        breathing: phase == AskPhase.asking,
+        radius: widget.radius,
+        child: child!,
+      ),
+    ),
   );
 }

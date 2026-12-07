@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/features/missions/mission_content.dart';
+import 'package:specrails_companion/widgets/common.dart';
 
 void main() {
   test('accepts Desktop option fences including incomplete closing fence', () {
@@ -83,19 +85,43 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: MissionContent(text: 'Working…', live: true))));
     expect(find.byType(SelectionArea), findsNothing);
   });
-  testWidgets('the selection menu offers Ask aside with the selected text', (tester) async {
+  testWidgets('Ask aside from a selection: the message breathes a violet halo, holds it, then lets it go', (tester) async {
     String? asked;
+    late ValueNotifier<AskPhase> phase;
+    final answer = Completer<void>(), closed = Completer<void>();
     await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: MissionContent(text: 'Hello there friend', onAskAside: (t) => asked = t)),
+      home: Scaffold(
+        body: MissionContent(
+          text: 'Hello there friend',
+          onAskAside: (quote, p) async {
+            asked = quote;
+            phase = p;
+            p.value = AskPhase.asking;
+            await answer.future;
+            p.value = AskPhase.answered;
+            await closed.future;
+          },
+        ),
+      ),
     ));
     final region = tester.state<SelectableRegionState>(find.byType(SelectableRegion));
     region.selectAll(SelectionChangedCause.toolbar);
     await tester.pumpAndSettle();
-    final labels = region.contextMenuButtonItems.map((i) => i.type).toList();
-    expect(labels, contains(ContextMenuButtonType.copy));
-    expect(find.text('Ask aside'), findsOneWidget);
+    expect(region.contextMenuButtonItems.map((i) => i.type), contains(ContextMenuButtonType.copy));
     await tester.tap(find.text('Ask aside'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(asked, 'Hello there friend');
+    BreathingHalo halo() => tester.widget<BreathingHalo>(find.byType(BreathingHalo));
+    expect((halo().visible, halo().breathing), (true, true)); // the answer is on its way
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.hasRunningAnimations, isTrue);
+    answer.complete();
+    await tester.pump();
+    expect((halo().visible, halo().breathing), (true, false)); // the answer is open
+    closed.complete();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(halo().visible, isFalse); // closed: the halo faded
+    expect(phase.value, AskPhase.idle);
   });
 }

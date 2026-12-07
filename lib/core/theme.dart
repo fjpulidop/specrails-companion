@@ -53,6 +53,9 @@ class AppPalette {
   /// A mission card's accent by kind, so each kind is told at a glance in the
   /// chat: muted hues that hold contrast on graphite and on white. States
   /// (failed, held, integrated) override it where the card shows one.
+  /// Ask aside's light (the halo round a message a question is about).
+  Color get aside => light ? const Color(0xFF6D4FD1) : const Color(0xFFB39DFA);
+
   Color cardAccent(String kind) => switch (kind) {
     'intent-draft' => light ? const Color(0xFF6D4FD1) : const Color(0xFFB39DFA),
     'problem-frame' => light ? const Color(0xFFB03A73) : const Color(0xFFF2A0C4),

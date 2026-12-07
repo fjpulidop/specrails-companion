@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../deliveries/decision_flow.dart';
+import 'mission_content.dart' show AskPhase;
 
 const _tool = 'specrails_missions';
 
@@ -129,7 +130,10 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
 /// "Ask aside": a question about the mission — or about a passage of it,
 /// [quote], selected in a message — answered by its agent without adding it
 /// to the mission. The answer opens in a sheet.
-Future<void> askAside(BuildContext context, WidgetRef ref, {required String missionId, String? quote}) async {
+///
+/// [phase], when given, follows it: asking once the question goes out,
+/// answered while the answer is open (the caller resets it when this ends).
+Future<void> askAside(BuildContext context, WidgetRef ref, {required String missionId, String? quote, ValueNotifier<AskPhase>? phase}) async {
   final client = ref.read(mcpClientProvider);
   final messenger = ScaffoldMessenger.of(context);
   if (client == null) return;
@@ -137,12 +141,14 @@ Future<void> askAside(BuildContext context, WidgetRef ref, {required String miss
   if (question == null || question.isEmpty || !context.mounted) return;
   // The passage goes with the question, quoted, so the agent knows what "this" is.
   final message = quote == null ? question : '${quote.split('\n').map((l) => '> $l').join('\n')}\n\n$question';
+  phase?.value = AskPhase.asking;
   final answer = await client.call(_tool, {'action': 'ask', 'ref': 'mission:$missionId', 'message': message});
   if (!context.mounted) return;
   if (!answer.ok) {
     messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, answer))));
     return;
   }
+  phase?.value = AskPhase.answered;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,

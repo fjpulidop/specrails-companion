@@ -442,16 +442,23 @@ class _HaloPainter extends CustomPainter {
 
   /// 0…1 while the agent works (how swollen the light is); null when still.
   final double? breath;
-  _HaloPainter({required this.color, required this.spin, required this.pulse, this.breath});
+
+  /// The outline's corners; null: a capsule.
+  final BorderRadius? radius;
+
+  /// The whole halo's opacity (it fades in and out).
+  final double opacity;
+  _HaloPainter({required this.color, required this.spin, required this.pulse, this.breath, this.radius, this.opacity = 1});
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (opacity <= 0) return;
     final rect = (Offset.zero & size).deflate(.75);
-    final shape = RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2));
+    final shape = radius == null ? RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)) : radius!.toRRect(rect);
     Paint stroke(double width, {double alpha = 1, Shader? shader, double blur = 0}) => Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = width
-      ..color = color.withValues(alpha: alpha)
+      ..color = color.withValues(alpha: alpha * opacity)
       ..shader = shader
       ..maskFilter = blur > 0 ? MaskFilter.blur(BlurStyle.normal, blur) : null;
     if (spin == null && breath != null) {
@@ -482,5 +489,79 @@ class _HaloPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_HaloPainter old) => old.color != color || old.spin != spin || old.pulse != pulse || old.breath != breath;
+  bool shouldRepaint(_HaloPainter old) =>
+      old.color != color || old.spin != spin || old.pulse != pulse || old.breath != breath || old.radius != radius || old.opacity != opacity;
+}
+
+/// A halo round any shape, in one colour: it fades in, breathes while
+/// [breathing] (the same breath as the link's halo while the agent works),
+/// holds still when it stops, and fades out when [visible] turns false.
+class BreathingHalo extends StatefulWidget {
+  final Color color;
+  final bool visible, breathing;
+  final BorderRadius radius;
+  final Widget child;
+  const BreathingHalo({super.key, required this.color, required this.visible, required this.breathing, required this.radius, required this.child});
+  @override
+  State<BreathingHalo> createState() => _BreathingHaloState();
+}
+
+class _BreathingHaloState extends State<BreathingHalo> with TickerProviderStateMixin {
+  late final AnimationController _breathe;
+  late final AnimationController _fade;
+
+  @override
+  void initState() {
+    super.initState();
+    _breathe = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+    _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 380), value: widget.visible ? 1 : 0);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant BreathingHalo old) {
+    super.didUpdateWidget(old);
+    if (old.visible != widget.visible || old.breathing != widget.breathing) _sync();
+  }
+
+  void _sync() {
+    if (widget.visible) {
+      _fade.forward();
+    } else {
+      _fade.reverse();
+    }
+    if (widget.visible && widget.breathing) {
+      if (!_breathe.isAnimating) _breathe.repeat(reverse: true);
+    } else {
+      // Settle to the steady light rather than stopping mid-breath.
+      _breathe.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
+  }
+
+  @override
+  void dispose() {
+    _breathe.dispose();
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.of(context).disableAnimations;
+    return AnimatedBuilder(
+      animation: Listenable.merge([_breathe, _fade]),
+      child: widget.child,
+      builder: (context, child) => CustomPaint(
+        foregroundPainter: _HaloPainter(
+          color: widget.color,
+          spin: null,
+          pulse: 0,
+          breath: reduce ? 0 : Curves.easeInOut.transform(_breathe.value),
+          radius: widget.radius,
+          opacity: Curves.easeOut.transform(_fade.value),
+        ),
+        child: child,
+      ),
+    );
+  }
 }

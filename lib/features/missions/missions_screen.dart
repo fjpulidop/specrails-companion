@@ -1783,7 +1783,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         live: live,
         onAskAside: live || _selected == null || !(_capabilities?.canMcp('specrails_missions', 'ask') ?? false)
             ? null
-            : (quote) => askAside(context, ref, missionId: _selected!, quote: quote),
+            : (quote, phase) => askAside(context, ref, missionId: _selected!, quote: quote, phase: phase),
         cardBuilder: (part) => part.kind == 'rail-launch'
             ? MissionRailCard(
                 part: part,
