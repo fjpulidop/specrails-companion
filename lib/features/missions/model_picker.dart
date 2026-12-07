@@ -38,9 +38,9 @@ String modelChipLabel(BuildContext context, ModelChoice choice, {String? modelLa
   return model == null ? providerLabel(choice.provider) : '${providerLabel(choice.provider)} · $model';
 }
 
-/// Picks provider, model and effort from Desktop's catalog, in a sheet: the
-/// providers as a segmented control, the models as a checked list, the efforts
-/// as chips. Returns the choice on Done, null when dismissed.
+/// Picks provider, model and effort from Desktop's catalog, in a small sheet:
+/// the providers as a segmented control, model and effort as rows that open a
+/// menu of their options. Returns the choice on Done, null when dismissed.
 Future<ModelChoice?> showModelPicker(
   BuildContext context, {
   required MissionRepository repository,
@@ -114,118 +114,187 @@ class _ModelPickerState extends State<_ModelPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final apple = isApple(context);
     final catalog = _catalogs[_provider];
     final failed = _failed.contains(_provider);
-    final check = Icon(apple ? CupertinoIcons.checkmark_alt : Icons.check, color: c.primary, size: 20);
+    final models = catalog?.models ?? const <Map<String, dynamic>>[];
+    String modelLabelOf(Map<String, dynamic> m) => '${m['label'] ?? m['name'] ?? m['value']}';
+    final efforts = catalog?.efforts ?? const <String>[];
 
-    Widget modelRow(String? value, String label, {String? detail}) => AppListTile(
-      key: ValueKey('model-option-${value ?? 'default'}'),
-      navigates: false,
-      title: Text(label),
-      subtitle: detail == null ? null : Text(detail),
-      trailing: _model == value ? check : const SizedBox(width: 20),
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() => _model = value);
-      },
-    );
-
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: .7,
-      minChildSize: .4,
-      maxChildSize: .92,
-      builder: (context, scroll) => Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
-            child: Row(
-              children: [
-                Expanded(child: AppText('Model', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4))),
-                TextButton(
-                  key: const ValueKey('model-done'),
-                  onPressed: () => Navigator.pop(context, ModelChoice(_provider, model: _model, effort: _effort)),
-                  child: AppText('Done', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                ),
-              ],
-            ),
-          ),
-          if (widget.providers.length > 1)
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: SizedBox(
-                width: double.infinity,
-                child: apple
-                    ? CupertinoSlidingSegmentedControl<String>(
-                        key: const ValueKey('model-provider'),
-                        groupValue: _provider,
-                        onValueChanged: (v) => v == null ? null : _pickProvider(v),
-                        children: {
-                          for (final p in widget.providers)
-                            p: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(providerLabel(p), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
-                        },
-                      )
-                    : SegmentedButton<String>(
-                        key: const ValueKey('model-provider'),
-                        showSelectedIcon: false,
-                        segments: [for (final p in widget.providers) ButtonSegment(value: p, label: Text(providerLabel(p)))],
-                        selected: {_provider},
-                        onSelectionChanged: (v) => _pickProvider(v.first),
-                      ),
+              padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(child: AppText('Model', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4))),
+                  TextButton(
+                    key: const ValueKey('model-done'),
+                    onPressed: () => Navigator.pop(context, ModelChoice(_provider, model: _model, effort: _effort)),
+                    child: AppText('Done', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                  ),
+                ],
               ),
             ),
-          Expanded(
-            child: ListView(
-              controller: scroll,
-              padding: const EdgeInsets.only(bottom: 24),
-              children: [
-                AppListSection(
-                  footer: failed ? context.tr('Models unavailable. Desktop will use the provider default.') : null,
-                  children: [
-                    modelRow(null, context.tr('Provider default')),
-                    if (catalog == null && !failed)
-                      const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator.adaptive(strokeWidth: 2))),
-                    for (final m in catalog?.models ?? const <Map<String, dynamic>>[])
-                      modelRow(
-                        m['value'] as String,
-                        '${m['label'] ?? m['name'] ?? m['value']}',
-                        detail: m['description'] is String ? m['description'] as String : null,
-                      ),
-                  ],
-                ),
-                if ((catalog?.efforts ?? const []).isNotEmpty)
-                  AppListSection(
-                    header: context.tr('Effort'),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final e in [null, ...catalog!.efforts])
-                              ChoiceChip(
-                                key: ValueKey('effort-option-${e ?? 'default'}'),
-                                label: AppText(e == null ? 'Provider default' : effortLabel(e)),
-                                selected: _effort == e,
-                                showCheckmark: false,
-                                onSelected: (_) {
-                                  HapticFeedback.selectionClick();
-                                  setState(() => _effort = e);
-                                },
-                              ),
-                          ],
+            if (widget.providers.length > 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: apple
+                      ? CupertinoSlidingSegmentedControl<String>(
+                          key: const ValueKey('model-provider'),
+                          groupValue: _provider,
+                          onValueChanged: (v) => v == null ? null : _pickProvider(v),
+                          children: {
+                            for (final p in widget.providers)
+                              p: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(providerLabel(p), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+                          },
+                        )
+                      : SegmentedButton<String>(
+                          key: const ValueKey('model-provider'),
+                          showSelectedIcon: false,
+                          segments: [for (final p in widget.providers) ButtonSegment(value: p, label: Text(providerLabel(p)))],
+                          selected: {_provider},
+                          onSelectionChanged: (v) => _pickProvider(v.first),
                         ),
-                      ),
+                ),
+              ),
+            // Two rows, each a pull-down of its options with the chosen one
+            // checked: the sheet stays the same small size whatever the catalog.
+            AppListSection(
+              footer: failed ? context.tr('Models unavailable. Desktop will use the provider default.') : null,
+              children: [
+                _PullDownRow<String?>(
+                  key: const ValueKey('model-select'),
+                  title: context.tr('Model'),
+                  loading: catalog == null && !failed,
+                  value: _model,
+                  options: [
+                    (value: null, label: context.tr('Provider default'), detail: null),
+                    for (final m in models)
+                      (value: m['value'] as String, label: modelLabelOf(m), detail: m['description'] is String ? m['description'] as String : null),
+                  ],
+                  optionKey: (v) => 'model-option-${v ?? 'default'}',
+                  onChanged: (v) => setState(() => _model = v),
+                ),
+                if (efforts.isNotEmpty)
+                  _PullDownRow<String?>(
+                    key: const ValueKey('effort-select'),
+                    title: context.tr('Effort'),
+                    value: _effort,
+                    options: [
+                      (value: null, label: context.tr('Provider default'), detail: null),
+                      for (final e in efforts) (value: e, label: context.tr(effortLabel(e)), detail: null),
                     ],
+                    optionKey: (v) => 'effort-option-${v ?? 'default'}',
+                    onChanged: (v) => setState(() => _effort = v),
                   ),
               ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+}
+
+/// One setting as a row — its name on the left, the chosen option and an
+/// up/down chevron on the right — that opens a menu of the options with the
+/// chosen one checked (the iOS pull-down pattern; a dropdown on Android).
+class _PullDownRow<T> extends StatelessWidget {
+  final String title;
+  final T value;
+  final List<({T value, String label, String? detail})> options;
+  final String Function(T value) optionKey;
+  final ValueChanged<T> onChanged;
+  final bool loading;
+  const _PullDownRow({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.options,
+    required this.optionKey,
+    required this.onChanged,
+    this.loading = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    final chosen = options.where((o) => o.value == value).firstOrNull ?? options.first;
+    // The menu's right edge lines up with the row's, as an iOS pull-down
+    // opens next to the value it changes; a fixed width makes that exact.
+    const menuWidth = 260.0;
+    return LayoutBuilder(builder: (context, box) => MenuAnchor(
+      alignmentOffset: Offset(box.maxWidth - menuWidth - 8, 4),
+      style: MenuStyle(
+        elevation: const WidgetStatePropertyAll(8),
+        backgroundColor: WidgetStatePropertyAll(c.surfaceAlt),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
+        minimumSize: const WidgetStatePropertyAll(Size(menuWidth, 0)),
+        maximumSize: WidgetStatePropertyAll(Size(menuWidth, MediaQuery.sizeOf(context).height * .6)),
+      ),
+      menuChildren: [
+        for (final o in options)
+          MenuItemButton(
+            key: ValueKey(optionKey(o.value)),
+            style: MenuItemButton.styleFrom(minimumSize: const Size(menuWidth, 44), padding: const EdgeInsets.symmetric(horizontal: 14)),
+            leadingIcon: SizedBox(
+              width: 20,
+              child: o.value == value ? Icon(apple ? CupertinoIcons.checkmark_alt : Icons.check, size: 18, color: c.textPrimary) : null,
+            ),
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              onChanged(o.value);
+            },
+            child: o.detail == null
+                ? Text(o.label, style: TextStyle(fontSize: apple ? 17 : 16, color: c.textPrimary))
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(o.label, style: TextStyle(fontSize: apple ? 17 : 16, color: c.textPrimary)),
+                      Text(o.detail!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textMuted)),
+                    ],
+                  ),
+          ),
+      ],
+      builder: (context, menu, _) => Semantics(
+        button: true,
+        label: '$title: ${chosen.label}',
+        excludeSemantics: true,
+        child: AppListTile(
+          navigates: false,
+          title: Text(title),
+          trailing: loading
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .5),
+                      child: Text(chosen.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: apple ? 17 : 16, color: c.textMuted)),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(apple ? CupertinoIcons.chevron_up_chevron_down : Icons.unfold_more, size: 16, color: c.textMuted),
+                  ],
+                ),
+          onTap: loading
+              ? null
+              : () {
+                  HapticFeedback.selectionClick();
+                  menu.isOpen ? menu.close() : menu.open();
+                },
+        ),
+      ),
+    ));
   }
 }
