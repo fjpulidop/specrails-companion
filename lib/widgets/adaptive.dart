@@ -227,14 +227,15 @@ class AppTabBar extends StatelessWidget {
     // As in the chat apps people know: a few small icons grouped in the
     // middle, no labels (each is spoken by VoiceOver/TalkBack and shown on a
     // long press), the current one sitting in a soft pill that glides between
-    // them. The bar sits low, just above the home indicator.
+    // them. With a home indicator the bar keeps clear of it (a thumb aiming
+    // for an icon must not catch the system's swipe-up bar), as Claude's does.
     final indicator = MediaQuery.viewPaddingOf(context).bottom > 0;
     return ColoredBox(
       // No bar of its own: the icons float on the conversation (a chat's
       // composer dock fades the messages out behind them).
       color: Colors.transparent,
       child: Padding(
-        padding: EdgeInsets.only(top: 6, bottom: indicator ? 20 : 8),
+        padding: EdgeInsets.only(top: 6, bottom: indicator ? 32 : 8),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
