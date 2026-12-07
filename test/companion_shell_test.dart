@@ -88,11 +88,14 @@ void main() {
     // the screen settles back and the button turns back into the menu.
     double morph() => tester.widget<MenuBackIcon>(find.byType(MenuBackIcon).first).progress;
     expect(morph(), 0);
+    final menuAt = tester.getTopLeft(find.byKey(const ValueKey('open-menu')));
     final gesture = await tester.startGesture(const Offset(4, 420));
     await gesture.moveBy(const Offset(30, 0));
     await gesture.moveBy(const Offset(40, 0));
     await tester.pump();
     expect(morph(), greaterThan(.3));
+    // The header stays put while the content follows the finger.
+    expect(tester.getTopLeft(find.byKey(const ValueKey('open-menu'))).dx, closeTo(menuAt.dx, .5));
     // Under the leaving screen: the picture of the one it leads to.
     expect(find.byKey(const ValueKey('swipe-underlay')), findsOneWidget);
     await gesture.up();

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/device.dart';
 import '../core/theme.dart';
+import 'edge_navigation.dart' show SwipeFixed;
 import 'swipe_back_route.dart';
 
 /// The app's chrome in each system's own terms: on Apple devices (native or
@@ -132,9 +133,9 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
     final apple = isApple(context);
     final c = context.colors;
     if (!apple) {
-      return AppBar(
+      final appBar = AppBar(
         leading: leading,
-        title: _title(context, apple: false),
+        title: floating ? SwipeFixed(fade: true, child: _title(context, apple: false)) : _title(context, apple: false),
         actions: actions,
         bottom: bottom,
         toolbarHeight: _barHeight,
@@ -144,6 +145,8 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
         scrolledUnderElevation: floating ? 0 : null,
         flexibleSpace: floating ? DecoratedBox(decoration: floatingFade(context)) : null,
       );
+      // A floating bar stays put while the screen under it is swiped.
+      return floating ? SwipeFixed(child: appBar) : appBar;
     }
     final canPop = ModalRoute.of(context)?.canPop ?? false;
     final bar = SafeArea(
@@ -160,7 +163,7 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
                       onPressed: () => Navigator.maybePop(context),
                     )
                   : null),
-          middle: _title(context, apple: true),
+          middle: floating ? SwipeFixed(fade: true, child: _title(context, apple: true)) : _title(context, apple: true),
           trailing: actions.isEmpty
               ? null
               : Row(mainAxisSize: MainAxisSize.min, children: actions),
@@ -168,7 +171,9 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
       ),
     );
     if (floating) {
-      return DecoratedBox(
+      // It stays put while the screen under it is swiped (as a system bar).
+      return SwipeFixed(
+        child: DecoratedBox(
         decoration: floatingFade(context),
         child: IconTheme.merge(
           data: IconThemeData(color: c.primary),
@@ -177,6 +182,7 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: Column(mainAxisSize: MainAxisSize.min, children: [bar, ?bottom]),
           ),
+        ),
         ),
       );
     }

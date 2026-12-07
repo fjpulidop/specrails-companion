@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'common.dart' show textSelectionActive;
@@ -130,6 +131,44 @@ class SwipeToNavigation extends StatelessWidget {
               onHorizontalDragCancel: relay.onCancel,
               child: child,
             ),
+    );
+  }
+}
+
+/// A Back/Forward swipe of the app's screens in progress (−1…1 of the width,
+/// as the screen follows the finger), for the header to stay put: its
+/// buttons do not travel with the content, as a system navigation bar.
+class SwipeHeaderScope extends InheritedWidget {
+  final ValueListenable<double> drag;
+  const SwipeHeaderScope({super.key, required this.drag, required super.child});
+
+  static ValueListenable<double>? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SwipeHeaderScope>()?.drag;
+
+  @override
+  bool updateShouldNotify(SwipeHeaderScope old) => old.drag != drag;
+}
+
+/// Keeps [child] where it is while the screen under it is swiped: it moves
+/// back by as much as the screen moves. With [fade] it fades as the swipe
+/// goes (the leaving screen's title). Outside a swipe it does nothing.
+class SwipeFixed extends StatelessWidget {
+  final Widget child;
+  final bool fade;
+  const SwipeFixed({super.key, required this.child, this.fade = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final drag = SwipeHeaderScope.maybeOf(context);
+    if (drag == null) return child;
+    return ValueListenableBuilder<double>(
+      valueListenable: drag,
+      child: child,
+      builder: (context, v, child) {
+        if (v == 0) return child!;
+        if (fade) return Opacity(opacity: (1 - v.abs() * 1.6).clamp(0.0, 1.0), child: child);
+        return Transform.translate(offset: Offset(-MediaQuery.sizeOf(context).width * v, 0), child: child);
+      },
     );
   }
 }

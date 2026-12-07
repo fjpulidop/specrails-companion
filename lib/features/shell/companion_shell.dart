@@ -648,6 +648,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                     final v = _backDrag.value;
                     final under = v > 0 ? _shotOf(_history.lastOrNull) : v < 0 ? _shotOf(_forward.lastOrNull) : null;
                     final rest = 1 - v.abs();
+                    final band = MediaQuery.paddingOf(context).top + 64;
                     return Stack(
                       children: [
                         if (under != null) ...[
@@ -663,13 +664,24 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                             ),
                           ),
                           Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: .22 * rest)))),
+                          // The header stays put above (the leaving screen's
+                          // buttons): the picture's own header is not shown twice.
+                          Positioned(left: 0, right: 0, top: 0, height: band, child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor)),
                         ],
                         // The leaving screen fades as it goes (opacity and a
                         // translation only: the compositor's, smooth on a web view).
                         Transform.translate(
                           offset: Offset(size.width * v, 0),
-                          child: Opacity(
-                            opacity: 1 - .5 * v.abs(),
+                          // The content fades as it goes; its header band does
+                          // not (the header stays, as a system bar).
+                          child: ShaderMask(
+                            blendMode: BlendMode.dstIn,
+                            shaderCallback: (rect) => LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [const Color(0xFF000000), const Color(0xFF000000), Color.fromRGBO(0, 0, 0, 1 - .5 * v.abs())],
+                              stops: [0, (band / rect.height).clamp(0.0, 1.0), ((band + 24) / rect.height).clamp(0.0, 1.0)],
+                            ).createShader(rect),
                             child: DecoratedBox(
                             decoration: BoxDecoration(
                               boxShadow: v != 0 ? [BoxShadow(color: const Color(0x40000000), blurRadius: 14, offset: Offset(v > 0 ? -4 : 4, 0))] : null,
@@ -681,7 +693,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                       ],
                     );
                   },
-                  child: RepaintBoundary(key: _stageShot, child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: SwipeRelay(onStart: _swipeStart, onUpdate: _swipeUpdate, onEnd: _swipeEnd, onCancel: _swipeCancel, child: _stage(wide: false)))),
+                  child: RepaintBoundary(key: _stageShot, child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: SwipeRelay(onStart: _swipeStart, onUpdate: _swipeUpdate, onEnd: _swipeEnd, onCancel: _swipeCancel, child: SwipeHeaderScope(drag: _backDrag, child: _stage(wide: false))))),
                 ),
               ),
             ],
@@ -1313,7 +1325,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
           children: [
             SizedBox(
               height: 56,
-              child: Row(children: [widget.leading, const Spacer(), const LinkPill()]),
+              child: SwipeFixed(child: Row(children: [widget.leading, const Spacer(), const LinkPill()])),
             ),
             // Before "what shall we work on": what already waits on you.
             _NeedsYou(onOpen: widget.onOpenInbox),
