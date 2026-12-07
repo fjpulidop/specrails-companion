@@ -70,6 +70,7 @@ class RpcChannel {
     String path, {
     Object? body,
     Duration timeout = const Duration(seconds: 15),
+    bool? mutation,
   }) {
     // Offline (no live DataChannel) → fail fast instead of waiting out the
     // timeout, so a getJson can fall straight back to its cached value.
@@ -79,7 +80,8 @@ class RpcChannel {
     final id = 'r${_seq++}';
     final c = Completer<RpcResult>();
     _pending[id] = c;
-    if (method != 'GET' && method != 'HEAD') _pendingMutations.add(id);
+    // [mutation]: a read sent as POST (an MCP read) is not one.
+    if (mutation ?? (method != 'GET' && method != 'HEAD')) _pendingMutations.add(id);
     try {
       _send({
         'type': 'rpc',
@@ -125,23 +127,35 @@ class RpcChannel {
   /// GET with an offline read-through cache: a successful response is persisted
   /// and replayed when the channel is down (e.g. right after a page reload,
   /// before reconnecting), so the UI shows last-synced data instead of blanking.
-  Future<RpcResult> getJson(String p) async {
+  Future<RpcResult> getJson(String p) => _readThrough(p, () => request('GET', p), evictOn403: true);
+
+  /// A read sent as POST (an MCP v2 read: `POST /v1/mcp/:tool`) with the same
+  /// offline read-through cache as [getJson], keyed by path and body. Only a
+  /// 401 (the device lost its pairing) evicts the cache: a 403 here is one
+  /// action Desktop keeps to itself, not a revoked device.
+  Future<RpcResult> postRead(String p, Map<String, dynamic> body, {Duration timeout = const Duration(seconds: 30)}) =>
+      _readThrough('POST $p ${jsonEncode(body)}', () => request('POST', p, body: body, timeout: timeout, mutation: false),
+          keep: (r) => r.json is! Map || (r.json as Map)['ok'] != false);
+
+  Future<RpcResult> _readThrough(String key, Future<RpcResult> Function() send, {bool evictOn403 = false, bool Function(RpcResult r)? keep}) async {
     final epoch = _cacheEpoch;
-    final res = await request('GET', p);
+    final res = await send();
     if (epoch != _cacheEpoch) return RpcResult(0, {'error': 'connection changed'});
     final cache = _cache;
     if (cache == null) return res;
     if (res.ok && res.json != null) {
-      try {
-        cache.write(p, jsonEncode(res.json));
-      } catch (_) {/* best-effort */}
+      if (keep == null || keep(res)) {
+        try {
+          cache.write(key, jsonEncode(res.json));
+        } catch (_) {/* best-effort */}
+      }
       return res;
     }
-    if (res.status == 401 || res.status == 403) {
+    if (res.status == 401 || (evictOn403 && res.status == 403)) {
       try { await clearCache(); } catch (_) { /* best-effort eviction */ }
     }
     if (res.status != 0 && res.status != 408) return res;
-    final cached = cache.read(p);
+    final cached = cache.read(key);
     if (cached != null) {
       try {
         return RpcResult(200, jsonDecode(cached));

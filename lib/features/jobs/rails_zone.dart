@@ -1,4 +1,6 @@
+import '../../data/desktop_repository.dart';
 import '../../data/mission_providers.dart';
+import '../deliveries/decision_flow.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -413,13 +415,13 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     loopId = picked.substring(5);
     mode = 'implement'; // the server routes by loopId; mode is just the legacy default
   }
-  final result = await ref.read(repoProvider)?.launchRail(projectId, railIndex, mode: mode, loopId: loopId);
-  final ok = result?.ok ?? false;
-  if (context.mounted) {
+  if (!context.mounted) return;
+  // Desktop's launch preview (forecast, preflight) and the person's yes come
+  // first; a refusal shows where it happened, with a way to try again.
+  final env = await runMcpOffer(context, ref, railLaunchOffer(projectId, railIndex, label: context.tr('Launch rail'), mode: mode, loopId: loopId), quiet: true);
+  if (env != null && env.ok && context.mounted) {
     final what = loopId != null ? 'loop' : mode;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? '${context.tr('Rail launched')} ($what)' : '${context.tr('Launch failed')}: ${context.tr(result?.error ?? 'no connection')}'),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${context.tr('Rail launched')} ($what)')));
   }
   ref.invalidate(railsProvider(projectId));
   ref.invalidate(queueProvider(projectId));

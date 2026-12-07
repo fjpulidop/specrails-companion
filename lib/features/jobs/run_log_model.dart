@@ -110,6 +110,10 @@ class RunLog {
   List<String> reasons = const [];
   String? requiredAction;
 
+  /// Events at the start of the run that stayed on Desktop (a very long log
+  /// is read up to a cap).
+  int earlier = 0;
+
   RunStep? get current => steps.isEmpty ? null : steps.last;
 
   /// The step that stopped the run: the last troubled one.

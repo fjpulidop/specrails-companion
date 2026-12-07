@@ -279,7 +279,7 @@ class SpecTicketTile extends ConsumerWidget {
               ),
             ]),
             const Divider(height: 28),
-            MarkdownBody(data: ticket.description.isEmpty ? '_${context.tr('No description')}_' : ticket.description),
+            SpecBodyView(projectId: projectId, ticket: ticket),
           ]),
         ),
       ),
@@ -288,25 +288,9 @@ class SpecTicketTile extends ConsumerWidget {
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
     if (demoGuard(context, ref)) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dctx) => AlertDialog(
-        backgroundColor: context.colors.surface,
-        title: const AppText('Delete spec?'),
-        content: Text('#${ticket.id} · ${ticket.title}\n\nThis permanently removes the spec.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dctx, false), child: const AppText('Cancel')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: context.colors.danger), onPressed: () => Navigator.pop(dctx, true), child: const AppText('Delete')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final deleted = await ref.read(repoProvider)?.deleteTicket(projectId, ticket.id) ?? false;
-    ref.invalidate(ticketsProvider(projectId));
-    if (context.mounted) {
-      Navigator.pop(context); // close the detail sheet
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(deleted ? 'Spec deleted' : 'Delete failed')));
-    }
+    final trashing = trashSpec(context, ref, projectId, ticket);
+    Navigator.pop(context); // close the detail sheet
+    await trashing;
   }
 
   /// Inline edit of title + priority — both already accepted by the gateway's
@@ -362,6 +346,28 @@ class SpecTicketTile extends ConsumerWidget {
       Navigator.pop(context); // close the (now-stale) detail sheet
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(ok ? 'Spec updated' : 'Update failed')));
     }
+  }
+}
+
+/// A spec's text, read from Desktop when the backlog list did not carry it.
+class SpecBodyView extends ConsumerWidget {
+  final String projectId;
+  final Ticket ticket;
+  final bool softLineBreak;
+  const SpecBodyView({super.key, required this.projectId, required this.ticket, this.softLineBreak = false});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    Widget text(String body) => MarkdownBody(data: body.isEmpty ? '_${context.tr('No description')}_' : body, softLineBreak: softLineBreak);
+    if (ticket.description.isNotEmpty) return text(ticket.description);
+    return ref.watch(specBodyProvider((pid: projectId, id: ticket.id))).when(
+          data: text,
+          loading: () => const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: CircularProgressIndicator())),
+          error: (_, _) => Row(children: [
+            Expanded(child: AppText('Could not load the spec text.', style: TextStyle(color: context.colors.textMuted))),
+            TextButton(onPressed: () => ref.invalidate(specBodyProvider((pid: projectId, id: ticket.id))), child: const AppText('Try again')),
+          ]),
+        );
   }
 }
 
@@ -425,4 +431,33 @@ class RailAssign extends ConsumerWidget {
       orElse: () => const SizedBox.shrink(),
     );
   }
+}
+
+/// Moves [ticket] to Desktop's trash and says so with Undo (no dialog: the
+/// trash keeps it and Undo restores it). True when it went.
+Future<bool> trashSpec(BuildContext context, WidgetRef ref, String projectId, Ticket ticket) async {
+  final repo = ref.read(repoProvider);
+  final messenger = ScaffoldMessenger.of(context);
+  final colors = context.colors;
+  final undo = context.tr('Undo');
+  // Everything the snackbar needs is read above: the sheet may close meanwhile.
+  final trashed = await repo?.deleteTicket(projectId, ticket.id) ?? false;
+  ref.invalidate(ticketsProvider(projectId));
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+    persist: false,
+    duration: const Duration(seconds: 6),
+    backgroundColor: trashed ? null : colors.danger,
+    content: AppText(trashed ? 'Spec moved to trash' : 'Could not move the spec to trash'),
+    action: trashed
+        ? SnackBarAction(
+            label: undo,
+            onPressed: () async {
+              await repo?.restoreTicket(projectId, ticket.id);
+              ref.invalidate(ticketsProvider(projectId));
+            },
+          )
+        : null,
+  ));
+  return trashed;
 }

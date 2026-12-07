@@ -18,6 +18,18 @@ class DemoRepository implements DesktopRepository {
       ];
 
   @override
+  Future<List<String>> projectProviders(String pid) async => ['claude', 'codex'];
+
+  @override
+  Future<String> specBody(String pid, int id) async =>
+      (await tickets(pid)).where((t) => t.id == id).firstOrNull?.description ?? '';
+
+  @override
+  Future<List<Map<String, dynamic>>> profiles(String pid, String provider) async => [
+        {'name': 'default', 'provider': provider, 'isDefault': true},
+      ];
+
+  @override
   Future<List<Ticket>> tickets(String pid) async => [
         Ticket(
           id: 12,
@@ -149,29 +161,16 @@ class DemoRepository implements DesktopRepository {
         },
       ];
 
+  /// The published loop library (the built-in Implement included).
   @override
   Future<List<Map<String, dynamic>>> loops() async => [
-        {'id': 'loop-coverage', 'name': 'Coverage Climb', 'status': 'published'},
-        {'id': 'loop-ship', 'name': 'Ship & Green', 'status': 'published'},
+        {'id': 'factory:implement', 'name': 'Implement', 'status': 'published', 'builtin': true},
+        {'id': 'loop-coverage', 'name': 'Coverage Climb', 'status': 'published', 'builtin': false},
+        {'id': 'loop-ship', 'name': 'Ship & Green', 'status': 'published', 'builtin': false},
       ];
 
   @override
-  Future<List<Map<String, dynamic>>> factoryLoops() async => [
-        {'id': 'factory:implement', 'name': 'Implement', 'mode': 'implement'},
-      ];
-
-  @override
-  Future<Map<String, dynamic>?> loopRun(String pid, String id) async => {
-        'id': id,
-        'loop_id': 'loop-coverage',
-        'loop_name': 'Coverage Climb',
-        'rail_index': 2,
-        'provider': 'claude',
-        'model': 'claude-sonnet-4-6',
-        'status': 'running',
-        'iteration_count': 3,
-        'iteration_limit': 10,
-      };
+  Future<List<Map<String, dynamic>>> factoryLoops() async => [for (final l in await loops()) if (l['builtin'] == true) l];
 
   static final _jobs = [
     Job(
@@ -230,10 +229,6 @@ class DemoRepository implements DesktopRepository {
   Future<Job?> job(String pid, String jid) async =>
       _jobs.where((j) => j.id == jid).firstOrNull;
 
-  @override
-  Future<({String? provider, String? model})> loopRunEngine(String pid, String id) async =>
-      id == 'demo-job-f' ? (provider: 'codex', model: 'gpt-6.2-sol') : (provider: null, model: null);
-
   static List<JobEvent> _loopEvents() {
     var seq = 0;
     JobEvent log(String text) => JobEvent(seq: ++seq, type: 'log', text: text);
@@ -270,9 +265,9 @@ class DemoRepository implements DesktopRepository {
   }
 
   @override
-  Future<({Job? job, List<JobEvent> events})> jobDetail(String pid, String jid) async {
+  Future<({Job? job, List<JobEvent> events, int earlier})> jobDetail(String pid, String jid, {int pages = 20}) async {
     final j = await job(pid, jid);
-    if (jid == 'demo-job-f') return (job: j, events: _loopEvents());
+    if (jid == 'demo-job-f') return (job: j, events: _loopEvents(), earlier: 0);
     return (
       job: j,
       events: [
@@ -283,6 +278,7 @@ class DemoRepository implements DesktopRepository {
         JobEvent(seq: 5, type: 'log', text: '[exec] → exit 0 npm test -- cart-badge'),
         JobEvent(seq: 6, type: 'result', text: '✅ **Done.** Cart badge now refreshes on checkout.\n\n- `src/cart/badge.ts` — invalidate on `order.completed`\n- `src/cart/__tests__/badge.test.tsx` — regression test\n\nAll 214 tests pass.'),
       ],
+      earlier: 0,
     );
   }
 
@@ -346,9 +342,10 @@ class DemoRepository implements DesktopRepository {
   Future<bool> deleteTicket(String pid, int tid) async => false;
 
   @override
-  Future<({bool ok, String? error})> launchRail(String pid, int railIndex,
-          {required String mode, String? profileName, String? aiEngine, String? model, String? loopId, String? reasoningEffort}) async =>
-      (ok: false, error: _demoNotice);
+  Future<bool> restoreTicket(String pid, int tid) async => false;
+
+  @override
+  Future<int?> createRail(String pid, {String? name}) async => null;
 
   @override
   Future<bool> setRailEngine(String pid, int railIndex, String? engine) async => false;
@@ -372,22 +369,8 @@ class DemoRepository implements DesktopRepository {
   Future<bool> resumeQueue(String pid) async => false;
 
   @override
-  Future<({bool ok, String? error})> quickSpec(String pid, String prompt, {bool contractRefine = false}) async =>
-      (ok: false, error: _demoNotice);
-
-  @override
   Future<({bool ok, String? error})> rawSpec(String pid, String prompt, {String? title}) async =>
       (ok: false, error: _demoNotice);
-
-  @override
-  Future<({bool ok, String? error, String? requestId})> quickSpecScoped(
-    String pid,
-    String idea, {
-    required String model,
-    required ContextScope scope,
-    String? engine,
-  }) async =>
-      (ok: false, error: _demoNotice, requestId: null);
 
   @override
   Future<({String? id, String? error})> createConversation(String pid,

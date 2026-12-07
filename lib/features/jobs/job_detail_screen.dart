@@ -42,7 +42,6 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   Job? _job;
   RunLog _log = RunLog();
   bool _loaded = false;
-  String? _engineModel;
   late int _mode = _lastMode;
 
   /// Steps opened in the Log view (by position); null: not decided yet.
@@ -105,7 +104,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     final repo = ref.read(repoProvider);
     final detail = await repo?.jobDetail(widget.projectId, widget.jobId);
     if (!mounted) return;
-    final log = RunLog.fromEvents(detail?.events ?? const []);
+    final log = RunLog.fromEvents(detail?.events ?? const [])..earlier = detail?.earlier ?? 0;
     setState(() {
       _job = detail?.job ?? _job;
       _log = log;
@@ -115,10 +114,6 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
       _open ??= {if (focus != null) log.steps.indexOf(focus)};
     });
     if (initial) {
-      if (_job?.model == null && repo != null) {
-        final engine = await repo.loopRunEngine(widget.projectId, widget.jobId).catchError((_) => (provider: null, model: null));
-        if (mounted && engine.model != null) setState(() => _engineModel = engine.model);
-      }
       if (_running && _mode == 1) _toEnd();
     } else if (_follow && _mode == 1) {
       _toEnd();
@@ -281,7 +276,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
               padding: const EdgeInsets.fromLTRB(0, 12, 0, 96),
               children: [
                 if (job != null) _inset(_Outcome(job: job, log: _log, onShowStep: _showStep, onWhy: () => showRunDiagnosis(context, ref, projectId: widget.projectId, jobId: widget.jobId))),
-                if (job != null) _inset(_Metrics(job: job, log: _log, engineModel: _engineModel)),
+                if (job != null) _inset(_Metrics(job: job, log: _log)),
                 if (_log.steps.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   _inset(AppSegmented<int>(
@@ -406,6 +401,15 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
           child: AppText(allOpen ? 'Collapse all' : 'Expand all'),
         ),
       ),
+      if (_log.earlier > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            context.trf('{n} earlier lines stay on Desktop', {'n': _log.earlier}),
+            key: const ValueKey('job-log-earlier'),
+            style: TextStyle(fontSize: 13, color: context.colors.textMuted),
+          ),
+        ),
       if (_log.setup.isNotEmpty) _Section(
         key: const ValueKey('job-step-setup'),
         header: _StepHeader(title: context.tr('Preparation'), status: 'ok', count: _log.setup.length, open: open.contains(-1)),
@@ -580,13 +584,12 @@ class _Outcome extends ConsumerWidget {
 class _Metrics extends StatelessWidget {
   final Job job;
   final RunLog log;
-  final String? engineModel;
-  const _Metrics({required this.job, required this.log, this.engineModel});
+  const _Metrics({required this.job, required this.log});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final model = job.model ?? log.model ?? engineModel;
+    final model = job.model ?? log.model;
     final turns = job.numTurns ?? log.turns;
     final items = <(String, String)>[
       if (job.costUsd != null) ('Cost', shortCost(job.costUsd)),

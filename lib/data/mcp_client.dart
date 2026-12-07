@@ -169,11 +169,23 @@ class McpClient {
       body: {...args, 'lang': language()},
       timeout: const Duration(seconds: 90),
     );
+    return _envelope(r, tool);
+  }
+
+  McpEnvelope _envelope(RpcResult r, String tool) {
     if (r.status == 0 || r.status == 408) return McpEnvelope.failure('offline', 'Desktop is unreachable. Retry when connected.');
     if (r.ok || (r.json is Map && (r.json as Map)['v'] == 2)) return McpEnvelope.fromJson(r.json, tool: tool);
     final m = r.map;
     final code = '${m['error'] ?? 'http_${r.status}'}';
     return McpEnvelope.failure(code, '${m['detail'] ?? code}');
+  }
+
+  /// A read for a screen: as [call], replayed from the offline cache when
+  /// Desktop is unreachable (the screen keeps its last-synced data).
+  Future<McpEnvelope> read(String tool, Map<String, dynamic> args) async {
+    final path = '/v1/mcp/${Uri.encodeComponent(tool)}';
+    final r = await _rpc.postRead(path, {...args, 'lang': language()});
+    return _envelope(r, tool);
   }
 
   /// Runs [offer] as Desktop proposed it, with [extra] arguments (a note).

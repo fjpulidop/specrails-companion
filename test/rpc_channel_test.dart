@@ -128,4 +128,25 @@ void main() {
     rpc.failAll();
     expect((await f).status, 0);
   });
+
+  test('an MCP read (POST) replays its last good answer offline, is no mutation, and never caches a refusal', () async {
+    final cache = _FakeCache();
+    var online = true;
+    final sent = <Map<String, dynamic>>[];
+    final rpc = RpcChannel(sent.add, cache: cache, connected: () => online);
+    final first = rpc.postRead('/v1/mcp/specrails_specs', {'action': 'list', 'project': 'p1'});
+    expect(rpc.hasPendingMutations, isFalse);
+    rpc.complete({'type': 'rpc_result', 'id': sent.last['id'], 'status': 200, 'json': {'v': 2, 'ok': true, 'data': {'items': [1]}}});
+    expect((await first).ok, isTrue);
+    // A refusal answers as is and does not replace the good answer.
+    final refused = rpc.postRead('/v1/mcp/specrails_specs', {'action': 'list', 'project': 'p1'});
+    rpc.complete({'type': 'rpc_result', 'id': sent.last['id'], 'status': 200, 'json': {'v': 2, 'ok': false, 'error': {'code': 'unauthorized'}}});
+    expect((await refused).map['ok'], false);
+    online = false;
+    final replay = await rpc.postRead('/v1/mcp/specrails_specs', {'action': 'list', 'project': 'p1'});
+    expect(replay.ok, isTrue);
+    expect(replay.map['data'], {'items': [1]});
+    // Another call is another entry.
+    expect((await rpc.postRead('/v1/mcp/specrails_specs', {'action': 'list', 'project': 'p2'})).status, 0);
+  });
 }

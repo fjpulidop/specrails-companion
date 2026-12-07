@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../data/models.dart' show companionProviders;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
+import '../../data/desktop_repository.dart';
 import '../../data/providers.dart';
+import '../deliveries/decision_flow.dart';
 import '../../data/mission_models.dart';
 import '../jobs/job_detail_screen.dart';
 import 'mission_cards.dart';
@@ -42,6 +43,16 @@ Future<Map<String, dynamic>> railRequest(
   return result.map;
 }
 
+/// The project's rails, specs, loops and profiles come from Desktop's MCP
+/// tools (through [DesktopRepository]); like [railRequest], not in the demo
+/// and not while Desktop is offline.
+DesktopRepository railRepository(WidgetRef ref) {
+  if (ref.read(demoModeProvider)) throw Exception('Demo');
+  final repo = ref.read(repoProvider);
+  if (repo == null || !ref.read(desktopSessionProvider).isOnline) throw Exception('Desktop is offline');
+  return repo;
+}
+
 class MissionRailCard extends ConsumerStatefulWidget {
   final MissionPart part;
   final String projectId, conversationId;
@@ -72,7 +83,6 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
   Map<String, dynamic>? _launch;
   String? _error;
   bool _busy = false, _loading = false;
-  String get _base => '/v1/projects/${Uri.encodeComponent(widget.projectId)}';
   int? get _index => int.tryParse(
     '${_launch?['railIndex'] ?? widget.intent?['railIndex'] ?? widget.part.data['railIndex']}',
   );
@@ -98,17 +108,10 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
     if (_loading || !widget.enabled || _index == null) return;
     _loading = true;
     try {
-      final data = await railRequest(ref, 'GET', '$_base/rails');
-      final jobs = data['activeJobs'] is Map ? data['activeJobs'] as Map : {};
-      final loops = data['activeLoopRuns'] is Map
-          ? data['activeLoopRuns'] as Map
-          : {};
-      final raw = loops['$_index'] ?? jobs['$_index'];
-      if (mounted) {
-        setState(
-          () => _active = raw is Map ? Map<String, dynamic>.from(raw) : null,
-        );
-      }
+      final rails = await railRepository(ref).rails(widget.projectId);
+      final rail = rails.where((r) => r['railIndex'] == _index).firstOrNull;
+      final running = rail != null && rail['status'] == 'running';
+      if (mounted) setState(() => _active = running ? rail : null);
     } catch (_) {
       if (mounted) setState(() => _active = null);
     } finally {
@@ -141,14 +144,13 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
     });
     try {
       // Stop the referenced execution, never a newer run which reused the rail.
+      final repo = railRepository(ref);
       for (final id in _visibleRuns.where(
         (id) => id == _active?['jobId'] || id == _active?['loopRunId'],
       )) {
-        await railRequest(
-          ref,
-          'DELETE',
-          '$_base/jobs/${Uri.encodeComponent(id)}',
-        );
+        if (!await repo.cancelJob(widget.projectId, id)) {
+          throw Exception('Could not stop the run. Try again.');
+        }
       }
       await _refresh();
     } catch (e) {
@@ -188,8 +190,8 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
         MissionCard(
           onReview: widget.onReview,
           // Desktop's live hold of the run (paused, a question…) tells its state.
-          part: running && _active?['hold'] is Map && (_active!['hold'] as Map)['kind'] is String
-              ? MissionPart(widget.part.kind, text: widget.part.text, proposalIndex: widget.part.proposalIndex, data: {...widget.part.data, 'hold': (_active!['hold'] as Map)['kind']})
+          part: running && _active?['hold'] is String
+              ? MissionPart(widget.part.kind, text: widget.part.text, proposalIndex: widget.part.proposalIndex, data: {...widget.part.data, 'hold': _active!['hold']})
               : widget.part,
           showDesktopHint: false,
           configuration:
@@ -292,7 +294,6 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       _launchUncertain = false;
   String? _error;
   int _catalogEpoch = 0;
-  String get _base => '/v1/projects/${Uri.encodeComponent(widget.projectId)}';
   @override
   void initState() {
     super.initState();
@@ -336,21 +337,16 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       if ((caps['features'] as Map?)?['missionRailCards'] != true) {
         throw Exception('Update Desktop to configure mission rails');
       }
-      final responses = await Future.wait([
-        railRequest(ref, 'GET', '$_base/rails'),
-        railRequest(ref, 'GET', '$_base/tickets'),
-        railRequest(ref, 'GET', '$_base/default-spec-model'),
-        railRequest(ref, 'GET', '/v1/loops'),
-        railRequest(ref, 'GET', '/v1/loops/factory'),
-      ]);
+      final repo = railRepository(ref);
+      final pid = widget.projectId;
+      final (rails, tickets, providers, loops) = await (repo.rails(pid), repo.tickets(pid), repo.projectProviders(pid), repo.loops()).wait;
       if (!mounted) return;
-      _rails = missionRows(responses[0]['rails']);
-      _tickets = missionRows(responses[1]['tickets']);
-      _providers = companionProviders(responses[2]['providers']);
-      _loops = [
-        ...missionRows(responses[3]['loops']),
-        ...missionRows(responses[4]['factoryLoops']),
-      ];
+      _rails = rails;
+      _tickets = [for (final t in tickets) {'id': t.id, 'title': t.title}];
+      _providers = providers;
+      // The library lists the built-in loops too: each once.
+      final seen = <String>{};
+      _loops = [for (final l in loops) if (seen.add('${l['id']}')) l];
       if (!_providers.contains(_provider)) {
         _provider = _providers.firstOrNull ?? '';
       }
@@ -375,26 +371,20 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
     final epoch = ++_catalogEpoch;
     if (_provider.isEmpty) return;
     setState(() => _catalogBusy = true);
-    final values = await Future.wait([
+    final (models, profiles) = await (
       railRequest(
         ref,
         'GET',
         '/v1/mission-models?provider=${Uri.encodeComponent(_provider)}&model=${Uri.encodeComponent(_model)}',
       ),
-      railRequest(
-        ref,
-        'GET',
-        '$_base/profiles?provider=${Uri.encodeComponent(_provider)}',
-      ),
-    ]);
+      railRepository(ref).profiles(widget.projectId, _provider),
+    ).wait;
     if (!mounted || epoch != _catalogEpoch) return;
     setState(() {
       _catalogBusy = false;
-      _models = missionRows(
-        values[0]['allowed'],
-      ).map((m) => '${m['value']}').toList();
-      _profiles = missionRows(values[1]['profiles']);
-      _efforts = cardStrings(values[0]['efforts']);
+      _models = missionRows(models['allowed']).map((m) => '${m['value']}').toList();
+      _profiles = profiles;
+      _efforts = cardStrings(models['efforts']);
       if (!_efforts.contains(_effort)) _effort = '';
       if (!_models.contains(_model)) _model = '';
       if (!_profiles.any((p) => p['name'] == _profile)) _profile = '';
@@ -448,42 +438,53 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
         throw Exception('Invalid PR number');
       }
       if (_selected.isEmpty) throw Exception('Select specs');
+      final repo = railRepository(ref);
+      final pid = widget.projectId;
       if (_rail == 'new') {
-        final created = await railRequest(ref, 'POST', '$_base/rails', {
-          'name': _name.text.trim().isEmpty ? null : _name.text.trim(),
-        });
-        _rail = '${(created['rail'] as Map)['railIndex']}';
+        final created = await repo.createRail(pid, name: _name.text.trim().isEmpty ? null : _name.text.trim());
+        if (created == null) throw Exception('Could not create the rail');
+        _rail = '$created';
       }
-      // Fetch immediately before modifying: do not overwrite an active rail.
-      final latest = await railRequest(ref, 'GET', '$_base/rails');
-      if ((latest['activeJobs'] as Map?)?[_rail] != null ||
-          (latest['activeLoopRuns'] as Map?)?[_rail] != null) {
+      final index = int.parse(_rail);
+      // Read the rail right before changing it: never overwrite an active one.
+      final latest = await repo.rails(pid);
+      if (latest.any((r) => r['railIndex'] == index && r['status'] == 'running')) {
         throw Exception('Rail is already running');
       }
-      if (_name.text.trim().isNotEmpty) {
-        await railRequest(ref, 'PUT', '$_base/rails/$_rail/name', {
-          'name': _name.text.trim(),
-        });
+      if (_name.text.trim().isNotEmpty && !await repo.setRailName(pid, index, _name.text.trim())) {
+        throw Exception('Could not rename the rail');
       }
-      await railRequest(ref, 'PUT', '$_base/rails/$_rail/tickets', {
-        'ticketIds': _selected.toList(),
-      });
-      Map<String, dynamic> result;
-      try {
-        result = await railRequest(ref, 'POST', '$_base/rails/$_rail/launch', {
-          'mode': _mode,
-          'originConversationId': widget.conversationId,
-          if (_provider.isNotEmpty) 'aiEngine': _provider,
-          if (_model.isNotEmpty) 'model': _model,
-          if (_effort.isNotEmpty) 'reasoning_effort': _effort,
-          if (_profile.isNotEmpty) 'profileName': _profile,
-          if (_loop.isNotEmpty) 'loopId': _loop,
-          if (_branch.text.trim().isNotEmpty) 'baseBranch': _branch.text.trim(),
-          if (_pr.text.trim().isNotEmpty)
-            'targetPrNumber': int.parse(_pr.text.trim()),
-        });
-      } on RailRequestFailure catch (e) {
-        if (e.status == 0 || e.status == 408 || e.status >= 500) {
+      if (!await repo.setRailTickets(pid, index, _selected.toList())) {
+        throw Exception('Could not assign the specs');
+      }
+      if (!mounted) return;
+      // Desktop's launch preview (forecast, preflight) and the person's yes first.
+      String? failure;
+      final env = await runMcpOffer(
+        context,
+        ref,
+        railLaunchOffer(
+          pid,
+          index,
+          label: context.tr('Launch rail'),
+          mode: _mode,
+          provider: _provider.isEmpty ? null : _provider,
+          model: _model.isEmpty ? null : _model,
+          effort: _effort.isEmpty ? null : _effort,
+          profile: _profile.isEmpty ? null : _profile,
+          loopId: _loop.isEmpty ? null : _loop,
+          baseBranch: _branch.text.trim().isEmpty ? null : _branch.text.trim(),
+          targetPr: _pr.text.trim().isEmpty ? null : int.parse(_pr.text.trim()),
+          mission: widget.conversationId,
+        ),
+        quiet: true,
+        onFailure: (message, _) => failure = message,
+      );
+      if (env == null) return; // backed out of the preview
+      if (!env.ok) {
+        // The answer was lost (or Desktop failed mid-call): the run may exist.
+        final code = env.errorCode ?? '';
+        if (code == 'offline' || code == 'mcp_call_failed' || code.startsWith('http_5')) {
           _launchUncertain = true;
           if (!mounted) return;
           throw StateError(
@@ -492,26 +493,23 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
             ),
           );
         }
-        rethrow;
+        throw Exception(failure ?? env.errorMessage ?? 'Launch failed');
       }
-      final ids = [
-        ...cardStrings(result['loopRunIds']),
-        ...cardStrings(result['jobIds']),
-        if (result['jobId'] is String) result['jobId'],
-      ];
+      final launched = launchedRuns(env);
+      final ids = launched.runIds;
       if (widget.messageId != null) {
         try {
           await railRequest(
             ref,
             'PATCH',
-            '$_base/missions/${Uri.encodeComponent(widget.conversationId)}/messages/${Uri.encodeComponent(widget.messageId!)}/intent',
+            '/v1/projects/${Uri.encodeComponent(pid)}/missions/${Uri.encodeComponent(widget.conversationId)}/messages/${Uri.encodeComponent(widget.messageId!)}/intent',
             {
               'kind': 'rail-launch',
               'proposalIndex': widget.proposalIndex,
               'status': 'launched',
-              'railIndex': int.parse(_rail),
+              'railIndex': index,
               'runIds': ids,
-              'prDeliveryId': result['prDeliveryId'],
+              'prDeliveryId': launched.deliveryId,
             },
           );
         } catch (_) {
@@ -520,14 +518,7 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       }
       ref.invalidate(railsProvider(widget.projectId));
       if (mounted) {
-        final launchResult = <String, dynamic>{
-          'railIndex': int.parse(_rail),
-          'runIds': [
-            ...cardStrings(result['loopRunIds']),
-            ...cardStrings(result['jobIds']),
-            if (result['jobId'] is String) result['jobId'],
-          ],
-        };
+        final launchResult = <String, dynamic>{'railIndex': index, 'runIds': ids};
         if (widget.embedded) {
           widget.onLaunched?.call(launchResult);
         } else {

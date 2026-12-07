@@ -1,10 +1,10 @@
 import '../deliveries/decision_flow.dart';
 import '../missions/mission_attachments.dart';
 import 'spec_status_control.dart';
+import 'specs_zone.dart' show SpecBodyView, trashSpec;
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -20,32 +20,24 @@ class SpecDetailScreen extends ConsumerWidget {
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
     if (demoGuard(context, ref)) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.colors.surface,
-        title: const AppText('Delete spec?'),
-        content: Text('#${ticket.id} · ${ticket.title}\n\nThis permanently removes the spec.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const AppText('Cancel')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: context.colors.danger), onPressed: () => Navigator.pop(ctx, true), child: const AppText('Delete')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final deleted = await ref.read(repoProvider)?.deleteTicket(projectId, ticket.id) ?? false;
-    ref.invalidate(ticketsProvider(projectId));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(deleted ? 'Spec deleted' : 'Delete failed'), backgroundColor: deleted ? null : context.colors.danger));
-      if (deleted) Navigator.of(context).pop();
-    }
+    final navigator = Navigator.of(context);
+    if (await trashSpec(context, ref, projectId, ticket)) navigator.pop();
   }
 
   /// Edit the title and description through Desktop's MCP `specrails_specs(update)`.
   Future<void> _edit(BuildContext context, WidgetRef ref) async {
     if (demoGuard(context, ref)) return;
+    // The text as Desktop has it (the backlog list carries none).
+    final String current;
+    try {
+      current = ticket.description.isNotEmpty ? ticket.description : await ref.read(specBodyProvider((pid: projectId, id: ticket.id)).future);
+    } catch (_) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText('Could not load the spec text.')));
+      return;
+    }
+    if (!context.mounted) return;
     final title = TextEditingController(text: ticket.title);
-    final description = TextEditingController(text: ticket.description);
+    final description = TextEditingController(text: current);
     final save = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -67,7 +59,7 @@ class SpecDetailScreen extends ConsumerWidget {
     if (save != true || !context.mounted) return;
     final patch = {
       if (title.text.trim().isNotEmpty && title.text.trim() != ticket.title) 'title': title.text.trim(),
-      if (description.text != ticket.description) 'description': description.text,
+      if (description.text != current) 'description': description.text,
     };
     if (patch.isEmpty) return;
     final env = await ref.read(mcpClientProvider)?.call('specrails_specs', {'action': 'update', 'ref': '${ticket.id}', 'project': projectId, 'patch': patch});
@@ -122,7 +114,7 @@ class SpecDetailScreen extends ConsumerWidget {
             Wrap(spacing: 6, runSpacing: 6, children: [for (final l in t.labels) Chip(label: Text(l), visualDensity: VisualDensity.compact)]),
           ],
           const Divider(height: 32),
-          MarkdownBody(data: t.description.isEmpty ? '_${context.tr('No description')}_' : t.description, softLineBreak: true),
+          SpecBodyView(projectId: projectId, ticket: t, softLineBreak: true),
         ],
       )),
     );

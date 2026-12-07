@@ -4,8 +4,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
+import '../../data/desktop_repository.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../deliveries/decision_flow.dart';
 import '../explore/explore_chat_screen.dart';
 import 'spec_minigames.dart';
 
@@ -133,15 +135,36 @@ class _AddSpecFlowState extends ConsumerState<AddSpecFlow> {
       return;
     }
 
-    // Quick is fire-and-forget: the POST only ACCEPTS the request (202 +
-    // requestId); the spec is actually finished when spec_gen_done arrives on WS.
-    final res = await repo.quickSpecScoped(widget.projectId, text, model: _model ?? 'sonnet', scope: kScopePresets[_presetIndex].scope, engine: _engine);
+    // Quick spends AI: Desktop's preview (forecast) and the person's yes come
+    // first. The call only ACCEPTS the request (pending + request id); the spec
+    // is finished when spec_gen_done arrives on WS.
+    String? failure;
+    final env = await runMcpOffer(
+      context,
+      ref,
+      specRequestOffer(widget.projectId, text, label: context.tr('Create spec'), model: _model ?? 'sonnet', scope: kScopePresets[_presetIndex].scope, engine: _engine),
+      quiet: true,
+      onFailure: (message, _) => failure = message,
+    );
     if (!mounted) return;
-    if (!res.ok || res.requestId == null) {
-      _markError(res.error ?? 'Could not start generation');
+    if (env == null) {
+      // Backed out of the preview: the request stays in the form.
+      setState(() => _phase = _Phase.form);
       return;
     }
-    _watchSpecGen(res.requestId!);
+    final request = env.data['request'];
+    if (!env.ok) {
+      _markError(failure ?? 'Could not start generation');
+    } else if (env.data['status'] == 'failed') {
+      _markError('${env.data['error'] ?? 'Generation failed'}');
+    } else if (env.data['status'] == 'done' || env.data['ref'] != null) {
+      ref.invalidate(ticketsProvider(widget.projectId));
+      _markDone();
+    } else if (request is String && request.isNotEmpty) {
+      _watchSpecGen(request);
+    } else {
+      _markError('Could not start generation');
+    }
   }
 
   void _watchSpecGen(String requestId) {

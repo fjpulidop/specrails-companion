@@ -68,6 +68,12 @@ class DemoMcpClient extends McpClient {
     'updatedAt': '2026-12-05T18:02:00Z',
   };
 
+  /// Reads answer as calls do (no Desktop, nothing to cache).
+  @override
+  Future<McpEnvelope> read(String tool, Map<String, dynamic> args) => call(tool, args);
+
+  /// Launches, spec generation and every other change answer with the demo
+  /// notice (the screens show it where the action was made).
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
     final action = args['action'];

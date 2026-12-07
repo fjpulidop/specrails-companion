@@ -4,6 +4,7 @@ import '../core/platform.dart';
 import 'connection_manager.dart';
 import 'demo_repository.dart';
 import 'desktop_repository.dart';
+import 'mission_providers.dart' show mcpClientProvider;
 import 'models.dart';
 import 'rpc_channel.dart';
 import 'signaling_reconnect.dart';
@@ -165,7 +166,7 @@ final repoProvider = Provider<DesktopRepository?>((ref) {
   if (ref.watch(demoModeProvider)) return DemoRepository();
   final conn = ref.watch(desktopProvider);
   if (conn == null) return null;
-  return DesktopRepository(ref.watch(desktopSessionProvider).rpc);
+  return DesktopRepository(ref.watch(desktopSessionProvider).rpc, mcp: ref.watch(mcpClientProvider));
 });
 
 /// The live manager, or null when not paired (screens skip live wiring and the
@@ -226,6 +227,15 @@ final ticketsProvider = FutureProvider.family<List<Ticket>, String>((
   return repo.tickets(pid);
 });
 
+/// A spec's full text: the backlog list carries none, so a screen that shows
+/// the body reads it here (re-read when the backlog is).
+final specBodyProvider = FutureProvider.autoDispose.family<String, ({String pid, int id})>((ref, key) async {
+  final repo = ref.watch(repoProvider);
+  if (repo == null) return '';
+  ref.watch(ticketsProvider(key.pid));
+  return repo.specBody(key.pid, key.id);
+});
+
 final queueProvider = FutureProvider.family<QueueSnapshot, String>((
   ref,
   pid,
@@ -262,7 +272,7 @@ final projectProvidersProvider = FutureProvider.family<List<String>, String>((
   final repo = ref.watch(repoProvider);
   if (repo == null) return const [];
   try {
-    return (await repo.defaultSpecModel(pid)).providers;
+    return await repo.projectProviders(pid);
   } catch (_) {
     return const [];
   }
