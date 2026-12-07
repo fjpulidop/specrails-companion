@@ -1,0 +1,78 @@
+# Design
+
+The Companion is a chat app for steering Specrails Desktop from a phone. It
+follows each system's own design language — iOS conventions on Apple devices
+(native and the web app on iPhone/iPad), Material 3 on Android — and carries
+the brand only through the graphite palette and the N-a1 mark.
+
+## Principles
+
+- **The conversation owns the screen.** A mission is a full-screen chat with
+  one thin navigation bar and one composer. Nothing permanent sits between
+  them; status that must stay visible is a single line.
+- **One navigation.** A side menu (round button top-left, or a swipe from the
+  left edge) is the only way between places. It pushes the chat aside; it
+  never stacks a second bar or tab bar on top of a screen.
+- **Decisions sit where they are asked.** A card's buttons are on the card;
+  reply options appear once, under the newest reply; nothing is repeated in a
+  panel.
+- **Platform first.** Controls are the system's: action sheets, sliding
+  segmented controls, grouped lists and back chevrons on iOS; bottom sheets,
+  segmented buttons and Material lists on Android. `lib/widgets/adaptive.dart`
+  holds the shared pieces; screens never branch on platform for chrome.
+
+## Structure
+
+- `CompanionShell` (`lib/features/shell/`): main area + side menu. Main views:
+  new mission (mark, question, composer), a mission chat, a project
+  (Missions · Board · Analytics as a segmented control under the title),
+  Inbox, all missions. Wide screens (≥ 900) keep the menu beside the main area.
+- Menu: title + link status + search; **Projects** (collapsible), **Recents**
+  (missions, a blue dot while working, "See all"), **More** (Inbox). Settings
+  (round, bottom-left) and New mission (filled, bottom-right) float at its foot.
+- Mission chat (`MissionsScreen` with `asPage`): nav bar = menu/back, title,
+  status line ("Working…", provider · model) and the actions menu; tapping the
+  title opens the mission's details sheet (model, repositories, apps).
+
+## Chat
+
+- Bubbles: the person's on the right in `primary` with `onPrimary` text, the
+  agent's on the left in `surfaceAlt`; 20 pt corners with the speaker-side
+  bottom corner tucked to 6 pt; max width 84 % (620 pt on wide screens).
+- Cards (Intent, spec draft, rail launch, delivery, flow offer, workspace
+  plan) render full width outside the bubbles, with their decisions as buttons.
+- Queued messages: the person's bubble at 55 % with a clock and "Queued for
+  the next turn"; a tap opens Edit / Steer now / Remove.
+- Running apps: a slim live bar under the nav bar (breathing dot, count,
+  address) and a centred system line in the chat; both open the apps sheet.
+- Long press on a bubble copies it (system action sheet).
+- Composer: round attach button, a 20-radius filled field, and one 36 pt round
+  button that sends — or, while the agent works and nothing is typed, stops it
+  (danger fill). While working with text typed, a segmented control picks
+  Queue next turn / Steer current work.
+
+## Tokens
+
+- Palette: `AppPalette` in `lib/core/theme.dart` (graphite dark default;
+  light mirror). Colour is functional only: `info` for live work, `success`,
+  `warning` (queued), `danger` (stop, destructive).
+- Type: the system face — San Francisco on iOS/macOS native, Roboto on
+  Android. iOS body 17 pt with −0.4 tracking; Material body 16. Nav titles
+  17 pt semibold (iOS) / 20 pt (Material). Menu title 28 pt bold.
+- Bars: iOS 44 pt (52 with a status line), translucent `background` at 86 %
+  with a 20 px backdrop blur and a 0.5 px hairline; Material 56 / 64.
+- Touch targets ≥ 44 pt (iOS) / 48 dp (Android).
+
+## Motion
+
+- New messages rise in from their speaker's side (320 ms, ease-out cubic).
+- The side menu follows the finger and settles with ease-out cubic (300 ms).
+- Tab icons spring when selected; round buttons sink to 88 % under the finger.
+- The live dot breathes while an app runs.
+- Reduce Motion: no slides, springs or scaling; everything simply appears.
+
+## Web specifics
+
+`web/index.html` makes the browser behave like an app: no page bounce or
+pull-to-refresh, no pinch or double-tap zoom, no tap highlight or long-press
+callout (text inputs keep native editing).

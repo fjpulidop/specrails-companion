@@ -355,7 +355,8 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
     final demo = ref.watch(demoModeProvider);
     final desktop = ref.watch(desktopProvider);
     final inbox = ref.watch(inboxCountProvider);
-    final title = demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? 'Specrails');
+    // The Demo pill beside it says it is a demo.
+    final title = demo ? 'Specrails' : (desktop?.hubName ?? 'Specrails');
 
     Widget header(String text, {Widget? trailing, VoidCallback? onTap}) => InkWell(
       onTap: onTap,
