@@ -43,6 +43,12 @@ import '../../data/providers.dart';
 /// Kept per paired Desktop (its repository): another Desktop starts clean.
 class _Seen {
   final shots = <String, MissionSnapshot>{};
+
+  /// Where each conversation was left, and whether it followed the latest.
+  final places = <String, ({double offset, bool following})>{};
+
+  /// Its running apps (the activity bar must not drop out and back in).
+  final processes = <String, List<MissionProcess>>{};
   MobileCapabilities? capabilities;
 }
 
@@ -102,7 +108,11 @@ class MissionsScreen extends ConsumerStatefulWidget {
 
 class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTickerProviderStateMixin {
   final _draft = TextEditingController();
-  final _conversationScroll = ScrollController();
+  late final ScrollController _conversationScroll;
+  double _offset = 0;
+
+  /// What this Desktop's screens saw, held for dispose (ref is gone there).
+  _Seen? _seenHere;
   bool _followLatest = false;
 
   /// The next follow lands at once (a mission just opened), not as a glide.
@@ -151,12 +161,25 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       return;
     }
     _landNext = false;
+    _landing = true;
+    _land(passes);
+  }
+
+  /// A conversation opening for the first time stays unseen for the frame
+  /// it takes to land on its latest message (it would show its top first).
+  bool _landing = false;
+
+  /// Lands on the latest message at once; the lazy list refines its extent
+  /// as later markdown cards mount, so a few more frames land again (jumps,
+  /// never a glide: an opening screen must not slide).
+  void _land(int passes) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_conversationScroll.hasClients || !_followLatest) return;
+      if (!mounted) return;
+      if (_landing) setState(() => _landing = false);
+      if (!_conversationScroll.hasClients || !_followLatest) return;
       _conversationScroll.jumpTo(_conversationScroll.position.maxScrollExtent);
-      // Lazy list layout refines its extent as later markdown cards mount.
       if (passes > 0) {
-        _scrollToLatest(passes: passes - 1);
+        _land(passes - 1);
         WidgetsBinding.instance.scheduleFrame();
       }
     });
@@ -242,12 +265,23 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // Seen before: the mission shows as it was at once (no placeholder title,
     // no empty screen, no pill born again) while the fresh read comes.
     final initial = widget.initialMissionId;
-    final seen = _seen(_repo);
+    final seen = _seenHere = _seen(_repo);
     final shot = initial == null ? null : seen.shots[_shotKey(widget.projectId, initial)];
     _capabilities = seen.capabilities;
+    // Back where it was left: the first frame is the frame the person saw
+    // (no paint at the top, then a jump and a slide to the end).
+    final place = initial == null || shot == null ? null : seen.places[_shotKey(widget.projectId, initial)];
+    _conversationScroll = ScrollController(initialScrollOffset: place?.offset ?? 0)..addListener(() => _offset = _conversationScroll.offset);
+    _offset = place?.offset ?? 0;
+    if (place != null) {
+      _followLatest = place.following;
+      _landNext = false;
+      if (place.following) _land(5);
+    }
     if (initial != null && shot != null) {
       _selected = initial;
       _snapshot = shot;
+      _processes = seen.processes[_shotKey(widget.projectId, initial)] ?? const [];
       _appeared.addAll([for (final m in shot.messages) m.id]);
       _seededAppear = true;
       _shown = true;
@@ -370,6 +404,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           if (_pushesChats) {
             await _refresh(epoch: epoch);
             if (mounted) unawaited(_open(initial));
+          } else if (_selected == initial && _snapshot != null) {
+            // Already showing it (seen before): refresh in place, keeping
+            // where the conversation was left.
+            await _refresh(epoch: epoch);
           } else {
             _select(initial);
           }
@@ -428,6 +466,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         _snapshot = snapshot;
         if (snapshot != null && selected != null) _keepShot(_seen(_repo), widget.projectId, selected, snapshot);
         _processes = processes;
+        if (selected != null) _seen(_repo).processes[_shotKey(widget.projectId, selected)] = processes;
         _error = processError;
         // Deltas that arrived while the request was out may already be in the
         // snapshot; keep only what it does not end with.
@@ -555,7 +594,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     setState(() {
       _selected = id;
       _snapshot = shot;
-      _processes = [];
+      _processes = id == null ? [] : (_seen(_repo).processes[_shotKey(widget.projectId, id)] ?? []);
       _tool = null;
       _error = null;
       _liveDelta = '';
@@ -794,6 +833,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _resyncTimer?.cancel();
     _glide.dispose();
     _askAside.dispose();
+    final selected = _selected;
+    // The list is already gone here: its last offset was kept as it moved.
+    if (selected != null && _snapshot != null) {
+      _seenHere?.places[_shotKey(widget.projectId, selected)] = (offset: _offset, following: _followLatest);
+    }
     _conversationScroll.dispose();
     _draft.dispose();
     super.dispose();
@@ -1159,6 +1203,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             },
             child: ConversationSelection(
               controller: _askAside,
+              child: Opacity(
+              opacity: _landing ? 0 : 1,
               child: ListView(
               key: const ValueKey('mission-conversation'),
               controller: _conversationScroll,
@@ -1219,6 +1265,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                   ),
               ],
             ),
+              ),
             ),
           )),
           // Back to the latest message, as in any chat.

@@ -670,6 +670,32 @@ void main() {
     ));
     expect(find.text('Answer for b'), findsNothing);
   });
+  testWidgets('a mission opened again lands where it was left, on the first frame', (tester) async {
+    await size(tester, const Size(400, 800));
+    final repository = _Repository()..longTranscript = true;
+    Widget open() => ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, asPage: true)),
+      ),
+    );
+    double offset() => tester.state<ScrollableState>(find.descendant(of: find.byKey(const ValueKey('mission-conversation')), matching: find.byType(Scrollable))).position.pixels;
+    await tester.pumpWidget(open());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    // Read back a little: the place is the person's, not the end.
+    await tester.drag(find.byKey(const ValueKey('mission-conversation')), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    final left = offset();
+    expect(left, greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+    repository.delayed['b'] = Completer<MissionSnapshot>();
+    await tester.pumpWidget(open());
+    expect(offset(), closeTo(left, 1), reason: 'the first frame is the frame that was left');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(offset(), closeTo(left, 1), reason: 'no jump to the end, no slide');
+  });
   testWidgets('demo renders real phone mission view without enabling control', (
     tester,
   ) async {
