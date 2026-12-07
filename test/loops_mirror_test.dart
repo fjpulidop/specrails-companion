@@ -17,7 +17,7 @@ class _FakeMcp extends McpClient {
   }
 
   @override
-  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) => read(tool, args);
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) => read(tool, args);
 }
 
 void main() {

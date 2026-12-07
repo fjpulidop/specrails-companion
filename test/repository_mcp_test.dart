@@ -12,7 +12,7 @@ class FakeMcp extends McpClient {
   @override
   Future<McpEnvelope> read(String tool, Map<String, dynamic> args) => call(tool, args);
   @override
-  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     calls.add({'tool': tool, ...args});
     return McpEnvelope.fromJson({'v': 2, 'summary': 'ok', 'ok': true, ...handler(tool, args)}, tool: tool);
   }

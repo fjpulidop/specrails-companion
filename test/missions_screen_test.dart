@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/mission_repository.dart';
@@ -132,6 +133,18 @@ class _Repository extends MissionRepository {
   Future<void> steer(String pid, String cid, String id) async {
     steered = id;
   }
+
+  /// Desktop holds a stop for the person's yes (it cannot be undone).
+  String? stopAsked;
+  McpConfirmation? confirmed;
+  @override
+  Future<McpConfirmation?> stopProcess(String pid, String cid, MissionProcess process) async {
+    stopAsked = process.id;
+    return McpConfirmation(effect: 'Stops ${process.command} (pid ${process.pid}).', irreversible: true, token: 't1', tool: 'specrails_system', resendArgs: const {});
+  }
+
+  @override
+  Future<void> confirm(McpConfirmation confirmation) async => confirmed = confirmation;
 
   @override
   Future<void> remove(String pid, String cid, String id) async {
@@ -510,6 +523,16 @@ void main() {
         findsNothing,
       );
       expect(find.byTooltip('Stop this process'), findsOneWidget);
+      // Stopping asks first, in Desktop's own words, and only the yes stops it.
+      await tester.tap(find.byTooltip('Stop this process'));
+      await settle(tester);
+      expect(repository.stopAsked, 'vite');
+      expect(find.byKey(const ValueKey('mcp-confirm-sheet')), findsOneWidget);
+      expect(find.textContaining('Stops npm run dev -- --host'), findsOneWidget);
+      expect(repository.confirmed, isNull);
+      await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
+      await settle(tester);
+      expect(repository.confirmed?.token, 't1');
       expect(tester.takeException(), isNull);
     },
   );

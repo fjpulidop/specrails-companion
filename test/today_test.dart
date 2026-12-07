@@ -19,7 +19,7 @@ class _FakeMcp extends McpClient {
   _FakeMcp() : super(RpcChannel((_) {}), language: () => 'en');
   final calls = <Map<String, dynamic>>[];
   @override
-  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     calls.add({'tool': tool, ...args});
     final data = switch ('$tool.${args['action']}') {
       'specrails_overview.live' => {

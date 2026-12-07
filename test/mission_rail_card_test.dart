@@ -53,14 +53,26 @@ class ReplyTransport extends FakeTransport {
       });
     }
     if (path == '/v1/mcp/specrails_integrations') json = mcp({'items': []});
-    if (path == '/v1/mcp/specrails_providers') json = mcp({'items': []});
-    if (path.contains('mission-models')) {
-      json = {
-        'allowed': [
-          {'value': 'sonnet', 'label': 'Sonnet'},
-        ],
-        'efforts': ['low', 'high'],
-      };
+    if (path == '/v1/mcp/specrails_providers') {
+      json = mcp(body['action'] == 'models'
+          ? {
+              'provider': 'claude',
+              'defaultModel': 'opus',
+              'models': [
+                {'value': 'opus', 'label': 'Opus', 'default': true, 'efforts': ['low', 'high', 'max']},
+                {'value': 'sonnet', 'label': 'Sonnet', 'efforts': ['low', 'high']},
+              ],
+            }
+          : {'items': []});
+    }
+    // The mission's own card: Desktop launches and records it in one call.
+    if (path == '/v1/mcp/specrails_missions' && body['action'] == 'card_decide') {
+      status = rejectLaunch ? 409 : launchStatus;
+      json = rejectLaunch
+          ? {'v': 2, 'ok': false, 'summary': 'Rail already running', 'error': {'code': 'conflict', 'message': 'Rail already running'}}
+          : status >= 500
+          ? {'error': 'mcp_call_failed'}
+          : mcp({'mission': 'mission:mission', 'card': body['cardId'], 'decision': 'launch', 'rail': 'rail:p/0', 'runs': ['run:p/$currentRun']});
     }
     if (path == '/v1/mcp/specrails_runs' && body['action'] == 'launch') {
       status = rejectLaunch ? 409 : launchStatus;
@@ -124,6 +136,7 @@ void main() {
                       'ticketIds': [1],
                       'mode': 'implement',
                       'aiEngine': 'claude',
+                      'baseBranch': 'release/2.0',
                     },
                   ),
                 ),
@@ -155,25 +168,24 @@ void main() {
       await tester.tap(launch);
       await tester.pumpAndSettle();
       final requests = transport.sent.where((f) => f['type'] == 'rpc').toList();
+      // The model list is the provider's catalog (providers.models), not an empty `allowed`.
+      expect(requests.where((r) => (r['path'] as String).contains('mission-models')), isEmpty);
+      // One call launches the card and records it on the message (the mission's card_decide).
       final launches = requests
-          .where((r) => r['path'] == '/v1/mcp/specrails_runs' && (r['body'] as Map)['action'] == 'launch')
+          .where((r) => r['path'] == '/v1/mcp/specrails_missions' && (r['body'] as Map)['action'] == 'card_decide')
           .toList();
       expect(launches, hasLength(1));
-      expect(launches.single['body'], containsPair('model', 'sonnet'));
-      expect(launches.single['body'], containsPair('target', {'rail': 0}));
+      final body = launches.single['body'] as Map;
+      expect(body, containsPair('ref', 'mission:mission'));
+      expect(body, containsPair('cardId', 'message:rail-launch:0'));
+      expect(body, containsPair('decision', 'launch'));
+      expect(body, containsPair('model', 'sonnet'));
+      expect(body['options'], allOf(containsPair('rail', 0), containsPair('specIds', [1]), containsPair('mode', 'implement'), containsPair('baseBranch', 'release/2.0')));
       expect(find.text('View log'), findsOneWidget);
-      // The run reports to the mission it was launched from.
-      expect(
-        (launches.single['body'] as Map)['options'],
-        containsPair('mission', 'mission:mission'),
-      );
-      // The specs went onto the rail first, through specrails_rails(configure).
-      final configure = requests.singleWhere((r) => r['path'] == '/v1/mcp/specrails_rails' && (r['body'] as Map)['action'] == 'configure');
-      expect((configure['body'] as Map)['config'], {'specIds': [1]});
-      final intent = requests.singleWhere(
-        (r) => (r['path'] as String).endsWith('/intent'),
-      );
-      expect(intent['body'], containsPair('runIds', ['run-1']));
+      // No separate launch, assignment or intent write: Desktop does them in that call.
+      expect(requests.where((r) => r['path'] == '/v1/mcp/specrails_runs'), isEmpty);
+      expect(requests.where((r) => (r['body'] as Map?)?['action'] == 'configure'), isEmpty);
+      expect(requests.where((r) => (r['path'] as String).endsWith('/intent')), isEmpty);
       expect(tester.takeException(), isNull);
     },
   );
@@ -222,7 +234,7 @@ void main() {
       );
       expect(button.onPressed, isNull);
       expect(
-        transport.sent.where((r) => r['path'] == '/v1/mcp/specrails_runs' && (r['body'] as Map?)?['action'] == 'launch'),
+        transport.sent.where((r) => r['path'] == '/v1/mcp/specrails_missions' && (r['body'] as Map?)?['action'] == 'card_decide'),
         hasLength(1),
       );
       await tester.pumpWidget(const SizedBox());

@@ -1,5 +1,6 @@
 import 'inbox_models.dart';
 import 'mcp_client.dart';
+import 'mission_models.dart' show modelCatalogOf;
 import 'models.dart';
 import 'rpc_channel.dart';
 
@@ -177,6 +178,14 @@ class DesktopRepository {
       ],
       providers: providers,
     );
+  }
+
+  /// A provider's models and the efforts [model] takes (the default model's
+  /// when null), as the mission pickers read them.
+  Future<Map<String, dynamic>> providerModels(String provider, {String? model}) async {
+    final env = await _mcp.read('specrails_providers', {'action': 'models', 'provider': provider});
+    _ensureOk(env, 'models');
+    return modelCatalogOf(env.data, model: model);
   }
 
   // ─── Actions ────────────────────────────────────────────────────────────
@@ -429,6 +438,59 @@ McpOffer railLaunchOffer(
           if (mission != null) 'mission': 'mission:$mission',
         },
       },
+    );
+
+/// Launching a mission's rail-launch card [cardId] with the person's edits
+/// (`specrails_missions(card_decide, launch)`): Desktop assigns the specs,
+/// launches and records the launch on the card's message in one call. Costly:
+/// it runs through `runMcpOffer` (cost preview and a yes first).
+McpOffer railCardLaunchOffer(
+  String mission,
+  String cardId, {
+  required String label,
+  required Object rail,
+  required List<int> specIds,
+  required String mode,
+  String? railName,
+  String? provider,
+  String? model,
+  String? effort,
+  String? profile,
+  String? loopId,
+  String? baseBranch,
+  int? targetPr,
+}) =>
+    McpOffer(
+      id: 'launch',
+      label: label,
+      tier: 'ai-spawn',
+      needsConfirm: true,
+      tool: 'specrails_missions',
+      args: {
+        'action': 'card_decide',
+        'ref': 'mission:$mission',
+        'cardId': cardId,
+        'decision': 'launch',
+        'provider': ?provider,
+        'model': ?model,
+        'effort': ?effort,
+        'options': {
+          'rail': rail,
+          'railName': ?railName,
+          'specIds': specIds,
+          'mode': mode,
+          'loopId': ?loopId,
+          'profile': ?profile,
+          'baseBranch': ?baseBranch,
+          'targetPr': ?targetPr,
+        },
+      },
+    );
+
+/// What a card launch started: its rail and its runs (ids).
+({int? railIndex, List<String> runIds}) cardLaunchOf(McpEnvelope env) => (
+      railIndex: env.data['rail'] == null ? null : refNumber(env.data['rail']),
+      runIds: [for (final r in (env.data['runs'] is List ? env.data['runs'] as List : const [])) refId(r)],
     );
 
 /// The runs a launch started (`data.launched[].runs`) as run ids, and the

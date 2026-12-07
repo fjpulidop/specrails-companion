@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_repository.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
@@ -124,7 +125,7 @@ void main() {
     },
   );
   test(
-    'real RPC wiring preserves retry queue keys and scoped process identities',
+    'real RPC wiring: MCP calls keep retry queue keys and scoped process identities',
     () async {
       final sent = <Map<String, dynamic>>[];
       late RpcChannel rpc;
@@ -134,36 +135,36 @@ void main() {
           () => rpc.complete({
             'id': frame['id'],
             'status': 200,
-            'json': {'ok': true},
+            'json': {'v': 2, 'ok': true, 'summary': '', 'data': {}},
           }),
         );
       });
       final repository = MissionRepository(rpc);
-      await repository.send(
-        'project',
-        'mission',
-        'Implement #17',
-        'stable-key',
-      );
-      await repository.send(
-        'project',
-        'mission',
-        'Implement #17',
-        'stable-key',
-      );
+      Map body() => sent.last['body'] as Map;
+      await repository.send('project', 'mission', 'Implement #17', 'stable-key');
+      await repository.send('project', 'mission', 'Implement #17', 'stable-key');
       expect(sent[0]['body'], sent[1]['body']);
+      expect(sent[0]['path'], '/v1/mcp/specrails_missions');
+      expect(sent[0]['method'], 'POST');
       expect(sent[0]['body'], {
-        'text': 'Implement #17',
-        'queueId': 'stable-key',
-        'deliveryMode': 'queue',
+        'action': 'send',
+        'ref': 'mission:mission',
+        'message': 'Implement #17',
+        // Fire and forget: the reply streams in on the live channel.
+        'options': {'queueId': 'stable-key', 'deliveryMode': 'queue', 'waitMs': 0},
+        'lang': 'en',
       });
+      await repository.send('project', 'mission', 'Now', 'k2', mode: 'steer', attachmentIds: ['a1']);
+      expect(body()['options'], {'queueId': 'k2', 'deliveryMode': 'steer', 'attachmentIds': ['a1'], 'waitMs': 0});
       await repository.steer('project', 'mission', 'stable-key');
-      expect(sent.last['method'], 'POST');
-      expect(sent.last['path'], endsWith('/queue/stable-key/steer'));
+      expect(body(), containsPair('action', 'queue_steer'));
+      expect(body()['options'], {'queueId': 'stable-key'});
       await repository.edit('project', 'mission', 'stable-key', 'Revised');
-      expect(sent.last['method'], 'PATCH');
+      expect(body(), allOf(containsPair('action', 'queue_edit'), containsPair('message', 'Revised')));
       await repository.remove('project', 'mission', 'stable-key');
-      expect(sent.last['method'], 'DELETE');
+      expect(body(), containsPair('action', 'queue_remove'));
+      await repository.abort('project', 'mission');
+      expect(body(), allOf(containsPair('action', 'abort'), containsPair('ref', 'mission:mission')));
       const process = MissionProcess(
         id: 'run-uuid',
         pid: 123,
@@ -171,15 +172,149 @@ void main() {
         status: 'running',
       );
       await repository.logs('project', 'mission', process);
-      expect(
-        sent.last['path'],
-        '/v1/projects/project/missions/mission/processes/run-uuid/logs?pid=123',
-      );
-      await repository.stopProcess('project', 'mission', process);
-      expect(sent.last['method'], 'DELETE');
-      expect(sent.last['path'], endsWith('/processes/run-uuid?pid=123'));
+      expect(sent.last['path'], '/v1/mcp/specrails_system');
+      expect(body(), allOf(containsPair('action', 'background'), containsPair('op', 'logs'), containsPair('id', '123'), containsPair('project', 'project')));
+      expect(body()['options'], {'mission': 'mission:mission', 'processId': 'run-uuid', 'lines': 1000});
+      expect(await repository.stopProcess('project', 'mission', process), isNull);
+      expect(body(), allOf(containsPair('op', 'kill'), containsPair('id', '123')));
+      expect(body()['options'], {'mission': 'mission:mission', 'processId': 'run-uuid'});
+      await repository.processes('project', 'mission');
+      expect(body(), allOf(containsPair('op', 'list'), containsPair('limit', 100)));
+      expect(body()['options'], {'mission': 'mission:mission', 'includeFinished': true});
+      // The image bytes keep their own route (base64 is not envelope text).
+      await expectLater(repository.attachmentImage('project', 'mission', 'img'), completes);
+      expect(sent.last['path'], '/v1/projects/project/missions/mission/attachments/img');
     },
   );
+  test('the conversation screen reads Desktop\'s mobile view and maps every row', () async {
+    final sent = <Map<String, dynamic>>[];
+    late RpcChannel rpc;
+    Object data(Map body) => switch ('${body['action']}') {
+          'get' => {
+              'conversation': {'id': 'c1', 'title': 'Checkout', 'provider': 'codex', 'tier_level': 2, 'contextUsage': {'usedTokens': 10, 'windowTokens': 100, 'percent': 10}},
+              'messages': [
+                {'id': 'm1', 'role': 'user', 'content': 'Hi', 'delivery_receipt': 'read', 'automatic': 'opening'},
+              ],
+              'pendingMessages': [
+                {'queueId': 'q1', 'text': 'Next', 'deliveryMode': 'steer'},
+              ],
+              'live': {'isStreaming': true, 'streamingText': 'Work'},
+              'truncated': false,
+            },
+          'list' => {
+              'items': [
+                {'ref': 'mission:c1', 'id': 'c1', 'title': 'Checkout', 'provider': 'codex', 'tier_level': 2, 'isStreaming': true, 'contextUsage': {'usedTokens': 10, 'windowTokens': 100, 'percent': 10}},
+              ],
+              'truncated': false,
+            },
+          'create' => {'ref': 'mission:new-1'},
+          'repositories' => {
+              'items': [
+                {'ref': 'repository:shop/r1', 'id': 'r1', 'name': 'web', 'kind': 'git', 'primary': true, 'path': '[path]'},
+                {'ref': 'repository:shop/r2', 'id': 'r2', 'name': 'api', 'kind': 'git', 'primary': false},
+              ],
+            },
+          'models' => {
+              'defaultModel': 'gpt-6',
+              'models': [
+                {'value': 'gpt-6', 'label': 'GPT-6', 'default': true, 'efforts': ['low', 'high', 'max']},
+                {'value': 'gpt-6-mini', 'label': 'GPT-6 mini', 'efforts': ['low']},
+              ],
+            },
+          _ => {},
+        };
+    rpc = RpcChannel((frame) {
+      sent.add(frame);
+      scheduleMicrotask(() => rpc.complete({
+            'id': frame['id'],
+            'status': 200,
+            'json': {'v': 2, 'ok': true, 'summary': '', 'data': data(frame['body'] as Map)},
+          }));
+    });
+    final repository = MissionRepository(rpc);
+    final snapshot = await repository.snapshot('p1', 'c1');
+    expect(sent.last['body'], {'action': 'get', 'ref': 'mission:c1', 'project': 'p1', 'options': {'view': 'mobile'}, 'lang': 'en'});
+    expect(snapshot.mission.tier, 2);
+    expect(snapshot.mission.context?.percent, 10);
+    expect(snapshot.messages.single.receipt, 'read');
+    expect(snapshot.messages.single.automatic, 'opening');
+    expect(snapshot.pending.single.mode, 'steer');
+    expect(snapshot.running, isTrue);
+    expect(snapshot.streamingText, 'Work');
+    final missions = await repository.missions('p1');
+    expect(sent.last['body'], containsPair('filter', {'project': 'p1'}));
+    expect(sent.last['body'], containsPair('options', {'view': 'mobile'}));
+    expect(missions.single.id, 'c1');
+    expect(missions.single.running, isTrue);
+    expect(missions.single.tier, 2);
+    expect(await repository.create('p1', provider: 'codex', tier: 1, effort: 'high'), 'new-1');
+    expect(sent.last['body'], {'action': 'create', 'project': 'p1', 'provider': 'codex', 'effort': 'high', 'options': {'tierLevel': 1}, 'lang': 'en'});
+    final repositories = await repository.repositories('p1');
+    expect(repositories.map((r) => (r.id, r.name, r.isPrimary)), [('r1', 'web', true), ('r2', 'api', false)]);
+    final catalog = await repository.models('codex', model: 'gpt-6-mini');
+    expect(catalog['models'], [
+      {'value': 'gpt-6', 'label': 'GPT-6'},
+      {'value': 'gpt-6-mini', 'label': 'GPT-6 mini'},
+    ]);
+    expect(catalog['efforts'], ['low']);
+    // No model (or one the catalog lacks): the provider's default model's range.
+    expect((await repository.models('codex'))['efforts'], ['low', 'high', 'max']);
+    expect((await repository.models('codex', model: 'custom'))['efforts'], ['low', 'high', 'max']);
+  });
+  test('refusals keep their meaning: revoked access, a tier switched off, a held stop', () async {
+    expect(missionFailureOf(McpEnvelope.failure('http_401', 'Unauthorized', status: 401)).revokesAccess, isTrue);
+    expect(missionFailureOf(McpEnvelope.failure('missions_unavailable', 'Missions require an all-projects device grant', status: 403)).revokesAccess, isTrue);
+    final tier = missionFailureOf(McpEnvelope.fromJson({
+      'v': 2,
+      'ok': false,
+      'summary': '',
+      'error': {
+        'code': 'unauthorized',
+        'message': 'AI-spawn tier is off',
+        'next': [
+          {'tool': 'specrails_settings', 'args': {'action': 'set', 'section': 'mcp', 'values': {'aiSpawn': true}}},
+        ],
+      },
+    }));
+    expect(tier.tierDisabled, isTrue);
+    expect(tier.revokesAccess, isFalse);
+    expect(tier.message, tierDisabledMessageFor('ai-spawn'));
+    final missing = missionFailureOf(McpEnvelope.fromJson({'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_found', 'message': 'No mission'}}));
+    expect((missing.status, missing.message, missing.revokesAccess), (404, 'No mission', false));
+    expect(missionFailureOf(McpEnvelope.failure('offline', 'Desktop is unreachable.', status: 0)).revokesAccess, isFalse);
+
+    // Stopping a process: Desktop holds it for the person's yes, then the token runs it.
+    final sent = <Map<String, dynamic>>[];
+    late RpcChannel rpc;
+    rpc = RpcChannel((frame) {
+      sent.add(frame);
+      final body = frame['body'] as Map;
+      scheduleMicrotask(() => rpc.complete({
+            'id': frame['id'],
+            'status': 200,
+            'json': body['confirm'] == null
+                ? {
+                    'v': 2,
+                    'ok': false,
+                    'summary': '',
+                    'error': {
+                      'code': 'confirmation_required',
+                      'confirmToken': 'tok-1',
+                      'preview': {'effect': 'Stops npm run dev (pid 7).', 'class': 'irreversible', 'reversible': false},
+                      'resend': {'tool': 'specrails_system', 'args': {...body, 'confirm': 'tok-1'}},
+                    },
+                  }
+                : {'v': 2, 'ok': true, 'summary': 'Stopped.', 'data': {'status': 'stopping'}},
+          }));
+    });
+    final repository = MissionRepository(rpc);
+    final held = await repository.stopProcess('p', 'c', const MissionProcess(id: 'e1', pid: 7, command: 'npm run dev', status: 'running'));
+    expect(held?.irreversible, isTrue);
+    expect(held?.effect, contains('npm run dev'));
+    await repository.confirm(held!);
+    expect((sent.last['body'] as Map)['confirm'], 'tok-1');
+    expect((sent.last['body'] as Map)['op'], 'kill');
+  });
   test('all demo actions reject and cannot dispatch real mutations', () async {
     final repository = DemoMissionRepository();
     expect((await repository.capabilities()).control, isFalse);

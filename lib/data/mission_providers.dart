@@ -9,7 +9,7 @@ import '../core/localization.dart';
 final missionRepositoryProvider = Provider<MissionRepository?>((ref) {
   if (ref.watch(demoModeProvider)) return DemoMissionRepository();
   if (ref.watch(desktopProvider) == null) return null;
-  return MissionRepository(ref.watch(desktopSessionProvider).rpc);
+  return MissionRepository(ref.watch(desktopSessionProvider).rpc, mcp: ref.watch(mcpClientProvider));
 });
 
 final missionRepositoriesProvider = FutureProvider.autoDispose

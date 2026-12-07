@@ -551,6 +551,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
   }
 
+  /// Stops [process] after the person confirms in Desktop's own sheet
+  /// (stopping cannot be undone; Desktop holds it until the yes).
+  void _stopProcess(MissionProcess process) {
+    final cid = _selected;
+    if (cid == null) return;
+    final title = context.tr('Stop this process');
+    _act((repository) async {
+      final held = await repository.stopProcess(widget.projectId, cid, process);
+      if (held == null || !mounted) return;
+      final yes = await showMcpConfirmSheet(context, title, held);
+      if (yes == true) await repository.confirm(held);
+    });
+  }
+
   /// Re-reads which cards of the open mission wait for the person (Desktop's
   /// MCP `get`, the same list an MCP client decides from).
   Future<void> _loadPending() async {
@@ -1563,7 +1577,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                         onPressed: _canControl
                             ? () {
                                 HapticFeedback.mediumImpact();
-                                _act((repository) => repository.stopProcess(widget.projectId, _selected!, process));
+                                _stopProcess(process);
                                 Navigator.maybePop(ctx);
                               }
                             : null,

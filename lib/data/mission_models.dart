@@ -55,6 +55,10 @@ class ProjectRepositoryInfo {
         kind: '${json['kind'] ?? 'git'}',
         isPrimary: json['isPrimary'] == true,
       );
+
+  /// A `specrails_projects(repositories)` item.
+  factory ProjectRepositoryInfo.fromMcp(Map<String, dynamic> json) =>
+      ProjectRepositoryInfo.fromJson({...json, 'isPrimary': json['primary'] == true || json['isPrimary'] == true});
 }
 
 /// How full the mission's provider session is, as the provider reports it
@@ -184,6 +188,20 @@ class PendingMissionMessage {
         mode: '${json['deliveryMode'] ?? 'queue'}',
         truncated: json['textTruncated'] == true,
       );
+}
+
+/// `specrails_providers(models)` as the model pickers read it: `models`
+/// (value, label), the `model` the efforts are for ([model] when the catalog
+/// has it, else the provider's default) and that model's `efforts`.
+Map<String, dynamic> modelCatalogOf(Map<String, dynamic> data, {String? model}) {
+  final models = missionRows(data['models']).where((m) => m['value'] is String).toList();
+  final effective = model != null && models.any((m) => m['value'] == model) ? model : data['defaultModel']?.toString();
+  final entry = models.where((m) => m['value'] == effective).firstOrNull;
+  return {
+    'models': [for (final m in models) {'value': m['value'], 'label': '${m['label'] ?? m['value']}'}],
+    'model': ?effective,
+    'efforts': [for (final e in (entry?['efforts'] is List ? entry!['efforts'] as List : const [])) '$e'],
+  };
 }
 
 List<Map<String, dynamic>> missionRows(dynamic value) => value is List

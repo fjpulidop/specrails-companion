@@ -111,6 +111,11 @@ class McpEnvelope {
   final String? cursor;
   final int? total;
 
+  /// The gateway's own HTTP status when it refused the call before any tool
+  /// ran (401 unpaired, 403 not allowed for this device, 0 offline); null
+  /// when the tool answered.
+  final int? gatewayStatus;
+
   const McpEnvelope({
     required this.ok,
     this.summary = '',
@@ -125,6 +130,7 @@ class McpEnvelope {
     this.confirmation,
     this.cursor,
     this.total,
+    this.gatewayStatus,
   });
 
   bool get needsConfirmation => confirmation != null;
@@ -142,8 +148,8 @@ class McpEnvelope {
     return http is Map && http['status'] is num ? (http['status'] as num).toInt() : null;
   }
 
-  factory McpEnvelope.failure(String code, String message) =>
-      McpEnvelope(ok: false, errorCode: code, errorMessage: message, summary: message);
+  factory McpEnvelope.failure(String code, String message, {int? status}) =>
+      McpEnvelope(ok: false, errorCode: code, errorMessage: message, summary: message, gatewayStatus: status);
 
   factory McpEnvelope.fromJson(Object? raw, {String tool = ''}) {
     if (raw is! Map) return McpEnvelope.failure('bad_response', 'Desktop sent an unreadable answer.');
@@ -194,22 +200,24 @@ class McpClient {
   final String Function() language;
   McpClient(this._rpc, {required this.language});
 
-  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
+  /// [timeout]: how long the phone waits for the answer (a screen's read
+  /// gives up sooner than an action that may run a while).
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     final r = await _rpc.request(
       'POST',
       '/v1/mcp/${Uri.encodeComponent(tool)}',
       body: {...args, 'lang': language()},
-      timeout: const Duration(seconds: 90),
+      timeout: timeout,
     );
     return _envelope(r, tool);
   }
 
   McpEnvelope _envelope(RpcResult r, String tool) {
-    if (r.status == 0 || r.status == 408) return McpEnvelope.failure('offline', 'Desktop is unreachable. Retry when connected.');
+    if (r.status == 0 || r.status == 408) return McpEnvelope.failure('offline', 'Desktop is unreachable. Retry when connected.', status: r.status);
     if (r.ok || (r.json is Map && (r.json as Map)['v'] == 2)) return McpEnvelope.fromJson(r.json, tool: tool);
     final m = r.map;
     final code = '${m['error'] ?? 'http_${r.status}'}';
-    return McpEnvelope.failure(code, '${m['detail'] ?? code}');
+    return McpEnvelope.failure(code, '${m['detail'] ?? code}', status: r.status);
   }
 
   /// A read for a screen: as [call], replayed from the offline cache when

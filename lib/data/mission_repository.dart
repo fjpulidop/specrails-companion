@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'mcp_client.dart';
 import 'mission_models.dart';
+import 'models.dart' show refId;
 import 'rpc_channel.dart';
 
 class MissionRequestException implements Exception {
@@ -18,18 +20,26 @@ class MissionRequestException implements Exception {
   String toString() => message;
 }
 
+/// A mission's conversation screen and its controls through Desktop's MCP v2
+/// tools (`POST /v1/mcp/:tool`): the transcript as the phone renders it
+/// (`specrails_missions` get/list with `options.view: "mobile"`), sending,
+/// stopping and the queue, new missions, models, repositories and a mission's
+/// processes. Only the capabilities and an image's bytes stay on their own
+/// routes (bytes are not text the MCP envelope carries).
 class MissionRepository {
   final RpcChannel _rpc;
-  MissionRepository(this._rpc);
-  String _base(String pid) =>
-      '/v1/projects/${Uri.encodeComponent(pid)}/missions';
-  String _mission(String pid, String cid) =>
-      '${_base(pid)}/${Uri.encodeComponent(cid)}';
-  Future<Map<String, dynamic>> _call(
+  final McpClient _mcp;
+  MissionRepository(this._rpc, {McpClient? mcp}) : _mcp = mcp ?? McpClient(_rpc, language: () => 'en');
+
+  /// How long a screen read or a control waits for Desktop.
+  static const _wait = Duration(seconds: 15);
+  static String _ref(String cid) => 'mission:$cid';
+
+  Future<Map<String, dynamic>> _rest(
     String method,
     String path, [
     Object? body,
-    Duration timeout = const Duration(seconds: 15),
+    Duration timeout = _wait,
   ]) async {
     // Mission transcripts/capabilities deliberately do not use the persistent
     // RPC cache: revoked grants and another paired Desktop must not reveal it.
@@ -45,6 +55,16 @@ class MissionRepository {
     }
     return result.map;
   }
+
+  /// One MCP call: its data, or the failure as a [MissionRequestException]
+  /// (never through the offline cache, like the transcript always was).
+  Future<McpEnvelope> _envelope(String tool, Map<String, dynamic> args, {bool allowConfirmation = false}) async {
+    final env = await _mcp.call(tool, args, timeout: _wait);
+    if (!env.ok && !(allowConfirmation && env.needsConfirmation)) throw missionFailureOf(env);
+    return env;
+  }
+
+  Future<Map<String, dynamic>> _call(String tool, Map<String, dynamic> args) async => (await _envelope(tool, args)).data;
 
   Future<MobileCapabilities> capabilities() async {
     final result = await _rpc.request('GET', '/v1/capabilities');
@@ -62,30 +82,44 @@ class MissionRepository {
     return MobileCapabilities.fromJson(result.map);
   }
 
+  /// The project's active missions, newest first.
   Future<List<Mission>> missions(String pid) async => missionRows(
-    (await _call('GET', _base(pid)))['conversations'],
+    (await _call('specrails_missions', {
+      'action': 'list',
+      'filter': {'project': pid},
+      'limit': 100,
+      'options': {'view': 'mobile'},
+    }))['items'],
   ).map(Mission.fromJson).toList();
+
+  /// The conversation screen: re-read on every live hint, so one light call.
   Future<MissionSnapshot> snapshot(String pid, String cid) async =>
-      MissionSnapshot.fromJson(await _call('GET', _mission(pid, cid)));
-  /// The bytes of an image a mission message carries.
+      MissionSnapshot.fromJson(await _call('specrails_missions', {
+        'action': 'get',
+        'ref': _ref(cid),
+        'project': pid,
+        'options': {'view': 'mobile'},
+      }));
+
+  /// The bytes of an image a mission message carries (its own route: base64
+  /// is not text, and the MCP envelope's redaction would change it).
   Future<Uint8List> attachmentImage(String pid, String cid, String aid) async {
     // Up to 6 MB arrives as ~8 MB of base64 in DataChannel chunks: give it time.
-    final json = await _call('GET', '${_mission(pid, cid)}/attachments/${Uri.encodeComponent(aid)}', null, const Duration(seconds: 60));
+    final json = await _rest('GET', '/v1/projects/${Uri.encodeComponent(pid)}/missions/${Uri.encodeComponent(cid)}/attachments/${Uri.encodeComponent(aid)}', null, const Duration(seconds: 60));
     return base64Decode('${json['base64'] ?? ''}');
   }
-  Future<List<ProjectRepositoryInfo>> repositories(String pid) async =>
-      missionRows(
-        (await _call(
-          'GET',
-          '/v1/projects/${Uri.encodeComponent(pid)}/repositories',
-        ))['repositories'],
-      ).map(ProjectRepositoryInfo.fromJson).toList();
+
+  Future<List<ProjectRepositoryInfo>> repositories(String pid) async => missionRows(
+    (await _call('specrails_projects', {'action': 'repositories', 'project': pid}))['items'],
+  ).map(ProjectRepositoryInfo.fromMcp).toList();
+
   /// The provider's models, and the efforts [model] takes (the provider's
-  /// default model when null): each model has its own range.
-  Future<Map<String, dynamic>> models(String provider, {String? model}) => _call(
-    'GET',
-    '/v1/mission-models?provider=${Uri.encodeComponent(provider)}${model == null ? '' : '&model=${Uri.encodeComponent(model)}'}',
-  );
+  /// default model when null or not in the catalog): each model has its own range.
+  Future<Map<String, dynamic>> models(String provider, {String? model}) async =>
+      modelCatalogOf(await _call('specrails_providers', {'action': 'models', 'provider': provider}), model: model);
+
+  /// A new mission pinned to [pid], at the permission level [tier] (0–3) the
+  /// person picked. Its id.
   Future<String> create(
     String pid, {
     required String provider,
@@ -93,19 +127,24 @@ class MissionRepository {
     int tier = 3,
     String? effort,
   }) async {
-    final result = await _call('POST', _base(pid), {
+    final data = await _call('specrails_missions', {
+      'action': 'create',
+      'project': pid,
       'provider': provider,
       'model': ?model,
-      'tierLevel': tier,
-      'reasoningEffort': ?effort,
+      'effort': ?effort,
+      'options': {'tierLevel': tier},
     });
-    final conversation = result['conversation'];
-    if (conversation is! Map || conversation['id'] is! String) {
+    final ref = data['ref'];
+    if (ref is! String || !ref.startsWith('mission:')) {
       throw Exception('Desktop did not return the new mission');
     }
-    return conversation['id'] as String;
+    return refId(ref);
   }
 
+  /// Sends (or queues, while a turn runs) the person's message without waiting
+  /// for the reply: the reply streams in on the live channel. [queueId] makes a
+  /// retry idempotent.
   Future<void> send(
     String pid,
     String cid,
@@ -114,63 +153,113 @@ class MissionRepository {
     String mode = 'queue',
     List<String> attachmentIds = const [],
   }) async {
-    await _call('POST', '${_mission(pid, cid)}/send', {
-      'text': text,
-      'queueId': queueId,
-      'deliveryMode': mode,
-      if (attachmentIds.isNotEmpty) 'attachmentIds': attachmentIds,
+    await _call('specrails_missions', {
+      'action': 'send',
+      'ref': _ref(cid),
+      'message': text,
+      'options': {
+        'queueId': queueId,
+        'deliveryMode': mode,
+        if (attachmentIds.isNotEmpty) 'attachmentIds': attachmentIds,
+        'waitMs': 0,
+      },
     });
   }
 
   Future<void> abort(String pid, String cid) async {
-    await _call('POST', '${_mission(pid, cid)}/abort', {});
+    await _call('specrails_missions', {'action': 'abort', 'ref': _ref(cid)});
   }
 
   Future<void> edit(String pid, String cid, String id, String text) async {
-    await _call(
-      'PATCH',
-      '${_mission(pid, cid)}/queue/${Uri.encodeComponent(id)}',
-      {'text': text},
-    );
+    await _call('specrails_missions', {'action': 'queue_edit', 'ref': _ref(cid), 'message': text, 'options': {'queueId': id}});
   }
 
   Future<void> steer(String pid, String cid, String id) async {
-    await _call(
-      'POST',
-      '${_mission(pid, cid)}/queue/${Uri.encodeComponent(id)}/steer',
-      {},
-    );
+    await _call('specrails_missions', {'action': 'queue_steer', 'ref': _ref(cid), 'options': {'queueId': id}});
   }
 
   Future<void> remove(String pid, String cid, String id) async {
-    await _call(
-      'DELETE',
-      '${_mission(pid, cid)}/queue/${Uri.encodeComponent(id)}',
-    );
+    await _call('specrails_missions', {'action': 'queue_remove', 'ref': _ref(cid), 'options': {'queueId': id}});
   }
 
-  Future<List<MissionProcess>> processes(String pid, String cid) async =>
-      missionRows(
-        (await _call('GET', '${_mission(pid, cid)}/processes'))['processes'],
-      ).map(MissionProcess.fromJson).toList();
+  Map<String, dynamic> _background(String pid, String cid, String op, [Map<String, dynamic> options = const {}]) => {
+        'action': 'background',
+        'project': pid,
+        'op': op,
+        'options': {'mission': _ref(cid), ...options},
+      };
+
+  /// The mission's apps and processes, finished ones included.
+  Future<List<MissionProcess>> processes(String pid, String cid) async {
+    final out = <MissionProcess>[];
+    String? cursor;
+    for (var page = 0; page < 10; page++) {
+      final env = await _envelope('specrails_system', {..._background(pid, cid, 'list', {'includeFinished': true}), 'limit': 100, 'cursor': ?cursor});
+      out.addAll(missionRows(env.data['items']).map(MissionProcess.fromJson));
+      cursor = env.cursor;
+      if (cursor == null) break;
+    }
+    return out;
+  }
+
+  /// A process's output (its last 1000 lines): `lines`, `truncated`.
   Future<Map<String, dynamic>> logs(
     String pid,
     String cid,
     MissionProcess process,
-  ) => _call(
-    'GET',
-    '${_mission(pid, cid)}/processes/${Uri.encodeComponent(process.id)}/logs?pid=${process.pid}',
-  );
-  Future<void> stopProcess(
+  ) => _call('specrails_system', {
+        ..._background(pid, cid, 'logs', {'processId': process.id, 'lines': 1000}),
+        'id': '${process.pid}',
+      });
+
+  /// Stops a process. Desktop asks first (stopping cannot be undone): the
+  /// confirmation to show, or null when it stopped without asking.
+  Future<McpConfirmation?> stopProcess(
     String pid,
     String cid,
     MissionProcess process,
   ) async {
-    await _call(
-      'DELETE',
-      '${_mission(pid, cid)}/processes/${Uri.encodeComponent(process.id)}?pid=${process.pid}',
-    );
+    final env = await _envelope('specrails_system', {
+      ..._background(pid, cid, 'kill', {'processId': process.id}),
+      'id': '${process.pid}',
+    }, allowConfirmation: true);
+    return env.needsConfirmation ? env.confirmation : null;
   }
+
+  /// Runs a held action after the person said yes.
+  Future<void> confirm(McpConfirmation confirmation) async {
+    final env = await _mcp.confirm(confirmation);
+    if (!env.ok) throw missionFailureOf(env);
+  }
+}
+
+/// A refused or failed MCP call as the mission screens handle it: a gateway
+/// 401/403 (unpaired, or the device no longer holds every project) revokes
+/// access; a tier switched off on Desktop names the switch.
+MissionRequestException missionFailureOf(McpEnvelope env) {
+  // The pipeline's own tier refusal (a route's 401/403 carries its HTTP status instead).
+  if (env.tierDisabled && env.httpStatus == null) {
+    return MissionRequestException(403, tierDisabledMessageFor(_tierOf(env.error)), tierDisabled: true);
+  }
+  final status = env.gatewayStatus ?? env.httpStatus ?? switch (env.errorCode) {
+    'not_found' => 404,
+    'conflict' || 'stale' => 409,
+    'invalid_input' => 400,
+    'rate_limited' => 429,
+    _ => 500,
+  };
+  return MissionRequestException(status, env.errorMessage ?? (env.summary.isEmpty ? 'Desktop request failed ($status)' : env.summary));
+}
+
+/// The tier an `unauthorized` refusal names (its `next` turns it on).
+String? _tierOf(Map<String, dynamic> error) {
+  final next = error['next'] is List && (error['next'] as List).isNotEmpty ? (error['next'] as List).first : null;
+  final args = next is Map && next['args'] is Map ? next['args'] as Map : const {};
+  final values = args['values'] is Map ? (args['values'] as Map).keys.map((k) => '$k').toSet() : const <String>{};
+  if (values.contains('aiSpawn')) return 'ai-spawn';
+  if (values.contains('destructive')) return 'destructive';
+  if (values.contains('write')) return 'write';
+  return null;
 }
 
 /// A populated, observational tour. No method can dispatch a real mutation.
@@ -332,9 +421,11 @@ class DemoMissionRepository extends MissionRepository {
   @override
   Future<void> remove(String pid, String cid, String id) async => _readOnly();
   @override
-  Future<void> stopProcess(
+  Future<McpConfirmation?> stopProcess(
     String pid,
     String cid,
     MissionProcess process,
   ) async => _readOnly();
+  @override
+  Future<void> confirm(McpConfirmation confirmation) async => _readOnly();
 }

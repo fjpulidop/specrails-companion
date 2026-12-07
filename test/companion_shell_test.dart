@@ -173,6 +173,12 @@ void main() {
     expect(find.text('Recents'), findsNothing, reason: 'the results take the menu\'s place');
     expect(find.text('Projects'), findsOneWidget);
     expect(find.textContaining('acme-storefront'), findsWidgets);
+    // Missions (titles and messages) and specs come from Desktop's search.
+    await tester.enterText(field, 'checkout');
+    await tester.pump(const Duration(milliseconds: 350));
+    await _wait(tester);
+    expect(find.byKey(const ValueKey('search-mission-demo-project-demo-mission')), findsOneWidget);
+    expect(find.byKey(const ValueKey('search-spec-demo-project-16')), findsOneWidget);
     await tester.enterText(field, 'zzzz-nothing');
     await tester.pump(const Duration(milliseconds: 350));
     await _wait(tester);

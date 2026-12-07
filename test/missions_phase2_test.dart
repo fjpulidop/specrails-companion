@@ -26,7 +26,7 @@ class _FakeMcp extends McpClient {
   bool favorite = false;
 
   @override
-  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     calls.add({'tool': tool, ...args});
     switch (args['action']) {
       case 'get':
@@ -184,9 +184,10 @@ void main() {
     late RpcChannel rpc;
     rpc = RpcChannel((frame) {
       sent.add(frame);
-      Future.microtask(() => rpc.complete({'type': 'rpc_result', 'id': frame['id'], 'status': 200, 'json': {'accepted': true}}));
+      Future.microtask(() => rpc.complete({'type': 'rpc_result', 'id': frame['id'], 'status': 200, 'json': {'v': 2, 'ok': true, 'summary': '', 'data': {'accepted': true}}}));
     });
     await MissionRepository(rpc).send('p1', 'm1', 'See the photo', 'q1', attachmentIds: ['att-1']);
-    expect((sent.single['body'] as Map)['attachmentIds'], ['att-1']);
+    expect(sent.single['path'], '/v1/mcp/specrails_missions');
+    expect(((sent.single['body'] as Map)['options'] as Map)['attachmentIds'], ['att-1']);
   });
 }

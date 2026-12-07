@@ -29,7 +29,7 @@ class _FakeMcp extends McpClient {
   int files = 2;
 
   @override
-  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     calls.add({'tool': tool, ...args});
     final action = args['action'];
     if (action == 'list') {

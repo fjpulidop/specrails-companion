@@ -16,7 +16,7 @@ class _FakeMcp extends McpClient {
   bool decided = false;
 
   @override
-  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     calls.add({'tool': tool, ...args});
     if (tool == 'specrails_missions' && args['action'] == 'get') {
       return McpEnvelope.fromJson({

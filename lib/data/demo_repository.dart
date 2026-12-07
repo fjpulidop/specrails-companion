@@ -26,6 +26,15 @@ class DemoRepository implements DesktopRepository {
       (await tickets(pid)).where((t) => t.id == id).firstOrNull?.description ?? '';
 
   @override
+  Future<Map<String, dynamic>> providerModels(String provider, {String? model}) async => {
+        'models': [
+          {'value': 'claude-sonnet', 'label': 'Sonnet'},
+        ],
+        'model': 'claude-sonnet',
+        'efforts': ['low', 'medium', 'high'],
+      };
+
+  @override
   Future<List<Map<String, dynamic>>> profiles(String pid, String provider) async => [
         {'name': 'default', 'provider': provider, 'isDefault': true},
       ];

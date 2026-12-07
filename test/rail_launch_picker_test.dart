@@ -29,7 +29,7 @@ class _CaptureMcp extends McpClient {
   _CaptureMcp() : super(RpcChannel((_) {}), language: () => 'en');
 
   @override
-  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     if (tool == 'specrails_runs' && args['action'] == 'launch') {
       final options = args['options'] as Map;
       launches.add({

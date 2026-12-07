@@ -371,18 +371,15 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
     final epoch = ++_catalogEpoch;
     if (_provider.isEmpty) return;
     setState(() => _catalogBusy = true);
+    final repo = railRepository(ref);
     final (models, profiles) = await (
-      railRequest(
-        ref,
-        'GET',
-        '/v1/mission-models?provider=${Uri.encodeComponent(_provider)}&model=${Uri.encodeComponent(_model)}',
-      ),
-      railRepository(ref).profiles(widget.projectId, _provider),
+      repo.providerModels(_provider, model: _model.isEmpty ? null : _model),
+      repo.profiles(widget.projectId, _provider),
     ).wait;
     if (!mounted || epoch != _catalogEpoch) return;
     setState(() {
       _catalogBusy = false;
-      _models = missionRows(models['allowed']).map((m) => '${m['value']}').toList();
+      _models = missionRows(models['models']).map((m) => '${m['value']}').toList();
       _profiles = profiles;
       _efforts = cardStrings(models['efforts']);
       if (!_efforts.contains(_effort)) _effort = '';
@@ -440,6 +437,8 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       if (_selected.isEmpty) throw Exception('Select specs');
       final repo = railRepository(ref);
       final pid = widget.projectId;
+      // The mission's own card: launched and recorded on it in one call, as Desktop's card does.
+      if (widget.messageId != null) return await _launchCard(repo);
       if (_rail == 'new') {
         final created = await repo.createRail(pid, name: _name.text.trim().isEmpty ? null : _name.text.trim());
         if (created == null) throw Exception('Could not create the rail');
@@ -529,6 +528,73 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       if (mounted) setState(() => _error = '$e');
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Launches this card (`specrails_missions(card_decide, launch)` with the
+  /// person's edits): Desktop assigns the specs, launches and records the
+  /// launch on the message at once, after its cost preview and the yes.
+  Future<void> _launchCard(DesktopRepository repo) async {
+    final pid = widget.projectId;
+    final name = _name.text.trim();
+    if (_rail != 'new') {
+      final index = int.parse(_rail);
+      // Read the rail right before changing it: never overwrite an active one.
+      final latest = await repo.rails(pid);
+      if (latest.any((r) => r['railIndex'] == index && r['status'] == 'running')) {
+        throw Exception('Rail is already running');
+      }
+      if (name.isNotEmpty && !await repo.setRailName(pid, index, name)) {
+        throw Exception('Could not rename the rail');
+      }
+    }
+    if (!mounted) return;
+    String? failure;
+    final env = await runMcpOffer(
+      context,
+      ref,
+      railCardLaunchOffer(
+        widget.conversationId,
+        '${widget.messageId}:rail-launch:${widget.proposalIndex}',
+        label: context.tr('Launch rail'),
+        rail: _rail == 'new' ? 'new' : int.parse(_rail),
+        railName: name.isEmpty ? null : name,
+        specIds: _selected.toList(),
+        mode: _mode,
+        provider: _provider.isEmpty ? null : _provider,
+        model: _model.isEmpty ? null : _model,
+        effort: _effort.isEmpty ? null : _effort,
+        profile: _profile.isEmpty ? null : _profile,
+        loopId: _loop.isEmpty ? null : _loop,
+        baseBranch: _branch.text.trim().isEmpty ? null : _branch.text.trim(),
+        targetPr: _pr.text.trim().isEmpty ? null : int.parse(_pr.text.trim()),
+      ),
+      quiet: true,
+      onFailure: (message, _) => failure = message,
+    );
+    if (env == null) return; // backed out of the preview
+    if (!env.ok) {
+      // The answer was lost (or Desktop failed mid-call): the run may exist.
+      final code = env.errorCode ?? '';
+      if (code == 'offline' || code == 'mcp_call_failed' || code.startsWith('http_5')) {
+        _launchUncertain = true;
+        if (!mounted) return;
+        throw StateError(
+          context.tr(
+            'Launch confirmation was lost. Check the rail or mission log before launching again.',
+          ),
+        );
+      }
+      throw Exception(failure ?? env.errorMessage ?? 'Launch failed');
+    }
+    final launch = cardLaunchOf(env);
+    ref.invalidate(railsProvider(pid));
+    if (!mounted) return;
+    final launchResult = <String, dynamic>{'railIndex': launch.railIndex, 'runIds': launch.runIds};
+    if (widget.embedded) {
+      widget.onLaunched?.call(launchResult);
+    } else {
+      Navigator.pop(context, launchResult);
     }
   }
 

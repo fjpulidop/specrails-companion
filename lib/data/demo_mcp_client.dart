@@ -75,8 +75,30 @@ class DemoMcpClient extends McpClient {
   /// Launches, spec generation and every other change answer with the demo
   /// notice (the screens show it where the action was made).
   @override
-  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) async {
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     final action = args['action'];
+    // The menu's search over the sample missions and specs.
+    if (action == 'search' && (tool == 'specrails_missions' || tool == 'specrails_specs')) {
+      final q = '${args['query'] ?? ''}'.toLowerCase();
+      final pool = tool == 'specrails_missions'
+          ? const [
+              {'ref': 'mission:demo-mission', 'title': 'Checkout across web and API', 'project': 'demo-project', 'status': 'running'},
+              {'ref': 'mission:demo-review', 'title': 'Review the accessibility spec', 'project': 'demo-project', 'status': 'idle'},
+            ]
+          : const [
+              {'ref': 'spec:demo/12', 'title': 'Add dark mode toggle to the settings page', 'status': 'todo'},
+              {'ref': 'spec:demo/16', 'title': 'Add Apple Pay to the checkout flow', 'status': 'todo'},
+              {'ref': 'spec:demo/21', 'title': 'Checkout: validate postal codes per country', 'status': 'done'},
+            ];
+      return McpEnvelope.fromJson({
+        'v': 2,
+        'ok': true,
+        'summary': 'Search.',
+        'data': {
+          'items': [for (final item in pool) if ('${item['title']}'.toLowerCase().contains(q)) item],
+        },
+      });
+    }
     // A project's settings, as Desktop would read them (changes stay demo-only).
     if (tool == 'specrails_settings' && action == 'get') {
       final wanted = args['options'] is Map && (args['options'] as Map)['sections'] is List ? ((args['options'] as Map)['sections'] as List).cast<Object>() : const <Object>[];

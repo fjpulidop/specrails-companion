@@ -14,7 +14,7 @@ class _Mcp extends McpClient {
   @override
   Future<McpEnvelope> read(String tool, Map<String, dynamic> args) => _answer(tool, args, cached: true);
   @override
-  Future<McpEnvelope> call(String tool, Map<String, dynamic> args) => _answer(tool, args, cached: false);
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) => _answer(tool, args, cached: false);
 
   Future<McpEnvelope> _answer(String tool, Map<String, dynamic> args, {required bool cached}) async {
     calls.add({'tool': tool, 'cached': cached, ...args});
