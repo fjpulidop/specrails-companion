@@ -875,16 +875,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         _HeaderPill(
           context: usage == null || _selected == null
               ? null
-              : () => showContextSheet(
-                  context,
-                  ref,
-                  usage: usage,
-                  missionId: _selected!,
-                  busy: snapshot?.running ?? false,
-                  inIntent: _intentState != null,
-                  canRenew: _capabilities?.canMcp('specrails_missions', 'renew') ?? false,
-                  onRenewed: _refresh,
-                ),
+              : () => showContextSheet(context, usage: usage),
           usage: usage,
           more: _canOrganize && _selected != null ? () => _organize(_selected!, snapshot?.mission.title ?? '') : null,
         ),

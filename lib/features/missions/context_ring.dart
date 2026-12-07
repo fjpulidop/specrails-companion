@@ -1,15 +1,11 @@
 import 'dart:math';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization.dart';
 import '../../core/theme.dart';
-import '../../data/mcp_client.dart';
 import '../../data/mission_models.dart';
-import '../deliveries/decision_flow.dart';
 
 /// At or above this share of the window the ring warns; at the second, it is
 /// at risk (Desktop's thresholds).
@@ -94,18 +90,9 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.value != value || old.color != color || old.track != track;
 }
 
-/// What the ring means, in a small sheet: how much of the window the mission
-/// uses, and "Start fresh with a summary" (a spend: it confirms with its cost).
-Future<void> showContextSheet(
-  BuildContext context,
-  WidgetRef ref, {
-  required ContextUsage usage,
-  required String missionId,
-  required bool busy,
-  required bool inIntent,
-  required bool canRenew,
-  required VoidCallback onRenewed,
-}) {
+/// What the ring means, in a small sheet: how much of the window the
+/// mission's conversation uses. Read only.
+Future<void> showContextSheet(BuildContext context, {required ContextUsage usage}) {
   HapticFeedback.selectionClick();
   return showModalBottomSheet<void>(
     context: context,
@@ -115,16 +102,8 @@ Future<void> showContextSheet(
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
     builder: (sheet) {
       final c = sheet.colors;
-      final apple = isApple(sheet);
       final percent = usage.percent ?? 0;
       final tone = contextColor(sheet, percent);
-      final reason = !canRenew
-          ? null
-          : inIntent
-          ? sheet.tr('An Intent owns this session: start fresh once it ends.')
-          : busy
-          ? sheet.tr('Wait for the agent to finish its turn.')
-          : null;
       return SafeArea(
         top: false,
         child: Padding(
@@ -165,7 +144,7 @@ Future<void> showContextSheet(
               Text(
                 sheet.tr(usage.known
                     ? (percent >= contextWarningPercent
-                          ? 'The conversation is filling the model\'s memory. Starting fresh with a summary keeps answers sharp.'
+                          ? 'The conversation is filling the model\'s memory; answers may lose detail as it fills.'
                           : 'How much of the model\'s memory this mission\'s conversation uses.')
                     : 'Not measured yet: the next turn will tell.'),
                 style: TextStyle(fontSize: 15, color: c.textMuted, height: 1.35),
@@ -173,35 +152,6 @@ Future<void> showContextSheet(
               if (usage.compacted) ...[
                 const SizedBox(height: 6),
                 Text(sheet.tr('The provider already compacted it once.'), style: TextStyle(fontSize: 13, color: c.textMuted)),
-              ],
-              if (canRenew) ...[
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  key: const ValueKey('context-renew'),
-                  onPressed: reason != null
-                      ? null
-                      : () async {
-                          Navigator.pop(sheet);
-                          final env = await runMcpOffer(
-                            context,
-                            ref,
-                            McpOffer(
-                              id: 'renew',
-                              label: context.tr('Start fresh with a summary'),
-                              tool: 'specrails_missions',
-                              tier: 'spend',
-                              args: {'action': 'renew', 'ref': 'mission:$missionId'},
-                            ),
-                          );
-                          if (env?.ok == true) onRenewed();
-                        },
-                  icon: Icon(apple ? CupertinoIcons.arrow_2_circlepath : Icons.autorenew, size: 18),
-                  label: Text(sheet.tr('Start fresh with a summary')),
-                ),
-                if (reason != null) ...[
-                  const SizedBox(height: 8),
-                  Text(reason, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: c.textMuted)),
-                ],
               ],
             ],
           ),

@@ -1,6 +1,7 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "The conversation is filling the model's memory; answers may lose detail as it fills.": "The conversation is filling the model's memory; answers may lose detail as it fills.",
     "What do you want to know about this?": "What do you want to know about this?",
     "Context": "Context",
     "{used} of {window} tokens": "{used} of {window} tokens",
@@ -768,6 +769,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "The conversation is filling the model's memory; answers may lose detail as it fills.": "La conversación está llenando la memoria del modelo; las respuestas pueden perder detalle a medida que se llena.",
     "What do you want to know about this?": "¿Qué quieres saber sobre esto?",
     "Context": "Contexto",
     "{used} of {window} tokens": "{used} de {window} tokens",
@@ -1535,6 +1537,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "The conversation is filling the model's memory; answers may lose detail as it fills.": "La conversation remplit la mémoire du modèle ; les réponses peuvent perdre en détail à mesure qu’elle se remplit.",
     "What do you want to know about this?": "Que voulez-vous savoir à ce sujet ?",
     "Context": "Contexte",
     "{used} of {window} tokens": "{used} sur {window} jetons",
@@ -2302,6 +2305,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "The conversation is filling the model's memory; answers may lose detail as it fills.": "Das Gespräch füllt das Gedächtnis des Modells; die Antworten können dabei an Detail verlieren.",
     "What do you want to know about this?": "Was möchtest du dazu wissen?",
     "Context": "Kontext",
     "{used} of {window} tokens": "{used} von {window} Tokens",
@@ -3070,6 +3074,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "The conversation is filling the model's memory; answers may lose detail as it fills.": "A conversa está enchendo a memória do modelo; as respostas podem perder detalhes à medida que ela enche.",
     "What do you want to know about this?": "O que você quer saber sobre isto?",
     "Context": "Contexto",
     "{used} of {window} tokens": "{used} de {window} tokens",
@@ -3836,6 +3841,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "The conversation is filling the model's memory; answers may lose detail as it fills.": "La conversazione sta riempiendo la memoria del modello; le risposte possono perdere dettaglio man mano che si riempie.",
     "What do you want to know about this?": "Cosa vuoi sapere su questo?",
     "Context": "Contesto",
     "{used} of {window} tokens": "{used} di {window} token",
@@ -4603,6 +4609,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "The conversation is filling the model's memory; answers may lose detail as it fills.": "对话正在占满模型的记忆；随着占满，回答可能会丢失细节。",
     "What do you want to know about this?": "关于这段你想了解什么？",
     "Context": "上下文",
     "{used} of {window} tokens": "已用 {used} / {window} tokens",
@@ -5356,6 +5363,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "The conversation is filling the model's memory; answers may lose detail as it fills.": "会話がモデルの記憶を埋めつつあります。埋まるにつれて回答の細部が失われることがあります。",
     "What do you want to know about this?": "これについて何を知りたいですか？",
     "Context": "コンテキスト",
     "{used} of {window} tokens": "{window} トークン中 {used}",
