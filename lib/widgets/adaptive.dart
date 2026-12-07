@@ -160,6 +160,10 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
+/// Room [AppTabBar] keeps over its icons and under its labels above a home
+/// indicator: the same on both sides, so the items sit centred in the bar.
+const _tabBarMargin = 12.0;
+
 /// A destination of [AppTabBar].
 class AppTab {
   final IconData icon;
@@ -197,25 +201,53 @@ class AppTabBar extends StatelessWidget {
         ],
       );
     }
-    // The bar sits low, its items centred in the strip above the home
-    // indicator: half of the bottom inset under it, not all of it.
-    final mq = MediaQuery.of(context);
-    final inset = mq.viewPadding.bottom;
-    return MediaQuery(
-      data: mq.copyWith(viewPadding: mq.viewPadding.copyWith(bottom: inset / 2)),
-      child: CupertinoTabBar(
-      currentIndex: index,
-      onTap: onSelect,
-      activeColor: c.primary,
-      inactiveColor: c.textMuted,
-      backgroundColor: c.background.withValues(alpha: .86),
-      border: Border(top: BorderSide(color: c.border, width: 0.5)),
-      iconSize: 26,
-      height: 52,
-      items: [
-        for (final t in tabs)
-          BottomNavigationBarItem(icon: _icon(t, active: false), activeIcon: _icon(t, active: true), label: t.label),
-      ],
+    // iOS: the icon with its label right under it, the pair centred in the
+    // bar — as much room over the icon as under the label, the home
+    // indicator included — not the system bar's whole inset piled below.
+    final indicator = MediaQuery.viewPaddingOf(context).bottom > 0;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.background.withValues(alpha: .86),
+            border: Border(top: BorderSide(color: c.border, width: 0.5)),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: indicator ? _tabBarMargin : 6),
+            child: Row(
+              children: [
+                for (var i = 0; i < tabs.length; i++)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: i == index,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onSelect(i),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconTheme.merge(
+                              data: IconThemeData(size: 26, color: i == index ? c.primary : c.textMuted),
+                              child: _icon(tabs[i], active: i == index),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              tabs[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, letterSpacing: 0.1, color: i == index ? c.primary : c.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -446,3 +478,35 @@ class AppSegmented<T extends Object> extends StatelessWidget {
 
 /// The "more" glyph: iOS's ellipsis, Material's vertical dots.
 IconData moreIcon(BuildContext context) => isApple(context) ? CupertinoIcons.ellipsis : Icons.more_vert;
+
+/// The space under a message composer. At rest: the safe area plus [rest].
+/// While the iOS keyboard is up: nothing, since iOS keeps its own gap above
+/// the keyboard bar — so the field sits as far from the keyboard as from
+/// what is above it.
+class ComposerBottomGap extends StatefulWidget {
+  final Widget child;
+  final double rest;
+  const ComposerBottomGap({super.key, required this.child, this.rest = 8});
+  @override
+  State<ComposerBottomGap> createState() => _ComposerBottomGapState();
+}
+
+class _ComposerBottomGapState extends State<ComposerBottomGap> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    // A phone with a field in focus has its on-screen keyboard up.
+    final keyboard = isApple(context) && (mq.viewInsets.bottom > 0 || (_focused && mq.size.shortestSide < 600));
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (f) => setState(() => _focused = f),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: keyboard ? 0 : mq.padding.bottom + widget.rest),
+        child: widget.child,
+      ),
+    );
+  }
+}

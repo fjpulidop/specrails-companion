@@ -560,9 +560,11 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                 ],
               ),
             ),
+            // Both buttons sit on the line of the new-mission composer beside
+            // the menu: their centres at the composer's centre.
             Positioned(
               left: 16,
-              bottom: 16,
+              bottom: composerRestGap + (composerHeight - 52) / 2,
               child: _RoundButton(
                 key: const ValueKey('menu-settings'),
                 tooltip: context.tr('Settings'),
@@ -573,7 +575,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
             ),
             Positioned(
               right: 16,
-              bottom: 16,
+              bottom: composerRestGap + (composerHeight - 56) / 2,
               child: _RoundButton(
                 key: const ValueKey('menu-new-mission'),
                 tooltip: context.tr('New mission'),
@@ -592,6 +594,11 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
 
 /// A new mission, as a fresh chat: the mark, a question, and the composer.
 /// The first message creates the mission in the chosen project and opens it.
+/// The new-mission composer's height and the gap under it (above the safe
+/// area); the menu's round buttons line up with it.
+const composerHeight = 54.0;
+const composerRestGap = 8.0;
+
 class _ComposeView extends ConsumerStatefulWidget {
   final Widget leading;
   final void Function(String projectId, String projectName, String missionId) onStarted;
@@ -713,6 +720,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     final canSend = project != null && _draft.text.trim().isNotEmpty && !_sending;
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             SizedBox(
@@ -765,9 +773,12 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
                   ],
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            ComposerBottomGap(
+              rest: composerRestGap,
+              child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Container(
+                constraints: const BoxConstraints(minHeight: composerHeight),
                 padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
                 decoration: BoxDecoration(
                   color: c.surfaceAlt,
@@ -818,6 +829,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
                   ],
                 ),
               ),
+            ),
             ),
           ],
         ),

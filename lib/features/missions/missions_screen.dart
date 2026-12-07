@@ -1091,11 +1091,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         color: c.background,
         border: Border(top: BorderSide(color: c.border, width: 0.5)),
       ),
-      child: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.only(bottom: 6),
+      child: ComposerBottomGap(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(6, 6, 8, 0),
+          padding: const EdgeInsets.fromLTRB(6, 8, 8, 0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
