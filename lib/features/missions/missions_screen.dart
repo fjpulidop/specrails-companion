@@ -11,6 +11,7 @@ import '../../data/demo_mcp_client.dart';
 import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
 import 'mission_rail_card.dart';
+import 'tool_activity.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
 import '../../core/localization.dart';
@@ -760,7 +761,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     final status = snapshot == null
         ? null
         : snapshot.running
-        ? (_tool == null ? context.tr('Working…') : context.trf('Using {tool}…', {'tool': _tool}))
+        ? (_tool == null ? context.tr('Working…') : _activity(_tool!))
         : _intentPaused
         // A paused Intent stays said where the eye goes first, not only on a button.
         ? '${context.tr('Intent paused')} · ${widget.projectName}'
@@ -1009,7 +1010,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                     snapshot.streamingText.isEmpty && _liveDelta.isEmpty
                         ? (_tool == null
                               ? context.tr('Working on the mission…')
-                              : context.trf('Using {tool}…', {'tool': _tool}))
+                              : _activity(_tool!))
                         : snapshot.streamingText + _liveDelta,
                     live: true,
                   ),
@@ -1603,6 +1604,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       await pushScreen(context, (_) => DeliveryScreen(deliveryRef: id, projectId: widget.projectId));
       if (mounted) await _refresh();
     };
+  }
+
+  /// What the agent does now, in words ("Reading a file…"), not the tool's id.
+  String _activity(String tool) {
+    final a = toolActivity(tool);
+    return '${context.trf(a.key, a.values)}…';
   }
 
   /// "22:43" in the person's locale.
