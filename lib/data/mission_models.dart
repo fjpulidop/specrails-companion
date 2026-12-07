@@ -59,7 +59,8 @@ class ProjectRepositoryInfo {
 
 class Mission {
   final String id, title, provider;
-  final String? model, updatedAt;
+  /// Model and reasoning effort; null = the provider's default.
+  final String? model, effort, updatedAt;
   final int tier;
   final bool running;
   const Mission({
@@ -67,6 +68,7 @@ class Mission {
     required this.title,
     this.provider = 'claude',
     this.model,
+    this.effort,
     this.updatedAt,
     this.tier = 0,
     this.running = false,
@@ -76,6 +78,7 @@ class Mission {
     title: json['title']?.toString() ?? 'New mission',
     provider: '${json['provider'] ?? 'claude'}',
     model: json['model']?.toString(),
+    effort: json['reasoning_effort'] is String && (json['reasoning_effort'] as String).isNotEmpty ? json['reasoning_effort'] as String : null,
     updatedAt: json['updated_at']?.toString(),
     tier: (json['tier_level'] as num?)?.toInt() ?? 0,
     running: json['isStreaming'] == true,

@@ -1329,7 +1329,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     if (snapshot == null || repo == null || cid == null) return;
     final projects = ref.read(projectsProvider).asData?.value ?? const [];
     final providers = projects.where((p) => p.id == widget.projectId).firstOrNull?.providers ?? const <String>[];
-    final current = ModelChoice(snapshot.mission.provider, model: snapshot.mission.model);
+    final current = ModelChoice(snapshot.mission.provider, model: snapshot.mission.model, effort: snapshot.mission.effort);
     final picked = await showModelPicker(
       context,
       repository: repo,
@@ -1343,8 +1343,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       'action': 'update',
       'ref': 'mission:$cid',
       'provider': picked.provider,
-      'model': picked.model,
-      if (picked.effort != null) 'effort': picked.effort,
+      // "default" puts the provider's default back.
+      'model': picked.model ?? 'default',
+      'effort': picked.effort ?? 'default',
     });
     if (!mounted) return;
     if (env.ok) {
