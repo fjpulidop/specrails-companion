@@ -2308,7 +2308,7 @@ class _QueuedBubble extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
                 decoration: BoxDecoration(
-                  color: c.primary.withValues(alpha: .55),
+                  color: userBubbleColor(context).withValues(alpha: .6),
                   borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(20),
                     topRight: Radius.circular(20),
@@ -2316,7 +2316,7 @@ class _QueuedBubble extends StatelessWidget {
                     bottomRight: Radius.circular(6),
                   ),
                 ),
-                child: Text(text, style: TextStyle(fontSize: isApple(context) ? 17 : 16, color: c.onPrimary, letterSpacing: isApple(context) ? -0.4 : 0)),
+                child: Text(text, style: TextStyle(fontSize: isApple(context) ? 17 : 16, color: c.textMuted, letterSpacing: isApple(context) ? -0.4 : 0)),
               ),
             ),
           ),

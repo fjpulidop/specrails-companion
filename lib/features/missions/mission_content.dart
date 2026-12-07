@@ -127,7 +127,7 @@ class MissionContent extends StatelessWidget {
             margin: const EdgeInsets.symmetric(vertical: 2),
             padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
             decoration: BoxDecoration(
-              color: user ? c.primary : c.surfaceAlt,
+              color: user ? userBubbleColor(context) : c.surfaceAlt,
               borderRadius: BorderRadius.only(
                 topLeft: round,
                 topRight: round,
@@ -160,7 +160,6 @@ class MissionContent extends StatelessWidget {
               context,
               MissionMarkdown(
                 text: part.text,
-                color: user ? c.onPrimary : null,
                 muted: live && part.text.trim().isNotEmpty && parts.length == 1 && text.endsWith('…'),
               ),
               part.text,
@@ -404,4 +403,13 @@ class MissionCodeBlock extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The person's bubble: a lifted neutral grey with the normal text colour,
+/// as chat apps do — not the accent (near-white in dark mode, which read as a
+/// selected message).
+Color userBubbleColor(BuildContext context) {
+  final c = context.colors;
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return Color.alphaBlend(Theme.of(context).colorScheme.onSurface.withValues(alpha: dark ? .10 : .07), c.surfaceAlt);
 }
