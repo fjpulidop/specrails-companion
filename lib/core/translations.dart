@@ -1,6 +1,8 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Implementation failed": "Implementation failed",
+    "Attempt {n} of {of}": "Attempt {n} of {of}",
     "Project settings": "Project settings",
     "General": "General",
     "Repositories are added and edited on Desktop, where their folders are.": "Repositories are added and edited on Desktop, where their folders are.",
@@ -809,6 +811,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Implementation failed": "Falló la implementación",
+    "Attempt {n} of {of}": "Intento {n} de {of}",
     "Project settings": "Ajustes del proyecto",
     "General": "General",
     "Repositories are added and edited on Desktop, where their folders are.": "Los repositorios se añaden y editan en Desktop, donde están sus carpetas.",
@@ -1617,6 +1621,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Implementation failed": "Échec de l'implémentation",
+    "Attempt {n} of {of}": "Tentative {n} sur {of}",
     "Project settings": "Réglages du projet",
     "General": "Général",
     "Repositories are added and edited on Desktop, where their folders are.": "Les dépôts s’ajoutent et se modifient dans Desktop, où sont leurs dossiers.",
@@ -2425,6 +2431,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Implementation failed": "Implementierung fehlgeschlagen",
+    "Attempt {n} of {of}": "Versuch {n} von {of}",
     "Project settings": "Projekteinstellungen",
     "General": "Allgemein",
     "Repositories are added and edited on Desktop, where their folders are.": "Repositories werden in Desktop hinzugefügt und bearbeitet, wo ihre Ordner liegen.",
@@ -3234,6 +3242,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Implementation failed": "A implementação falhou",
+    "Attempt {n} of {of}": "Tentativa {n} de {of}",
     "Project settings": "Ajustes do projeto",
     "General": "Geral",
     "Repositories are added and edited on Desktop, where their folders are.": "Os repositórios são adicionados e editados no Desktop, onde estão as pastas.",
@@ -4041,6 +4051,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Implementation failed": "Implementazione non riuscita",
+    "Attempt {n} of {of}": "Tentativo {n} di {of}",
     "Project settings": "Impostazioni del progetto",
     "General": "Generale",
     "Repositories are added and edited on Desktop, where their folders are.": "I repository si aggiungono e modificano su Desktop, dove sono le loro cartelle.",
@@ -4849,6 +4861,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Implementation failed": "实现失败",
+    "Attempt {n} of {of}": "第 {n} 次尝试，共 {of} 次",
     "Project settings": "项目设置",
     "General": "通用",
     "Repositories are added and edited on Desktop, where their folders are.": "仓库在 Desktop 中添加和编辑，那里有它们的文件夹。",
@@ -5643,6 +5657,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Implementation failed": "実装に失敗",
+    "Attempt {n} of {of}": "{of} 回中 {n} 回目",
     "Project settings": "プロジェクト設定",
     "General": "一般",
     "Repositories are added and edited on Desktop, where their folders are.": "リポジトリは、フォルダがある Desktop で追加・編集します。",

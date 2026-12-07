@@ -8,6 +8,12 @@ class DeliverySummary {
   final String status;
   final bool needsYou;
   final int specCount;
+  /// The specs it delivers, as refs: deliveries of the same specs are
+  /// attempts at the same work.
+  final List<String> specs;
+  /// `failed` when the agents could not implement it.
+  final String? outcome;
+  final DateTime? createdAt;
   final DateTime? updatedAt;
   const DeliverySummary({
     required this.ref,
@@ -16,8 +22,16 @@ class DeliverySummary {
     required this.status,
     this.needsYou = false,
     this.specCount = 0,
+    this.specs = const [],
+    this.outcome,
+    this.createdAt,
     this.updatedAt,
   });
+
+  bool get failed => outcome == 'failed';
+
+  /// The specs as one key, order aside.
+  String get specsKey => ([...specs]..sort()).join(',');
 
   static DeliverySummary? fromJson(Object? raw) {
     if (raw is! Map || raw['ref'] is! String) return null;
@@ -28,9 +42,22 @@ class DeliverySummary {
       status: '${raw['status'] ?? ''}',
       needsYou: raw['needsYou'] == true,
       specCount: raw['specs'] is List ? (raw['specs'] as List).length : 0,
-      updatedAt: DateTime.tryParse('${raw['updatedAt'] ?? ''}'.replaceFirst(' ', 'T')),
+      specs: [for (final s in (raw['specs'] is List ? raw['specs'] as List : const [])) '$s'],
+      outcome: raw['outcome'] is String ? raw['outcome'] as String : null,
+      createdAt: parseDeskTime(raw['createdAt']),
+      updatedAt: parseDeskTime(raw['updatedAt']),
     );
   }
+}
+
+/// Desktop times come as ISO (`…Z`) or as SQLite's `2026-12-07 12:36:33`,
+/// which is UTC without saying so.
+DateTime? parseDeskTime(Object? raw) {
+  final text = '${raw ?? ''}'.trim();
+  if (text.isEmpty) return null;
+  final iso = text.replaceFirst(' ', 'T');
+  final zoned = RegExp(r'(Z|[+-]\d\d:?\d\d)$').hasMatch(iso);
+  return DateTime.tryParse(zoned ? iso : '${iso}Z')?.toLocal();
 }
 
 class ChangedFile {

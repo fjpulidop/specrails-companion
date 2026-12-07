@@ -50,7 +50,22 @@ class DemoMcpClient extends McpClient {
     'status': 'ready_for_review',
     'label': 'Ready for review',
     'needsYou': true,
+    'createdAt': '2026-12-06 09:05:00',
     'updatedAt': '2026-12-06T09:20:00Z',
+  };
+
+  /// An earlier attempt at the same spec, whose implementation failed.
+  static const _earlier = {
+    'ref': 'delivery:demo/d-11',
+    'title': '#12 Checkout: totals with taxes',
+    'specs': ['spec:demo/12'],
+    'decision': 'discarded',
+    'status': 'discarded',
+    'label': 'Discarded',
+    'needsYou': false,
+    'outcome': 'failed',
+    'createdAt': '2026-12-05 17:40:00',
+    'updatedAt': '2026-12-05T18:02:00Z',
   };
 
   @override
@@ -73,9 +88,9 @@ class DemoMcpClient extends McpClient {
       return McpEnvelope.fromJson({
         'v': 2,
         'ok': true,
-        'summary': '1 delivery; 1 waits for you.',
+        'summary': '2 deliveries; 1 waits for you.',
         'data': {
-          'items': [_item],
+          'items': [_item, _earlier],
         },
       });
     }

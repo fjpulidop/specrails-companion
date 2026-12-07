@@ -83,9 +83,10 @@ class _DeliveriesScreenState extends ConsumerState<DeliveriesScreen> {
       body = ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          for (final item in items)
+          for (final (item, attempt) in withAttempts(items))
             DeliveryTile(
               item: item,
+              attempt: attempt,
               onTap: () async {
                 await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeliveryScreen(deliveryRef: item.ref, projectId: widget.projectId)));
                 _load();
@@ -104,13 +105,45 @@ class _DeliveriesScreenState extends ConsumerState<DeliveriesScreen> {
   }
 }
 
+/// Which attempt each delivery is, when the same specs were delivered more
+/// than once: (2, 3) is the second of three, oldest first. Null for a
+/// delivery that is the only one of its specs.
+List<(DeliverySummary, (int, int)?)> withAttempts(List<DeliverySummary> items) {
+  final groups = <String, List<DeliverySummary>>{};
+  for (final item in items) {
+    if (item.specs.isNotEmpty) groups.putIfAbsent(item.specsKey, () => []).add(item);
+  }
+  final attempt = <String, (int, int)>{};
+  for (final group in groups.values) {
+    if (group.length < 2) continue;
+    final oldest = [...group]..sort((a, b) => (a.createdAt ?? a.updatedAt ?? DateTime(0)).compareTo(b.createdAt ?? b.updatedAt ?? DateTime(0)));
+    for (var i = 0; i < oldest.length; i++) {
+      attempt[oldest[i].ref] = (i + 1, oldest.length);
+    }
+  }
+  return [for (final item in items) (item, attempt[item.ref])];
+}
+
+/// "Today 12:36", "Yesterday 18:59" or "5 Dec 2026, 09:10".
+String deliveryWhen(BuildContext context, DateTime at, {DateTime? now}) {
+  final l = MaterialLocalizations.of(context);
+  final today = now ?? DateTime.now();
+  final time = l.formatTimeOfDay(TimeOfDay.fromDateTime(at), alwaysUse24HourFormat: MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? false);
+  if (DateUtils.isSameDay(at, today)) return '${context.tr('Today')} $time';
+  if (DateUtils.isSameDay(at, today.subtract(const Duration(days: 1)))) return '${context.tr('Yesterday')} $time';
+  return '${l.formatMediumDate(at)}, $time';
+}
+
 class DeliveryTile extends StatelessWidget {
   final DeliverySummary item;
+  /// (n, of) when its specs were delivered more than once.
+  final (int, int)? attempt;
   final VoidCallback onTap;
-  const DeliveryTile({super.key, required this.item, required this.onTap});
+  const DeliveryTile({super.key, required this.item, this.attempt, required this.onTap});
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final when = item.createdAt ?? item.updatedAt;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       child: ListTile(
@@ -118,7 +151,26 @@ class DeliveryTile extends StatelessWidget {
         onTap: onTap,
         leading: Icon(item.needsYou ? Icons.rate_review_outlined : Icons.inventory_2_outlined, color: item.needsYou ? c.warning : c.textMuted),
         title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(item.label, style: TextStyle(color: item.needsYou ? c.warning : c.textMuted, fontSize: 12)),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              [item.label, if (item.failed) context.tr('Implementation failed')].join(' · '),
+              key: ValueKey('delivery-status-${item.ref}'),
+              style: TextStyle(color: item.needsYou ? c.warning : c.textMuted, fontSize: 12),
+            ),
+            if (attempt != null || when != null)
+              Text(
+                [
+                  if (attempt != null) context.trf('Attempt {n} of {of}', {'n': attempt!.$1, 'of': attempt!.$2}),
+                  if (when != null) deliveryWhen(context, when),
+                ].join(' · '),
+                key: ValueKey('delivery-when-${item.ref}'),
+                style: TextStyle(color: c.textMuted, fontSize: 12),
+              ),
+          ],
+        ),
         trailing: const Icon(Icons.chevron_right),
       ),
     );
