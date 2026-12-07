@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -103,6 +105,9 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     _menu.dispose();
     _backDrag.dispose();
     _morph.dispose();
+    for (final shot in _snapshots.values) {
+      shot.dispose();
+    }
     super.dispose();
   }
 
@@ -156,6 +161,34 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   /// the flow — not to a screen's parent.
   final _history = <_View>[];
 
+  /// What each screen looked like when the person left it, so a swipe shows
+  /// the screen it leads to under the one leaving (as iOS does) without
+  /// building it mid-gesture. Only the last few are kept.
+  final _snapshots = <String, ui.Image>{};
+  final _stageShot = GlobalKey();
+  static const _keptSnapshots = 6;
+
+  String _shotKey(_View v) => '${v.kind.name}|${v.projectId}|${v.missionId}';
+
+  ui.Image? _shotOf(_View? v) => v == null ? null : _snapshots[_shotKey(v)];
+
+  /// Keeps a picture of the screen on show before the stage moves on.
+  void _capture() {
+    final box = _stageShot.currentContext?.findRenderObject();
+    if (box is! RenderRepaintBoundary || !box.hasSize || box.size.isEmpty) return;
+    try {
+      final shot = box.toImageSync(pixelRatio: min(MediaQuery.devicePixelRatioOf(context), 2.0));
+      final key = _shotKey(_view);
+      _snapshots.remove(key)?.dispose();
+      _snapshots[key] = shot;
+      while (_snapshots.length > _keptSnapshots) {
+        _snapshots.remove(_snapshots.keys.first)?.dispose();
+      }
+    } catch (_) {
+      // No picture (the stage not painted yet): the swipe shows the background.
+    }
+  }
+
   /// The screens Back left, newest last: a swipe left returns to them, as a
   /// browser's Forward; going somewhere new clears them.
   final _forward = <_View>[];
@@ -163,6 +196,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   bool _goingForward = false;
 
   void _show(_View view) {
+    if (view != _view) _capture();
     if (view != _view) {
       _history.add(_view);
       if (_history.length > 40) _history.removeAt(0);
@@ -309,6 +343,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     }
     HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
+    _capture();
     setState(() {
       _goingBack = true;
       _goingForward = false;
@@ -323,6 +358,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     if (_forward.isEmpty) return;
     HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
+    _capture();
     setState(() {
       _goingBack = false;
       _goingForward = true;
@@ -393,8 +429,9 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       transitionBuilder: (child, animation) {
         final incoming = child.key == _stageKey(_view);
         if (!_goingBack && !_goingForward) return child;
-        // A screen swiped away already left with the finger.
-        if (!incoming && _swipedOut) return Offstage(child: child);
+        // A screen swiped away already left with the finger, and the one it
+        // led to was already there underneath: no slide, no jump.
+        if (_swipedOut) return incoming ? child : Offstage(child: child);
         // Back: the screen before comes in from the left; Forward mirrors it.
         final side = _goingBack ? 1.0 : -1.0;
         return incoming
@@ -596,18 +633,39 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                 // no hole for what lies under the stage.
                 // Swiping back, the screen follows the finger (a translation
                 // only: no relayout, no repaint).
+                // Under it, the screen the swipe leads to (its picture from when
+                // the person left it) comes in a little behind, dimmed, as iOS.
                 child: AnimatedBuilder(
                   animation: _backDrag,
-                  builder: (context, child) => Transform.translate(
-                    offset: Offset(size.width * _backDrag.value, 0),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        boxShadow: _backDrag.value != 0 ? [BoxShadow(color: const Color(0x40000000), blurRadius: 14, offset: Offset(_backDrag.value > 0 ? -4 : 4, 0))] : null,
-                      ),
-                      child: child,
-                    ),
-                  ),
-                  child: RepaintBoundary(child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: SwipeRelay(onStart: _swipeStart, onUpdate: _swipeUpdate, onEnd: _swipeEnd, onCancel: _swipeCancel, child: _stage(wide: false)))),
+                  builder: (context, child) {
+                    final v = _backDrag.value;
+                    final under = v > 0 ? _shotOf(_history.lastOrNull) : v < 0 ? _shotOf(_forward.lastOrNull) : null;
+                    final rest = 1 - v.abs();
+                    return Stack(
+                      children: [
+                        if (under != null) ...[
+                          Positioned.fill(
+                            key: const ValueKey('swipe-underlay'),
+                            child: Transform.translate(
+                              offset: Offset(-size.width * .3 * rest * v.sign, 0),
+                              child: RawImage(image: under, fit: BoxFit.cover, alignment: Alignment.topLeft),
+                            ),
+                          ),
+                          Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: .22 * rest)))),
+                        ],
+                        Transform.translate(
+                          offset: Offset(size.width * v, 0),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              boxShadow: v != 0 ? [BoxShadow(color: const Color(0x40000000), blurRadius: 14, offset: Offset(v > 0 ? -4 : 4, 0))] : null,
+                            ),
+                            child: child,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                  child: RepaintBoundary(key: _stageShot, child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: SwipeRelay(onStart: _swipeStart, onUpdate: _swipeUpdate, onEnd: _swipeEnd, onCancel: _swipeCancel, child: _stage(wide: false)))),
                 ),
               ),
             ],

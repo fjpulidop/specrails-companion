@@ -93,6 +93,8 @@ void main() {
     await gesture.moveBy(const Offset(40, 0));
     await tester.pump();
     expect(morph(), greaterThan(.3));
+    // Under the leaving screen: the picture of the one it leads to.
+    expect(find.byKey(const ValueKey('swipe-underlay')), findsOneWidget);
     await gesture.up();
     await _wait(tester);
     expect(morph(), 0);
@@ -113,9 +115,11 @@ void main() {
     await tester.pump();
     expect(morph(), lessThan(-.3));
     await ahead.moveBy(const Offset(-180, 0));
+    expect(find.byKey(const ValueKey('swipe-underlay')), findsOneWidget);
     await ahead.up();
     await _wait(tester);
     expect(morph(), 0);
+    expect(find.byKey(const ValueKey('swipe-underlay')), findsNothing);
     expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
     // And Back again; going somewhere new would clear what lies ahead.
     await back(from: from);
