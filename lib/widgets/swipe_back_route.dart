@@ -52,7 +52,16 @@ class AppPageRoute<T> extends MaterialPageRoute<T> {
 
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
-    final transition = super.buildTransitions(context, animation, secondaryAnimation, child);
+    // The screen coming clears up as it slides in, and the one it covers
+    // fades back (opacity only: smooth on a web view). A swipe back plays it
+    // in reverse with the finger.
+    final transition = FadeTransition(
+      opacity: Tween(begin: 1.0, end: .6).animate(secondaryAnimation),
+      child: FadeTransition(
+        opacity: Tween(begin: .5, end: 1.0).animate(animation),
+        child: super.buildTransitions(context, animation, secondaryAnimation, child),
+      ),
+    );
     if (isFirst) return transition;
     return LayoutBuilder(
       builder: (context, box) {

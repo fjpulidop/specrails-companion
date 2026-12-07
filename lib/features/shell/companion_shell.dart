@@ -441,7 +441,8 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
               )
             : SlideTransition(
                 position: Tween(begin: Offset(side, 0), end: Offset.zero).animate(animation),
-                child: child,
+                // The screen left fades as it goes, the one coming clears up.
+                child: FadeTransition(opacity: Tween(begin: .5, end: 1.0).animate(animation), child: child),
               );
       },
       child: KeyedSubtree(key: _stageKey(_view), child: _main(wide: wide)),
@@ -644,22 +645,31 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                     return Stack(
                       children: [
                         if (under != null) ...[
+                          // It clears up as it comes: from half-seen to whole.
                           Positioned.fill(
                             key: const ValueKey('swipe-underlay'),
-                            child: Transform.translate(
-                              offset: Offset(-size.width * .3 * rest * v.sign, 0),
-                              child: RawImage(image: under, fit: BoxFit.cover, alignment: Alignment.topLeft),
+                            child: Opacity(
+                              opacity: .45 + .55 * (1 - rest),
+                              child: Transform.translate(
+                                offset: Offset(-size.width * .3 * rest * v.sign, 0),
+                                child: RawImage(image: under, fit: BoxFit.cover, alignment: Alignment.topLeft),
+                              ),
                             ),
                           ),
                           Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: .22 * rest)))),
                         ],
+                        // The leaving screen fades as it goes (opacity and a
+                        // translation only: the compositor's, smooth on a web view).
                         Transform.translate(
                           offset: Offset(size.width * v, 0),
-                          child: DecoratedBox(
+                          child: Opacity(
+                            opacity: 1 - .5 * v.abs(),
+                            child: DecoratedBox(
                             decoration: BoxDecoration(
                               boxShadow: v != 0 ? [BoxShadow(color: const Color(0x40000000), blurRadius: 14, offset: Offset(v > 0 ? -4 : 4, 0))] : null,
                             ),
                             child: child,
+                          ),
                           ),
                         ),
                       ],
