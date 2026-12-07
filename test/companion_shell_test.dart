@@ -105,6 +105,21 @@ void main() {
     await back(from: from); // the new-mission screen before it
     expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
     final x = tester.getTopLeft(find.byKey(const ValueKey('compose-field'))).dx;
+    // Forward: a swipe left returns to the screen Back left, and the menu
+    // button folds the other way (a forward chevron) while the finger moves.
+    final ahead = await tester.startGesture(const Offset(300, 300));
+    await ahead.moveBy(const Offset(-30, 0));
+    await ahead.moveBy(const Offset(-50, 0));
+    await tester.pump();
+    expect(morph(), lessThan(-.3));
+    await ahead.moveBy(const Offset(-180, 0));
+    await ahead.up();
+    await _wait(tester);
+    expect(morph(), 0);
+    expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+    // And Back again; going somewhere new would clear what lies ahead.
+    await back(from: from);
+    expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
     // At the root: a swipe from the edge opens the menu, as anywhere else.
     await tester.dragFrom(const Offset(4, 420), const Offset(300, 0));
     await _wait(tester);

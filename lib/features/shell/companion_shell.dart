@@ -75,11 +75,12 @@ class CompanionShell extends ConsumerStatefulWidget {
 class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProviderStateMixin {
   late final AnimationController _menu;
 
-  /// A swipe back in progress: how far the screen follows the finger (0–1
-  /// of the width).
+  /// A swipe Back (positive) or Forward (negative) in progress: how far the
+  /// screen follows the finger, as a fraction of the width (−1…1).
   late final AnimationController _backDrag;
 
-  /// The menu button turning into Back while a swipe back runs (0 menu, 1 back).
+  /// The menu button folding into Back (toward 1) or Forward (toward −1)
+  /// while such a swipe runs; 0 is the menu.
   late final AnimationController _morph;
   _View _view = const _View(_Kind.compose);
   List<_Recent> _recents = const [];
@@ -92,8 +93,8 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   void initState() {
     super.initState();
     _menu = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
-    _backDrag = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
-    _morph = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+    _backDrag = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 220));
+    _morph = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 260));
     Future.microtask(_loadRecents);
   }
 
@@ -154,15 +155,22 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   /// edge, Android's back) returns to the one they were on before, whatever
   /// the flow — not to a screen's parent.
   final _history = <_View>[];
+
+  /// The screens Back left, newest last: a swipe left returns to them, as a
+  /// browser's Forward; going somewhere new clears them.
+  final _forward = <_View>[];
   bool _goingBack = false;
+  bool _goingForward = false;
 
   void _show(_View view) {
     if (view != _view) {
       _history.add(_view);
       if (_history.length > 40) _history.removeAt(0);
+      _forward.clear();
     }
     setState(() {
       _goingBack = false;
+      _goingForward = false;
       _swipedOut = false;
       _view = view;
     });
@@ -179,10 +187,14 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   /// does not play the Back slide again.
   bool _swipedOut = false;
 
-  _Drag _dragFor() {
-    if (textSelectionActive.value) return _Drag.none;
-    if (!_menuOpen && _history.isNotEmpty) return _Drag.back;
-    return _Drag.menu;
+  /// The direction is known only once the finger moves: right is Back (with
+  /// screens behind) or the menu (at the root); left is Forward (with screens
+  /// ahead) or closes an open menu.
+  _Drag _dragFor(double dx) {
+    if (textSelectionActive.value || dx == 0) return _Drag.none;
+    if (_menuOpen) return _Drag.menu;
+    if (dx > 0) return _history.isNotEmpty ? _Drag.back : _Drag.menu;
+    return _forward.isNotEmpty ? _Drag.back : _Drag.none;
   }
 
   void _backDragStart() {
@@ -193,16 +205,23 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   /// The screen follows the finger; the menu button becomes Back in the
   /// first third of the way.
   void _backDragUpdate(double dx, double width) {
-    _backDrag.value = (_backDrag.value + dx / width).clamp(0.0, 1.0);
-    _morph.value = (_backDrag.value * 3).clamp(0.0, 1.0);
+    final low = _forward.isNotEmpty ? -1.0 : 0.0;
+    final high = _history.isNotEmpty ? 1.0 : 0.0;
+    _backDrag.value = (_backDrag.value + dx / width).clamp(low, high);
+    _morph.value = (_backDrag.value * 3).clamp(-1.0, 1.0);
   }
 
   /// Past half the width, or flicked right, the swipe goes back; else the
   /// screen settles where it was. Either way the button turns back into the menu.
   void _backDragEnd(double velocity) {
     final reduce = MediaQuery.of(context).disableAnimations;
-    final go = velocity > 450 ? true : velocity < -450 ? false : _backDrag.value > .5;
-    if (!go) {
+    final at = _backDrag.value;
+    // Past half the width, or flicked that way: Back (right) or Forward (left).
+    final forward = at < 0;
+    final go = forward
+        ? (velocity < -450 ? true : velocity > 450 ? false : at < -.5)
+        : (velocity > 450 ? true : velocity < -450 ? false : at > .5);
+    if (!go || at == 0) {
       if (reduce) {
         _backDrag.value = 0;
       } else {
@@ -214,14 +233,14 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     void land() {
       if (!mounted) return;
       _swipedOut = true;
-      _back();
+      forward ? _goForward() : _back();
       _backDrag.value = 0;
       _unmorph(reduce);
     }
     if (reduce) {
       land();
     } else {
-      _backDrag.animateTo(1, curve: Curves.easeOutCubic, duration: const Duration(milliseconds: 160)).whenComplete(land);
+      _backDrag.animateTo(forward ? -1 : 1, curve: Curves.easeOutCubic, duration: const Duration(milliseconds: 160)).whenComplete(land);
     }
   }
 
@@ -230,19 +249,24 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   // shell: it hands them over through [SwipeRelay] while nothing is selected).
 
   void _swipeStart(DragStartDetails d) {
-    _drag = _dragFor();
-    if (_drag == _Drag.menu) _menu.stop();
-    if (_drag == _Drag.back) _backDragStart();
+    _drag = _Drag.pending;
   }
 
   void _swipeUpdate(DragUpdateDetails d) {
     final width = MediaQuery.sizeOf(context).width;
+    if (_drag == _Drag.pending) {
+      _drag = _dragFor(d.delta.dx);
+      if (_drag == _Drag.pending) return;
+      if (_drag == _Drag.menu) _menu.stop();
+      if (_drag == _Drag.back) _backDragStart();
+    }
     switch (_drag) {
       case _Drag.menu:
         _menu.value = (_menu.value + d.delta.dx / (width * _menuFraction)).clamp(0.0, 1.0);
       case _Drag.back:
         _backDragUpdate(d.delta.dx, width);
       case _Drag.none:
+      case _Drag.pending:
         break;
     }
   }
@@ -287,7 +311,23 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _goingBack = true;
+      _goingForward = false;
+      _forward.add(_view);
       _view = _history.removeLast();
+    });
+    _closeMenu();
+  }
+
+  /// Back to the screen Back just left.
+  void _goForward() {
+    if (_forward.isEmpty) return;
+    HapticFeedback.selectionClick();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _goingBack = false;
+      _goingForward = true;
+      _history.add(_view);
+      _view = _forward.removeLast();
     });
     _closeMenu();
   }
@@ -346,22 +386,24 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       onBackUpdate: (dx) => _backDragUpdate(dx, MediaQuery.sizeOf(context).width),
       onBackEnd: _backDragEnd,
       child: AnimatedSwitcher(
-      duration: _goingBack && !reduce ? const Duration(milliseconds: 280) : Duration.zero,
+      duration: (_goingBack || _goingForward) && !reduce ? const Duration(milliseconds: 280) : Duration.zero,
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeOutCubic,
       layoutBuilder: (current, previous) => Stack(children: [...previous, ?current]),
       transitionBuilder: (child, animation) {
         final incoming = child.key == _stageKey(_view);
-        if (!_goingBack) return child;
+        if (!_goingBack && !_goingForward) return child;
         // A screen swiped away already left with the finger.
         if (!incoming && _swipedOut) return Offstage(child: child);
+        // Back: the screen before comes in from the left; Forward mirrors it.
+        final side = _goingBack ? 1.0 : -1.0;
         return incoming
             ? SlideTransition(
-                position: Tween(begin: const Offset(-.28, 0), end: Offset.zero).animate(animation),
+                position: Tween(begin: Offset(-.28 * side, 0), end: Offset.zero).animate(animation),
                 child: FadeTransition(opacity: animation, child: child),
               )
             : SlideTransition(
-                position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(animation),
+                position: Tween(begin: Offset(side, 0), end: Offset.zero).animate(animation),
                 child: child,
               );
       },
@@ -560,7 +602,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                     offset: Offset(size.width * _backDrag.value, 0),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        boxShadow: _backDrag.value > 0 ? const [BoxShadow(color: Color(0x40000000), blurRadius: 14, offset: Offset(-4, 0))] : null,
+                        boxShadow: _backDrag.value != 0 ? [BoxShadow(color: const Color(0x40000000), blurRadius: 14, offset: Offset(_backDrag.value > 0 ? -4 : 4, 0))] : null,
                       ),
                       child: child,
                     ),
@@ -1437,4 +1479,4 @@ class _NeedsYou extends ConsumerWidget {
   }
 }
 
-enum _Drag { none, menu, back }
+enum _Drag { none, pending, menu, back }

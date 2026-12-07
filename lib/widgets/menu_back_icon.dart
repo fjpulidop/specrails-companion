@@ -2,9 +2,10 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
-/// The menu's three lines turning into Back as [progress] goes 0 → 1: the
-/// outer lines fold into a chevron; the middle one fades out (iOS, a bare
-/// chevron) or becomes the arrow's shaft (Android).
+/// The menu's three lines turning into Back as [progress] goes 0 → 1 (or
+/// into Forward, mirrored, as it goes 0 → −1): the outer lines fold into a
+/// chevron; the middle one fades out (iOS, a bare chevron) or becomes the
+/// arrow's shaft (Android).
 class MenuBackIcon extends StatelessWidget {
   final double progress;
   final double size;
@@ -13,10 +14,10 @@ class MenuBackIcon extends StatelessWidget {
   const MenuBackIcon({super.key, required this.progress, required this.size, required this.color, this.chevron = true});
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-        size: Size.square(size),
-        painter: _MenuBackPainter(progress.clamp(0.0, 1.0), color, chevron),
-      );
+  Widget build(BuildContext context) {
+    final icon = CustomPaint(size: Size.square(size), painter: _MenuBackPainter(progress.abs().clamp(0.0, 1.0), color, chevron));
+    return progress < 0 ? Transform.flip(flipX: true, child: icon) : icon;
+  }
 }
 
 class _MenuBackPainter extends CustomPainter {
