@@ -154,6 +154,35 @@ void main() {
     expect(find.text('Recents'), findsNothing);
   });
 
+  testWidgets('the menu searches in place: results by kind replace the menu, Clear brings it back', (tester) async {
+    await _phone(tester);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await _wait(tester);
+    // Settings, Search and New mission share the bottom line; no search button up top.
+    expect(find.byKey(const ValueKey('menu-search')), findsNothing);
+    final field = find.byKey(const ValueKey('menu-search-field'));
+    expect(tester.getCenter(field).dy, closeTo(tester.getCenter(find.byKey(const ValueKey('menu-new-mission'))).dy, 2));
+    await tester.enterText(field, 'acme');
+    await tester.pump(const Duration(milliseconds: 350));
+    await _wait(tester);
+    expect(find.text('Recents'), findsNothing, reason: 'the results take the menu\'s place');
+    expect(find.text('Projects'), findsOneWidget);
+    expect(find.textContaining('acme-storefront'), findsWidgets);
+    await tester.enterText(field, 'zzzz-nothing');
+    await tester.pump(const Duration(milliseconds: 350));
+    await _wait(tester);
+    expect(find.byKey(const ValueKey('menu-search-empty')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('menu-search-clear')));
+    await _wait(tester);
+    expect(find.text('Recents'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a waiting decision on the home screen opens the Inbox', (tester) async {
     await _phone(tester);
     await tester.pumpWidget(ProviderScope(

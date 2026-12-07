@@ -22,7 +22,11 @@ import '../../widgets/menu_back_icon.dart';
 import '../../widgets/splash_mark.dart';
 import '../inbox/inbox_format.dart';
 import '../inbox/inbox_screen.dart';
+import '../board/spec_detail_screen.dart';
+import '../code/code_explorer_screen.dart';
+import '../jobs/job_detail_screen.dart';
 import '../missions/all_missions_screen.dart';
+import '../search/global_search.dart';
 import '../missions/missions_screen.dart';
 import '../missions/mission_actions.dart';
 import '../missions/model_picker.dart';
@@ -648,6 +652,210 @@ class _MenuPanel extends ConsumerStatefulWidget {
 class _MenuPanelState extends ConsumerState<_MenuPanel> {
   bool _projectsOpen = true;
 
+  // ── Search: everything Desktop's MCP can search, in place of the menu ──
+  final _query = TextEditingController();
+  final _queryFocus = FocusNode();
+  Timer? _debounce;
+  int _searchEpoch = 0;
+  SearchResults? _results;
+  bool _loadingResults = false;
+
+  bool get _searching => _query.text.trim().isNotEmpty;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
+    _queryFocus.dispose();
+    super.dispose();
+  }
+
+  void _onQuery(String _) {
+    _debounce?.cancel();
+    final q = _query.text.trim();
+    if (q.isEmpty) {
+      setState(() {
+        _results = null;
+        _loadingResults = false;
+      });
+      return;
+    }
+    setState(() => _loadingResults = true);
+    _debounce = Timer(const Duration(milliseconds: 300), () => _runSearch(q));
+  }
+
+  Future<void> _runSearch(String q) async {
+    final client = ref.read(mcpClientProvider);
+    final projects = ref.read(projectsProvider).asData?.value ?? const <Project>[];
+    final epoch = ++_searchEpoch;
+    if (client == null) {
+      setState(() {
+        _results = SearchResults(q, {
+          SearchKind.project: [
+            for (final p in projects)
+              if (p.name.toLowerCase().contains(q.toLowerCase())) SearchHit(kind: SearchKind.project, title: p.name, projectId: p.id, projectName: p.name),
+          ],
+        });
+        _loadingResults = false;
+      });
+      return;
+    }
+    final results = await searchEverything(client, projects, q);
+    if (!mounted || epoch != _searchEpoch) return;
+    setState(() {
+      _results = results;
+      _loadingResults = false;
+    });
+  }
+
+  void _clearSearch() {
+    _query.clear();
+    _onQuery('');
+    _queryFocus.unfocus();
+  }
+
+  Widget _searchField(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    return Container(
+      height: 52,
+      decoration: BoxDecoration(
+        color: c.surfaceAlt,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: c.border, width: 0.5),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 12, offset: const Offset(0, 4))],
+      ),
+      padding: const EdgeInsets.only(left: 16, right: 6),
+      child: Row(
+        children: [
+          Icon(apple ? CupertinoIcons.search : Icons.search, size: 19, color: c.textMuted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              key: const ValueKey('menu-search-field'),
+              controller: _query,
+              focusNode: _queryFocus,
+              onChanged: _onQuery,
+              textInputAction: TextInputAction.search,
+              style: TextStyle(fontSize: 17, color: c.textPrimary),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: context.tr('Search'),
+                hintStyle: TextStyle(color: c.textMuted, fontSize: 17),
+              ),
+            ),
+          ),
+          if (_searching)
+            IconButton(
+              key: const ValueKey('menu-search-clear'),
+              tooltip: context.tr('Clear'),
+              visualDensity: VisualDensity.compact,
+              icon: Icon(apple ? CupertinoIcons.xmark_circle_fill : Icons.cancel, size: 19, color: c.textMuted),
+              onPressed: _clearSearch,
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The results, grouped as Claude's: projects, missions, specs, runs and
+  /// files, each row saying where it lives.
+  List<Widget> _searchResults(
+    BuildContext context,
+    Widget Function({required Widget child, Widget? leading, Widget? trailing, required VoidCallback onTap, VoidCallback? onLongPress, bool selected, Key? key}) row,
+    Widget Function(String text, {Widget? trailing, VoidCallback? onTap}) header,
+  ) {
+    final c = context.colors;
+    final apple = isApple(context);
+    final results = _results;
+    if (results == null || (_loadingResults && results.query != _query.text.trim() && results.isEmpty)) {
+      return [const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))];
+    }
+    if (results.isEmpty) {
+      return [
+        if (_loadingResults) const LinearProgressIndicator(minHeight: 2),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
+          child: AppText('Nothing matches.', key: const ValueKey('menu-search-empty'), textAlign: TextAlign.center, style: TextStyle(color: c.textMuted)),
+        ),
+      ];
+    }
+    IconData icon(SearchKind kind) => switch (kind) {
+          SearchKind.project => apple ? CupertinoIcons.folder : Icons.folder_outlined,
+          SearchKind.mission => apple ? CupertinoIcons.chat_bubble_2 : Icons.forum_outlined,
+          SearchKind.spec => apple ? CupertinoIcons.doc_text : Icons.description_outlined,
+          SearchKind.run => apple ? CupertinoIcons.bolt : Icons.bolt_outlined,
+          SearchKind.file => apple ? CupertinoIcons.chevron_left_slash_chevron_right : Icons.code,
+        };
+    String title(SearchKind kind) => context.tr(switch (kind) {
+          SearchKind.project => 'Projects',
+          SearchKind.mission => 'Missions',
+          SearchKind.spec => 'Specs',
+          SearchKind.run => 'Runs',
+          SearchKind.file => 'Files',
+        });
+    return [
+      if (_loadingResults) const LinearProgressIndicator(minHeight: 2),
+      for (final kind in SearchKind.values)
+        if (results.of(kind).isNotEmpty) ...[
+          header(title(kind)),
+          for (final hit in results.of(kind))
+            row(
+              key: ValueKey('search-${kind.name}-${hit.projectId}-${hit.id ?? hit.title}'),
+              leading: Icon(icon(kind)),
+              onTap: () => _openHit(hit),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(hit.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if ((hit.detail ?? hit.projectName) != null)
+                    Text(
+                      [if (hit.kind != SearchKind.project && hit.projectName != null) hit.projectName!, if (hit.detail != null) hit.detail!].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: c.textMuted, letterSpacing: 0),
+                    ),
+                ],
+              ),
+            ),
+        ],
+    ];
+  }
+
+  void _openHit(SearchHit hit) {
+    final pid = hit.projectId;
+    _queryFocus.unfocus();
+    switch (hit.kind) {
+      case SearchKind.project:
+        final project = (ref.read(projectsProvider).asData?.value ?? const <Project>[]).where((p) => p.id == pid).firstOrNull;
+        if (project != null) widget.onProject(project);
+      case SearchKind.mission:
+        if (pid == null || hit.id == null) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText('This mission has no project: open it on Desktop.')));
+          return;
+        }
+        widget.onMission(_Recent(hit.id!, hit.title, pid, hit.projectName ?? '', hit.status == 'running'));
+      case SearchKind.spec:
+        final number = int.tryParse(hit.id ?? '');
+        if (pid == null || number == null) return;
+        final name = hit.title.contains(' · ') ? hit.title.substring(hit.title.indexOf(' · ') + 3) : hit.title;
+        pushScreen(context, (_) => SpecDetailScreen(projectId: pid, ticket: Ticket(id: number, title: name, description: '', status: hit.status ?? 'todo', labels: const [])));
+      case SearchKind.run:
+        if (pid == null || hit.id == null) return;
+        pushScreen(context, (_) => JobDetailScreen(projectId: pid, jobId: hit.id!));
+      case SearchKind.file:
+        if (pid == null || hit.id == null) return;
+        pushScreen(
+          context,
+          (_) => hit.repository != null
+              ? CodeFileScreen(projectId: pid, repository: hit.repository!, path: hit.id!)
+              : CodeExplorerScreen(projectId: pid),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -742,15 +950,11 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                           ),
                         ),
                         const LinkPill(),
-                        _RoundButton(
-                          key: const ValueKey('menu-search'),
-                          tooltip: context.tr('Search missions'),
-                          icon: apple ? CupertinoIcons.search : Icons.search,
-                          onTap: widget.onAll,
-                        ),
                       ],
                     ),
                   ),
+                  if (_searching) ..._searchResults(context, row, header)
+                  else ...[
                   // What waits on the person comes first.
                   Padding(
                     padding: const EdgeInsets.only(top: 14),
@@ -820,31 +1024,37 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       trailing: chevron,
                       child: AppText('See all', style: TextStyle(color: c.textMuted)),
                     ),
+                  ],
                 ],
               ),
-            // Both buttons sit on the line of the new-mission composer beside
-            // the menu: their centres at the composer's centre.
+            // Settings, Search and New mission on one line, as Claude's: their
+            // centres on the new-mission composer's beside the menu. With the
+            // keyboard up (searching) the line rides on it.
             Positioned(
               left: 16,
-              bottom: composerRestGap + (composerHeight - 52) / 2,
-              child: _RoundButton(
-                key: const ValueKey('menu-settings'),
-                tooltip: context.tr('Settings'),
-                icon: apple ? CupertinoIcons.gear : Icons.settings_outlined,
-                onTap: widget.onSettings,
-                size: 52,
-              ),
-            ),
-            Positioned(
               right: 16,
-              bottom: composerRestGap + (composerHeight - 56) / 2,
-              child: _RoundButton(
-                key: const ValueKey('menu-new-mission'),
-                tooltip: context.tr('New mission'),
-                icon: apple ? CupertinoIcons.square_pencil : Icons.edit_square,
-                onTap: widget.onCompose,
-                filled: true,
-                size: 56,
+              bottom: composerRestGap + MediaQuery.viewInsetsOf(context).bottom,
+              child: Row(
+                children: [
+                  _RoundButton(
+                    key: const ValueKey('menu-settings'),
+                    tooltip: context.tr('Settings'),
+                    icon: apple ? CupertinoIcons.gear : Icons.settings_outlined,
+                    onTap: widget.onSettings,
+                    size: 52,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: _searchField(context)),
+                  const SizedBox(width: 10),
+                  _RoundButton(
+                    key: const ValueKey('menu-new-mission'),
+                    tooltip: context.tr('New mission'),
+                    icon: apple ? CupertinoIcons.square_pencil : Icons.edit_square,
+                    onTap: widget.onCompose,
+                    filled: true,
+                    size: 56,
+                  ),
+                ],
               ),
             ),
           ],

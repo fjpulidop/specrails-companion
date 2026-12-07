@@ -1,6 +1,9 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Clear": "Clear",
+    "Nothing matches.": "Nothing matches.",
+    "Files": "Files",
     "Approve": "Approve",
     "Approved": "Approved",
     "Spec moved to trash": "Spec moved to trash",
@@ -820,6 +823,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Clear": "Borrar",
+    "Nothing matches.": "No hay coincidencias.",
+    "Files": "Archivos",
     "Approve": "Aprobar",
     "Approved": "Aprobado",
     "Spec moved to trash": "Spec movida a la papelera",
@@ -1639,6 +1645,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Clear": "Effacer",
+    "Nothing matches.": "Aucun résultat.",
+    "Files": "Fichiers",
     "Approve": "Approuver",
     "Approved": "Approuvé",
     "Spec moved to trash": "Spec déplacée dans la corbeille",
@@ -2458,6 +2467,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Clear": "Löschen",
+    "Nothing matches.": "Keine Treffer.",
+    "Files": "Dateien",
     "Approve": "Genehmigen",
     "Approved": "Genehmigt",
     "Spec moved to trash": "Spec in den Papierkorb verschoben",
@@ -3278,6 +3290,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Clear": "Limpar",
+    "Nothing matches.": "Nenhum resultado.",
+    "Files": "Arquivos",
     "Approve": "Aprovar",
     "Approved": "Aprovado",
     "Spec moved to trash": "Spec movida para a lixeira",
@@ -4096,6 +4111,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Clear": "Cancella",
+    "Nothing matches.": "Nessun risultato.",
+    "Files": "File",
     "Approve": "Approva",
     "Approved": "Approvato",
     "Spec moved to trash": "Spec spostata nel cestino",
@@ -4915,6 +4933,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Clear": "清除",
+    "Nothing matches.": "没有匹配项。",
+    "Files": "文件",
     "Approve": "批准",
     "Approved": "已批准",
     "Spec moved to trash": "规格已移至废纸篓",
@@ -5720,6 +5741,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Clear": "クリア",
+    "Nothing matches.": "一致するものがありません。",
+    "Files": "ファイル",
     "Approve": "承認",
     "Approved": "承認しました",
     "Spec moved to trash": "スペックをゴミ箱に移動しました",
