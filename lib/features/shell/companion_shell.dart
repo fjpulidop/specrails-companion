@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -231,34 +232,43 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
         child: GestureDetector(
           // Swipe right anywhere to open the menu, left to close it.
           behavior: HitTestBehavior.translucent,
-          onHorizontalDragUpdate: (d) => _menu.value = (_menu.value + (d.primaryDelta ?? 0) / menuWidth).clamp(0.0, 1.0),
+          // The menu follows the finger from the first move, and a flick
+          // decides by its direction (as UIKit's interactive transitions).
+          dragStartBehavior: DragStartBehavior.down,
+          onHorizontalDragStart: (_) => _menu.stop(),
+          onHorizontalDragUpdate: (d) => _menu.value = (_menu.value + d.delta.dx / menuWidth).clamp(0.0, 1.0),
+          onHorizontalDragCancel: () => _animate(_menu.value > .5 ? 1 : 0),
           onHorizontalDragEnd: (d) {
             final v = d.primaryVelocity ?? 0;
-            final open = v.abs() > 350 ? v > 0 : _menu.value > .5;
+            final open = v.abs() > 200 ? v > 0 : _menu.value > .5;
             if (open && !_menuOpen) HapticFeedback.selectionClick();
             if (open) unawaited(_loadRecents());
             _animate(open ? 1 : 0);
           },
           child: Stack(
             children: [
-              SizedBox(width: menuWidth, child: _panel(wide: false)),
+              RepaintBoundary(child: SizedBox(width: menuWidth, child: _panel(wide: false))),
+              // Only a translation and a fade change per frame: the chat is
+              // its own layer (no repaint), its corners and edge shadow are
+              // fixed while open, so the slide stays smooth on a phone's web view.
               AnimatedBuilder(
                 animation: _menu,
                 builder: (context, child) {
                   final t = _menu.value;
+                  final moved = t > 0;
                   return Transform.translate(
                     offset: Offset(menuWidth * t, 0),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(32 * t),
-                        boxShadow: t == 0 ? null : [BoxShadow(color: Colors.black.withValues(alpha: .35 * t), blurRadius: 30, offset: const Offset(-6, 0))],
+                        borderRadius: BorderRadius.circular(moved ? 28 : 0),
+                        boxShadow: moved ? const [BoxShadow(color: Color(0x59000000), blurRadius: 14, offset: Offset(-4, 0))] : null,
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(32 * t),
+                        borderRadius: BorderRadius.circular(moved ? 28 : 0),
                         child: Stack(
                           children: [
                             child!,
-                            if (t > 0)
+                            if (moved)
                               Positioned.fill(
                                 child: GestureDetector(
                                   onTap: _closeMenu,
@@ -271,7 +281,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
                     ),
                   );
                 },
-                child: _main(wide: false),
+                child: RepaintBoundary(child: _main(wide: false)),
               ),
             ],
           ),

@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/localization.dart';
 import 'core/site_preferences.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/device.dart';
 import 'core/theme.dart';
@@ -16,6 +17,10 @@ import 'data/rpc_channel.dart';
 import 'features/welcome/welcome_flow.dart';
 
 Future<void> main() async {
+  // No browser history: the app has its own navigation, and on iPhone a swipe
+  // from the left edge would otherwise go "back" in the browser (it looks like
+  // a reload) instead of opening the side menu. No-op off the web.
+  setUrlStrategy(null);
   WidgetsFlutterBinding.ensureInitialized();
   NotificationService.instance.init();
   // Read-through cache so a reload keeps the last-synced desktop data on screen
