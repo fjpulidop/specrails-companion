@@ -102,18 +102,21 @@ void main() {
     // The board's own tabs swipe sideways, so there Back starts at the edge.
     await back(); // the mission the person came from (not the project's list)
     expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
-    // Forward: a swipe left returns to the screen Back left, and the menu
-    // button folds the other way (a forward chevron) while the finger moves.
+    // Forward: a swipe left returns to the screen Back left; while the finger
+    // moves the header pill's "…" folds into a forward chevron (the menu
+    // button stays the menu: Back is its side).
     final ahead = await tester.startGesture(const Offset(300, 300));
     await ahead.moveBy(const Offset(-30, 0));
     await ahead.moveBy(const Offset(-50, 0));
     await tester.pump();
-    expect(morph(), lessThan(-.3));
+    expect(morph(), 0);
+    expect(navigationMorph.value, lessThan(-.3));
     await ahead.moveBy(const Offset(-180, 0));
     expect(find.byKey(const ValueKey('swipe-underlay')), findsOneWidget);
     await ahead.up();
     await _wait(tester);
     expect(morph(), 0);
+    expect(navigationMorph.value, 0);
     expect(find.byKey(const ValueKey('swipe-underlay')), findsNothing);
     expect(find.text('SPECS'), findsOneWidget);
     await back();

@@ -56,3 +56,52 @@ class _MenuBackPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MenuBackPainter old) => old.t != t || old.color != color || old.chevron != chevron;
 }
+
+
+/// The "…" turning into Forward as [progress] goes 0 → 1: its three dots
+/// draw together into a forward chevron (the dots' line, horizontal on iOS,
+/// vertical on Android, bends into ">").
+class MoreForwardIcon extends StatelessWidget {
+  final double progress;
+  final double size;
+  final Color color;
+  final bool vertical;
+  const MoreForwardIcon({super.key, required this.progress, required this.size, required this.color, this.vertical = false});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _MoreForwardPainter(progress.clamp(0.0, 1.0), color, vertical));
+}
+
+class _MoreForwardPainter extends CustomPainter {
+  final double t;
+  final Color color;
+  final bool vertical;
+  _MoreForwardPainter(this.t, this.color, this.vertical);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final e = Curves.easeInOut.transform(t);
+    Offset at(double x, double y) => Offset(x * s, y * s);
+    final dots = vertical ? [at(.5, .22), at(.5, .5), at(.5, .78)] : [at(.22, .5), at(.5, .5), at(.78, .5)];
+    final chevron = [at(.38, .2), at(.66, .5), at(.38, .8)];
+    final p = [for (var i = 0; i < 3; i++) Offset.lerp(dots[i], chevron[i], e)!];
+    final fill = Paint()..color = color;
+    final radius = s * .085 * (1 - e) + s * .045 * e;
+    for (final point in p) {
+      canvas.drawCircle(point, radius, fill);
+    }
+    if (e > 0) {
+      final stroke = Paint()
+        ..color = color.withValues(alpha: color.a * e)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * .09
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawPath(Path()..moveTo(p[0].dx, p[0].dy)..lineTo(p[1].dx, p[1].dy)..lineTo(p[2].dx, p[2].dy), stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MoreForwardPainter old) => old.t != t || old.color != color || old.vertical != vertical;
+}

@@ -570,3 +570,8 @@ class _BreathingHaloState extends State<BreathingHalo> with TickerProviderStateM
 /// across messages). While it holds, horizontal swipes (the side menu, Back)
 /// stay still, so dragging a selection never breaks it.
 final textSelectionActive = ValueNotifier<bool>(false);
+
+/// A navigation swipe in progress, for the buttons that show where it goes:
+/// toward 1 it is Back (the menu button folds into a back chevron), toward −1
+/// Forward (the header pill's "…" folds into a forward one); 0 at rest.
+final navigationMorph = ValueNotifier<double>(0);

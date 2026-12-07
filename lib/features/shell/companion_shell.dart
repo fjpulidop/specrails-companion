@@ -97,6 +97,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     _menu = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
     _backDrag = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 220));
     _morph = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 260));
+    _morph.addListener(() => navigationMorph.value = _morph.value);
     Future.microtask(_loadRecents);
   }
 
@@ -104,6 +105,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   void dispose() {
     _menu.dispose();
     _backDrag.dispose();
+    navigationMorph.value = 0;
     _morph.dispose();
     for (final shot in _snapshots.values) {
       shot.dispose();
@@ -728,7 +730,7 @@ class _RoundButton extends StatelessWidget {
                 : Center(
                     child: AnimatedBuilder(
                       animation: morph!,
-                      builder: (context, _) => MenuBackIcon(progress: morph!.value, size: size * .5, color: filled ? c.onPrimary : c.textPrimary, chevron: chevron),
+                      builder: (context, _) => MenuBackIcon(progress: max(0.0, morph!.value), size: size * .5, color: filled ? c.onPrimary : c.textPrimary, chevron: chevron),
                     ),
                   ),
           ),

@@ -9,6 +9,7 @@ import '../../data/mission_models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
 import 'context_ring.dart';
+import '../../widgets/menu_back_icon.dart';
 
 /// The header's actions in one pill holding the context ring and "…", as in
 /// the Claude app, wearing the link to Desktop as a halo.
@@ -87,7 +88,13 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
               child: SizedBox(
                 width: _item,
                 height: _item,
-                child: Icon(apple ? CupertinoIcons.ellipsis : Icons.more_vert, size: 20, color: c.textPrimary),
+                // A swipe Forward folds the dots into a forward chevron.
+                child: ValueListenableBuilder<double>(
+                  valueListenable: navigationMorph,
+                  builder: (context, morph, _) => morph < 0
+                      ? Center(child: MoreForwardIcon(key: const ValueKey('more-forward'), progress: -morph, size: 22, color: c.textPrimary, vertical: !apple))
+                      : Icon(apple ? CupertinoIcons.ellipsis : Icons.more_vert, size: 20, color: c.textPrimary),
+                ),
               ),
             ),
           );
