@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SelectionStatus;
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -66,8 +67,9 @@ class MissionContent extends StatelessWidget {
     this.cardBuilder,
     this.onAskAside,
   });
+  // A live (streaming) message stays out of the selection: its words move.
   Widget _selectable({required bool enabled, required BorderRadius radius, required Widget child}) =>
-      enabled ? SelectableBubble(onAskAside: onAskAside, radius: radius, child: child) : child;
+      enabled ? SelectableBubble(onAskAside: onAskAside, radius: radius, child: child) : SelectionContainer.disabled(child: child);
 
   /// A chat bubble: the person's on the right in the primary colour, the
   /// agent's on the left in a grey bubble, each with its speaker-side corner
@@ -394,6 +396,101 @@ enum AskPhase { idle, asking, answered }
 /// the answer opens, and it closes.
 typedef AskAside = Future<void> Function(String quote, ValueNotifier<AskPhase> phase);
 
+/// The selection menu (Copy, Select All…) with Ask aside right after Copy,
+/// so a phone shows it on the menu's first page, not behind iOS's "›".
+Widget _askMenu(BuildContext context, SelectableRegionState region, String text, void Function(String text)? ask) {
+  final items = [...region.contextMenuButtonItems];
+  if (ask != null && text.trim().isNotEmpty) {
+    final copy = items.indexWhere((i) => i.type == ContextMenuButtonType.copy);
+    items.insert(
+      copy + 1,
+      ContextMenuButtonItem(
+        label: context.tr('Ask aside'),
+        onPressed: () {
+          region.hideToolbar();
+          ask(text.trim());
+        },
+      ),
+    );
+  }
+  return AdaptiveTextSelectionToolbar.buttonItems(anchors: region.contextMenuAnchors, buttonItems: items);
+}
+
+/// One selection over a whole conversation, so a passage can run across
+/// several messages. Ask aside lights every message the selection touches.
+class AskAsideController {
+  final AskAside? onAsk;
+
+  /// Whether Ask aside is on offer now (the connection may not allow it).
+  final bool Function() available;
+  AskAsideController(this.onAsk, {bool Function()? available}) : available = available ?? _always;
+  static bool _always() => true;
+
+  final _bubbles = <Object, SelectionListenerNotifier>{};
+
+  /// The messages a question is about, and where it stands.
+  final state = ValueNotifier<({Set<Object> ids, AskPhase phase})>((ids: const {}, phase: AskPhase.idle));
+
+  void register(Object id, SelectionListenerNotifier notifier) => _bubbles[id] = notifier;
+  void unregister(Object id) => _bubbles.remove(id);
+
+  Set<Object> get _selected => {
+    for (final e in _bubbles.entries)
+      if (e.value.registered && e.value.selection.status == SelectionStatus.uncollapsed) e.key,
+  };
+
+  void ask(String text) {
+    final onAsk = this.onAsk;
+    if (onAsk == null) return;
+    final ids = _selected;
+    final phase = ValueNotifier(AskPhase.idle);
+    void sync() => state.value = (ids: ids, phase: phase.value);
+    phase.addListener(sync);
+    onAsk(text, phase).whenComplete(() {
+      phase.removeListener(sync);
+      phase.dispose();
+      // Idle with the same messages: their halos fade out.
+      state.value = (ids: ids, phase: AskPhase.idle);
+    });
+  }
+
+  void dispose() => state.dispose();
+}
+
+class _AskAsideScope extends InheritedWidget {
+  final AskAsideController controller;
+  const _AskAsideScope({required this.controller, required super.child});
+  @override
+  bool updateShouldNotify(_AskAsideScope old) => old.controller != controller;
+}
+
+/// Makes [child] (a conversation) one selectable region with Ask aside.
+class ConversationSelection extends StatefulWidget {
+  final AskAsideController controller;
+  final Widget child;
+  const ConversationSelection({super.key, required this.controller, required this.child});
+  @override
+  State<ConversationSelection> createState() => _ConversationSelectionState();
+}
+
+class _ConversationSelectionState extends State<ConversationSelection> {
+  String _selected = '';
+  @override
+  Widget build(BuildContext context) => _AskAsideScope(
+    controller: widget.controller,
+    child: SelectionArea(
+      onSelectionChanged: (content) => _selected = content?.plainText ?? '',
+      contextMenuBuilder: (menuContext, region) =>
+          _askMenu(context, region, _selected, widget.controller.onAsk == null || !widget.controller.available() ? null : widget.controller.ask),
+      child: widget.child,
+    ),
+  );
+}
+
+/// A message's text that selects as anywhere on the platform. Inside a
+/// [ConversationSelection] it joins the conversation's selection and wears
+/// the Ask aside halo when a question is about it; alone, it is its own
+/// selectable region with its own Ask aside.
 class SelectableBubble extends StatefulWidget {
   final Widget child;
   final AskAside? onAskAside;
@@ -407,56 +504,66 @@ class SelectableBubble extends StatefulWidget {
 
 class _SelectableBubbleState extends State<SelectableBubble> {
   String _selected = '';
+  final _listener = SelectionListenerNotifier();
+  AskAsideController? _scope;
 
-  /// A question asked aside about this message: a violet halo breathes round
-  /// it while the answer comes, holds while it is open, and fades when closed.
+  /// Standalone: a question asked aside about this message alone.
   final _ask = ValueNotifier(AskPhase.idle);
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = context.dependOnInheritedWidgetOfExactType<_AskAsideScope>()?.controller;
+    if (scope != _scope) {
+      _scope?.unregister(this);
+      _scope = scope;
+      _scope?.register(this, _listener);
+    }
+  }
+
+  @override
   void dispose() {
+    _scope?.unregister(this);
+    _listener.dispose();
     _ask.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => SelectionArea(
-    onSelectionChanged: (content) => _selected = content?.plainText ?? '',
-    contextMenuBuilder: (menuContext, region) {
-      final ask = widget.onAskAside;
-      final text = _selected.trim();
-      final items = [...region.contextMenuButtonItems];
-      if (ask != null && text.isNotEmpty) {
-        // Right after Copy, so it shows on the first page of the menu (on a
-        // phone a third item would sit behind iOS's "›").
-        final copy = items.indexWhere((i) => i.type == ContextMenuButtonType.copy);
-        items.insert(
-          copy + 1,
-          ContextMenuButtonItem(
-            label: context.tr('Ask aside'),
-            onPressed: () {
-              region.hideToolbar();
-              ask(text, _ask).whenComplete(() {
-                if (mounted) _ask.value = AskPhase.idle;
-              });
-            },
-          ),
-        );
-      }
-      return AdaptiveTextSelectionToolbar.buttonItems(
-        anchors: region.contextMenuAnchors,
-        buttonItems: items,
-      );
-    },
-    child: ValueListenableBuilder<AskPhase>(
-      valueListenable: _ask,
-      child: widget.child,
-      builder: (context, phase, child) => BreathingHalo(
-        color: context.colors.aside,
-        visible: phase != AskPhase.idle,
-        breathing: phase == AskPhase.asking,
-        radius: widget.radius,
-        child: child!,
-      ),
-    ),
+  Widget _halo(AskPhase phase, Widget child) => BreathingHalo(
+    color: context.colors.aside,
+    visible: phase != AskPhase.idle,
+    breathing: phase == AskPhase.asking,
+    radius: widget.radius,
+    child: child,
   );
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = _scope;
+    if (scope != null) {
+      return SelectionListener(
+        selectionNotifier: _listener,
+        child: ValueListenableBuilder(
+          valueListenable: scope.state,
+          child: widget.child,
+          builder: (context, s, child) => _halo(s.ids.contains(this) ? s.phase : AskPhase.idle, child!),
+        ),
+      );
+    }
+    final ask = widget.onAskAside;
+    return SelectionArea(
+      onSelectionChanged: (content) => _selected = content?.plainText ?? '',
+      contextMenuBuilder: (menuContext, region) => _askMenu(
+        context,
+        region,
+        _selected,
+        ask == null
+            ? null
+            : (text) => ask(text, _ask).whenComplete(() {
+                if (mounted) _ask.value = AskPhase.idle;
+              }),
+      ),
+      child: ValueListenableBuilder<AskPhase>(valueListenable: _ask, child: widget.child, builder: (context, phase, child) => _halo(phase, child!)),
+    );
+  }
 }

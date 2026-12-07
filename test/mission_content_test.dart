@@ -124,4 +124,44 @@ void main() {
     expect(halo().visible, isFalse); // closed: the halo faded
     expect(phase.value, AskPhase.idle);
   });
+
+  testWidgets('a selection across two messages: Ask aside lights both', (tester) async {
+    final closed = Completer<void>();
+    String? asked;
+    final controller = AskAsideController((quote, phase) async {
+      asked = quote;
+      phase.value = AskPhase.asking;
+      await closed.future;
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ConversationSelection(
+          controller: controller,
+          child: ListView(children: const [
+            MissionContent(text: 'First message'),
+            MissionContent(text: 'Second message'),
+            MissionContent(text: 'Working…', live: true),
+          ]),
+        ),
+      ),
+    ));
+    final region = tester.state<SelectableRegionState>(find.byType(SelectableRegion));
+    // A list lays its selection out a frame later: select, then show the menu.
+    region.selectAll();
+    await tester.pumpAndSettle();
+    region.selectAll(SelectionChangedCause.toolbar);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ask aside'));
+    await tester.pump();
+    expect(asked, contains('First message'));
+    expect(asked, contains('Second message'));
+    expect(asked, isNot(contains('Working')), reason: 'live text stays out of the selection');
+    final halos = tester.widgetList<BreathingHalo>(find.byType(BreathingHalo)).toList();
+    expect(halos.length, 2);
+    expect(halos.every((h) => h.visible && h.breathing), isTrue);
+    closed.complete();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<BreathingHalo>(find.byType(BreathingHalo)).every((h) => !h.visible), isTrue);
+  });
 }

@@ -734,6 +734,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _refreshTimer?.cancel();
     _resyncTimer?.cancel();
     _glide.dispose();
+    _askAside.dispose();
     _conversationScroll.dispose();
     _draft.dispose();
     super.dispose();
@@ -1096,7 +1097,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               if (far != _showJump) setState(() => _showJump = far);
               return false;
             },
-            child: ListView(
+            child: ConversationSelection(
+              controller: _askAside,
+              child: ListView(
               key: const ValueKey('mission-conversation'),
               controller: _conversationScroll,
               // The last message clears the floating dock (next steps + composer).
@@ -1155,6 +1158,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     onTap: _showProcesses,
                   ),
               ],
+            ),
             ),
           )),
           // Back to the latest message, as in any chat.
@@ -1237,6 +1241,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   }
 
   /// Height of the floating dock, so the conversation's end clears it.
+  /// One selection over the conversation: a passage can run across messages,
+  /// and Ask aside lights every message it touches.
+  late final _askAside = AskAsideController(
+    (quote, phase) async {
+      final cid = _selected;
+      if (cid == null) return;
+      await askAside(context, ref, missionId: cid, quote: quote, phase: phase);
+    },
+    // Only where the connection lets the phone ask (never in the demo).
+    available: () => _selected != null && (_capabilities?.canMcp('specrails_missions', 'ask') ?? false),
+  );
+
   /// Something above the conversation (a notice) already sits under the
   /// floating header, so the conversation needs no room for it.
   bool _insetTaken = false;
@@ -1781,9 +1797,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         text: text,
         user: user,
         live: live,
-        onAskAside: live || _selected == null || !(_capabilities?.canMcp('specrails_missions', 'ask') ?? false)
-            ? null
-            : (quote, phase) => askAside(context, ref, missionId: _selected!, quote: quote, phase: phase),
         cardBuilder: (part) => part.kind == 'rail-launch'
             ? MissionRailCard(
                 part: part,
