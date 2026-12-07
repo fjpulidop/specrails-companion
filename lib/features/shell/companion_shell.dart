@@ -195,10 +195,14 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   bool _goingBack = false;
   bool _goingForward = false;
 
+  /// New mission is where things start, not a place to come back to: it
+  /// never enters the history (Back or Forward); the menu's pencil opens it.
+  static bool _kept(_View v) => v.kind != _Kind.compose;
+
   void _show(_View view) {
     if (view != _view) _capture();
     if (view != _view) {
-      _history.add(_view);
+      if (_kept(_view)) _history.add(_view);
       if (_history.length > 40) _history.removeAt(0);
       _forward.clear();
     }
@@ -347,7 +351,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     setState(() {
       _goingBack = true;
       _goingForward = false;
-      _forward.add(_view);
+      if (_kept(_view)) _forward.add(_view);
       _view = _history.removeLast();
     });
     _closeMenu();
@@ -362,7 +366,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     setState(() {
       _goingBack = false;
       _goingForward = true;
-      _history.add(_view);
+      if (_kept(_view)) _history.add(_view);
       _view = _forward.removeLast();
     });
     _closeMenu();

@@ -102,11 +102,6 @@ void main() {
     // The board's own tabs swipe sideways, so there Back starts at the edge.
     await back(); // the mission the person came from (not the project's list)
     expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
-    // With screens behind, a swipe right anywhere else is Back too (not the menu).
-    const from = Offset(120, 300);
-    await back(from: from); // the new-mission screen before it
-    expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
-    final x = tester.getTopLeft(find.byKey(const ValueKey('compose-field'))).dx;
     // Forward: a swipe left returns to the screen Back left, and the menu
     // button folds the other way (a forward chevron) while the finger moves.
     final ahead = await tester.startGesture(const Offset(300, 300));
@@ -120,14 +115,17 @@ void main() {
     await _wait(tester);
     expect(morph(), 0);
     expect(find.byKey(const ValueKey('swipe-underlay')), findsNothing);
+    expect(find.text('SPECS'), findsOneWidget);
+    await back();
     expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
-    // And Back again; going somewhere new would clear what lies ahead.
-    await back(from: from);
-    expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
-    // At the root: a swipe from the edge opens the menu, as anywhere else.
-    await tester.dragFrom(const Offset(4, 420), const Offset(300, 0));
+    // New mission never entered the history: from the mission, a swipe right
+    // (anywhere) is not Back to it but opens the menu.
+    final composer = find.byKey(const ValueKey('mission-composer'));
+    final x = tester.getTopLeft(composer).dx;
+    await tester.dragFrom(const Offset(120, 300), const Offset(300, 0));
     await _wait(tester);
-    expect(tester.getTopLeft(find.byKey(const ValueKey('compose-field'))).dx, greaterThan(x + 100));
+    expect(find.byKey(const ValueKey('compose-field')), findsNothing);
+    expect(tester.getTopLeft(composer).dx, greaterThan(x + 100), reason: 'the menu pushed the mission aside');
     expect(tester.takeException(), isNull);
   });
 
