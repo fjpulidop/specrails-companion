@@ -1,6 +1,7 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Command": "Command",
     "Checking Specrails": "Checking Specrails",
     "Checking the mission": "Checking the mission",
     "Looking at the specs": "Looking at the specs",
@@ -753,6 +754,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Command": "Comando",
     "Checking Specrails": "Consultando Specrails",
     "Checking the mission": "Revisando la misión",
     "Looking at the specs": "Mirando los specs",
@@ -1505,6 +1507,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Command": "Commande",
     "Checking Specrails": "Consulte Specrails",
     "Checking the mission": "Consulte la mission",
     "Looking at the specs": "Regarde les specs",
@@ -2257,6 +2260,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Command": "Befehl",
     "Checking Specrails": "Prüft Specrails",
     "Checking the mission": "Prüft die Mission",
     "Looking at the specs": "Sieht sich die Specs an",
@@ -3010,6 +3014,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Command": "Comando",
     "Checking Specrails": "A consultar o Specrails",
     "Checking the mission": "A rever a missão",
     "Looking at the specs": "A ver os specs",
@@ -3761,6 +3766,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Command": "Comando",
     "Checking Specrails": "Consulta Specrails",
     "Checking the mission": "Controlla la missione",
     "Looking at the specs": "Guarda gli spec",
@@ -4513,6 +4519,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Command": "命令",
     "Checking Specrails": "正在查看 Specrails",
     "Checking the mission": "正在查看任务",
     "Looking at the specs": "正在查看规格",
@@ -5251,6 +5258,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Command": "コマンド",
     "Checking Specrails": "Specrails を確認中",
     "Checking the mission": "ミッションを確認中",
     "Looking at the specs": "スペックを確認中",

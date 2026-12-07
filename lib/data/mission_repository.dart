@@ -230,7 +230,7 @@ class DemoMissionRepository extends MissionRepository {
         id: 'two',
         role: 'assistant',
         content:
-            'The shared spec covers both repositories. The API changes are ready for verification; I am checking the checkout interaction before proposing a delivery.',
+            'The shared spec covers both repositories. The API changes are ready for verification; I am checking the checkout interaction before proposing a delivery.\n\nTo try the API changes locally:\n\n```bash\nnpm run test -- checkout/payment.test.ts\n```\n\nThe new handler lives in `src/checkout/payment.ts`.',
       ),
       MissionMessage(
         id: 'delivery',

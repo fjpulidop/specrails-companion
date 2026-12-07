@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme.dart';
 import '../../core/localization.dart';
+import '../../widgets/adaptive.dart';
 import 'mission_protocol.dart';
 import 'mission_cards.dart';
 
@@ -225,12 +228,15 @@ class MissionMarkdown extends StatelessWidget {
           color: color ?? colors.primary,
           decoration: TextDecoration.underline,
         ),
+        // Inline `code`: the text's own colour on a faint tint, a touch
+        // smaller than the prose so a file name doesn't shout.
         code: TextStyle(
           fontFamily: monoFont, fontFamilyFallback: monoFallback,
-          fontSize: 13,
-          color: colors.primary,
+          fontSize: isApple(context) ? 14 : 13.5,
+          color: color ?? Theme.of(context).colorScheme.onSurface,
+          backgroundColor: (color ?? colors.textMuted).withValues(alpha: .16),
         ),
-        codeblockPadding: const EdgeInsets.all(14),
+        codeblockPadding: EdgeInsets.zero,
         codeblockDecoration: BoxDecoration(
           color: colors.background,
           borderRadius: BorderRadius.circular(12),
@@ -245,6 +251,7 @@ class MissionMarkdown extends StatelessWidget {
         ),
         tableCellsPadding: const EdgeInsets.all(8),
       ),
+      builders: {'pre': _CodeBlockBuilder()},
       onTapLink: (_, href, _) async {
         final uri = Uri.tryParse(href ?? '');
         if (uri == null || !['https', 'http', 'mailto'].contains(uri.scheme)) {
@@ -260,6 +267,141 @@ class MissionMarkdown extends StatelessWidget {
           );
         }
       },
+    );
+  }
+}
+
+/// Copies a text (an agent turn, a code block): the icon turns into a check
+/// for a moment (no toast), with a light tap of haptics, as the chat apps do.
+class CopyTurnButton extends StatefulWidget {
+  final String text;
+  const CopyTurnButton({super.key, required this.text});
+  @override
+  State<CopyTurnButton> createState() => _CopyTurnButtonState();
+}
+
+class _CopyTurnButtonState extends State<CopyTurnButton> {
+  bool _copied = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.text));
+    HapticFeedback.lightImpact();
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    return Semantics(
+      button: true,
+      label: context.tr(_copied ? 'Copied' : 'Copy'),
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: _copy,
+        child: SizedBox(
+          width: 36,
+          height: 32,
+          child: Center(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              child: Icon(
+                _copied ? (apple ? CupertinoIcons.checkmark_alt : Icons.check) : (apple ? CupertinoIcons.doc_on_doc : Icons.copy_outlined),
+                key: ValueKey(_copied),
+                size: 17,
+                color: _copied ? c.success : c.textMuted,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A fenced block: the whole width of the turn, its language and a copy
+/// button on top, the code below in mono, scrolling sideways instead of
+/// wrapping (a command stays one line you can read and copy as it is).
+class _CodeBlockBuilder extends MarkdownElementBuilder {
+  @override
+  Widget? visitElementAfterWithContext(BuildContext context, md.Element element, TextStyle? preferredStyle, TextStyle? parentStyle) {
+    final code = element.children?.whereType<md.Element>().where((e) => e.tag == 'code').firstOrNull;
+    final language = (code?.attributes['class'] ?? '').replaceFirst('language-', '').trim();
+    final text = element.textContent.replaceFirst(RegExp(r'\n+$'), '');
+    return MissionCodeBlock(code: text, language: language);
+  }
+}
+
+class MissionCodeBlock extends StatelessWidget {
+  final String code;
+  final String language;
+  const MissionCodeBlock({super.key, required this.code, this.language = ''});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final label = switch (language.toLowerCase()) {
+      'sh' || 'bash' || 'zsh' || 'shell' || 'console' => context.tr('Command'),
+      '' => context.tr('Code'),
+      _ => language,
+    };
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 14, right: 4, top: 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.textMuted),
+                  ),
+                ),
+                CopyTurnButton(text: code),
+              ],
+            ),
+          ),
+          Divider(height: 1, thickness: 1, color: c.textMuted.withValues(alpha: .14)),
+          // The right edge fades: a long line reads as "slide for more".
+          ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => LinearGradient(
+              colors: const [Colors.white, Colors.white, Colors.transparent],
+              stops: [0, rect.width <= 28 ? 0 : 1 - 28 / rect.width, 1],
+            ).createShader(rect),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(14, 12, 28, 14),
+              child: Text(
+                code,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: monoFont,
+                  fontFamilyFallback: monoFallback,
+                  fontSize: 13,
+                  height: 1.5,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

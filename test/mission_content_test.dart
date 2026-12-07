@@ -60,4 +60,21 @@ void main() {
       isNull,
     );
   });
+  testWidgets('a fenced command fills the turn, names itself and copies as written', (tester) async {
+    const command = 'open "index.html" "propuestas/calido.html"';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            child: MissionMarkdown(text: 'Run:\n```bash\n$command\n```\nDone.'),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Command'), findsOneWidget);
+    expect(find.text(command), findsOneWidget);
+    expect(tester.getSize(find.byType(MissionCodeBlock)).width, 358); // the full width inside its 1px border
+    expect(find.byType(CopyTurnButton), findsOneWidget);
+  });
 }
