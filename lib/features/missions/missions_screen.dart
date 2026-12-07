@@ -859,7 +859,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       ),
                       title: Text(mission.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                       subtitle: Text(
-                        '${mission.provider} · ${context.tr(mission.running ? 'Working' : 'Conversation')}',
+                        '${providerLabel(mission.provider)} · ${context.tr(mission.running ? 'Working' : 'Conversation')}',
                         style: TextStyle(color: mission.running ? c.info : c.textMuted),
                       ),
                       onTap: () => _open(mission.id),
@@ -922,7 +922,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      '${snapshot.mission.provider} · ${snapshot.mission.model ?? context.tr('Default model')} · ${context.tr(snapshot.running ? 'Working' : 'Ready for a message')}',
+                      '${providerLabel(snapshot.mission.provider)} · ${snapshot.mission.model ?? context.tr('Default model')} · ${context.tr(snapshot.running ? 'Working' : 'Ready for a message')}',
                       style: TextStyle(
                         fontSize: 11,
                         color: context.colors.textMuted,
