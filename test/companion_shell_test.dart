@@ -124,12 +124,17 @@ void main() {
     await _wait(tester);
     final compose = find.byKey(const ValueKey('compose-field'));
     final closedX = tester.getTopLeft(compose).dx;
+    // Closed, the menu is not painted at all: nothing of it can show through
+    // a strip of the screen (the one a keyboard uncovers on iOS).
+    expect(find.text('Recents'), findsNothing);
     await tester.dragFrom(const Offset(20, 400), const Offset(300, 0));
     await _wait(tester);
     expect(tester.getTopLeft(compose).dx, greaterThan(closedX + 200), reason: 'the chat slid aside');
+    expect(find.text('Recents'), findsOneWidget);
     await tester.dragFrom(const Offset(360, 400), const Offset(-300, 0));
     await _wait(tester);
     expect(tester.getTopLeft(compose).dx, closeTo(closedX, 1));
+    expect(find.text('Recents'), findsNothing);
   });
 
   testWidgets('a waiting decision on the home screen opens the Inbox', (tester) async {

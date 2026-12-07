@@ -399,7 +399,13 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
           },
           child: Stack(
             children: [
-              RepaintBoundary(child: SizedBox(width: menuWidth, child: _panel(wide: false))),
+              // The menu is painted only while it shows: closed, nothing of it
+              // may show through the screen (the strip a keyboard uncovers).
+              AnimatedBuilder(
+                animation: _menu,
+                builder: (context, child) => Offstage(offstage: _menu.value == 0, child: child),
+                child: RepaintBoundary(child: SizedBox(width: menuWidth, child: _panel(wide: false))),
+              ),
               // Only a translation and a fade change per frame: the chat is
               // its own layer (no repaint), its corners and edge shadow are
               // fixed while open, so the slide stays smooth on a phone's web view.
@@ -433,7 +439,9 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
                     ),
                   );
                 },
-                child: RepaintBoundary(child: _stage(wide: false)),
+                // Opaque: screens that float their bars over the content leave
+                // no hole for what lies under the stage.
+                child: RepaintBoundary(child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: _stage(wide: false))),
               ),
             ],
           ),
