@@ -25,9 +25,12 @@ class MissionHeaderPill extends ConsumerStatefulWidget {
   /// What the "…" opens, as spoken (a mission's actions; a project's options).
   final String moreLabel;
 
+  /// Already there (a screen shown again): no birth from the link's dot.
+  final bool born;
+
   /// The agent is at work: the green halo breathes.
   final bool working;
-  const MissionHeaderPill({super.key, required this.usage, required this.context, required this.more, this.working = false, this.moreLabel = 'Mission actions'});
+  const MissionHeaderPill({super.key, required this.usage, required this.context, required this.more, this.working = false, this.moreLabel = 'Mission actions', this.born = false});
   @override
   ConsumerState<MissionHeaderPill> createState() => _HeaderPillState();
 }
@@ -41,6 +44,10 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
   void initState() {
     super.initState();
     _birth = AnimationController(vsync: this, duration: const Duration(milliseconds: 760));
+    if (widget.born) {
+      _born = true;
+      _birth.value = 1;
+    }
   }
 
   @override

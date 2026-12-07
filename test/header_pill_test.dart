@@ -28,4 +28,19 @@ void main() {
     await tester.pump();
     expect(find.byType(MoreForwardIcon), findsNothing);
   });
+
+  testWidgets('a pill shown again is already there: full width and buttons lit on the first frame', (tester) async {
+    Future<void> pill({required bool born}) => tester.pumpWidget(ProviderScope(
+      key: ValueKey(born),
+      child: MaterialApp(
+        theme: buildAppTheme(platform: TargetPlatform.iOS),
+        home: Scaffold(body: Center(child: MissionHeaderPill(usage: null, context: null, more: () {}, born: born))),
+      ),
+    ));
+    double lit() => tester.widget<Opacity>(find.ancestor(of: find.byKey(const ValueKey('mission-actions')), matching: find.byType(Opacity)).first).opacity;
+    await pill(born: false);
+    expect(lit(), 0, reason: 'a first appearance grows from the dot');
+    await pill(born: true);
+    expect(lit(), 1);
+  });
 }

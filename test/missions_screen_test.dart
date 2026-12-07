@@ -637,6 +637,39 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('close-split')));
     expect(closed, isTrue);
   });
+  testWidgets('a mission opened again shows at once: no placeholder title, no reborn pill', (tester) async {
+    await size(tester, const Size(700, 900));
+    final repository = _Repository();
+    Widget open() => ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, asPage: true)),
+      ),
+    );
+    await tester.pumpWidget(open());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Answer for b'), findsOneWidget);
+    // Leave, then come back while Desktop is slow to answer.
+    await tester.pumpWidget(const SizedBox());
+    final slow = Completer<MissionSnapshot>();
+    repository.delayed['b'] = slow;
+    await tester.pumpWidget(open());
+    expect(find.text('Answer for b'), findsOneWidget, reason: 'the last snapshot shows on the first frame');
+    expect(find.text('Mission'), findsNothing, reason: 'no placeholder title before the real one');
+    // Another Desktop (repository) starts clean.
+    final other = _Repository()..delayed['b'] = Completer<MissionSnapshot>();
+    await tester.pumpWidget(ProviderScope(
+      key: const ValueKey('other'),
+      overrides: [missionRepositoryProvider.overrideWithValue(other)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, asPage: true)),
+      ),
+    ));
+    expect(find.text('Answer for b'), findsNothing);
+  });
   testWidgets('demo renders real phone mission view without enabling control', (
     tester,
   ) async {

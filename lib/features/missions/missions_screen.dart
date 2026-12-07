@@ -36,6 +36,29 @@ import '../../data/mission_repository.dart';
 import '../../data/providers.dart';
 
 /// Snapshot-driven mission workspace. Events invalidate the current view;
+
+/// The last conversation each mission showed, and the last capabilities: a
+/// mission opened again (Back, Forward, the menu) shows them at once while the
+/// fresh read comes, instead of a placeholder title and an empty screen.
+/// Kept per paired Desktop (its repository): another Desktop starts clean.
+class _Seen {
+  final shots = <String, MissionSnapshot>{};
+  MobileCapabilities? capabilities;
+}
+
+final _seenBy = Expando<_Seen>();
+_Seen _seen(MissionRepository? repository) => repository == null ? _Seen() : (_seenBy[repository] ??= _Seen());
+String _shotKey(String projectId, String missionId) => '$projectId|$missionId';
+
+void _keepShot(_Seen seen, String projectId, String missionId, MissionSnapshot snapshot) {
+  final key = _shotKey(projectId, missionId);
+  seen.shots.remove(key);
+  seen.shots[key] = snapshot;
+  while (seen.shots.length > 12) {
+    seen.shots.remove(seen.shots.keys.first);
+  }
+}
+
 /// reconnect never reconstructs a transcript from missed token deltas.
 class MissionsScreen extends ConsumerStatefulWidget {
   final String projectId, projectName;
@@ -144,6 +167,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   List<ProjectRepositoryInfo> _repositories = [];
   List<MissionProcess> _processes = [];
   MissionSnapshot? _snapshot;
+
+  /// This screen opened on a mission seen before: its pill is already there.
+  bool _shown = false;
   String? _selected, _error, _tool;
 
   /// Desktop's cards in this mission that wait for a decision, by card id
@@ -213,6 +239,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   void initState() {
     super.initState();
     _glide = createTicker(_onGlide);
+    // Seen before: the mission shows as it was at once (no placeholder title,
+    // no empty screen, no pill born again) while the fresh read comes.
+    final initial = widget.initialMissionId;
+    final seen = _seen(_repo);
+    final shot = initial == null ? null : seen.shots[_shotKey(widget.projectId, initial)];
+    _capabilities = seen.capabilities;
+    if (initial != null && shot != null) {
+      _selected = initial;
+      _snapshot = shot;
+      _appeared.addAll([for (final m in shot.messages) m.id]);
+      _seededAppear = true;
+      _shown = true;
+      // No spinner over a mission already on screen.
+      if (_capabilities != null) _loading = false;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _wire();
@@ -306,6 +347,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (!mounted || epoch != _epoch) return;
       setState(() {
         _capabilities = capabilities;
+        _seen(repository).capabilities = capabilities;
         _error = null;
         if (!capabilities.missions) {
           _snapshot = null;
@@ -384,6 +426,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           _queueReveals(_snapshot, snapshot);
         }
         _snapshot = snapshot;
+        if (snapshot != null && selected != null) _keepShot(_seen(_repo), widget.projectId, selected, snapshot);
         _processes = processes;
         _error = processError;
         // Deltas that arrived while the request was out may already be in the
@@ -506,10 +549,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _revealAt.clear();
     _revealEnd = DateTime(0);
     _landNext = true;
-    _seededAppear = false;
+    final shot = id == null ? null : _seen(_repo).shots[_shotKey(widget.projectId, id)];
+    _seededAppear = shot != null;
+    if (shot != null) _appeared.addAll([for (final m in shot.messages) m.id]);
     setState(() {
       _selected = id;
-      _snapshot = null;
+      _snapshot = shot;
       _processes = [];
       _tool = null;
       _error = null;
@@ -891,6 +936,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onSubtitleTap: snapshot == null || !_canChangeModel ? null : _changeModel,
       actions: [
         MissionHeaderPill(
+          born: _shown,
           context: usage == null || _selected == null
               ? null
               : () => showContextSheet(context, usage: usage),
