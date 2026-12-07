@@ -83,4 +83,19 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: MissionContent(text: 'Working…', live: true))));
     expect(find.byType(SelectionArea), findsNothing);
   });
+  testWidgets('the selection menu offers Ask aside with the selected text', (tester) async {
+    String? asked;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: MissionContent(text: 'Hello there friend', onAskAside: (t) => asked = t)),
+    ));
+    final region = tester.state<SelectableRegionState>(find.byType(SelectableRegion));
+    region.selectAll(SelectionChangedCause.toolbar);
+    await tester.pumpAndSettle();
+    final labels = region.contextMenuButtonItems.map((i) => i.type).toList();
+    expect(labels, contains(ContextMenuButtonType.copy));
+    expect(find.text('Ask aside'), findsOneWidget);
+    await tester.tap(find.text('Ask aside'));
+    await tester.pumpAndSettle();
+    expect(asked, 'Hello there friend');
+  });
 }

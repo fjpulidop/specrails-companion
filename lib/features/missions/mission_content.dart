@@ -51,6 +51,10 @@ class MissionContent extends StatelessWidget {
   final bool showOptions;
   final ValueChanged<String>? onChoose;
   final Widget Function(MissionPart)? cardBuilder;
+
+  /// "Ask aside" in the selection menu: a question about the selected text
+  /// that is not added to the mission. Null: not offered.
+  final ValueChanged<String>? onAskAside;
   const MissionContent({
     super.key,
     required this.text,
@@ -59,8 +63,10 @@ class MissionContent extends StatelessWidget {
     this.showOptions = true,
     this.onChoose,
     this.cardBuilder,
+    this.onAskAside,
   });
-  Widget _selectable({required bool enabled, required Widget child}) => enabled ? SelectionArea(child: child) : child;
+  Widget _selectable({required bool enabled, required Widget child}) =>
+      enabled ? SelectableBubble(onAskAside: onAskAside, child: child) : child;
 
   /// A chat bubble: the person's on the right in the primary colour, the
   /// agent's on the left in a grey bubble, each with its speaker-side corner
@@ -367,4 +373,42 @@ Color userBubbleColor(BuildContext context) {
   final c = context.colors;
   final dark = Theme.of(context).brightness == Brightness.dark;
   return Color.alphaBlend(Theme.of(context).colorScheme.onSurface.withValues(alpha: dark ? .10 : .07), c.surfaceAlt);
+}
+
+/// Text that selects as anywhere on the platform (Copy, Select All), plus
+/// "Ask aside" with the selection when the mission offers it.
+class SelectableBubble extends StatefulWidget {
+  final Widget child;
+  final ValueChanged<String>? onAskAside;
+  const SelectableBubble({super.key, required this.child, this.onAskAside});
+  @override
+  State<SelectableBubble> createState() => _SelectableBubbleState();
+}
+
+class _SelectableBubbleState extends State<SelectableBubble> {
+  String _selected = '';
+
+  @override
+  Widget build(BuildContext context) => SelectionArea(
+    onSelectionChanged: (content) => _selected = content?.plainText ?? '',
+    contextMenuBuilder: (menuContext, region) {
+      final ask = widget.onAskAside;
+      final text = _selected.trim();
+      return AdaptiveTextSelectionToolbar.buttonItems(
+        anchors: region.contextMenuAnchors,
+        buttonItems: [
+          ...region.contextMenuButtonItems,
+          if (ask != null && text.isNotEmpty)
+            ContextMenuButtonItem(
+              label: context.tr('Ask aside'),
+              onPressed: () {
+                region.hideToolbar();
+                ask(text);
+              },
+            ),
+        ],
+      );
+    },
+    child: widget.child,
+  );
 }

@@ -41,14 +41,6 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
             title: AppText('Open beside'),
             onTap: () => Navigator.pop(ctx, 'beside'),
           ),
-        if (caps.canMcp(_tool, 'ask'))
-          ListTile(
-            key: const ValueKey('mission-action-ask'),
-            leading: const Icon(Icons.help_outline),
-            title: AppText('Ask aside'),
-            subtitle: AppText('A question about this mission that is not added to it.'),
-            onTap: () => Navigator.pop(ctx, 'ask'),
-          ),
         if (caps.canMcp(_tool, 'update')) ...[
           ListTile(key: const ValueKey('mission-action-rename'), leading: const Icon(Icons.drive_file_rename_outline), title: AppText('Rename'), onTap: () => Navigator.pop(ctx, 'rename')),
           ListTile(
@@ -104,31 +96,6 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
     case 'beside':
       onOpenBeside?.call();
       return null;
-    case 'ask':
-      final question = await _askQuestion(context);
-      if (question == null || question.isEmpty || !context.mounted) return null;
-      final answer = await client.call(_tool, {'action': 'ask', 'ref': missionRef, 'message': question});
-      if (!context.mounted) return null;
-      if (!answer.ok) {
-        messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, answer))));
-        return null;
-      }
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: context.colors.surface,
-        builder: (ctx) => SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .75),
-            child: ListView(padding: const EdgeInsets.all(20), shrinkWrap: true, children: [
-              Text(question, style: TextStyle(color: ctx.colors.textMuted)),
-              const SizedBox(height: 12),
-              MarkdownBody(key: const ValueKey('mission-ask-answer'), data: '${answer.data['answer'] ?? ''}', selectable: true),
-            ]),
-          ),
-        ),
-      );
-      return null;
     case 'rename':
       final name = await _askName(context, title ?? '');
       if (name == null || !context.mounted) return null;
@@ -146,19 +113,75 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
   return null;
 }
 
-Future<String?> _askQuestion(BuildContext context) {
+/// "Ask aside": a question about the mission — or about a passage of it,
+/// [quote], selected in a message — answered by its agent without adding it
+/// to the mission. The answer opens in a sheet.
+Future<void> askAside(BuildContext context, WidgetRef ref, {required String missionId, String? quote}) async {
+  final client = ref.read(mcpClientProvider);
+  final messenger = ScaffoldMessenger.of(context);
+  if (client == null) return;
+  final question = await _askQuestion(context, quote: quote);
+  if (question == null || question.isEmpty || !context.mounted) return;
+  // The passage goes with the question, quoted, so the agent knows what "this" is.
+  final message = quote == null ? question : '${quote.split('\n').map((l) => '> $l').join('\n')}\n\n$question';
+  final answer = await client.call(_tool, {'action': 'ask', 'ref': 'mission:$missionId', 'message': message});
+  if (!context.mounted) return;
+  if (!answer.ok) {
+    messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, answer))));
+    return;
+  }
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: context.colors.surface,
+    builder: (ctx) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .75),
+        child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), shrinkWrap: true, children: [
+          if (quote != null) _Quote(text: quote),
+          Text(question, style: TextStyle(color: ctx.colors.textMuted)),
+          const SizedBox(height: 12),
+          MarkdownBody(key: const ValueKey('mission-ask-answer'), data: '${answer.data['answer'] ?? ''}', selectable: true),
+        ]),
+      ),
+    ),
+  );
+}
+
+/// The selected passage a question is about: a quote bar, a few lines at most.
+class _Quote extends StatelessWidget {
+  final String text;
+  const _Quote({required this.text});
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.only(left: 10),
+    decoration: BoxDecoration(border: Border(left: BorderSide(color: context.colors.textMuted.withValues(alpha: .5), width: 3))),
+    child: Text(text, maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: context.colors.textMuted, height: 1.3)),
+  );
+}
+
+Future<String?> _askQuestion(BuildContext context, {String? quote}) {
   final controller = TextEditingController();
   return showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: AppText('Ask aside'),
-      content: TextField(
-        key: const ValueKey('mission-ask-field'),
-        controller: controller,
-        autofocus: true,
-        minLines: 2,
-        maxLines: 6,
-        decoration: InputDecoration(hintText: ctx.tr('What do you want to know?')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (quote != null) _Quote(text: quote),
+          TextField(
+            key: const ValueKey('mission-ask-field'),
+            controller: controller,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 6,
+            decoration: InputDecoration(hintText: ctx.tr(quote == null ? 'What do you want to know?' : 'What do you want to know about this?')),
+          ),
+        ],
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: AppText('Cancel')),
