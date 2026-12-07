@@ -1,0 +1,57 @@
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/material.dart';
+
+/// The menu's three lines turning into Back as [progress] goes 0 → 1: the
+/// outer lines fold into a chevron; the middle one fades out (iOS, a bare
+/// chevron) or becomes the arrow's shaft (Android).
+class MenuBackIcon extends StatelessWidget {
+  final double progress;
+  final double size;
+  final Color color;
+  final bool chevron;
+  const MenuBackIcon({super.key, required this.progress, required this.size, required this.color, this.chevron = true});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size.square(size),
+        painter: _MenuBackPainter(progress.clamp(0.0, 1.0), color, chevron),
+      );
+}
+
+class _MenuBackPainter extends CustomPainter {
+  final double t;
+  final Color color;
+  final bool chevron;
+  _MenuBackPainter(this.t, this.color, this.chevron);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final eased = Curves.easeInOut.transform(t);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * .085
+      ..strokeCap = StrokeCap.round;
+    Offset at(double x, double y) => Offset(x * s, y * s);
+    Offset lerp(Offset a, Offset b) => Offset.lerp(a, b, eased)!;
+    final tip = chevron ? at(.36, .5) : at(.22, .5);
+    final reach = chevron ? .64 : .5;
+    // The outer lines fold onto the chevron's arms.
+    canvas.drawLine(lerp(at(.2, .3), tip), lerp(at(.8, .3), at(reach, chevron ? .2 : .26)), paint);
+    canvas.drawLine(lerp(at(.2, .7), tip), lerp(at(.8, .7), at(reach, chevron ? .8 : .74)), paint);
+    // The middle line: gone on iOS, the shaft on Android.
+    if (chevron) {
+      final fade = 1 - eased;
+      if (fade > 0) {
+        canvas.drawLine(at(lerpDouble(.2, .5, eased)!, .5), at(lerpDouble(.8, .5, eased)!, .5), paint..color = color.withValues(alpha: color.a * fade));
+      }
+    } else {
+      canvas.drawLine(lerp(at(.2, .5), tip), at(.8, .5), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MenuBackPainter old) => old.t != t || old.color != color || old.chevron != chevron;
+}

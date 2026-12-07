@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/widgets/menu_back_icon.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/shell/companion_shell.dart';
@@ -69,8 +70,8 @@ void main() {
       child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
     ));
     await _wait(tester);
-    Future<void> back() async {
-      await tester.dragFrom(const Offset(4, 420), const Offset(160, 0));
+    Future<void> back({Offset from = const Offset(4, 420)}) async {
+      await tester.dragFrom(from, const Offset(260, 0));
       await _wait(tester);
     }
 
@@ -83,12 +84,28 @@ void main() {
     await _wait(tester);
     expect(find.text('SPECS'), findsOneWidget);
 
+    // While the finger moves, the menu button folds into Back; let go short,
+    // the screen settles back and the button turns back into the menu.
+    double morph() => tester.widget<MenuBackIcon>(find.byType(MenuBackIcon).first).progress;
+    expect(morph(), 0);
+    final gesture = await tester.startGesture(const Offset(4, 420));
+    await gesture.moveBy(const Offset(30, 0));
+    await gesture.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(morph(), greaterThan(.3));
+    await gesture.up();
+    await _wait(tester);
+    expect(morph(), 0);
+    expect(find.text('SPECS'), findsOneWidget);
+    // The board's own tabs swipe sideways, so there Back starts at the edge.
     await back(); // the mission the person came from (not the project's list)
     expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
-    await back(); // the new-mission screen before it
+    // With screens behind, a swipe right anywhere else is Back too (not the menu).
+    const from = Offset(120, 300);
+    await back(from: from); // the new-mission screen before it
     expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
     final x = tester.getTopLeft(find.byKey(const ValueKey('compose-field'))).dx;
-    // Nothing before: a swipe from the edge opens the menu, as anywhere else.
+    // At the root: a swipe from the edge opens the menu, as anywhere else.
     await tester.dragFrom(const Offset(4, 420), const Offset(300, 0));
     await _wait(tester);
     expect(tester.getTopLeft(find.byKey(const ValueKey('compose-field'))).dx, greaterThan(x + 100));

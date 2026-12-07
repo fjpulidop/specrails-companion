@@ -18,6 +18,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
+import '../../widgets/menu_back_icon.dart';
 import '../../widgets/splash_mark.dart';
 import '../inbox/inbox_format.dart';
 import '../inbox/inbox_screen.dart';
@@ -67,8 +68,15 @@ class CompanionShell extends ConsumerStatefulWidget {
   ConsumerState<CompanionShell> createState() => _CompanionShellState();
 }
 
-class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTickerProviderStateMixin {
-  late final AnimationController _menu = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProviderStateMixin {
+  late final AnimationController _menu;
+
+  /// A swipe back in progress: how far the screen follows the finger (0–1
+  /// of the width).
+  late final AnimationController _backDrag;
+
+  /// The menu button turning into Back while a swipe back runs (0 menu, 1 back).
+  late final AnimationController _morph;
   _View _view = const _View(_Kind.compose);
   List<_Recent> _recents = const [];
   bool _loadingRecents = false;
@@ -79,12 +87,17 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
   @override
   void initState() {
     super.initState();
+    _menu = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+    _backDrag = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+    _morph = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
     Future.microtask(_loadRecents);
   }
 
   @override
   void dispose() {
     _menu.dispose();
+    _backDrag.dispose();
+    _morph.dispose();
     super.dispose();
   }
 
@@ -146,13 +159,119 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
     }
     setState(() {
       _goingBack = false;
+      _swipedOut = false;
       _view = view;
     });
     _closeMenu();
   }
 
-  /// A drag that started in the left edge strip belongs to Back.
-  bool _edgeOwned = false;
+  /// What a horizontal drag does, decided when it starts: with screens to go
+  /// back to (and the menu shut) a swipe right is Back, as on iOS; at the
+  /// root it opens the menu. With text selected it does nothing (the
+  /// selection would break).
+  _Drag _drag = _Drag.none;
+
+  /// The screen just left by a swipe: it went out with the finger, so it
+  /// does not play the Back slide again.
+  bool _swipedOut = false;
+
+  _Drag _dragFor() {
+    if (textSelectionActive.value) return _Drag.none;
+    if (!_menuOpen && _history.isNotEmpty) return _Drag.back;
+    return _Drag.menu;
+  }
+
+  void _backDragStart() {
+    _backDrag.stop();
+    _morph.stop();
+  }
+
+  /// The screen follows the finger; the menu button becomes Back in the
+  /// first third of the way.
+  void _backDragUpdate(double dx, double width) {
+    _backDrag.value = (_backDrag.value + dx / width).clamp(0.0, 1.0);
+    _morph.value = (_backDrag.value * 3).clamp(0.0, 1.0);
+  }
+
+  /// Past half the width, or flicked right, the swipe goes back; else the
+  /// screen settles where it was. Either way the button turns back into the menu.
+  void _backDragEnd(double velocity) {
+    final reduce = MediaQuery.of(context).disableAnimations;
+    final go = velocity > 450 ? true : velocity < -450 ? false : _backDrag.value > .5;
+    if (!go) {
+      if (reduce) {
+        _backDrag.value = 0;
+      } else {
+        _backDrag.animateTo(0, curve: Curves.easeOutCubic);
+      }
+      _unmorph(reduce);
+      return;
+    }
+    void land() {
+      if (!mounted) return;
+      _swipedOut = true;
+      _back();
+      _backDrag.value = 0;
+      _unmorph(reduce);
+    }
+    if (reduce) {
+      land();
+    } else {
+      _backDrag.animateTo(1, curve: Curves.easeOutCubic, duration: const Duration(milliseconds: 160)).whenComplete(land);
+    }
+  }
+
+  // ── One horizontal swipe, from the shell or relayed by a screen ─────────
+  // (a conversation's text selection claims horizontal drags before the
+  // shell: it hands them over through [SwipeRelay] while nothing is selected).
+
+  void _swipeStart(DragStartDetails d) {
+    _drag = _dragFor();
+    if (_drag == _Drag.menu) _menu.stop();
+    if (_drag == _Drag.back) _backDragStart();
+  }
+
+  void _swipeUpdate(DragUpdateDetails d) {
+    final width = MediaQuery.sizeOf(context).width;
+    switch (_drag) {
+      case _Drag.menu:
+        _menu.value = (_menu.value + d.delta.dx / (width * _menuFraction)).clamp(0.0, 1.0);
+      case _Drag.back:
+        _backDragUpdate(d.delta.dx, width);
+      case _Drag.none:
+        break;
+    }
+  }
+
+  void _swipeCancel() {
+    final was = _drag;
+    _drag = _Drag.none;
+    if (was == _Drag.menu) _animate(_menu.value > .5 ? 1 : 0);
+    if (was == _Drag.back) _backDragEnd(0);
+  }
+
+  void _swipeEnd(DragEndDetails d) {
+    final was = _drag;
+    _drag = _Drag.none;
+    if (was == _Drag.back) {
+      _backDragEnd(d.primaryVelocity ?? 0);
+      return;
+    }
+    if (was != _Drag.menu) return;
+    final v = d.primaryVelocity ?? 0;
+    final open = v.abs() > 200 ? v > 0 : _menu.value > .5;
+    if (open && !_menuOpen) HapticFeedback.selectionClick();
+    if (open) unawaited(_loadRecents());
+    _animate(open ? 1 : 0);
+  }
+
+  void _unmorph(bool reduce) {
+    if (reduce) {
+      _morph.value = 0;
+    } else {
+      _morph.animateTo(0, curve: Curves.easeInOutCubic);
+    }
+  }
 
   /// To the screen seen before; with none, the menu opens instead.
   void _back() {
@@ -187,11 +306,15 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
     if (wide) return const SizedBox.shrink();
     // What waits on the person shows on the way in, wherever they are.
     final waiting = ref.watch(inboxCountProvider);
+    final apple = isApple(context);
     final button = _RoundButton(
       key: const ValueKey('open-menu'),
       tooltip: context.tr('Menu'),
       onTap: _openMenu,
-      icon: isApple(context) ? CupertinoIcons.line_horizontal_3 : Icons.menu,
+      icon: apple ? CupertinoIcons.line_horizontal_3 : Icons.menu,
+      // During a swipe back the menu's lines fold into Back with the finger.
+      morph: _morph,
+      chevron: apple,
     );
     return Padding(
       padding: const EdgeInsets.only(left: 8),
@@ -214,6 +337,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
     // screen, so it wins over a board's or a chart's own horizontal drags.
     return EdgeNavigation(
       onBack: _history.isEmpty || _menuOpen ? null : _back,
+      // The edge strip runs the same interactive swipe as the rest of the screen.
+      onBackStart: _backDragStart,
+      onBackUpdate: (dx) => _backDragUpdate(dx, MediaQuery.sizeOf(context).width),
+      onBackEnd: _backDragEnd,
       child: AnimatedSwitcher(
       duration: _goingBack && !reduce ? const Duration(milliseconds: 280) : Duration.zero,
       switchInCurve: Curves.easeOutCubic,
@@ -222,6 +349,8 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
       transitionBuilder: (child, animation) {
         final incoming = child.key == _stageKey(_view);
         if (!_goingBack) return child;
+        // A screen swiped away already left with the finger.
+        if (!incoming && _swipedOut) return Offstage(child: child);
         return incoming
             ? SlideTransition(
                 position: Tween(begin: const Offset(-.28, 0), end: Offset.zero).animate(animation),
@@ -371,32 +500,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
           // The menu follows the finger from the first move, and a flick
           // decides by its direction (as UIKit's interactive transitions).
           dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragStart: (d) {
-            // A drag from the left edge is Back (the edge strip's); it never
-            // also moves the menu. Nor does any drag while text is selected:
-            // the selection would break.
-            _edgeOwned = (!_menuOpen && _history.isNotEmpty && d.globalPosition.dx < 28) || textSelectionActive.value;
-            if (!_edgeOwned) _menu.stop();
-          },
-          onHorizontalDragUpdate: (d) {
-            if (_edgeOwned) return;
-            _menu.value = (_menu.value + d.delta.dx / menuWidth).clamp(0.0, 1.0);
-          },
-          onHorizontalDragCancel: () {
-            if (_edgeOwned) return;
-            _animate(_menu.value > .5 ? 1 : 0);
-          },
-          onHorizontalDragEnd: (d) {
-            if (_edgeOwned) {
-              _edgeOwned = false;
-              return;
-            }
-            final v = d.primaryVelocity ?? 0;
-            final open = v.abs() > 200 ? v > 0 : _menu.value > .5;
-            if (open && !_menuOpen) HapticFeedback.selectionClick();
-            if (open) unawaited(_loadRecents());
-            _animate(open ? 1 : 0);
-          },
+          onHorizontalDragStart: _swipeStart,
+          onHorizontalDragUpdate: _swipeUpdate,
+          onHorizontalDragCancel: _swipeCancel,
+          onHorizontalDragEnd: _swipeEnd,
           child: Stack(
             children: [
               // The menu is painted only while it shows: closed, nothing of it
@@ -441,7 +548,21 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
                 },
                 // Opaque: screens that float their bars over the content leave
                 // no hole for what lies under the stage.
-                child: RepaintBoundary(child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: _stage(wide: false))),
+                // Swiping back, the screen follows the finger (a translation
+                // only: no relayout, no repaint).
+                child: AnimatedBuilder(
+                  animation: _backDrag,
+                  builder: (context, child) => Transform.translate(
+                    offset: Offset(size.width * _backDrag.value, 0),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        boxShadow: _backDrag.value > 0 ? const [BoxShadow(color: Color(0x40000000), blurRadius: 14, offset: Offset(-4, 0))] : null,
+                      ),
+                      child: child,
+                    ),
+                  ),
+                  child: RepaintBoundary(child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: SwipeRelay(onStart: _swipeStart, onUpdate: _swipeUpdate, onEnd: _swipeEnd, onCancel: _swipeCancel, child: _stage(wide: false)))),
+                ),
               ),
             ],
           ),
@@ -459,7 +580,11 @@ class _RoundButton extends StatelessWidget {
   final VoidCallback? onTap;
   final bool filled;
   final double size;
-  const _RoundButton({super.key, required this.icon, required this.tooltip, this.onTap, this.filled = false, this.size = 44});
+
+  /// The menu button only: drawn as lines that fold into Back with [morph].
+  final Animation<double>? morph;
+  final bool chevron;
+  const _RoundButton({super.key, required this.icon, required this.tooltip, this.onTap, this.filled = false, this.size = 44, this.morph, this.chevron = true});
 
   @override
   Widget build(BuildContext context) {
@@ -480,7 +605,14 @@ class _RoundButton extends StatelessWidget {
               border: filled ? null : Border.all(color: c.border, width: 0.5),
               boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 12, offset: const Offset(0, 4))],
             ),
-            child: Icon(icon, size: size * .45, color: filled ? c.onPrimary : c.textPrimary),
+            child: morph == null
+                ? Icon(icon, size: size * .45, color: filled ? c.onPrimary : c.textPrimary)
+                : Center(
+                    child: AnimatedBuilder(
+                      animation: morph!,
+                      builder: (context, _) => MenuBackIcon(progress: morph!.value, size: size * .5, color: filled ? c.onPrimary : c.textPrimary, chevron: chevron),
+                    ),
+                  ),
           ),
         ),
       ),
@@ -1094,3 +1226,5 @@ class _NeedsYou extends ConsumerWidget {
     );
   }
 }
+
+enum _Drag { none, menu, back }

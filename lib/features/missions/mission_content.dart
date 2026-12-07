@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
+import '../../widgets/edge_navigation.dart' show SwipeToNavigation;
 import 'package:flutter/rendering.dart' show SelectionStatus;
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -492,7 +494,9 @@ class _ConversationSelectionState extends State<ConversationSelection> {
       },
       contextMenuBuilder: (menuContext, region) =>
           _askMenu(context, region, _selected, widget.controller.onAsk == null || !widget.controller.available() ? null : widget.controller.ask),
-      child: widget.child,
+      // Under the selection area: a swipe over the conversation still goes
+      // Back (or opens the menu) while nothing is selected.
+      child: SwipeToNavigation(child: widget.child),
     ),
   );
 }

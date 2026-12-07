@@ -7,11 +7,20 @@ import 'common.dart' show textSelectionActive;
 class EdgeNavigation extends StatefulWidget {
   final Widget child;
   final VoidCallback? onBack, onForward;
+
+  /// An interactive Back: the strip reports the drag instead of deciding
+  /// at the end (the owner moves the screen with the finger).
+  final VoidCallback? onBackStart;
+  final ValueChanged<double>? onBackUpdate;
+  final ValueChanged<double>? onBackEnd;
   const EdgeNavigation({
     super.key,
     required this.child,
     this.onBack,
     this.onForward,
+    this.onBackStart,
+    this.onBackUpdate,
+    this.onBackEnd,
   });
   @override
   State<EdgeNavigation> createState() => _EdgeNavigationState();
@@ -25,22 +34,43 @@ class _EdgeNavigationState extends State<EdgeNavigation> {
     left: back ? 0 : null,
     right: back ? null : 0,
     width: 20,
-    child: GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onHorizontalDragStart: (_) => _distance = 0,
-      onHorizontalDragUpdate: (d) => _distance += d.primaryDelta ?? 0,
-      onHorizontalDragEnd: (d) {
-        // With text selected, the edge belongs to the selection.
-        if (textSelectionActive.value) return;
-        final distance = back ? _distance : -_distance;
-        final velocity = (d.primaryVelocity ?? 0) * (back ? 1 : -1);
-        if (distance > 64 || (distance > 24 && velocity > 450)) {
-          FocusManager.instance.primaryFocus?.unfocus();
-          callback();
-        }
-      },
-      child: const SizedBox.expand(),
-    ),
+    child: back && widget.onBackUpdate != null
+        ? GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: (_) {
+              if (!textSelectionActive.value) widget.onBackStart?.call();
+            },
+            onHorizontalDragUpdate: (d) {
+              if (!textSelectionActive.value) {
+                widget.onBackUpdate!(d.primaryDelta ?? 0);
+              }
+            },
+            onHorizontalDragEnd: (d) {
+              if (!textSelectionActive.value) {
+                widget.onBackEnd?.call(d.primaryVelocity ?? 0);
+              }
+            },
+            onHorizontalDragCancel: () {
+              if (!textSelectionActive.value) widget.onBackEnd?.call(0);
+            },
+            child: const SizedBox.expand(),
+          )
+        : GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: (_) => _distance = 0,
+            onHorizontalDragUpdate: (d) => _distance += d.primaryDelta ?? 0,
+            onHorizontalDragEnd: (d) {
+              // With text selected, the edge belongs to the selection.
+              if (textSelectionActive.value) return;
+              final distance = back ? _distance : -_distance;
+              final velocity = (d.primaryVelocity ?? 0) * (back ? 1 : -1);
+              if (distance > 64 || (distance > 24 && velocity > 450)) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                callback();
+              }
+            },
+            child: const SizedBox.expand(),
+          ),
   );
   @override
   Widget build(BuildContext context) => Stack(
@@ -50,4 +80,56 @@ class _EdgeNavigationState extends State<EdgeNavigation> {
       if (widget.onForward != null) _edge(false, widget.onForward!),
     ],
   );
+}
+
+/// The app's horizontal swipe (Back, or the menu at the root), handed down
+/// to screens whose own content would claim horizontal drags first.
+class SwipeRelay extends InheritedWidget {
+  final GestureDragStartCallback onStart;
+  final GestureDragUpdateCallback onUpdate;
+  final GestureDragEndCallback onEnd;
+  final VoidCallback onCancel;
+  const SwipeRelay({
+    super.key,
+    required this.onStart,
+    required this.onUpdate,
+    required this.onEnd,
+    required this.onCancel,
+    required super.child,
+  });
+
+  static SwipeRelay? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SwipeRelay>();
+
+  @override
+  bool updateShouldNotify(SwipeRelay old) => false;
+}
+
+/// Hands [child]'s horizontal swipes to the app's navigation ([SwipeRelay])
+/// while no text is selected. A text selection area claims horizontal drags
+/// (to extend a selection) ahead of the app; this sits under it, so a swipe
+/// over a conversation still goes Back or opens the menu.
+class SwipeToNavigation extends StatelessWidget {
+  final Widget child;
+  const SwipeToNavigation({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final relay = SwipeRelay.maybeOf(context);
+    if (relay == null) return child;
+    return ValueListenableBuilder<bool>(
+      valueListenable: textSelectionActive,
+      child: child,
+      builder: (context, selecting, child) => selecting
+          ? child!
+          : GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragStart: relay.onStart,
+              onHorizontalDragUpdate: relay.onUpdate,
+              onHorizontalDragEnd: relay.onEnd,
+              onHorizontalDragCancel: relay.onCancel,
+              child: child,
+            ),
+    );
+  }
 }
