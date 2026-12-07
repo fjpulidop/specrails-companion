@@ -21,9 +21,12 @@ class MissionHeaderPill extends ConsumerStatefulWidget {
   final ContextUsage? usage;
   final VoidCallback? context, more;
 
+  /// What the "…" opens, as spoken (a mission's actions; a project's options).
+  final String moreLabel;
+
   /// The agent is at work: the green halo breathes.
   final bool working;
-  const MissionHeaderPill({super.key, required this.usage, required this.context, required this.more, this.working = false});
+  const MissionHeaderPill({super.key, required this.usage, required this.context, required this.more, this.working = false, this.moreLabel = 'Mission actions'});
   @override
   ConsumerState<MissionHeaderPill> createState() => _HeaderPillState();
 }
@@ -75,7 +78,7 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
         ? null
         : Semantics(
             button: true,
-            label: ctx.tr('Mission actions'),
+            label: ctx.tr(widget.moreLabel),
             excludeSemantics: true,
             child: InkResponse(
               key: const ValueKey('mission-actions'),

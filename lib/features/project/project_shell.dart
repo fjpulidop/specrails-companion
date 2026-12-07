@@ -7,12 +7,12 @@ import '../../core/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/breakpoints.dart';
 import '../../data/providers.dart';
-import '../../widgets/common.dart';
 import '../analytics/analytics_tab.dart';
 import 'right_panel_drawer.dart';
 import 'project_live.dart';
 import 'tablet_project_shell.dart';
 import '../missions/missions_screen.dart';
+import '../missions/header_pill.dart';
 
 /// Per-project container: subscribes the live WS link to this project's topics
 /// and invalidates the relevant data providers as events arrive, so every tab
@@ -134,17 +134,21 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
       ],
     );
     return ProjectLive(projectId: widget.projectId, child: Scaffold(
+      // Integrated, as a mission's: no bar of its own, the link's halo and
+      // the project's options in one floating pill.
       appBar: AppNavBar(
+        floating: true,
         title: Text(widget.projectName),
         previousTitle: context.tr('Projects'),
         leading: widget.leading,
         actions: [
-          const LinkPill(),
           Builder(
-            builder: (ctx) => IconButton(
-              tooltip: context.tr('Project options'),
-              icon: Icon(isApple(context) ? CupertinoIcons.ellipsis_circle : Icons.menu_open),
-              onPressed: () => Scaffold.of(ctx).openEndDrawer(),
+            builder: (ctx) => MissionHeaderPill(
+              key: const ValueKey('project-header-pill'),
+              usage: null,
+              context: null,
+              more: () => Scaffold.of(ctx).openEndDrawer(),
+              moreLabel: 'Project options',
             ),
           ),
         ],

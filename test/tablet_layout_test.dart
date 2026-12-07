@@ -126,7 +126,21 @@ void main() {
             .pump(); // postFrameCallback (tab init / WS wiring no-op in demo)
 
         expect(find.byKey(const ValueKey('project-sections')), findsOneWidget);
-        expect(find.byIcon(Icons.menu_open), findsOneWidget);
+        // The options sit in the integrated header's pill, as a mission's do.
+        expect(find.descendant(of: find.byKey(const ValueKey('project-header-pill')), matching: find.byKey(const ValueKey('mission-actions'))), findsOneWidget);
+        // The pill is born from the link's dot: let it grow before tapping.
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await tester.tap(find.descendant(of: find.byKey(const ValueKey('project-header-pill')), matching: find.byKey(const ValueKey('mission-actions'))));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('PROJECT CONTROLS'), findsOneWidget);
+        Navigator.of(tester.element(find.text('PROJECT CONTROLS'))).pop();
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
         expect(find.byKey(const ValueKey('new-mission')), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('section-board')));
         await tester.pump();
