@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'mission_attachments.dart';
 import 'mission_images.dart';
@@ -73,13 +74,57 @@ class MissionsScreen extends ConsumerStatefulWidget {
   ConsumerState<MissionsScreen> createState() => _MissionsScreenState();
 }
 
-class _MissionsScreenState extends ConsumerState<MissionsScreen> {
+class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTickerProviderStateMixin {
   final _draft = TextEditingController();
   final _conversationScroll = ScrollController();
   bool _followLatest = false;
+
+  /// The next follow lands at once (a mission just opened), not as a glide.
+  bool _landNext = true;
+
+  /// Keeps the latest message in view by gliding, never jumping: each frame
+  /// closes part of the gap to the end, so content that grows (a message
+  /// revealing, the agent's words arriving) scrolls in smoothly.
+  late final Ticker _glide;
+  Duration _lastGlide = Duration.zero;
+  int _settledFrames = 0;
+
+  void _onGlide(Duration elapsed) {
+    final dt = (elapsed - _lastGlide).inMicroseconds / 1e6;
+    _lastGlide = elapsed;
+    if (!mounted || !_conversationScroll.hasClients || !_followLatest) {
+      _stopGlide();
+      return;
+    }
+    final position = _conversationScroll.position;
+    final gap = position.maxScrollExtent - position.pixels;
+    if (gap > 0.5) {
+      _settledFrames = 0;
+      // Exponential ease: ~70 ms time constant, the same feel at any frame rate.
+      final k = 1 - exp(-(dt <= 0 ? 1 / 60 : dt) / 0.07);
+      position.jumpTo(position.pixels + gap * k);
+      return;
+    }
+    // Settled: stop until something grows again (a rebuild, a reveal, the
+    // live text's next words) and starts it.
+    final revealing = DateTime.now().isBefore(_revealEnd.add(const Duration(milliseconds: 600)));
+    if (!revealing && ++_settledFrames > 20) _stopGlide();
+  }
+
+  void _stopGlide() {
+    if (_glide.isActive) _glide.stop();
+    _lastGlide = Duration.zero;
+    _settledFrames = 0;
+  }
+
   void _scrollToLatest({bool force = false, int passes = 5}) {
     if (!force && !_followLatest) return;
     if (force) _followLatest = true;
+    if (!_landNext || _snapshot == null) {
+      if (!_glide.isActive) _glide.start();
+      return;
+    }
+    _landNext = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_conversationScroll.hasClients || !_followLatest) return;
       _conversationScroll.jumpTo(_conversationScroll.position.maxScrollExtent);
@@ -104,8 +149,39 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   String? _deciding;
 
   /// Messages already on screen: only ones arriving after the mission opened
-  /// slide in, so opening a long mission does not replay its history.
+  /// reveal, so opening a long mission does not replay its history.
   final _appeared = <String>{};
+
+  /// When each newly arrived message starts to reveal: several at once queue
+  /// up and come in one after another, never as a wall of text.
+  final _revealAt = <String, DateTime>{};
+  DateTime _revealEnd = DateTime(0);
+  DateTime? _liveShownAt;
+
+  /// Queues the messages of [next] the screen has not shown yet. The final
+  /// message that replaces the live (streamed) text is already on screen in
+  /// words, so it takes the live text's place without revealing again.
+  void _queueReveals(MissionSnapshot? previous, MissionSnapshot next) {
+    final hadLive = (previous?.running ?? false) && (previous!.streamingText + _liveDelta).trim().isNotEmpty;
+    final fresh = [for (final m in next.messages) if (!_appeared.contains(m.id)) m];
+    MissionMessage? handover;
+    if (hadLive && !next.running) {
+      for (final m in fresh) {
+        if (m.role == 'assistant') handover = m;
+      }
+    }
+    final now = DateTime.now();
+    for (final m in fresh) {
+      _appeared.add(m.id);
+      if (m == handover) continue;
+      // The person's own message answers their tap at once; the mission's
+      // messages queue.
+      final start = m.role == 'user' || _revealEnd.isBefore(now) ? now : _revealEnd;
+      _revealAt[m.id] = start;
+      final words = m.content.length;
+      _revealEnd = start.add(Duration(milliseconds: 380 + min(500, words ~/ 4)));
+    }
+  }
 
   /// Scrolled up, away from the latest message: the jump-down button shows.
   bool _showJump = false;
@@ -133,6 +209,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   @override
   void initState() {
     super.initState();
+    _glide = createTicker(_onGlide);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _wire();
@@ -298,8 +375,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       setState(() {
         _missions = missions;
         if (!_seededAppear && snapshot != null) {
-          _appeared.addAll([for (final m in snapshot.messages) m.id, 'live']);
+          _appeared.addAll([for (final m in snapshot.messages) m.id]);
           _seededAppear = true;
+        } else if (snapshot != null) {
+          _queueReveals(_snapshot, snapshot);
         }
         _snapshot = snapshot;
         _processes = processes;
@@ -420,6 +499,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     _draft.text = id == null ? '' : (_drafts[id] ?? '');
     _snapshotVersion++;
     _appeared.clear();
+    _revealAt.clear();
+    _revealEnd = DateTime(0);
+    _landNext = true;
     _seededAppear = false;
     setState(() {
       _selected = id;
@@ -647,6 +729,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     _link?.cancel();
     _refreshTimer?.cancel();
     _resyncTimer?.cancel();
+    _glide.dispose();
     _conversationScroll.dispose();
     _draft.dispose();
     super.dispose();
@@ -1006,13 +1089,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   ),
                 ..._messagesWithDays(snapshot.messages),
                 if (snapshot.running || _liveDelta.isNotEmpty)
-                  _bubble(
-                    snapshot.streamingText.isEmpty && _liveDelta.isEmpty
-                        ? (_tool == null
-                              ? context.tr('Working on the mission…')
-                              : _activity(_tool!))
-                        : snapshot.streamingText + _liveDelta,
-                    live: true,
+                  _Reveal(
+                    key: const ValueKey('reveal-live'),
+                    startAt: _liveShownAt ??= DateTime.now(),
+                    child: snapshot.streamingText.isEmpty && _liveDelta.isEmpty
+                        ? _bubble(_tool == null ? context.tr('Working on the mission…') : _activity(_tool!), live: true)
+                        // The agent's words come in as a steady flow, word by
+                        // word, whatever size the chunks arrive in.
+                        : SmoothText(
+                            text: snapshot.streamingText + _liveDelta,
+                            onGrow: _scrollToLatest,
+                            builder: (shown) => _bubble(shown, live: true),
+                          ),
                   ),
                 if (snapshot.messages.isEmpty && !snapshot.running && _liveDelta.isEmpty)
                   Padding(
@@ -1641,7 +1729,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         out.add(_DayLine(key: ValueKey('day-${at.year}-${at.month}-${at.day}'), day: at));
         last = at;
       }
-      out.add(_message(m));
+      out.add(_Reveal(key: ValueKey('reveal-${m.id}'), startAt: _revealAt[m.id], fromRight: m.role == 'user', child: _message(m)));
     }
     return out;
   }
@@ -1654,10 +1742,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     MissionMessage? message,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
-    child: _Appear(
-      key: ValueKey('appear-${message?.id ?? (live ? 'live' : text.hashCode)}'),
-      animate: _appeared.add(message?.id ?? (live ? 'live' : '')),
-      fromRight: user,
+    child: KeyedSubtree(
+      key: ValueKey('bubble-${message?.id ?? (live ? 'live' : text.hashCode)}'),
       child: MissionContent(
         text: text,
         user: user,
@@ -2078,30 +2164,46 @@ String effortLabel(String effort) => switch (effort) {
 
 /// A new message's entrance: it rises in from its speaker's side and fades
 /// up (Reduce Motion: it simply appears).
-class _Appear extends StatefulWidget {
-  final bool animate, fromRight;
+/// A message arriving: it grows from nothing at its place while it fades
+/// and rises in, so the conversation makes room for it instead of jumping.
+/// [startAt] null: already on screen (history). A later [startAt] waits its
+/// turn in the queue.
+class _Reveal extends StatefulWidget {
+  final DateTime? startAt;
+  final bool fromRight;
   final Widget child;
-  const _Appear({super.key, required this.animate, required this.fromRight, required this.child});
+  const _Reveal({super.key, required this.startAt, this.fromRight = false, required this.child});
   @override
-  State<_Appear> createState() => _AppearState();
+  State<_Reveal> createState() => _RevealState();
 }
 
-class _AppearState extends State<_Appear> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
-  late final Animation<double> _t = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+class _RevealState extends State<_Reveal> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final Animation<double> _size = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+  late final Animation<double> _fade = CurvedAnimation(parent: _c, curve: const Interval(.2, 1, curve: Curves.easeOut));
+  Timer? _wait;
 
   @override
   void initState() {
     super.initState();
-    if (widget.animate) {
+    final start = widget.startAt;
+    if (start == null) {
+      _c.value = 1;
+      return;
+    }
+    final delay = start.difference(DateTime.now());
+    if (delay <= Duration.zero) {
       _c.forward();
     } else {
-      _c.value = 1;
+      _wait = Timer(delay, () {
+        if (mounted) _c.forward();
+      });
     }
   }
 
   @override
   void dispose() {
+    _wait?.cancel();
     _c.dispose();
     super.dispose();
   }
@@ -2109,20 +2211,101 @@ class _AppearState extends State<_Appear> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.of(context).disableAnimations) return widget.child;
-    return AnimatedBuilder(
-      animation: _t,
-      child: widget.child,
-      builder: (context, child) => Opacity(
-        opacity: _t.value,
-        child: Transform.translate(
-          offset: Offset((widget.fromRight ? 18 : -18) * (1 - _t.value), 14 * (1 - _t.value)),
-          child: child,
+    return SizeTransition(
+      sizeFactor: _size,
+      alignment: Alignment.topCenter,
+      child: AnimatedBuilder(
+        animation: _fade,
+        child: widget.child,
+        builder: (context, child) => Opacity(
+          opacity: _fade.value,
+          child: Transform.translate(
+            offset: Offset((widget.fromRight ? 12 : 0) * (1 - _fade.value), 10 * (1 - _fade.value)),
+            child: child,
+          ),
         ),
       ),
     );
   }
 }
 
+/// Shows a text that grows (the agent's live words) as a steady flow: it
+/// catches up word by word at a pace set by how far behind it is (about half
+/// a second of backlog), instead of jumping by whatever chunk arrived.
+class SmoothText extends StatefulWidget {
+  final String text;
+  final Widget Function(String shown) builder;
+
+  /// Called as more text shows (the conversation follows it down).
+  final VoidCallback? onGrow;
+  const SmoothText({super.key, required this.text, required this.builder, this.onGrow});
+  @override
+  State<SmoothText> createState() => _SmoothTextState();
+}
+
+class _SmoothTextState extends State<SmoothText> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  late int _shown = widget.text.length;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_tick);
+  }
+  double _carry = 0;
+  Duration _last = Duration.zero;
+
+  @override
+  void didUpdateWidget(covariant SmoothText old) {
+    super.didUpdateWidget(old);
+    final text = widget.text;
+    if (!text.startsWith(old.text.substring(0, min(_shown, old.text.length)))) {
+      // Replaced, not appended: start over from what still matches.
+      var i = 0;
+      final limit = min(_shown, text.length);
+      while (i < limit && text.codeUnitAt(i) == old.text.codeUnitAt(i)) {
+        i++;
+      }
+      _shown = i;
+    }
+    if (_shown < text.length && !_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    final dt = _last == Duration.zero ? 1 / 60 : (elapsed - _last).inMicroseconds / 1e6;
+    _last = elapsed;
+    final text = widget.text;
+    final behind = text.length - _shown;
+    if (behind <= 0 || MediaQuery.of(context).disableAnimations) {
+      _ticker.stop();
+      if (behind > 0) setState(() => _shown = text.length);
+      return;
+    }
+    // Clear the backlog in ~0.5 s, never slower than 45 characters a second.
+    _carry += max(45, behind / .5) * dt;
+    if (_carry < 1) return;
+    var next = min(text.length, _shown + _carry.floor());
+    _carry -= _carry.floor();
+    // End on a word boundary, so words land whole.
+    while (next < text.length && !RegExp(r'\s').hasMatch(text[next])) {
+      next++;
+    }
+    setState(() => _shown = next);
+    widget.onGrow?.call();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(widget.text.substring(0, min(_shown, widget.text.length)));
+}
 
 /// The slim live bar under the navigation bar while the mission's apps run.
 class _ActivityBar extends StatelessWidget {

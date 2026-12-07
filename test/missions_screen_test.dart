@@ -34,7 +34,7 @@ class _Repository extends MissionRepository {
   String? createdProvider, createdModel;
   int? createdTier;
   @override
-  Future<Map<String, dynamic>> models(String provider) async => {
+  Future<Map<String, dynamic>> models(String provider, {String? model}) async => {
     'models': [
       {'value': '$provider-custom', 'label': 'Current model'},
     ],

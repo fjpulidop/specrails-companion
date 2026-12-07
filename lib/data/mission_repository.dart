@@ -80,9 +80,11 @@ class MissionRepository {
           '/v1/projects/${Uri.encodeComponent(pid)}/repositories',
         ))['repositories'],
       ).map(ProjectRepositoryInfo.fromJson).toList();
-  Future<Map<String, dynamic>> models(String provider) => _call(
+  /// The provider's models, and the efforts [model] takes (the provider's
+  /// default model when null): each model has its own range.
+  Future<Map<String, dynamic>> models(String provider, {String? model}) => _call(
     'GET',
-    '/v1/mission-models?provider=${Uri.encodeComponent(provider)}',
+    '/v1/mission-models?provider=${Uri.encodeComponent(provider)}${model == null ? '' : '&model=${Uri.encodeComponent(model)}'}',
   );
   Future<String> create(
     String pid, {
@@ -284,13 +286,14 @@ class DemoMissionRepository extends MissionRepository {
   };
   @override
   // Sample catalogs, so the demo shows the model picker as it is with a Desktop.
-  Future<Map<String, dynamic>> models(String provider) async => provider == 'codex'
+  Future<Map<String, dynamic>> models(String provider, {String? model}) async => provider == 'codex'
       ? {
           'models': [
             {'value': 'gpt-6', 'label': 'GPT-6'},
             {'value': 'gpt-6-mini', 'label': 'GPT-6 mini'},
           ],
-          'efforts': ['low', 'medium', 'high'],
+          // Like Desktop's catalog, each model has its own range.
+          'efforts': model == 'gpt-6-mini' ? ['low', 'medium', 'high'] : ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
         }
       : {
           'models': [

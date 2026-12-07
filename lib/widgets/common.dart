@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 import '../core/localization.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
@@ -164,45 +165,81 @@ class LinkPill extends ConsumerWidget {
       initialData: mgr.currentLink,
       builder: (context, snap) {
         final s = snap.data ?? LinkState.connecting;
-        final (color, label) = switch (s) {
-          LinkState.online => (context.colors.success, 'Live'),
-          LinkState.connecting => (context.colors.warning, 'Connecting'),
-          LinkState.reconnecting => (context.colors.warning, 'Reconnecting'),
-          LinkState.offline => (context.colors.danger, 'Offline'),
-          LinkState.revoked => (context.colors.danger, 'Revoked'),
-        };
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (s == LinkState.offline || s == LinkState.connecting)
-              IconButton(
-                tooltip: context.tr('Reconnect'),
-                icon: const Icon(Icons.refresh),
-                onPressed: () => ref
-                    .read(reconnectControllerProvider)
-                    ?.retryNow(verify: true),
-              ),
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  AppText(label, style: TextStyle(color: color, fontSize: 12)),
-                ],
-              ),
-            ),
-          ],
+        return LinkIndicator(
+          state: s,
+          onRetry: () => ref.read(reconnectControllerProvider)?.retryNow(verify: true),
         );
       },
+    );
+  }
+}
+
+/// The link to Desktop as a traffic light, no words: a green dot when live,
+/// a spinner while it connects, a red dot when it is down (tap to retry).
+/// The words stay for VoiceOver and a long press.
+class LinkIndicator extends StatelessWidget {
+  final LinkState state;
+  final VoidCallback? onRetry;
+  const LinkIndicator({super.key, required this.state, this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final (label, color) = switch (state) {
+      LinkState.online => ('Live', c.success),
+      LinkState.connecting => ('Connecting', c.warning),
+      LinkState.reconnecting => ('Reconnecting', c.warning),
+      LinkState.offline => ('Offline · tap to reconnect', c.danger),
+      LinkState.revoked => ('Revoked', c.danger),
+    };
+    final busy = state == LinkState.connecting || state == LinkState.reconnecting;
+    final retry = state == LinkState.offline ? onRetry : null;
+    final Widget mark = busy
+        ? SizedBox(
+            key: const ValueKey('link-spinner'),
+            width: 14,
+            height: 14,
+            child: isApple(context)
+                ? CupertinoActivityIndicator(radius: 7, color: color)
+                : CircularProgressIndicator(strokeWidth: 2, color: color),
+          )
+        : Container(
+            key: ValueKey('link-dot-${state.name}'),
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              // A soft halo, so the light reads as lit, not as a stain.
+              boxShadow: [BoxShadow(color: color.withValues(alpha: .45), blurRadius: 6)],
+            ),
+          );
+    return Semantics(
+      label: context.tr(label),
+      button: retry != null,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: context.tr(label),
+        triggerMode: retry == null ? TooltipTriggerMode.tap : TooltipTriggerMode.longPress,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: retry,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(scale: Tween(begin: .6, end: 1.0).animate(animation), child: child),
+                ),
+                child: mark,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

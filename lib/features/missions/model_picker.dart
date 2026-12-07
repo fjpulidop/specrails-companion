@@ -81,10 +81,31 @@ class _ModelPickerState extends State<_ModelPicker> {
   final _catalogs = <String, ({List<Map<String, dynamic>> models, List<String> efforts})>{};
   final _failed = <String>{};
 
+  /// The efforts each chosen model takes (`provider|model`): Codex models
+  /// differ (some go up to Ultra, some stop at Very high).
+  final _modelEfforts = <String, List<String>>{};
+  String _effortKey(String provider, String? model) => '$provider|${model ?? ''}';
+
   @override
   void initState() {
     super.initState();
     _load(_provider);
+    _loadEfforts(_provider, _model);
+  }
+
+  Future<void> _loadEfforts(String provider, String? model) async {
+    final key = _effortKey(provider, model);
+    if (model == null || _modelEfforts.containsKey(key)) return;
+    try {
+      final catalog = await widget.repository.models(provider, model: model);
+      final efforts = [for (final e in (catalog['efforts'] is List ? catalog['efforts'] as List : const [])) '$e'];
+      if (!mounted) return;
+      setState(() {
+        _modelEfforts[key] = efforts;
+        // An effort the new model does not take goes back to the default.
+        if (_provider == provider && _model == model && _effort != null && !efforts.contains(_effort)) _effort = null;
+      });
+    } catch (_) {/* The provider's range stays. */}
   }
 
   Future<void> _load(String provider) async {
@@ -110,6 +131,7 @@ class _ModelPickerState extends State<_ModelPicker> {
       _effort = same ? widget.current.effort : null;
     });
     _load(provider);
+    _loadEfforts(provider, _model);
   }
 
   @override
@@ -119,7 +141,7 @@ class _ModelPickerState extends State<_ModelPicker> {
     final failed = _failed.contains(_provider);
     final models = catalog?.models ?? const <Map<String, dynamic>>[];
     String modelLabelOf(Map<String, dynamic> m) => '${m['label'] ?? m['name'] ?? m['value']}';
-    final efforts = catalog?.efforts ?? const <String>[];
+    final efforts = _modelEfforts[_effortKey(_provider, _model)] ?? catalog?.efforts ?? const <String>[];
 
     return SafeArea(
       top: false,
@@ -181,7 +203,10 @@ class _ModelPickerState extends State<_ModelPicker> {
                       (value: m['value'] as String, label: modelLabelOf(m), detail: m['description'] is String ? m['description'] as String : null),
                   ],
                   optionKey: (v) => 'model-option-${v ?? 'default'}',
-                  onChanged: (v) => setState(() => _model = v),
+                  onChanged: (v) {
+                    setState(() => _model = v);
+                    _loadEfforts(_provider, v);
+                  },
                 ),
                 if (efforts.isNotEmpty)
                   _PullDownRow<String?>(

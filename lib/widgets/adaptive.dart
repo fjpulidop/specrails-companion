@@ -214,27 +214,81 @@ class AppTabBar extends StatelessWidget {
 
 /// One icon of [AppTabBar]: it sinks under the finger and springs back, and
 /// the current one sits in a pill that fades and grows in.
-class _TabButton extends StatelessWidget {
+class _TabButton extends StatefulWidget {
   final AppTab tab;
   final bool active;
   final VoidCallback onTap;
   final Widget icon;
   const _TabButton({required this.tab, required this.active, required this.onTap, required this.icon});
+  @override
+  State<_TabButton> createState() => _TabButtonState();
+}
+
+/// A tap pops the icon — down, overshoot, settle — so the choice is felt even
+/// on a quick tap the press-scale alone would not show.
+class _TabButtonState extends State<_TabButton> with SingleTickerProviderStateMixin {
+  /// The tab just tapped: switching sections opens another screen with its
+  /// own bar, so that bar's button finishes the pop the tap started.
+  static String? _tapped;
+
+  late final _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: .82).chain(CurveTween(curve: Curves.easeOut)), weight: 25),
+    TweenSequenceItem(tween: Tween(begin: .82, end: 1.14).chain(CurveTween(curve: Curves.easeOut)), weight: 35),
+    TweenSequenceItem(tween: Tween(begin: 1.14, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 40),
+  ]).animate(_pop);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active && _tapped == widget.tab.label) {
+      _tapped = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _bounce();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _TabButton old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _bounce();
+  }
+
+  void _bounce() {
+    if (MediaQuery.of(context).disableAnimations) return;
+    _pop.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final reduce = MediaQuery.of(context).disableAnimations;
+    final active = widget.active;
     return Semantics(
       button: true,
       selected: active,
-      label: tab.label,
+      label: widget.tab.label,
       excludeSemantics: true,
       child: Tooltip(
-        message: tab.label,
+        message: widget.tab.label,
         triggerMode: TooltipTriggerMode.longPress,
         child: Pressable(
-          onTap: onTap,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            if (active) {
+              _bounce();
+            } else {
+              _tapped = widget.tab.label;
+            }
+            widget.onTap();
+          },
           child: AnimatedContainer(
             duration: reduce ? Duration.zero : const Duration(milliseconds: 260),
             curve: Curves.easeOutCubic,
@@ -245,9 +299,17 @@ class _TabButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Center(
-              child: IconTheme.merge(
-                data: IconThemeData(size: 22, color: active ? c.textPrimary : c.textMuted),
-                child: icon,
+              child: ScaleTransition(
+                scale: _scale,
+                child: TweenAnimationBuilder<Color?>(
+                  duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+                  tween: ColorTween(end: active ? c.textPrimary : c.textMuted),
+                  builder: (context, color, child) => IconTheme.merge(
+                    data: IconThemeData(size: 22, color: color),
+                    child: child!,
+                  ),
+                  child: widget.icon,
+                ),
               ),
             ),
           ),

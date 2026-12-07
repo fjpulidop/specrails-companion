@@ -1,6 +1,7 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Offline · tap to reconnect": "Offline · tap to reconnect",
     "Run failure briefing": "Run failure briefing",
     "Automatic turn · Back to Intent": "Automatic turn · Back to Intent",
     "Command": "Command",
@@ -756,6 +757,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Offline · tap to reconnect": "Sin conexión · toca para reconectar",
     "Run failure briefing": "Informe del fallo del run",
     "Automatic turn · Back to Intent": "Turno automático · Vuelta al Intent",
     "Command": "Comando",
@@ -1511,6 +1513,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Offline · tap to reconnect": "Hors ligne · touchez pour reconnecter",
     "Run failure briefing": "Rapport d’échec du run",
     "Automatic turn · Back to Intent": "Tour automatique · Retour à l’Intent",
     "Command": "Commande",
@@ -2266,6 +2269,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Offline · tap to reconnect": "Offline · zum Verbinden tippen",
     "Run failure briefing": "Bericht zum Run-Fehler",
     "Automatic turn · Back to Intent": "Automatischer Zug · Zurück zum Intent",
     "Command": "Befehl",
@@ -3022,6 +3026,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Offline · tap to reconnect": "Offline · toque para reconectar",
     "Run failure briefing": "Relatório da falha do run",
     "Automatic turn · Back to Intent": "Turno automático · De volta ao Intent",
     "Command": "Comando",
@@ -3776,6 +3781,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Offline · tap to reconnect": "Offline · tocca per riconnettere",
     "Run failure briefing": "Rapporto sul fallimento del run",
     "Automatic turn · Back to Intent": "Turno automatico · Ritorno all’Intent",
     "Command": "Comando",
@@ -4531,6 +4537,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Offline · tap to reconnect": "离线 · 轻触重新连接",
     "Run failure briefing": "运行失败简报",
     "Automatic turn · Back to Intent": "自动回合 · 返回 Intent",
     "Command": "命令",
@@ -5272,6 +5279,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Offline · tap to reconnect": "オフライン · タップして再接続",
     "Run failure briefing": "実行失敗の報告",
     "Automatic turn · Back to Intent": "自動ターン · Intent に戻る",
     "Command": "コマンド",

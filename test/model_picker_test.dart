@@ -8,7 +8,7 @@ import 'package:specrails_companion/features/missions/model_picker.dart';
 class _Catalog extends MissionRepository {
   _Catalog() : super(RpcChannel((_) {}));
   @override
-  Future<Map<String, dynamic>> models(String provider) async => provider == 'claude'
+  Future<Map<String, dynamic>> models(String provider, {String? model}) async => provider == 'claude'
       ? {
           'models': [
             {'value': 'claude-opus', 'label': 'Opus'},
@@ -19,7 +19,10 @@ class _Catalog extends MissionRepository {
       : {
           'models': [
             {'value': 'gpt-6', 'label': 'GPT-6'},
+            {'value': 'gpt-6-mini', 'label': 'GPT-6 mini'},
           ],
+          // Each model has its own range; no model = the default's.
+          'efforts': model == 'gpt-6-mini' ? ['low'] : ['low', 'ultra'],
         };
 }
 
@@ -66,7 +69,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Codex'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('effort-select')), findsNothing); // Codex lists no efforts
       await tester.tap(find.byKey(const ValueKey('model-select')));
       await tester.pumpAndSettle();
       expect(find.text('GPT-6'), findsOneWidget);
@@ -78,4 +80,40 @@ void main() {
       expect(picked, const ModelChoice('codex', model: 'gpt-6'));
     });
   }
+
+  testWidgets('the efforts follow the chosen model; one it does not take resets', (tester) async {
+    ModelChoice? picked;
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(platform: TargetPlatform.iOS),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => picked = await showModelPicker(
+              context,
+              repository: _Catalog(),
+              providers: const ['claude', 'codex'],
+              current: const ModelChoice('codex', model: 'gpt-6', effort: 'ultra'),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ultra'), findsOneWidget); // the row reads the current effort
+    await tester.tap(find.byKey(const ValueKey('model-select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GPT-6 mini'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ultra'), findsNothing); // reset: this model stops before Ultra
+    await tester.tap(find.byKey(const ValueKey('effort-select')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('effort-option-ultra')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('effort-option-low')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('model-done')));
+    await tester.pumpAndSettle();
+    expect(picked, const ModelChoice('codex', model: 'gpt-6-mini', effort: 'low'));
+  });
 }
