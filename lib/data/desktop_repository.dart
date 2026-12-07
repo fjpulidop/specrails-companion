@@ -87,10 +87,10 @@ class DesktopRepository {
   /// something, with the step boundaries and the run's close, oldest first.
   /// Read page by page (newest first) up to [pages] pages; [earlier] counts
   /// the events of a very long run that stay on Desktop.
-  Future<({Job? job, List<JobEvent> events, int earlier})> jobDetail(String pid, String jid, {int pages = 20}) async {
+  Future<({Job? job, List<JobEvent> events, int earlier, RunMoves moves})> jobDetail(String pid, String jid, {int pages = 20}) async {
     final args = {'action': 'get', 'project': pid, 'ref': jid, 'view': 'detail', 'fields': ['transcript']};
     final env = await _mcp.read('specrails_runs', args);
-    if (!env.ok) return (job: null, events: const <JobEvent>[], earlier: 0);
+    if (!env.ok) return (job: null, events: const <JobEvent>[], earlier: 0, moves: const RunMoves());
     List<JobEvent> eventsOf(Object? transcript) => [
           for (final item in (transcript is Map && transcript['items'] is List ? transcript['items'] as List : const []))
             if (item is Map) JobEvent.fromTranscript(item),
@@ -104,7 +104,7 @@ class DesktopRepository {
       events.insertAll(0, eventsOf(transcript));
     }
     final earlier = transcript is Map ? (_toInt(transcript['from']) ?? 0) : 0;
-    return (job: Job.fromMcp(env.data), events: events, earlier: earlier);
+    return (job: Job.fromMcp(env.data), events: events, earlier: earlier, moves: RunMoves.of(env));
   }
 
   Future<QueueSnapshot> queue(String pid) async {

@@ -63,7 +63,7 @@ class McpOffer {
     return McpOffer(
       id: id,
       label: '${raw['label'] ?? id}',
-      effect: raw['effect'] is String ? raw['effect'] as String : null,
+      effect: raw['effect'] is String ? raw['effect'] as String : (raw['why'] is String ? raw['why'] as String : null),
       tier: '${raw['tier'] ?? 'write'}',
       needsConfirm: raw['needsConfirm'] == true,
       tool: call['tool'] as String,
@@ -102,6 +102,12 @@ class McpEnvelope {
   final String? stateStatus;
   final String? version;
   final List<McpOffer> offers;
+
+  /// The offer Desktop recommends (its id), when it names one.
+  final String? recommended;
+
+  /// Why the entity waits (a run held on a usage limit…), in the app language.
+  final String? holdReason;
   final String? errorCode;
   final String? errorMessage;
 
@@ -124,6 +130,8 @@ class McpEnvelope {
     this.stateStatus,
     this.version,
     this.offers = const [],
+    this.recommended,
+    this.holdReason,
     this.errorCode,
     this.errorMessage,
     this.error = const {},
@@ -182,6 +190,8 @@ class McpEnvelope {
         for (final o in (state['offers'] is List ? state['offers'] as List : const []))
           ?McpOffer.fromJson(o),
       ],
+      recommended: state['recommended'] is String ? state['recommended'] as String : null,
+      holdReason: state['hold'] is Map && (state['hold'] as Map)['reason'] is String ? (state['hold'] as Map)['reason'] as String : null,
       errorCode: error?['code'] is String ? error!['code'] as String : null,
       errorMessage: error?['message'] is String ? error!['message'] as String : null,
       error: error == null ? const {} : Map<String, dynamic>.from(error),
@@ -235,4 +245,17 @@ class McpClient {
   /// Resends a held call after the person said yes.
   Future<McpEnvelope> confirm(McpConfirmation confirmation) =>
       call(confirmation.tool, {...confirmation.resendArgs, 'confirm': confirmation.token});
+}
+
+/// What a run lets the person do now, as Desktop offers it (`state.offers` of
+/// `specrails_runs(get)`): continue a failed run, go on to review, start
+/// over, edit the spec, resume after a usage limit or continue on another
+/// provider, pause or resume. [hold]: why a live run waits, if it does.
+class RunMoves {
+  final List<McpOffer> offers;
+  final String? recommended;
+  final String? hold;
+  const RunMoves({this.offers = const [], this.recommended, this.hold});
+
+  factory RunMoves.of(McpEnvelope env) => RunMoves(offers: env.offers, recommended: env.recommended, hold: env.holdReason);
 }

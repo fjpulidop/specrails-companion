@@ -1,6 +1,10 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Continue with an instruction": "Continue with an instruction",
+    "The run goes on from where it stopped, with your words for the agent.": "The run goes on from where it stopped, with your words for the agent.",
+    "What should it do differently?": "What should it do differently?",
+    "Open the spec on Desktop to edit it.": "Open the spec on Desktop to edit it.",
     "Clear": "Clear",
     "Nothing matches.": "Nothing matches.",
     "Files": "Files",
@@ -823,6 +827,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Continue with an instruction": "Continuar con una instrucción",
+    "The run goes on from where it stopped, with your words for the agent.": "El run sigue desde donde se paró, con tus palabras para el agente.",
+    "What should it do differently?": "¿Qué debería hacer distinto?",
+    "Open the spec on Desktop to edit it.": "Abre la spec en el Desktop para editarla.",
     "Clear": "Borrar",
     "Nothing matches.": "No hay coincidencias.",
     "Files": "Archivos",
@@ -1645,6 +1653,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Continue with an instruction": "Continuer avec une consigne",
+    "The run goes on from where it stopped, with your words for the agent.": "L'exécution reprend là où elle s'est arrêtée, avec vos mots pour l'agent.",
+    "What should it do differently?": "Que doit-il faire différemment ?",
+    "Open the spec on Desktop to edit it.": "Ouvrez la spec sur Desktop pour la modifier.",
     "Clear": "Effacer",
     "Nothing matches.": "Aucun résultat.",
     "Files": "Fichiers",
@@ -2467,6 +2479,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Continue with an instruction": "Mit einer Anweisung fortsetzen",
+    "The run goes on from where it stopped, with your words for the agent.": "Der Lauf geht dort weiter, wo er stoppte – mit deinen Worten für den Agenten.",
+    "What should it do differently?": "Was soll er anders machen?",
+    "Open the spec on Desktop to edit it.": "Öffne die Spec auf Desktop, um sie zu bearbeiten.",
     "Clear": "Löschen",
     "Nothing matches.": "Keine Treffer.",
     "Files": "Dateien",
@@ -3290,6 +3306,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Continue with an instruction": "Continuar com uma instrução",
+    "The run goes on from where it stopped, with your words for the agent.": "A execução continua de onde parou, com as tuas palavras para o agente.",
+    "What should it do differently?": "O que deve fazer de diferente?",
+    "Open the spec on Desktop to edit it.": "Abre a spec no Desktop para a editar.",
     "Clear": "Limpar",
     "Nothing matches.": "Nenhum resultado.",
     "Files": "Arquivos",
@@ -4111,6 +4131,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Continue with an instruction": "Continua con un'istruzione",
+    "The run goes on from where it stopped, with your words for the agent.": "L'esecuzione riprende da dove si è fermata, con le tue parole per l'agente.",
+    "What should it do differently?": "Cosa dovrebbe fare diversamente?",
+    "Open the spec on Desktop to edit it.": "Apri la spec su Desktop per modificarla.",
     "Clear": "Cancella",
     "Nothing matches.": "Nessun risultato.",
     "Files": "File",
@@ -4933,6 +4957,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Continue with an instruction": "附加指示后继续",
+    "The run goes on from where it stopped, with your words for the agent.": "运行将从停止处继续，并带上你给智能体的话。",
+    "What should it do differently?": "它应该怎样换个做法？",
+    "Open the spec on Desktop to edit it.": "请在 Desktop 上打开该规格进行编辑。",
     "Clear": "清除",
     "Nothing matches.": "没有匹配项。",
     "Files": "文件",
@@ -5741,6 +5769,10 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Continue with an instruction": "指示を添えて続行",
+    "The run goes on from where it stopped, with your words for the agent.": "実行は止まったところから、エージェントへのあなたの言葉とともに再開します。",
+    "What should it do differently?": "何を変えるべきですか？",
+    "Open the spec on Desktop to edit it.": "Desktop で spec を開いて編集してください。",
     "Clear": "クリア",
     "Nothing matches.": "一致するものがありません。",
     "Files": "ファイル",

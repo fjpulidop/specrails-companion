@@ -275,9 +275,26 @@ class DemoRepository implements DesktopRepository {
   }
 
   @override
-  Future<({Job? job, List<JobEvent> events, int earlier})> jobDetail(String pid, String jid, {int pages = 20}) async {
+  Future<({Job? job, List<JobEvent> events, int earlier, RunMoves moves})> jobDetail(String pid, String jid, {int pages = 20}) async {
     final j = await job(pid, jid);
-    if (jid == 'demo-job-f') return (job: j, events: _loopEvents(), earlier: 0);
+    if (jid == 'demo-job-f') {
+      // What Desktop offers a failed run: continue (recommended), go on to review, start over.
+      McpOffer remedy(String id, String label, String choice, {String? effect}) =>
+          McpOffer(id: id, label: label, effect: effect, tier: 'ai-spawn', needsConfirm: true, tool: 'specrails_runs', args: {'action': 'remedy', 'ref': 'run:$jid', 'choice': choice});
+      return (
+        job: j,
+        events: _loopEvents(),
+        earlier: 0,
+        moves: RunMoves(
+          offers: [
+            remedy('remedy.continue', 'Continue', 'continue', effect: 'Resumes from the failed step with the same spec.'),
+            remedy('remedy.continue-to-review', 'Continue to review', 'continue_to_review'),
+            remedy('remedy.retry', 'Start over', 'start_over'),
+          ],
+          recommended: 'remedy.continue',
+        ),
+      );
+    }
     return (
       job: j,
       events: [
@@ -289,6 +306,7 @@ class DemoRepository implements DesktopRepository {
         JobEvent(seq: 6, type: 'result', text: '✅ **Done.** Cart badge now refreshes on checkout.\n\n- `src/cart/badge.ts` — invalidate on `order.completed`\n- `src/cart/__tests__/badge.test.tsx` — regression test\n\nAll 214 tests pass.'),
       ],
       earlier: 0,
+      moves: const RunMoves(),
     );
   }
 

@@ -10,11 +10,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/connection_manager.dart';
+import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
+import '../../widgets/swipe_back_route.dart';
 import '../../widgets/common.dart';
+import '../board/spec_detail_screen.dart';
+import '../deliveries/decision_flow.dart';
 import 'run_diagnosis_sheet.dart';
 import 'run_log_model.dart';
 
@@ -41,6 +45,11 @@ int _lastMode = 0;
 class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   Job? _job;
   RunLog _log = RunLog();
+
+  /// What the run lets the person do now (Desktop's offers): recover a failed
+  /// run, resume after a limit, pause or resume.
+  RunMoves _moves = const RunMoves();
+  bool _moving = false;
   bool _loaded = false;
   late int _mode = _lastMode;
 
@@ -107,6 +116,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     final log = RunLog.fromEvents(detail?.events ?? const [])..earlier = detail?.earlier ?? 0;
     setState(() {
       _job = detail?.job ?? _job;
+      if (detail != null) _moves = detail.moves;
       _log = log;
       _loaded = true;
       // Open the step that stopped the run, else the one running now.
@@ -229,6 +239,69 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     }
   }
 
+  /// The moves shown on the run's card: its own controls (Stop, Why it
+  /// stopped, the log) and moves that need a value the phone cannot give stay out.
+  List<McpOffer> get _shownMoves => [
+        for (final o in _moves.offers)
+          if (o.id != 'stop' && !const {'stop', 'diagnose', 'get'}.contains(o.args['action']) && o.needs.isEmpty) o,
+      ];
+
+  /// A plain "continue" (no analysis option, no provider switch) also comes
+  /// with an instruction for the agent.
+  static bool _takesInstruction(McpOffer o) =>
+      o.args['action'] == 'remedy' && o.args['choice'] == 'continue' && o.args['optionId'] == null && o.args['provider'] == null &&
+      !(o.args['options'] is Map && (o.args['options'] as Map)['copyEnvFiles'] == true);
+
+  Future<void> _move(McpOffer offer, {String? instruction}) async {
+    if (_moving) return;
+    if (offer.args['choice'] == 'edit_spec') return _editSpec(offer);
+    setState(() => _moving = true);
+    HapticFeedback.selectionClick();
+    final env = await runMcpOffer(context, ref, instruction == null ? offer : offer.withOptions({'instruction': instruction}));
+    if (!mounted) return;
+    setState(() => _moving = false);
+    if (env == null || !env.ok) return;
+    // A settled run goes on as a new attempt (`run`), Start over launches a
+    // new run (`runs`): follow it there.
+    final launched = env.data['runs'] is List ? (env.data['runs'] as List).whereType<String>().firstOrNull : null;
+    final next = env.data['run'] is String ? refId(env.data['run']) : (launched == null ? null : refId(launched));
+    if (next != null && next.isNotEmpty && next != widget.jobId) {
+      Navigator.of(context).pushReplacement(AppPageRoute<void>(builder: (_) => JobDetailScreen(projectId: widget.projectId, jobId: next)));
+      return;
+    }
+    // The answer carries the run as it stands now (its new moves).
+    setState(() => _moves = RunMoves.of(env));
+    await _load();
+  }
+
+  /// Edit spec: the run's spec opens, to change it before launching again.
+  Future<void> _editSpec(McpOffer offer) async {
+    // Desktop answers with the spec to change (`next`: specs update on it).
+    final env = await ref.read(mcpClientProvider)?.run(offer);
+    final next = env?.data['next'] is Map ? env!.data['next'] as Map : const {};
+    final specRef = next['args'] is Map ? (next['args'] as Map)['ref'] : null;
+    final number = specRef == null ? null : int.tryParse(refId(specRef));
+    final tickets = number == null ? null : await ref.read(repoProvider)?.tickets(widget.projectId);
+    if (!mounted) return;
+    final ticket = tickets?.where((t) => t.id == number).firstOrNull;
+    if (ticket == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText('Open the spec on Desktop to edit it.')));
+      return;
+    }
+    await pushScreen(context, (_) => SpecDetailScreen(projectId: widget.projectId, ticket: ticket));
+  }
+
+  Future<void> _continueWith(McpOffer offer) async {
+    final instruction = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.colors.surface,
+      builder: (_) => const _InstructionSheet(),
+    );
+    if (instruction == null || !mounted) return;
+    await _move(offer, instruction: instruction);
+  }
+
   Future<void> _cancel() async {
     if (demoGuard(context, ref)) return;
     final yes = await showDialog<bool>(
@@ -275,7 +348,20 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
               primary: false,
               padding: const EdgeInsets.fromLTRB(0, 12, 0, 96),
               children: [
-                if (job != null) _inset(_Outcome(job: job, log: _log, onShowStep: _showStep, onWhy: () => showRunDiagnosis(context, ref, projectId: widget.projectId, jobId: widget.jobId))),
+                if (job != null)
+                  _inset(_Outcome(
+                    job: job,
+                    log: _log,
+                    onShowStep: _showStep,
+                    onWhy: () => showRunDiagnosis(context, ref, projectId: widget.projectId, jobId: widget.jobId),
+                    moves: _shownMoves,
+                    recommended: _moves.recommended,
+                    hold: _moves.hold,
+                    busy: _moving,
+                    onMove: _move,
+                    onInstruct: _continueWith,
+                    takesInstruction: _takesInstruction,
+                  )),
                 if (job != null) _inset(_Metrics(job: job, log: _log)),
                 if (_log.steps.isNotEmpty) ...[
                   const SizedBox(height: 14),
@@ -486,12 +572,118 @@ Color _toneColor(BuildContext context, RunLineTone tone) => switch (tone) {
   return (context.trf(key, {'step': what}), why);
 }
 
+/// The words for the agent a run continues with (the sheet owns its field:
+/// it outlives the call that opened it while it slides away).
+class _InstructionSheet extends StatefulWidget {
+  const _InstructionSheet();
+  @override
+  State<_InstructionSheet> createState() => _InstructionSheetState();
+}
+
+class _InstructionSheetState extends State<_InstructionSheet> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppText('Continue with an instruction', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        AppText('The run goes on from where it stopped, with your words for the agent.', style: TextStyle(color: context.colors.textMuted)),
+        const SizedBox(height: 14),
+        TextField(
+          key: const ValueKey('run-instruction'),
+          controller: _text,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 8,
+          maxLength: 4000,
+          decoration: InputDecoration(hintText: context.tr('What should it do differently?')),
+        ),
+        const SizedBox(height: 8),
+        ValueListenableBuilder(
+          valueListenable: _text,
+          builder: (_, value, _) => FilledButton(
+            key: const ValueKey('run-instruction-send'),
+            onPressed: value.text.trim().isEmpty ? null : () => Navigator.pop(context, value.text.trim()),
+            child: AppText('Continue'),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _Outcome extends ConsumerWidget {
   final Job job;
   final RunLog log;
   final ValueChanged<RunStep> onShowStep;
   final VoidCallback onWhy;
-  const _Outcome({required this.job, required this.log, required this.onShowStep, required this.onWhy});
+
+  /// What the run lets the person do now, Desktop's [recommended] first.
+  final List<McpOffer> moves;
+  final String? recommended;
+
+  /// Why a live run waits (a usage limit…).
+  final String? hold;
+  final bool busy;
+  final ValueChanged<McpOffer> onMove, onInstruct;
+  final bool Function(McpOffer) takesInstruction;
+  const _Outcome({
+    required this.job,
+    required this.log,
+    required this.onShowStep,
+    required this.onWhy,
+    this.moves = const [],
+    this.recommended,
+    this.hold,
+    this.busy = false,
+    required this.onMove,
+    required this.onInstruct,
+    required this.takesInstruction,
+  });
+
+  /// The run's moves as a column of buttons: the recommended one filled.
+  Widget? _movesOf(BuildContext context) {
+    if (moves.isEmpty) return null;
+    final ordered = [...moves.where((m) => m.id == recommended), ...moves.where((m) => m.id != recommended)];
+    final instruct = ordered.where(takesInstruction).firstOrNull;
+    Widget button(McpOffer m, {bool primary = false, String? label, VoidCallback? onTap}) {
+      final text = Text(label ?? m.label, textAlign: TextAlign.center);
+      final press = busy ? null : (onTap ?? () => onMove(m));
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: primary
+            ? FilledButton(key: ValueKey('run-move-${m.id}'), onPressed: press, child: text)
+            : OutlinedButton(key: ValueKey('run-move-${label == null ? m.id : '${m.id}-instruct'}'), onPressed: press, child: text),
+      );
+    }
+    final first = ordered.first;
+    return Column(
+      key: const ValueKey('run-moves'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 6),
+        button(first, primary: first.id == recommended),
+        if (first.id == recommended && first.effect != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(first.effect!, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: context.colors.textMuted)),
+          ),
+        if (instruct != null) button(instruct, label: context.tr('Continue with an instruction'), onTap: () => onInstruct(instruct)),
+        for (final m in ordered.skip(1)) button(m),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -511,8 +703,9 @@ class _Outcome extends ConsumerWidget {
             : current == null
             ? context.tr('Running')
             : context.trf('Running {step} · step {n}', {'step': current.title, 'n': log.steps.length}),
-        detail: troubled?.problem == null ? null : _eventWords(context, troubled!.problem!).$2,
-        actions: [if (troubled != null) _action(context, 'Show in log', () => onShowStep(troubled), primary: true)],
+        detail: troubled?.problem == null ? hold : _eventWords(context, troubled!.problem!).$2,
+        actions: [if (troubled != null) _action(context, 'Show in log', () => onShowStep(troubled), primary: moves.isEmpty)],
+        below: _movesOf(context),
       );
     }
     if (!failed) {
@@ -540,9 +733,10 @@ class _Outcome extends ConsumerWidget {
       title: where == null ? context.tr(stopped ? 'Stopped' : 'Failed') : context.trf(stopped ? 'Stopped at {step}' : 'Stopped at {step}', {'step': where}),
       detail: cause,
       actions: [
-        if (troubled != null) _action(context, 'Show in log', () => onShowStep(troubled), primary: true),
-        if (canDiagnose) _action(context, 'Why it stopped', onWhy, primary: troubled == null),
+        if (troubled != null) _action(context, 'Show in log', () => onShowStep(troubled), primary: moves.isEmpty),
+        if (canDiagnose) _action(context, 'Why it stopped', onWhy, primary: troubled == null && moves.isEmpty),
       ],
+      below: _movesOf(context),
     );
   }
 
@@ -553,7 +747,7 @@ class _Outcome extends ConsumerWidget {
         : OutlinedButton(onPressed: onTap, style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact), child: AppText(label)),
   );
 
-  Widget _card(BuildContext context, {Key? key, required Color tone, required IconData icon, required String title, String? detail, List<Widget> actions = const []}) {
+  Widget _card(BuildContext context, {Key? key, required Color tone, required IconData icon, required String title, String? detail, List<Widget> actions = const [], Widget? below}) {
     final c = context.colors;
     return Container(
       key: key,
@@ -574,6 +768,7 @@ class _Outcome extends ConsumerWidget {
           Text(detail, style: TextStyle(fontSize: 15, height: 1.35, color: c.textPrimary)),
         ],
         if (actions.isNotEmpty) Wrap(children: actions),
+        ?below,
       ]),
     );
   }
