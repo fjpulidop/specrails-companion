@@ -61,7 +61,8 @@ void main() {
     await tester.pumpWidget(_app(mcp, const PendingCardsPanel(missionId: 'c1', revision: 1)));
     await tester.pumpAndSettle();
     expect(mcp.calls.first, containsPair('ref', 'mission:c1'));
-    expect(find.text('Spec draft'), findsOneWidget);
+    // Each decision is its own button in one slim row (no section titles).
+    expect(find.byKey(const ValueKey('card-m1:spec-draft:0-create')), findsOneWidget);
     expect(find.byKey(const ValueKey('card-m2:rail-launch:0-launch')), findsNothing, reason: 'rail launches keep their editor card');
     expect(find.byKey(const ValueKey('card-m3:options:0-0')), findsNothing, reason: 'options are answered in the composer');
     await tester.tap(find.byKey(const ValueKey('card-m1:spec-draft:0-create')));

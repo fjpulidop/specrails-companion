@@ -1,0 +1,70 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/features/shell/companion_shell.dart';
+
+class _DemoOn extends DemoModeNotifier {
+  @override
+  bool build() => true;
+}
+
+Future<void> _phone(WidgetTester tester) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(390, 844);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> _wait(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+void main() {
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('one navigation ($platform): the menu opens a recent mission as the whole screen', (tester) async {
+      await _phone(tester);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+        child: MaterialApp(theme: buildAppTheme(platform: platform), home: const CompanionShell()),
+      ));
+      await _wait(tester);
+      // A fresh chat first: the question and the composer.
+      expect(find.text('What shall we work on?'), findsOneWidget);
+      expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('open-menu')));
+      await _wait(tester);
+      expect(find.text('Projects'), findsOneWidget);
+      expect(find.text('Recents'), findsOneWidget);
+      await tester.tap(find.text('Checkout across web and API').first);
+      await _wait(tester);
+
+      // The chat owns the screen: its title bar, the conversation, the composer.
+      expect(find.byKey(const ValueKey('mission-conversation')), findsOneWidget);
+      expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing, reason: 'no second navigation');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a swipe from the left opens the menu and a swipe back closes it', (tester) async {
+    await _phone(tester);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    final compose = find.byKey(const ValueKey('compose-field'));
+    final closedX = tester.getTopLeft(compose).dx;
+    await tester.dragFrom(const Offset(20, 400), const Offset(300, 0));
+    await _wait(tester);
+    expect(tester.getTopLeft(compose).dx, greaterThan(closedX + 200), reason: 'the chat slid aside');
+    await tester.dragFrom(const Offset(360, 400), const Offset(-300, 0));
+    await _wait(tester);
+    expect(tester.getTopLeft(compose).dx, closeTo(closedX, 1));
+  });
+}

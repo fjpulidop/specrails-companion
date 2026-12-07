@@ -1,0 +1,746 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../data/connection_manager.dart';
+import '../../data/inbox_providers.dart';
+import '../../data/mission_providers.dart';
+import '../../data/mission_repository.dart';
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../widgets/adaptive.dart';
+import '../../widgets/common.dart';
+import '../../widgets/splash_mark.dart';
+import '../inbox/inbox_screen.dart';
+import '../missions/all_missions_screen.dart';
+import '../missions/missions_screen.dart';
+import '../project/project_live.dart';
+import '../project/project_shell.dart';
+import '../settings/settings_screen.dart';
+
+/// What the main area shows. One at a time: the app has a single navigation,
+/// the side menu, and everything else opens in the main area.
+enum _Kind { compose, mission, project, inbox, all }
+
+class _View {
+  final _Kind kind;
+  final String? projectId, projectName, missionId;
+  const _View(this.kind, {this.projectId, this.projectName, this.missionId});
+}
+
+/// A mission in the menu's Recents.
+class _Recent {
+  final String id, title, projectId, projectName;
+  final bool running;
+  const _Recent(this.id, this.title, this.projectId, this.projectName, this.running);
+}
+
+/// The app after pairing, shaped like a chat app: the conversation fills the
+/// screen; a side menu (the round button, or a swipe from the left) lists
+/// projects, recent missions and the rest of Specrails, and pushes the chat
+/// aside while open. On wide screens the menu stays beside the chat.
+class CompanionShell extends ConsumerStatefulWidget {
+  const CompanionShell({super.key});
+  @override
+  ConsumerState<CompanionShell> createState() => _CompanionShellState();
+}
+
+class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTickerProviderStateMixin {
+  late final AnimationController _menu = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+  _View _view = const _View(_Kind.compose);
+  List<_Recent> _recents = const [];
+  bool _loadingRecents = false;
+  int _recentsEpoch = 0;
+
+  static const _menuFraction = .84;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRecents);
+  }
+
+  @override
+  void dispose() {
+    _menu.dispose();
+    super.dispose();
+  }
+
+  /// Recent missions across projects: working ones first, then by project.
+  Future<void> _loadRecents() async {
+    final repo = ref.read(missionRepositoryProvider);
+    if (repo == null) return;
+    final epoch = ++_recentsEpoch;
+    setState(() => _loadingRecents = true);
+    try {
+      final projects = await ref.read(projectsProvider.future);
+      final all = <_Recent>[];
+      await Future.wait([
+        for (final p in projects)
+          repo.missions(p.id).then((ms) {
+            for (final m in ms) {
+              all.add(_Recent(m.id, m.title, p.id, p.name, m.running));
+            }
+          }).catchError((_) {}),
+      ]);
+      all.sort((a, b) => (b.running ? 1 : 0) - (a.running ? 1 : 0));
+      if (mounted && epoch == _recentsEpoch) setState(() => _recents = all);
+    } catch (_) {
+      /* offline: the menu keeps what it had */
+    } finally {
+      if (mounted && epoch == _recentsEpoch) setState(() => _loadingRecents = false);
+    }
+  }
+
+  bool get _menuOpen => _menu.value > .5;
+
+  void _openMenu() {
+    HapticFeedback.selectionClick();
+    unawaited(_loadRecents());
+    _animate(1);
+  }
+
+  void _closeMenu() => _animate(0);
+
+  void _animate(double target) {
+    final reduce = MediaQuery.of(context).disableAnimations;
+    if (reduce) {
+      _menu.value = target;
+    } else {
+      _menu.animateTo(target, curve: Curves.easeOutCubic, duration: const Duration(milliseconds: 300));
+    }
+  }
+
+  void _show(_View view) {
+    setState(() => _view = view);
+    _closeMenu();
+  }
+
+  void _openMission(String projectId, String projectName, String missionId) =>
+      _show(_View(_Kind.mission, projectId: projectId, projectName: projectName, missionId: missionId));
+
+  Widget _menuButton({bool wide = false}) {
+    if (wide) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: _RoundButton(
+        key: const ValueKey('open-menu'),
+        tooltip: context.tr('Menu'),
+        onTap: _openMenu,
+        icon: isApple(context) ? CupertinoIcons.line_horizontal_3 : Icons.menu,
+      ),
+    );
+  }
+
+  Widget _main({required bool wide}) {
+    final menu = _menuButton(wide: wide);
+    final v = _view;
+    switch (v.kind) {
+      case _Kind.mission:
+        return ProjectLive(
+          key: ValueKey('live-${v.projectId}'),
+          projectId: v.projectId!,
+          child: MissionsScreen(
+            key: ValueKey('chat-${v.missionId}'),
+            projectId: v.projectId!,
+            projectName: v.projectName!,
+            initialMissionId: v.missionId,
+            detailOnly: true,
+            asPage: true,
+            leading: menu,
+          ),
+        );
+      case _Kind.project:
+        return ProjectShell(
+          key: ValueKey('project-${v.projectId}'),
+          projectId: v.projectId!,
+          projectName: v.projectName!,
+          leading: menu,
+          onOpenMission: (id) => _openMission(v.projectId!, v.projectName!, id),
+        );
+      case _Kind.inbox:
+        return Scaffold(
+          appBar: AppNavBar(title: AppText('Inbox'), leading: menu, actions: const [LinkPill()]),
+          body: const InboxScreen(),
+        );
+      case _Kind.all:
+        return Scaffold(
+          appBar: AppNavBar(title: AppText('Missions'), leading: menu, actions: const [LinkPill()]),
+          body: const AllMissionsScreen(),
+        );
+      case _Kind.compose:
+        return _ComposeView(
+          leading: menu,
+          onStarted: (pid, name, cid) {
+            _openMission(pid, name, cid);
+            unawaited(_loadRecents());
+          },
+        );
+    }
+  }
+
+  Widget _panel({required bool wide}) => _MenuPanel(
+    view: _view,
+    recents: _recents,
+    loading: _loadingRecents,
+    onProject: (p) => _show(_View(_Kind.project, projectId: p.id, projectName: p.name)),
+    onMission: (r) => _openMission(r.projectId, r.projectName, r.id),
+    onAll: () => _show(const _View(_Kind.all)),
+    onInbox: () => _show(const _View(_Kind.inbox)),
+    onCompose: () => _show(const _View(_Kind.compose)),
+    onSettings: () {
+      _closeMenu();
+      pushScreen(context, (_) => const SettingsScreen());
+    },
+    onRefresh: _loadRecents,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(linkStateProvider, (prev, next) {
+      if (next.asData?.value == LinkState.online && prev?.asData?.value != LinkState.online) {
+        unawaited(_loadRecents());
+      }
+    });
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 900;
+    if (wide) {
+      return Row(
+        children: [
+          SizedBox(width: 320, child: _panel(wide: true)),
+          VerticalDivider(width: 0.5, thickness: 0.5, color: context.colors.border),
+          Expanded(child: _main(wide: true)),
+        ],
+      );
+    }
+    final menuWidth = size.width * _menuFraction;
+    final c = context.colors;
+    return PopScope(
+      canPop: !_menuOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _menuOpen) _closeMenu();
+      },
+      child: ColoredBox(
+        color: c.backgroundDeep,
+        child: GestureDetector(
+          // Swipe right anywhere to open the menu, left to close it.
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragUpdate: (d) => _menu.value = (_menu.value + (d.primaryDelta ?? 0) / menuWidth).clamp(0.0, 1.0),
+          onHorizontalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            final open = v.abs() > 350 ? v > 0 : _menu.value > .5;
+            if (open && !_menuOpen) HapticFeedback.selectionClick();
+            if (open) unawaited(_loadRecents());
+            _animate(open ? 1 : 0);
+          },
+          child: Stack(
+            children: [
+              SizedBox(width: menuWidth, child: _panel(wide: false)),
+              AnimatedBuilder(
+                animation: _menu,
+                builder: (context, child) {
+                  final t = _menu.value;
+                  return Transform.translate(
+                    offset: Offset(menuWidth * t, 0),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(32 * t),
+                        boxShadow: t == 0 ? null : [BoxShadow(color: Colors.black.withValues(alpha: .35 * t), blurRadius: 30, offset: const Offset(-6, 0))],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(32 * t),
+                        child: Stack(
+                          children: [
+                            child!,
+                            if (t > 0)
+                              Positioned.fill(
+                                child: GestureDetector(
+                                  onTap: _closeMenu,
+                                  child: ColoredBox(color: Colors.black.withValues(alpha: .28 * t)),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: _main(wide: false),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A round floating button (menu, settings, search), as the system's
+/// glass controls: it sinks under the finger.
+class _RoundButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final bool filled;
+  final double size;
+  const _RoundButton({super.key, required this.icon, required this.tooltip, this.onTap, this.filled = false, this.size = 44});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: Pressable(
+          onTap: onTap,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: filled ? c.primary : c.surfaceAlt,
+              shape: BoxShape.circle,
+              border: filled ? null : Border.all(color: c.border, width: 0.5),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 12, offset: const Offset(0, 4))],
+            ),
+            child: Icon(icon, size: size * .45, color: filled ? c.onPrimary : c.textPrimary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The side menu: projects, recent missions, the rest of Specrails; settings
+/// and a new mission float at its foot.
+class _MenuPanel extends ConsumerStatefulWidget {
+  final _View view;
+  final List<_Recent> recents;
+  final bool loading;
+  final ValueChanged<Project> onProject;
+  final ValueChanged<_Recent> onMission;
+  final VoidCallback onAll, onInbox, onCompose, onSettings;
+  final Future<void> Function() onRefresh;
+  const _MenuPanel({
+    required this.view,
+    required this.recents,
+    required this.loading,
+    required this.onProject,
+    required this.onMission,
+    required this.onAll,
+    required this.onInbox,
+    required this.onCompose,
+    required this.onSettings,
+    required this.onRefresh,
+  });
+  @override
+  ConsumerState<_MenuPanel> createState() => _MenuPanelState();
+}
+
+class _MenuPanelState extends ConsumerState<_MenuPanel> {
+  bool _projectsOpen = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    final projects = ref.watch(projectsProvider).asData?.value ?? const <Project>[];
+    final demo = ref.watch(demoModeProvider);
+    final desktop = ref.watch(desktopProvider);
+    final inbox = ref.watch(inboxCountProvider);
+    final title = demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? 'Specrails');
+
+    Widget header(String text, {Widget? trailing, VoidCallback? onTap}) => InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 22, 16, 8),
+        child: Row(
+          children: [
+            Expanded(child: Text(text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textMuted))),
+            ?trailing,
+          ],
+        ),
+      ),
+    );
+
+    Widget row({required Widget child, Widget? leading, Widget? trailing, required VoidCallback onTap, bool selected = false, Key? key}) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Material(
+        color: selected ? c.surfaceAlt : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  if (leading != null) ...[IconTheme.merge(data: IconThemeData(color: c.textMuted, size: 22), child: leading), const SizedBox(width: 14)],
+                  Expanded(
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(fontSize: 17, color: c.textPrimary, letterSpacing: apple ? -0.4 : 0),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: child,
+                    ),
+                  ),
+                  ?trailing,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final chevron = Icon(apple ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 17, color: c.textMuted.withValues(alpha: .7));
+    final recents = widget.recents.take(8).toList();
+
+    return Material(
+      color: c.backgroundDeep,
+      child: SafeArea(
+        right: false,
+        child: Stack(
+          children: [
+            RefreshIndicator.adaptive(
+              onRefresh: widget.onRefresh,
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 110),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 12, 0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: apple ? -0.6 : 0, color: c.textPrimary),
+                          ),
+                        ),
+                        const LinkPill(),
+                        _RoundButton(
+                          key: const ValueKey('menu-search'),
+                          tooltip: context.tr('Search missions'),
+                          icon: apple ? CupertinoIcons.search : Icons.search,
+                          onTap: widget.onAll,
+                        ),
+                      ],
+                    ),
+                  ),
+                  header(
+                    context.tr('Projects'),
+                    onTap: () => setState(() => _projectsOpen = !_projectsOpen),
+                    trailing: AnimatedRotation(
+                      turns: _projectsOpen ? 0 : .5,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(apple ? CupertinoIcons.chevron_up : Icons.expand_less, size: 16, color: c.textMuted),
+                    ),
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: _projectsOpen
+                        ? Column(
+                            children: [
+                              for (final p in projects)
+                                row(
+                                  key: ValueKey('menu-project-${p.id}'),
+                                  leading: Icon(apple ? CupertinoIcons.folder : Icons.folder_outlined),
+                                  trailing: chevron,
+                                  selected: widget.view.kind == _Kind.project && widget.view.projectId == p.id,
+                                  onTap: () => widget.onProject(p),
+                                  child: Text(p.name),
+                                ),
+                            ],
+                          )
+                        : const SizedBox(width: double.infinity),
+                  ),
+                  header(context.tr('Recents')),
+                  if (recents.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                      child: widget.loading
+                          ? const Align(alignment: Alignment.centerLeft, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+                          : AppText('No missions yet. Start one with the pencil.', style: TextStyle(color: c.textMuted)),
+                    ),
+                  for (final r in recents)
+                    row(
+                      key: ValueKey('menu-mission-${r.id}'),
+                      selected: widget.view.kind == _Kind.mission && widget.view.missionId == r.id,
+                      onTap: () => widget.onMission(r),
+                      trailing: r.running
+                          ? Container(width: 9, height: 9, margin: const EdgeInsets.only(left: 8), decoration: BoxDecoration(color: c.info, shape: BoxShape.circle))
+                          : null,
+                      child: Text(r.title),
+                    ),
+                  if (widget.recents.isNotEmpty)
+                    row(
+                      key: const ValueKey('menu-all-missions'),
+                      onTap: widget.onAll,
+                      trailing: chevron,
+                      child: AppText('See all', style: TextStyle(color: c.textMuted)),
+                    ),
+                  header(context.tr('More')),
+                  row(
+                    key: const ValueKey('menu-inbox'),
+                    leading: Icon(apple ? CupertinoIcons.tray : Icons.inbox_outlined),
+                    selected: widget.view.kind == _Kind.inbox,
+                    onTap: widget.onInbox,
+                    trailing: inbox > 0
+                        ? Badge(label: Text(inbox > 99 ? '99+' : '$inbox'))
+                        : chevron,
+                    child: AppText('Inbox'),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              left: 16,
+              bottom: 16,
+              child: _RoundButton(
+                key: const ValueKey('menu-settings'),
+                tooltip: context.tr('Settings'),
+                icon: apple ? CupertinoIcons.gear : Icons.settings_outlined,
+                onTap: widget.onSettings,
+                size: 52,
+              ),
+            ),
+            Positioned(
+              right: 16,
+              bottom: 16,
+              child: _RoundButton(
+                key: const ValueKey('menu-new-mission'),
+                tooltip: context.tr('New mission'),
+                icon: apple ? CupertinoIcons.square_pencil : Icons.edit_square,
+                onTap: widget.onCompose,
+                filled: true,
+                size: 56,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A new mission, as a fresh chat: the mark, a question, and the composer.
+/// The first message creates the mission in the chosen project and opens it.
+class _ComposeView extends ConsumerStatefulWidget {
+  final Widget leading;
+  final void Function(String projectId, String projectName, String missionId) onStarted;
+  const _ComposeView({required this.leading, required this.onStarted});
+  @override
+  ConsumerState<_ComposeView> createState() => _ComposeViewState();
+}
+
+class _ComposeViewState extends ConsumerState<_ComposeView> {
+  final _draft = TextEditingController();
+  String? _projectId;
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  Project? _project(List<Project> projects) =>
+      projects.where((p) => p.id == _projectId).firstOrNull ?? projects.firstOrNull;
+
+  Future<void> _pickProject(List<Project> projects) async {
+    HapticFeedback.selectionClick();
+    final current = _project(projects);
+    String? picked;
+    if (isApple(context)) {
+      picked = await showCupertinoModalPopup<String>(
+        context: context,
+        builder: (ctx) => CupertinoActionSheet(
+          title: AppText('Project'),
+          actions: [
+            for (final p in projects)
+              CupertinoActionSheetAction(
+                isDefaultAction: p.id == current?.id,
+                onPressed: () => Navigator.pop(ctx, p.id),
+                child: Text(p.name),
+              ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+        ),
+      );
+    } else {
+      picked = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final p in projects)
+              ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: Text(p.name),
+                trailing: p.id == current?.id ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(ctx, p.id),
+              ),
+          ]),
+        ),
+      );
+    }
+    if (picked != null && mounted) setState(() => _projectId = picked);
+  }
+
+  Future<void> _start(Project project) async {
+    final text = _draft.text.trim();
+    final repo = ref.read(missionRepositoryProvider);
+    if (text.isEmpty || repo == null || _sending) return;
+    HapticFeedback.lightImpact();
+    setState(() => _sending = true);
+    try {
+      final provider = project.providers.firstOrNull ?? 'claude';
+      final id = await repo.create(project.id, provider: provider);
+      final queueId = List.generate(16, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      await repo.send(project.id, id, text, queueId);
+      _draft.clear();
+      widget.onStarted(project.id, project.name, id);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is MissionRequestException ? context.tr(e.message) : '$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    final projects = ref.watch(projectsProvider).asData?.value ?? const <Project>[];
+    final project = _project(projects);
+    final canSend = project != null && _draft.text.trim().isNotEmpty && !_sending;
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            SizedBox(
+              height: 56,
+              child: Row(children: [widget.leading, const Spacer(), const LinkPill()]),
+            ),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SplashMark(width: 72, animate: false),
+                      const SizedBox(height: 18),
+                      AppText(
+                        'What shall we work on?',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, letterSpacing: apple ? -0.6 : 0, color: c.textPrimary),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (project != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Pressable(
+                  onTap: projects.length > 1 ? () => _pickProject(projects) : null,
+                  child: Container(
+                    key: const ValueKey('compose-project'),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(16), border: Border.all(color: c.border, width: 0.5)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(apple ? CupertinoIcons.folder : Icons.folder_outlined, size: 15, color: c.textMuted),
+                      const SizedBox(width: 6),
+                      Text(project.name, style: TextStyle(fontSize: 14, color: c.textPrimary)),
+                      if (projects.length > 1) ...[
+                        const SizedBox(width: 4),
+                        Icon(apple ? CupertinoIcons.chevron_down : Icons.expand_more, size: 13, color: c.textMuted),
+                      ],
+                    ]),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
+                decoration: BoxDecoration(
+                  color: c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: c.border, width: 0.5),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('compose-field'),
+                        controller: _draft,
+                        minLines: 1,
+                        maxLines: 6,
+                        enabled: project != null,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0),
+                        decoration: InputDecoration(
+                          hintText: context.tr('Describe a new mission…'),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          filled: false,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4, left: 6),
+                      child: Pressable(
+                        onTap: canSend ? () => _start(project) : null,
+                        child: AnimatedContainer(
+                          key: const ValueKey('compose-send'),
+                          duration: const Duration(milliseconds: 160),
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(color: canSend ? c.primary : c.surface, shape: BoxShape.circle),
+                          child: _sending
+                              ? Padding(padding: const EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
+                              : Icon(apple ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded, size: 20, color: canSend ? c.onPrimary : c.textMuted),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -4,6 +4,7 @@ import 'core/localization.dart';
 import 'core/site_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/device.dart';
 import 'core/theme.dart';
 import 'core/theme_preference.dart';
 import 'core/theme_store.dart';
@@ -94,8 +95,8 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
       supportedLocales: languageNames.keys.map(Locale.new).toList(),
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(brightness: Brightness.light),
-      darkTheme: buildAppTheme(),
+      theme: buildAppTheme(brightness: Brightness.light, platform: appPlatform),
+      darkTheme: buildAppTheme(platform: appPlatform),
       themeMode: ref.watch(themeModeProvider),
       // Splash (desktop loading animation) → Welcome (Pairing | Demo) / Home.
       home: const SplashGate(),

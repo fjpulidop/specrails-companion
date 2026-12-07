@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -56,66 +57,136 @@ class MissionContent extends StatelessWidget {
     this.onChoose,
     this.cardBuilder,
   });
+  /// Copy, from a long press on the bubble (the platform's own menu style).
+  Future<void> _copyMenu(BuildContext context, String body) async {
+    HapticFeedback.mediumImpact();
+    final copy = context.tr('Copy');
+    final copied = context.tr('Copied');
+    final messenger = ScaffoldMessenger.of(context);
+    Future<void> doCopy() async {
+      await Clipboard.setData(ClipboardData(text: body));
+      messenger.showSnackBar(SnackBar(content: Text(copied), duration: const Duration(seconds: 1)));
+    }
+
+    if (isApple(context)) {
+      await showCupertinoModalPopup<void>(
+        context: context,
+        builder: (ctx) => CupertinoActionSheet(
+          actions: [
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(ctx);
+                doCopy();
+              },
+              child: Text(copy),
+            ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+        ),
+      );
+    } else {
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: ListTile(
+            leading: const Icon(Icons.copy_outlined),
+            title: Text(copy),
+            onTap: () {
+              Navigator.pop(ctx);
+              doCopy();
+            },
+          ),
+        ),
+      );
+    }
+  }
+
+  /// A chat bubble: the person's on the right in the primary colour, the
+  /// agent's on the left in a grey bubble, each with its speaker-side corner
+  /// tucked in (as in any messaging app).
+  Widget _bubble(BuildContext context, Widget child, String body) {
+    final c = context.colors;
+    const round = Radius.circular(20);
+    const tucked = Radius.circular(6);
+    final width = MediaQuery.sizeOf(context).width;
+    return Align(
+      alignment: user ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width < 700 ? width * .84 : 620),
+        child: GestureDetector(
+          onLongPress: live || body.trim().isEmpty ? null : () => _copyMenu(context, body),
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+            decoration: BoxDecoration(
+              color: user ? c.primary : c.surfaceAlt,
+              borderRadius: BorderRadius.only(
+                topLeft: round,
+                topRight: round,
+                bottomLeft: user ? round : tucked,
+                bottomRight: user ? tucked : round,
+              ),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final parsed = user
         ? (body: text, options: <String>[])
         : parseMissionOptions(text);
+    final c = context.colors;
+    final parts = user
+        ? [MissionPart('markdown', text: parsed.body)]
+        : parseMissionProtocol(parsed.body, live: live);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: user ? CrossAxisAlignment.end : CrossAxisAlignment.stretch,
       children: [
-        for (final part
-            in user
-                ? [MissionPart('markdown', text: parsed.body)]
-                : parseMissionProtocol(parsed.body, live: live))
+        for (final part in parts)
           if (part.kind == 'markdown')
-            MissionMarkdown(text: part.text)
+            _bubble(
+              context,
+              MissionMarkdown(
+                text: part.text,
+                color: user ? c.onPrimary : null,
+                muted: live && part.text.trim().isNotEmpty && parts.length == 1 && text.endsWith('…'),
+              ),
+              part.text,
+            )
           else
-            (cardBuilder?.call(part) ??
-                MissionCard(part: part, onChoose: live ? null : onChoose)),
+            // Cards are the conversation's documents: full width, outside the bubble.
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: cardBuilder?.call(part) ?? MissionCard(part: part, onChoose: live ? null : onChoose),
+            ),
         if (showOptions && parsed.options.isNotEmpty) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
+          // Quick replies: one tap answers, as the chat's own keyboard buttons.
           for (final option in parsed.options)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 6),
               child: OutlinedButton(
-                onPressed: !live && onChoose != null
-                    ? () => onChoose!(option)
-                    : null,
+                onPressed: !live && onChoose != null ? () => onChoose!(option) : null,
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  alignment: Alignment.centerLeft,
+                  minimumSize: const Size.fromHeight(44),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  shape: const StadiumBorder(),
+                  side: BorderSide(color: c.primary.withValues(alpha: .35)),
+                  foregroundColor: c.primary,
                 ),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(option)),
-                    const SizedBox(width: 10),
-                    const Icon(Icons.arrow_forward, size: 18),
-                  ],
-                ),
+                child: Text(option, textAlign: TextAlign.center),
               ),
             ),
         ],
-        if (!live && text.isNotEmpty)
-          Align(
-            alignment: Alignment.centerRight,
-            child: IconButton(
-              tooltip: context.tr('Copy message'),
-              icon: const Icon(Icons.copy_outlined, size: 18),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: parsed.body));
-                if (context.mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: AppText('Copied')));
-                }
-              },
-            ),
-          ),
       ],
     );
   }
@@ -123,21 +194,32 @@ class MissionContent extends StatelessWidget {
 
 class MissionMarkdown extends StatelessWidget {
   final String text;
-  const MissionMarkdown({super.key, required this.text});
+
+  /// Text colour inside a coloured bubble (the person's).
+  final Color? color;
+
+  /// A status line ("Working…"), not content.
+  final bool muted;
+  const MissionMarkdown({super.key, required this.text, this.color, this.muted = false});
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return MarkdownBody(
       data: text,
-      selectable: true,
+      // Inside a bubble, a long press opens the copy menu instead.
+      selectable: false,
       styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
         p: TextStyle(
-          fontSize: 15,
-          height: 1.5,
-          color: Theme.of(context).colorScheme.onSurface,
+          fontSize: isApple(context) ? 17 : 16,
+          height: 1.35,
+          letterSpacing: isApple(context) ? -0.4 : 0,
+          color: muted ? colors.textMuted : (color ?? Theme.of(context).colorScheme.onSurface),
+          fontStyle: muted ? FontStyle.italic : null,
         ),
+        listBullet: TextStyle(color: color ?? Theme.of(context).colorScheme.onSurface),
+        strong: TextStyle(fontWeight: FontWeight.w700, color: color),
         a: TextStyle(
-          color: colors.primary,
+          color: color ?? colors.primary,
           decoration: TextDecoration.underline,
         ),
         code: TextStyle(

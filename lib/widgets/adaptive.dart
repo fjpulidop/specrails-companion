@@ -1,0 +1,366 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+
+import '../core/device.dart';
+import '../core/theme.dart';
+
+/// The app's chrome in each system's own terms: on Apple devices (native or
+/// the web app on them) the iOS navigation bar, tab bar and grouped lists; on
+/// Android, Material's. Screens build with these and never pick per platform.
+
+/// One navigation bar per screen. iOS: translucent bar, back chevron with the
+/// previous screen's name, centred title (and an optional status line under
+/// it, like a chat's "typing…"). Android: a Material top app bar.
+class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
+  final Widget title;
+  final String? subtitle;
+  final Color? subtitleColor;
+  final List<Widget> actions;
+
+  /// Name of the screen this one came from, shown beside the iOS back chevron.
+  final String? previousTitle;
+
+  /// Tapping the title (iOS convention for "details", as in Messages).
+  final VoidCallback? onTitleTap;
+  final Widget? leading;
+  final PreferredSizeWidget? bottom;
+
+  const AppNavBar({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.subtitleColor,
+    this.actions = const [],
+    this.previousTitle,
+    this.onTitleTap,
+    this.leading,
+    this.bottom,
+  });
+
+  static bool get _appleBar => appPlatform == TargetPlatform.iOS || appPlatform == TargetPlatform.macOS;
+
+  /// iOS: a 44 pt bar (52 with a status line); Material: 56 (64).
+  double get _barHeight => _appleBar ? (subtitle != null ? 52 : 44) : (subtitle != null ? 64 : 56);
+
+  @override
+  Size get preferredSize => Size.fromHeight(_barHeight + (bottom?.preferredSize.height ?? 0));
+
+  Widget _title(BuildContext context, {required bool apple}) {
+    final c = context.colors;
+    final heading = DefaultTextStyle.merge(
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: apple ? TextAlign.center : TextAlign.start,
+      style: TextStyle(fontSize: apple ? 17 : 20, fontWeight: apple ? FontWeight.w600 : FontWeight.w500, color: c.textPrimary, letterSpacing: apple ? -0.4 : 0),
+      child: title,
+    );
+    final body = subtitle == null
+        ? heading
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: apple ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+            children: [
+              heading,
+              Text(
+                subtitle!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: subtitleColor ?? c.textMuted, fontWeight: FontWeight.w400),
+              ),
+            ],
+          );
+    if (onTitleTap == null) return body;
+    return Semantics(
+      button: true,
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTitleTap, child: body),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final apple = isApple(context);
+    final c = context.colors;
+    if (!apple) {
+      return AppBar(
+        leading: leading,
+        title: _title(context, apple: false),
+        actions: actions,
+        bottom: bottom,
+        toolbarHeight: _barHeight,
+      );
+    }
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    final bar = SafeArea(
+      bottom: false,
+      child: SizedBox(
+        height: _barHeight,
+        child: NavigationToolbar(
+          middleSpacing: 8,
+          leading: leading ??
+              (canPop
+                  ? CupertinoNavigationBarBackButton(
+                      color: c.primary,
+                      previousPageTitle: previousTitle,
+                      onPressed: () => Navigator.maybePop(context),
+                    )
+                  : null),
+          middle: _title(context, apple: true),
+          trailing: actions.isEmpty
+              ? null
+              : Row(mainAxisSize: MainAxisSize.min, children: actions),
+        ),
+      ),
+    );
+    return ClipRect(
+      child: BackdropFilter(
+        // The system bar material: content scrolls under a frosted bar.
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.background.withValues(alpha: .86),
+            border: Border(bottom: BorderSide(color: c.border, width: 0.5)),
+          ),
+          child: IconTheme.merge(
+            data: IconThemeData(color: c.primary),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [bar, ?bottom]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A destination of [AppTabBar].
+class AppTab {
+  final IconData icon;
+  final IconData? activeIcon;
+  final String label;
+  final int badge;
+  final Key? key;
+  const AppTab({required this.icon, this.activeIcon, required this.label, this.badge = 0, this.key});
+}
+
+/// The bottom tab bar. iOS: thin translucent bar, tinted icon and label for
+/// the current tab, no indicator pill. Android: Material navigation bar.
+class AppTabBar extends StatelessWidget {
+  final List<AppTab> tabs;
+  final int index;
+  final ValueChanged<int> onSelect;
+  const AppTabBar({super.key, required this.tabs, required this.index, required this.onSelect});
+
+  Widget _icon(AppTab tab, {required bool active}) {
+    final icon = _Bounce(active: active, child: Icon(active ? (tab.activeIcon ?? tab.icon) : tab.icon, key: tab.key));
+    if (tab.badge <= 0) return icon;
+    return Badge(key: const ValueKey('inbox-badge'), label: Text(tab.badge > 99 ? '99+' : '${tab.badge}'), child: icon);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    if (!isApple(context)) {
+      return NavigationBar(
+        selectedIndex: index,
+        onDestinationSelected: onSelect,
+        destinations: [
+          for (final t in tabs)
+            NavigationDestination(icon: _icon(t, active: false), selectedIcon: _icon(t, active: true), label: t.label),
+        ],
+      );
+    }
+    return CupertinoTabBar(
+      currentIndex: index,
+      onTap: onSelect,
+      activeColor: c.primary,
+      inactiveColor: c.textMuted,
+      backgroundColor: c.background.withValues(alpha: .86),
+      border: Border(top: BorderSide(color: c.border, width: 0.5)),
+      iconSize: 26,
+      height: 52,
+      items: [
+        for (final t in tabs)
+          BottomNavigationBarItem(icon: _icon(t, active: false), activeIcon: _icon(t, active: true), label: t.label),
+      ],
+    );
+  }
+}
+
+/// A group of rows: iOS inset-grouped (rounded section on the grouped
+/// background, hairlines inset past the leading icon); Android a plain list
+/// under a Material section header.
+class AppListSection extends StatelessWidget {
+  final String? header;
+  final String? footer;
+  final List<Widget> children;
+  const AppListSection({super.key, this.header, this.footer, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      rows.add(children[i]);
+      if (i < children.length - 1) {
+        rows.add(Divider(height: 0.5, thickness: 0.5, indent: apple ? 56 : 72, color: c.border));
+      }
+    }
+    return Padding(
+      padding: EdgeInsets.fromLTRB(apple ? 16 : 0, 8, apple ? 16 : 0, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (header != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(apple ? 16 : 16, 8, 16, 6),
+              child: Text(
+                apple ? header!.toUpperCase() : header!,
+                style: apple
+                    ? TextStyle(fontSize: 13, color: c.textMuted, letterSpacing: -0.08)
+                    : TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.primary),
+              ),
+            ),
+          apple
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: ColoredBox(color: c.surface, child: Column(children: rows)),
+                )
+              : Column(children: rows),
+          if (footer != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              child: Text(footer!, style: TextStyle(fontSize: 13, color: c.textMuted)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A row in an [AppListSection]: 44 pt minimum, disclosure chevron on iOS
+/// when it navigates.
+class AppListTile extends StatelessWidget {
+  final Widget? leading;
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool navigates;
+  final bool selected;
+  const AppListTile({
+    super.key,
+    this.leading,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+    this.onLongPress,
+    this.navigates = true,
+    this.selected = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    return ListTile(
+      selected: selected,
+      selectedTileColor: c.surfaceAlt,
+      selectedColor: c.textPrimary,
+      minTileHeight: apple ? 44 : 56,
+      contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: apple ? 2 : 4),
+      horizontalTitleGap: apple ? 12 : 16,
+      leading: leading,
+      title: DefaultTextStyle.merge(style: TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0), child: title),
+      subtitle: subtitle == null
+          ? null
+          : DefaultTextStyle.merge(style: TextStyle(fontSize: apple ? 13 : 14, color: c.textMuted), child: subtitle!),
+      trailing: trailing ??
+          (navigates && apple ? Icon(CupertinoIcons.chevron_forward, size: 17, color: c.textMuted.withValues(alpha: .7)) : null),
+      onTap: onTap,
+      onLongPress: onLongPress,
+    );
+  }
+}
+
+/// Pushes a screen with the system's transition: on iOS the edge-swipe back
+/// stays live.
+Future<T?> pushScreen<T>(BuildContext context, WidgetBuilder builder, {bool root = false}) =>
+    Navigator.of(context, rootNavigator: root).push<T>(
+      isApple(context) ? CupertinoPageRoute<T>(builder: builder) : MaterialPageRoute<T>(builder: builder),
+    );
+
+
+/// Springs a tab icon when its tab becomes the current one.
+class _Bounce extends StatefulWidget {
+  final bool active;
+  final Widget child;
+  const _Bounce({required this.active, required this.child});
+  @override
+  State<_Bounce> createState() => _BounceState();
+}
+
+class _BounceState extends State<_Bounce> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), value: 1);
+
+  @override
+  void didUpdateWidget(_Bounce old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active && !MediaQuery.of(context).disableAnimations) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    child: widget.child,
+    builder: (context, child) {
+      // Up to 1.2× and back, overshooting slightly like a spring.
+      final t = Curves.elasticOut.transform(_c.value);
+      final scale = _c.value >= 1 ? 1.0 : 0.82 + 0.18 * t;
+      return Transform.scale(scale: scale, child: child);
+    },
+  );
+}
+
+/// Anything tappable that should feel physical: it sinks a little under the
+/// finger and springs back (Reduce Motion: no scaling).
+class Pressable extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  const Pressable({super.key, required this.child, this.onTap, this.onLongPress});
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool _down = false;
+  void _set(bool v) {
+    if (widget.onTap == null && widget.onLongPress == null) return;
+    if (_down != v) setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTapDown: (_) => _set(true),
+    onTapUp: (_) => _set(false),
+    onTapCancel: () => _set(false),
+    onTap: widget.onTap,
+    onLongPress: widget.onLongPress,
+    child: AnimatedScale(
+      scale: _down && !MediaQuery.of(context).disableAnimations ? 0.88 : 1,
+      duration: Duration(milliseconds: _down ? 90 : 220),
+      curve: _down ? Curves.easeOut : Curves.easeOutBack,
+      child: AnimatedOpacity(opacity: _down ? .75 : 1, duration: const Duration(milliseconds: 120), child: widget.child),
+    ),
+  );
+}

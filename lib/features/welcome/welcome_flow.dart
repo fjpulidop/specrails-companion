@@ -1,3 +1,4 @@
+import '../shell/companion_shell.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -7,7 +8,6 @@ import '../../core/theme_preference.dart';
 import '../../data/providers.dart';
 import '../../widgets/install_hint.dart';
 import '../../widgets/splash_mark.dart';
-import '../home/home_screen.dart';
 import '../pairing/pairing_screen.dart';
 
 /// Boot gate: shows the Specrails splash (the desktop app's exact loading animation)
@@ -49,7 +49,7 @@ class _SplashGateState extends ConsumerState<SplashGate> {
     if (!_ready) {
       screen = const _SplashScreen(key: ValueKey('splash'));
     } else if (conn != null || demo) {
-      screen = const HomeScreen(key: ValueKey('home'));
+      screen = const CompanionShell(key: ValueKey('home'));
     } else {
       screen = const WelcomeScreen(key: ValueKey('welcome'));
     }

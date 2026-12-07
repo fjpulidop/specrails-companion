@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 /// Role-based tokens shared with specrails.dev. Every widget resolves its
@@ -63,8 +64,16 @@ extension CompanionPalette on BuildContext {
       AppPalette(Theme.of(this).brightness == Brightness.light);
 }
 
-ThemeData buildAppTheme({Brightness brightness = Brightness.dark}) {
+/// Whether the app follows Apple's conventions here (iPhone, iPad, Mac —
+/// native or the web app on them); elsewhere it follows Material.
+bool isApple(BuildContext context) {
+  final p = Theme.of(context).platform;
+  return p == TargetPlatform.iOS || p == TargetPlatform.macOS;
+}
+
+ThemeData buildAppTheme({Brightness brightness = Brightness.dark, TargetPlatform? platform}) {
   final c = AppPalette(brightness == Brightness.light);
+  final apple = platform == TargetPlatform.iOS || platform == TargetPlatform.macOS;
   final scheme =
       ColorScheme.fromSeed(
         seedColor: c.primary,
@@ -90,6 +99,9 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.dark}) {
     useMaterial3: true,
     colorScheme: scheme,
     brightness: brightness,
+    platform: platform,
+    // iOS: no Material ink ripple; taps highlight like UIKit cells.
+    splashFactory: apple ? NoSplash.splashFactory : null,
   );
   return base.copyWith(
     scaffoldBackgroundColor: c.background,
@@ -107,7 +119,19 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.dark}) {
       foregroundColor: c.textPrimary,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      centerTitle: false,
+      scrolledUnderElevation: apple ? 0 : null,
+      // iOS centres the title in a 17 pt semibold bar.
+      centerTitle: apple,
+      titleTextStyle: apple
+          ? TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: c.textPrimary, letterSpacing: -0.4)
+          : null,
+    ),
+    cupertinoOverrideTheme: CupertinoThemeData(
+      brightness: brightness,
+      primaryColor: c.primary,
+      primaryContrastingColor: c.onPrimary,
+      barBackgroundColor: c.background.withValues(alpha: .86),
+      scaffoldBackgroundColor: c.background,
     ),
     textTheme: base.textTheme.apply(
       bodyColor: c.textPrimary,

@@ -12,6 +12,7 @@ import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'connection_manager_test.dart' show FakeTransport;
 import 'package:specrails_companion/features/missions/missions_screen.dart';
+import 'package:specrails_companion/widgets/adaptive.dart';
 import 'package:specrails_companion/features/missions/mission_protocol.dart';
 
 class _Repository extends MissionRepository {
@@ -221,8 +222,17 @@ void main() {
       expect(find.text('2 repositories · one shared backlog'), findsOneWidget);
       await tester.tap(find.text('Mission A'));
       await settle(tester);
+      // Phones open the chat as its own screen; the repositories live in the
+      // mission's details (tap the title), not above the conversation.
+      expect(find.text('Storefront'), findsNothing);
+      await tester.tap(find.descendant(of: find.byType(AppNavBar), matching: find.text('Mission A')));
+      await settle(tester);
       expect(find.text('Storefront'), findsOneWidget);
       expect(find.text('Checkout API'), findsWidgets);
+      await tester.tapAt(const Offset(195, 60));
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Storefront'), findsNothing, reason: 'the details sheet closed');
       await tester.enterText(
         find.byKey(const ValueKey('mission-composer')),
         'Implement #17',
@@ -288,6 +298,10 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Mission A'));
       await settle(tester);
+      // A queued message is the person's own bubble; a tap offers its actions.
+      final queued = find.byKey(const ValueKey('queued-q'));
+      await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
       await settle(tester);
       await tester.enterText(
@@ -310,10 +324,14 @@ void main() {
         find.textContaining('Already entered the provider'),
         findsOneWidget,
       );
+      await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Steer now'));
       await settle(tester);
       expect(repository.steered, 'q');
-      await tester.tap(find.byTooltip('Remove queued message'));
+      await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove queued message'));
       await settle(tester);
       expect(repository.removed, 'q');
       expect(tester.takeException(), isNull);
@@ -417,7 +435,9 @@ void main() {
       ];
       await tester.tap(find.text('Mission A'));
       await settle(tester);
-      expect(find.text('npm run dev -- --host'), findsOneWidget);
+      // The running app is a slim live bar and a system line, not a card in the chat.
+      expect(find.byKey(const ValueKey('mission-activity')), findsOneWidget);
+      expect(find.byKey(const ValueKey('process-line-vite')), findsOneWidget);
       expect(find.byTooltip('Open app'), findsNothing);
 
       // Another mission's process event does not refresh this one.
@@ -448,6 +468,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await settle(tester);
       expect(repository.processCalls, greaterThan(calls));
+      expect(find.textContaining('192.168.1.20:5173'), findsOneWidget, reason: 'the bar names the address');
+      await tester.tap(find.byKey(const ValueKey('mission-activity')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('npm run dev -- --host'), findsOneWidget);
       expect(find.byTooltip('Open app'), findsOneWidget);
       expect(find.text('192.168.1.20:5173'), findsOneWidget);
       // Its own tap target, not merged into the tile that opens the logs.
@@ -553,16 +578,17 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Checkout across web and API'));
     await settle(tester);
-    expect(find.textContaining('Demo · observation only'), findsOneWidget);
+    expect(find.textContaining('Demo · observation only'), findsWidgets);
     final composer = tester.widget<TextField>(
       find.byKey(const ValueKey('mission-composer')),
     );
     expect(composer.enabled, isFalse);
     expect(find.text('read'), findsNothing);
     final list = find.byKey(const ValueKey('mission-conversation'));
-    await tester.pumpAndSettle();
+    // The running app's live dot keeps breathing: pump time, never settle.
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.drag(list, const Offset(0, 2000));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.byTooltip('Message read'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Checkout API').last,

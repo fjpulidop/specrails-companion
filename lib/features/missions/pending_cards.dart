@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../widgets/adaptive.dart';
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../deliveries/decision_flow.dart';
@@ -111,7 +112,11 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
     // With the `intent` section, an open Intent's own moves (pause, hand off,
     // discard…) come in the same answer: each shows once.
     final seen = <String>{};
-    final offers = [for (final o in env.offers.where(runnable)) if (seen.add('${o.tool}:${o.args['action']}')) o];
+    // Reply options already sit under the agent's message as quick replies.
+    final offers = [
+      for (final o in env.offers.where(runnable))
+        if (!o.id.startsWith('option.') && seen.add('${o.tool}:${o.args['action']}')) o,
+    ];
     setState(() {
       _offers = offers;
       _cards = [
@@ -153,55 +158,56 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
   Widget build(BuildContext context) {
     if (_cards.isEmpty && _offers.isEmpty) return const SizedBox.shrink();
     final c = context.colors;
-    return Container(
-      key: const ValueKey('pending-cards'),
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: c.warning.withValues(alpha: .08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.warning.withValues(alpha: .35)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final card in _cards) ...[
-            AppText(cardKindTitle(card.kind), style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                for (final (i, decision) in card.decisions.indexed)
-                  if (i == 0)
-                    FilledButton(
-                      key: ValueKey('card-${card.id}-$decision'),
-                      onPressed: !widget.enabled || _busy != null ? null : () => _decide(card, decision),
-                      child: AppText(cardDecisionLabel(card.kind, decision)),
-                    )
-                  else
-                    OutlinedButton(
-                      key: ValueKey('card-${card.id}-$decision'),
-                      onPressed: !widget.enabled || _busy != null ? null : () => _decide(card, decision),
-                      child: AppText(cardDecisionLabel(card.kind, decision)),
-                    ),
-              ],
+    Widget chip(Key key, String label, VoidCallback? onTap, {bool primary = false, bool danger = false}) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          key: key,
+          constraints: const BoxConstraints(minHeight: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: primary ? c.primary : c.surfaceAlt,
+            borderRadius: BorderRadius.circular(17),
+            border: primary ? null : Border.all(color: c.border, width: 0.5),
+          ),
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: onTap == null ? c.textMuted : primary ? c.onPrimary : danger ? c.danger : c.textPrimary,
+              ),
             ),
-            const SizedBox(height: 8),
-          ],
-          if (_offers.isNotEmpty)
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                for (final offer in _offers)
-                  OutlinedButton(
-                    key: ValueKey('mission-offer-${offer.id}'),
-                    style: offer.weighty ? OutlinedButton.styleFrom(foregroundColor: c.danger) : null,
-                    onPressed: !widget.enabled || _busy != null ? null : () => _runOffer(offer),
-                    child: Text(offer.label),
-                  ),
-              ],
+          ),
+        ),
+      ),
+    );
+    final enabled = widget.enabled && _busy == null;
+    // One slim, scrollable row of the mission's next steps above the composer.
+    return SizedBox(
+      key: const ValueKey('pending-cards'),
+      height: 46,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+        children: [
+          for (final card in _cards)
+            for (final (i, decision) in card.decisions.indexed)
+              chip(
+                ValueKey('card-${card.id}-$decision'),
+                context.tr(cardDecisionLabel(card.kind, decision)),
+                enabled ? () => _decide(card, decision) : null,
+                primary: i == 0,
+              ),
+          for (final offer in _offers)
+            chip(
+              ValueKey('mission-offer-${offer.id}'),
+              offer.label,
+              enabled ? () => _runOffer(offer) : null,
+              danger: offer.weighty,
             ),
         ],
       ),

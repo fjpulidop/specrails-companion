@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import '../../data/mission_providers.dart';
 import '../missions/all_missions_screen.dart';
 import '../../core/localization.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
@@ -117,7 +119,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       },
     };
     return CallbackShortcuts(bindings: keys, child: Focus(autofocus: true, child: Scaffold(
-      appBar: AppBar(
+      appBar: AppNavBar(
         title: shown == 0 && !demo && (ref.watch(pairedDesktopsProvider).value?.length ?? 0) > 1
             // Several Desktops paired: the title switches between them.
             ? InkWell(
@@ -126,7 +128,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onTap: () => _switchDesktop(context),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Flexible(child: Text(desktop?.hubName ?? 'Specrails Desktop', overflow: TextOverflow.ellipsis)),
-                  const Icon(Icons.arrow_drop_down),
+                  Icon(isApple(context) ? CupertinoIcons.chevron_down : Icons.arrow_drop_down, size: isApple(context) ? 14 : 24),
                 ]),
               )
             : Text(
@@ -141,11 +143,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const ThemeToggle(),
           IconButton(
             tooltip: context.tr('Settings'),
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
+            icon: Icon(isApple(context) ? CupertinoIcons.gear : Icons.settings_outlined),
+            onPressed: () => pushScreen(context, (_) => const SettingsScreen()),
           ),
         ],
       ),
@@ -168,18 +167,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       bottomNavigationBar: tablet
           ? null
-          : NavigationBar(
-              selectedIndex: shown,
-              onDestinationSelected: select,
-              destinations: [
-                NavigationDestination(icon: const Icon(Icons.folder_open), label: context.tr('Projects')),
-                NavigationDestination(
-                  icon: badge(const Icon(Icons.inbox_outlined)),
-                  selectedIcon: badge(const Icon(Icons.inbox)),
-                  label: context.tr('Inbox'),
-                ),
-                if (missions) NavigationDestination(icon: const Icon(Icons.forum_outlined), label: context.tr('Missions')),
-              ],
+          : AppTabBar(
+              index: shown,
+              onSelect: select,
+              tabs: isApple(context)
+                  ? [
+                      AppTab(icon: CupertinoIcons.folder, activeIcon: CupertinoIcons.folder_fill, label: context.tr('Projects')),
+                      AppTab(icon: CupertinoIcons.tray, activeIcon: CupertinoIcons.tray_fill, label: context.tr('Inbox'), badge: count),
+                      if (missions) AppTab(icon: CupertinoIcons.chat_bubble_2, activeIcon: CupertinoIcons.chat_bubble_2_fill, label: context.tr('Missions')),
+                    ]
+                  : [
+                      AppTab(icon: Icons.folder_open, label: context.tr('Projects')),
+                      AppTab(icon: Icons.inbox_outlined, activeIcon: Icons.inbox, label: context.tr('Inbox'), badge: count),
+                      if (missions) AppTab(icon: Icons.forum_outlined, label: context.tr('Missions')),
+                    ],
             ),
     )));
   }
@@ -249,10 +250,14 @@ class _ProjectsBody extends ConsumerWidget {
                   onRefresh: () async => ref.invalidate(projectsProvider),
                   emptyIcon: Icons.folder_open,
                   emptyMessage: 'No projects on this desktop yet',
-                  builder: (items) => ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: items.length,
-                    itemBuilder: (_, i) => _ProjectCard(project: items[i]),
+                  builder: (items) => ListView(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    children: [
+                      AppListSection(
+                        header: context.tr('Projects'),
+                        children: [for (final p in items) _ProjectCard(project: p)],
+                      ),
+                    ],
                   ),
                 ),
         ),
@@ -268,86 +273,35 @@ class _ProjectCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final queue = ref.watch(queueProvider(project.id));
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () {
-          ref.read(activeProjectProvider.notifier).set(project.id);
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ProjectShell(
-                projectId: project.id,
-                projectName: project.name,
-              ),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
+    final muted = TextStyle(color: context.colors.textMuted);
+    return AppListTile(
+      leading: Icon(isApple(context) ? CupertinoIcons.folder : Icons.folder_outlined, color: context.colors.textMuted),
+      title: Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: queue.when(
+        loading: () => Text('…', style: muted),
+        error: (_, _) => Text(context.tr('offline'), style: TextStyle(color: context.colors.danger)),
+        data: (q) {
+          final running = q.jobs.where((j) => j.status == 'running').length;
+          final queued = q.jobs.where((j) => j.status == 'queued').length;
+          return Row(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      project.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    queue.when(
-                      loading: () => Text(
-                        '…',
-                        style: TextStyle(
-                          color: context.colors.textMuted,
-                          fontSize: 12,
-                        ),
-                      ),
-                      error: (_, _) => Text(
-                        'offline',
-                        style: TextStyle(
-                          color: context.colors.danger,
-                          fontSize: 12,
-                        ),
-                      ),
-                      data: (q) {
-                        final running = q.jobs
-                            .where((j) => j.status == 'running')
-                            .length;
-                        final queued = q.jobs
-                            .where((j) => j.status == 'queued')
-                            .length;
-                        return Row(
-                          children: [
-                            _Dot(
-                              running > 0
-                                  ? context.colors.info
-                                  : context.colors.textMuted,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '${context.trf('{running} running · {queued} queued', {'running': running, 'queued': queued})}${q.paused ? ' · ${context.tr('paused')}' : ''}',
-                              style: TextStyle(
-                                color: context.colors.textMuted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
+              _Dot(running > 0 ? context.colors.info : context.colors.textMuted),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  '${context.trf('{running} running · {queued} queued', {'running': running, 'queued': queued})}${q.paused ? ' · ${context.tr('paused')}' : ''}',
+                  style: muted,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Icon(Icons.chevron_right, color: context.colors.textMuted),
             ],
-          ),
-        ),
+          );
+        },
       ),
+      onTap: () {
+        ref.read(activeProjectProvider.notifier).set(project.id);
+        pushScreen(context, (_) => ProjectShell(projectId: project.id, projectName: project.name));
+      },
     );
   }
 }

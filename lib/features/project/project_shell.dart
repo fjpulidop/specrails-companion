@@ -1,14 +1,16 @@
 import '../../core/localization.dart';
-import 'dart:async';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../widgets/adaptive.dart';
+import '../../core/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/breakpoints.dart';
-import '../../data/connection_manager.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
-import '../../core/theme_preference.dart';
 import '../analytics/analytics_tab.dart';
 import 'right_panel_drawer.dart';
+import 'project_live.dart';
 import 'tablet_project_shell.dart';
 import '../missions/missions_screen.dart';
 
@@ -24,11 +26,17 @@ class ProjectShell extends ConsumerStatefulWidget {
 
   /// Opens on this mission (from the cross-project Missions list).
   final String? initialMissionId;
+
+  /// Hosted by the app shell: its menu button, and where a chosen mission opens.
+  final Widget? leading;
+  final ValueChanged<String>? onOpenMission;
   const ProjectShell({
     super.key,
     required this.projectId,
     required this.projectName,
     this.initialMissionId,
+    this.leading,
+    this.onOpenMission,
   });
 
   @override
@@ -42,100 +50,14 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
   /// Keeps the main missions pane's state when the split opens or closes.
   final _mainMissions = GlobalKey();
 
-  StreamSubscription? _sub;
-  double _navigationDrag = 0;
-  StreamSubscription? _linkSub;
 
   @override
   void initState() {
     super.initState();
+    // Missions is the primary workspace; legacy tab indices stay stable.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      ref
-          .read(projectTabProvider.notifier)
-          .set(
-            3,
-          ); // Missions is the primary workspace; legacy tab indices stay stable
-      _wireLiveUpdates();
+      if (mounted) ref.read(projectTabProvider.notifier).set(3);
     });
-  }
-
-  @override
-  void didUpdateWidget(ProjectShell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.projectId != widget.projectId) {
-      _sub?.cancel();
-      _linkSub?.cancel();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ref.read(projectTabProvider.notifier).set(3);
-        _wireLiveUpdates();
-      });
-    }
-  }
-
-  void _wireLiveUpdates() {
-    final mgr = ref.read(connectionManagerProvider);
-    if (mgr == null) return;
-    mgr.subscribe(
-      {widget.projectId},
-      {
-        'queue',
-        'tickets',
-        'rails',
-        'phase',
-        'spending',
-        'activity',
-        'alerts',
-        'chat',
-        'missions',
-      },
-    );
-    // Re-fetch this project's snapshot on the (re)connect edge — the data
-    // fetched at mount can fail before the gateway is reachable after a restart,
-    // and the WS only delivers DELTAS, not a fresh snapshot.
-    LinkState lastLink = mgr.currentLink;
-    _linkSub = mgr.linkState.listen((s) {
-      if (s == LinkState.online && lastLink != LinkState.online) {
-        ref.invalidate(ticketsProvider(widget.projectId));
-        ref.invalidate(railsProvider(widget.projectId));
-        ref.invalidate(queueProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
-      }
-      lastLink = s;
-    });
-    _sub = mgr.messages.listen((m) {
-      final pid = m['projectId'];
-      final type = (m['type'] ?? '').toString();
-      // FROZEN: hub.* WS types — desktop gateway v1 wire contract
-      if (pid != null && pid != widget.projectId && !type.startsWith('hub.')) {
-        return;
-      }
-      if (type == 'queue') {
-        ref.invalidate(queueProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
-      } else if (type.startsWith('ticket_')) {
-        ref.invalidate(ticketsProvider(widget.projectId));
-      } else if (type.startsWith('rail.')) {
-        ref.invalidate(railsProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
-        // Finished/failed notifications: jobOutcomeAnnouncerProvider (every project).
-      } else if (type.startsWith('loop.run_')) {
-        // rails-as-loops: a rail running a Loop reports via loop.run_* (no jobId,
-        // mapped onto the 'rails' topic). Refresh rails/jobs the same as rail.*.
-        ref.invalidate(railsProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
-      } else if (type == 'spending.invalidated') {
-        ref.invalidate(spendingProvider); // whole family (all engine filters)
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _sub?.cancel();
-    _linkSub?.cancel();
-    super.dispose();
   }
 
   @override
@@ -161,6 +83,7 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
               projectId: widget.projectId,
               projectName: widget.projectName,
               initialMissionId: widget.initialMissionId,
+              onOpenMission: widget.onOpenMission,
               onOpenBeside: roomForTwo ? (id) => setState(() => _beside = id) : null,
             );
             final beside = _beside;
@@ -189,16 +112,56 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         AnalyticsTab(projectId: widget.projectId),
       ],
     );
-    return Scaffold(
-      appBar: AppBar(
+    return ProjectLive(projectId: widget.projectId, child: Scaffold(
+      appBar: AppNavBar(
         title: Text(widget.projectName),
+        previousTitle: context.tr('Projects'),
+        leading: widget.leading,
+        // Phones: the project's three views as one segmented control under the
+        // title (a single navigation, no second tab bar).
+        bottom: tablet
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(44),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: isApple(context)
+                        ? CupertinoSlidingSegmentedControl<int>(
+                            key: const ValueKey('project-sections'),
+                            groupValue: selected,
+                            onValueChanged: (v) {
+                              if (v == null) return;
+                              HapticFeedback.selectionClick();
+                              navigate(v);
+                            },
+                            children: {
+                              0: AppText('Missions', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                              1: AppText('Board', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                              2: AppText('Analytics', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                            },
+                          )
+                        : SegmentedButton<int>(
+                            key: const ValueKey('project-sections'),
+                            showSelectedIcon: false,
+                            segments: [
+                              ButtonSegment(value: 0, label: AppText('Missions')),
+                              ButtonSegment(value: 1, label: AppText('Board')),
+                              ButtonSegment(value: 2, label: AppText('Analytics')),
+                            ],
+                            selected: {selected},
+                            onSelectionChanged: (v) => navigate(v.first),
+                          ),
+                  ),
+                ),
+              ),
         actions: [
           const LinkPill(),
-          const ThemeToggle(),
           Builder(
             builder: (ctx) => IconButton(
               tooltip: context.tr('Project options'),
-              icon: const Icon(Icons.menu_open),
+              icon: Icon(isApple(context) ? CupertinoIcons.ellipsis_circle : Icons.menu_open),
               onPressed: () => Scaffold.of(ctx).openEndDrawer(),
             ),
           ),
@@ -235,40 +198,6 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
           Expanded(key: const ValueKey('workspace'), child: workspace),
         ],
       ),
-      bottomNavigationBar: tablet
-          ? null
-          : GestureDetector(
-              onHorizontalDragStart: (_) => _navigationDrag = 0,
-              onHorizontalDragUpdate: (d) =>
-                  _navigationDrag += d.primaryDelta ?? 0,
-              onHorizontalDragEnd: (_) {
-                if (_navigationDrag.abs() > 45) {
-                  navigate(
-                    (selected + (_navigationDrag < 0 ? 1 : -1)).clamp(0, 2),
-                  );
-                }
-              },
-              child: NavigationBar(
-                selectedIndex: selected,
-                onDestinationSelected: navigate,
-                destinations: [
-                  NavigationDestination(
-                    icon: Icon(Icons.chat_bubble_outline),
-                    selectedIcon: Icon(Icons.chat_bubble),
-                    label: context.tr('Missions'),
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.view_kanban_outlined),
-                    selectedIcon: Icon(Icons.view_kanban),
-                    label: context.tr('Board'),
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.insights_outlined),
-                    label: context.tr('Analytics'),
-                  ),
-                ],
-              ),
-            ),
-    );
+    ));
   }
 }

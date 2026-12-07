@@ -13,7 +13,9 @@ import 'mission_protocol.dart';
 import '../../core/localization.dart';
 import 'dart:async';
 import 'dart:math';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/adaptive.dart';
 import 'mission_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -39,6 +41,17 @@ class MissionsScreen extends ConsumerStatefulWidget {
 
   /// Offered as "Open beside" where the screen is wide enough for two missions.
   final ValueChanged<String>? onOpenBeside;
+
+  /// The conversation as its own full screen (phones): it owns the navigation
+  /// bar, like a chat in any messaging app.
+  final bool asPage;
+
+  /// Where the app shell shows a chosen mission (instead of pushing a screen).
+  final ValueChanged<String>? onOpenMission;
+
+  /// The navigation bar's leading control when the chat is the shell's main
+  /// view (the menu button).
+  final Widget? leading;
   const MissionsScreen({
     super.key,
     required this.projectId,
@@ -47,6 +60,9 @@ class MissionsScreen extends ConsumerStatefulWidget {
     this.detailOnly = false,
     this.onClose,
     this.onOpenBeside,
+    this.asPage = false,
+    this.onOpenMission,
+    this.leading,
   });
   @override
   ConsumerState<MissionsScreen> createState() => _MissionsScreenState();
@@ -81,6 +97,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   /// (`<messageId>:<kind>:<index>`): their buttons show on the card itself.
   Map<String, PendingCard> _pending = const {};
   String? _deciding;
+
+  /// Messages already on screen: only ones arriving after the mission opened
+  /// slide in, so opening a long mission does not replay its history.
+  final _appeared = <String>{};
+  bool _seededAppear = false;
 
   /// Live reply text received as `agent_stream` deltas since the last snapshot
   /// (shown after the snapshot's own `streamingText`), and the deltas received
@@ -216,7 +237,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         final initial = widget.initialMissionId;
         if (initial != null && !_openedInitial) {
           _openedInitial = true;
-          _select(initial);
+          if (_pushesChats) {
+            await _refresh(epoch: epoch);
+            if (mounted) unawaited(_open(initial));
+          } else {
+            _select(initial);
+          }
         } else {
           await _refresh(epoch: epoch);
         }
@@ -263,6 +289,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       }
       setState(() {
         _missions = missions;
+        if (!_seededAppear && snapshot != null) {
+          _appeared.addAll([for (final m in snapshot.messages) m.id, 'live']);
+          _seededAppear = true;
+        }
         _snapshot = snapshot;
         _processes = processes;
         _error = processError;
@@ -338,6 +368,27 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     await _refresh();
   }
 
+  /// Phones open a mission as its own screen (one navigation bar, the whole
+  /// height for the chat); wide screens keep the list beside it.
+  bool get _pushesChats => !widget.detailOnly && MediaQuery.sizeOf(context).width < 900;
+
+  Future<void> _open(String id) async {
+    if (widget.onOpenMission case final open?) return open(id);
+    if (!_pushesChats) return _select(id);
+    await pushScreen(
+      context,
+      (_) => MissionsScreen(
+        projectId: widget.projectId,
+        projectName: widget.projectName,
+        initialMissionId: id,
+        detailOnly: true,
+        asPage: true,
+      ),
+      root: true,
+    );
+    if (mounted) await _refresh();
+  }
+
   void _select(String? id) {
     if (id == null && _selected != null) _forwardMission = _selected;
     if (id != null) _forwardMission = null;
@@ -345,6 +396,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     if (_selected != null) _drafts[_selected!] = _draft.text;
     _draft.text = id == null ? '' : (_drafts[id] ?? '');
     _snapshotVersion++;
+    _appeared.clear();
+    _seededAppear = false;
     setState(() {
       _selected = id;
       _snapshot = null;
@@ -529,7 +582,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         tier: choice.tier,
         effort: choice.effort,
       );
-      if (mounted && widget.projectId == projectId) _select(id);
+      if (mounted && widget.projectId == projectId) unawaited(_open(id));
     });
   }
 
@@ -582,8 +635,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         _load();
       }
     });
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    return Column(
+    if (_loading) return _page(const Center(child: CircularProgressIndicator.adaptive()));
+    return _page(Column(
       children: [
         if (_error != null) _notice(_error!, error: true, action: _load),
         if (!_online)
@@ -626,7 +679,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             child: CallbackShortcuts(
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.escape): () {
-                  if (widget.detailOnly) {
+                  if (widget.asPage) {
+                    Navigator.maybePop(context);
+                  } else if (widget.detailOnly) {
                     widget.onClose?.call();
                   } else if (_selected != null) {
                     _select(null);
@@ -664,122 +719,151 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             ),
           ),
       ],
+    ));
+  }
+
+  /// The chat's own screen: one navigation bar carrying the mission, its live
+  /// status and its actions; tapping the title opens the mission's details.
+  Widget _page(Widget body) {
+    if (!widget.asPage) return body;
+    final snapshot = _snapshot;
+    final apple = isApple(context);
+    final status = snapshot == null
+        ? null
+        : snapshot.running
+        ? (_tool == null ? context.tr('Working…') : context.trf('Using {tool}…', {'tool': _tool}))
+        : '${snapshot.mission.provider} · ${snapshot.mission.model ?? context.tr('Default model')}';
+    return Scaffold(
+      appBar: AppNavBar(
+        title: Text(snapshot?.mission.title ?? context.tr('Mission')),
+        subtitle: status,
+        subtitleColor: snapshot?.running == true ? context.colors.info : null,
+        previousTitle: widget.projectName,
+        leading: widget.leading,
+        onTitleTap: snapshot == null ? null : _showInfo,
+        actions: [
+          if (_canOrganize && _selected != null)
+            IconButton(
+              key: const ValueKey('mission-actions'),
+              tooltip: context.tr('Mission actions'),
+              onPressed: () => _organize(_selected!, snapshot?.mission.title ?? ''),
+              icon: Icon(apple ? CupertinoIcons.ellipsis_circle : Icons.more_vert),
+            ),
+        ],
+      ),
+      body: body,
     );
   }
 
-  Widget _notice(String text, {bool error = false, VoidCallback? action}) =>
-      Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        color: (error ? context.colors.danger : context.colors.info).withValues(
-          alpha: .1,
-        ),
-        child: Row(
-          children: [
-            Expanded(child: AppText(text, style: const TextStyle(fontSize: 12))),
-            if (action != null)
-              IconButton(
-                onPressed: action,
-                tooltip: context.tr('Retry'),
-                icon: const Icon(Icons.refresh),
-              ),
-          ],
-        ),
-      );
-  Widget _list() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_forwardMission != null &&
-                _missions.any((m) => m.id == _forwardMission))
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  tooltip: context.tr('Forward'),
-                  onPressed: () => _select(_forwardMission),
-                  icon: const Icon(Icons.arrow_forward),
-                ),
-              ),
-            AppText(
-              'MISSIONS',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: context.colors.primary,
-                letterSpacing: 1.8,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const AppText(
-              'What shall we work on?',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _repositories.isEmpty
-                  ? context.tr('Talk to your missions. Desktop handles the work.')
-                  : context.trf('{n} repositories · one shared backlog', {'n': _repositories.length}),
-              style: TextStyle(color: context.colors.textMuted),
-            ),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: _canControl ? _newMission : null,
-              icon: const Icon(Icons.add),
-              label: const AppText('New mission'),
-            ),
-          ],
-        ),
-      ),
-      Expanded(
-        child: RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
+  /// A one-line status strip (demo, offline, an error): it never pushes the
+  /// chat down by more than a line; a tap shows the whole text.
+  Widget _notice(String text, {bool error = false, VoidCallback? action}) {
+    final c = context.colors;
+    final tone = error ? c.danger : c.info;
+    final full = context.tr(text);
+    return Material(
+      color: tone.withValues(alpha: .1),
+      child: InkWell(
+        onTap: () => ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(full))),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 6, action == null ? 16 : 4, 6),
+          child: Row(
             children: [
-              if (_missions.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: AppText(
-                    'Start a mission to discuss a spec, plan changes or follow an implementation.',
-                  ),
+              Icon(error ? (isApple(context) ? CupertinoIcons.exclamationmark_circle : Icons.error_outline) : (isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline), size: 15, color: tone),
+              const SizedBox(width: 8),
+              Expanded(child: Text(full, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textPrimary))),
+              if (action != null)
+                IconButton(
+                  onPressed: action,
+                  tooltip: context.tr('Retry'),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(isApple(context) ? CupertinoIcons.refresh : Icons.refresh, size: 18),
                 ),
-              ..._missions.map(
-                // Right-click (mouse, iPad trackpad) opens the same actions as a long-press.
-                (mission) => GestureDetector(
-                  onSecondaryTap: _canOrganize ? () => _organize(mission.id, mission.title) : null,
-                  child: ListTile(
-                  selected: mission.id == _selected,
-                  leading: Icon(
-                    mission.running
-                        ? Icons.motion_photos_on
-                        : Icons.chat_bubble_outline,
-                    // Live work reads in the running colour (graphite's white primary is not a state).
-                    color: mission.running
-                        ? context.colors.info
-                        : context.colors.textMuted,
-                  ),
-                  title: Text(
-                    mission.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    '${mission.provider} · ${context.tr(mission.running ? 'Working' : 'Conversation')}',
-                  ),
-                  trailing: const Icon(Icons.chevron_right, size: 18),
-                  onTap: () => _select(mission.id),
-                  onLongPress: _canOrganize ? () => _organize(mission.id, mission.title) : null,
-                ),
-                ),
-              ),
             ],
           ),
         ),
       ),
-    ],
-  );
+    );
+  }
+
+  Widget _list() {
+    final apple = isApple(context);
+    final c = context.colors;
+    return RefreshIndicator.adaptive(
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          if (_forwardMission != null && _missions.any((m) => m.id == _forwardMission))
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                tooltip: context.tr('Forward'),
+                onPressed: () => _open(_forwardMission!),
+                icon: Icon(apple ? CupertinoIcons.chevron_forward : Icons.arrow_forward),
+              ),
+            ),
+          AppListSection(
+            footer: _repositories.isEmpty
+                ? context.tr('Talk to your missions. Desktop handles the work.')
+                : context.trf('{n} repositories · one shared backlog', {'n': _repositories.length}),
+            children: [
+              AppListTile(
+                key: const ValueKey('new-mission'),
+                navigates: false,
+                leading: Icon(apple ? CupertinoIcons.square_pencil : Icons.edit_square, color: _canControl ? c.primary : c.textMuted),
+                title: AppText('New mission', style: TextStyle(color: _canControl ? c.primary : c.textMuted, fontWeight: FontWeight.w600)),
+                onTap: _canControl ? _newMission : null,
+              ),
+            ],
+          ),
+          if (_missions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(32, 24, 32, 0),
+              child: AppText(
+                'Start a mission to discuss a spec, plan changes or follow an implementation.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.textMuted),
+              ),
+            )
+          else
+            AppListSection(
+              header: context.tr('Missions'),
+              children: [
+                for (final mission in _missions)
+                  // Right-click (mouse, iPad trackpad) opens the same actions as a long-press.
+                  GestureDetector(
+                    onSecondaryTap: _canOrganize ? () => _organize(mission.id, mission.title) : null,
+                    child: AppListTile(
+                      selected: mission.id == _selected,
+                      leading: Icon(
+                        apple ? (mission.running ? CupertinoIcons.chat_bubble_fill : CupertinoIcons.chat_bubble) : (mission.running ? Icons.chat_bubble : Icons.chat_bubble_outline),
+                        color: mission.running ? c.info : c.textMuted,
+                      ),
+                      title: Text(mission.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(
+                        '${mission.provider} · ${context.tr(mission.running ? 'Working' : 'Conversation')}',
+                        style: TextStyle(color: mission.running ? c.info : c.textMuted),
+                      ),
+                      onTap: () => _open(mission.id),
+                      onLongPress: _canOrganize
+                          ? () {
+                              HapticFeedback.mediumImpact();
+                              _organize(mission.id, mission.title);
+                            }
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _detail() {
     if (_selected == null) {
       return const Center(
@@ -793,8 +877,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     if (snapshot == null) {
       return const Center(child: CircularProgressIndicator());
     }
+    final running = _processes.where((p) => p.status == 'running').toList();
     return Column(
       children: [
+        if (!widget.asPage)
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 6, 12, 8),
           child: Row(
@@ -831,22 +917,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   ],
                 ),
               ),
-              if (snapshot.running)
-                IconButton(
-                  onPressed: _canControl
-                      ? () => _act(
-                          (repository) =>
-                              repository.abort(widget.projectId, _selected!),
-                        )
-                      : null,
-                  tooltip: context.tr(
-                    'Stop mission and cancel queued messages',
-                  ),
-                  icon: Icon(
-                    Icons.stop_circle_outlined,
-                    color: context.colors.danger,
-                  ),
-                ),
+              IconButton(
+                tooltip: context.tr('Mission details'),
+                onPressed: _showInfo,
+                icon: Icon(isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline),
+              ),
               if (_canOrganize)
                 IconButton(
                   key: const ValueKey('mission-actions'),
@@ -857,33 +932,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             ],
           ),
         ),
-        if (_repositories.isNotEmpty)
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: _repositories
-                  .map(
-                    (repository) => Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Chip(
-                        label: Text(
-                          repository.name,
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        avatar: Icon(
-                          repository.kind == 'git'
-                              ? Icons.account_tree_outlined
-                              : Icons.folder_outlined,
-                          size: 14,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
+        // Apps the mission started: a slim live bar (like a call in progress)
+        // instead of cards in the chat; it opens them in a sheet.
+        if (running.isNotEmpty) _ActivityBar(processes: running, onTap: _showProcesses),
         Expanded(
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
@@ -922,143 +973,25 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       style: TextStyle(color: context.colors.textMuted),
                     ),
                   ),
+                // Messages waiting for the agent: the person's own bubbles,
+                // dimmed with a clock until delivered; a tap offers edit,
+                // steer now or remove.
                 ...snapshot.pending.map(
-                  (message) => Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          AppText(
-                            message.mode == 'steer'
-                                ? 'Pending steering'
-                                : 'Queued for the next turn',
-                            style: TextStyle(
-                              color: context.colors.warning,
-                              fontSize: 11,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(message.text),
-                          if (message.truncated)
-                            AppText(
-                              'Long message preview · edit the complete text on Desktop.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: context.colors.textMuted,
-                              ),
-                            ),
-                          Wrap(
-                            alignment: WrapAlignment.end,
-                            children: [
-                              TextButton(
-                                onPressed: _canControl && !message.truncated
-                                    ? () => _edit(message)
-                                    : null,
-                                child: const AppText('Edit'),
-                              ),
-                              TextButton(
-                                onPressed: _canControl
-                                    ? () => _act(
-                                        (repository) => repository.steer(
-                                          widget.projectId,
-                                          _selected!,
-                                          message.id,
-                                        ),
-                                      )
-                                    : null,
-                                child: const AppText('Steer now'),
-                              ),
-                              IconButton(
-                                onPressed: _canControl
-                                    ? () => _act(
-                                        (repository) => repository.remove(
-                                          widget.projectId,
-                                          _selected!,
-                                          message.id,
-                                        ),
-                                      )
-                                    : null,
-                                tooltip: context.tr('Remove queued message'),
-                                icon: const Icon(Icons.close),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
+                  (message) => _QueuedBubble(
+                    key: ValueKey('queued-${message.id}'),
+                    text: message.text,
+                    label: context.tr(message.mode == 'steer' ? 'Pending steering' : 'Queued for the next turn'),
+                    onTap: _canControl ? () => _queuedActions(message) : null,
                   ),
                 ),
-                if (_processes.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.only(top: 16, bottom: 8),
-                    child: Text(
-                      context.tr('Apps & process history').toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: context.colors.textMuted,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
+                // The chat says it too, as a system line, where the work is happening.
+                for (final process in running)
+                  _SystemLine(
+                    key: ValueKey('process-line-${process.id}'),
+                    icon: isApple(context) ? CupertinoIcons.play_circle : Icons.play_circle_outline,
+                    text: '${process.command} · ${process.repositoryName ?? context.tr('Project')}',
+                    onTap: _showProcesses,
                   ),
-                ..._processes.map(
-                  (process) => Card(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ListTile(
-                          leading: Icon(
-                            Icons.terminal,
-                            color: process.status == 'running'
-                                ? context.colors.primary
-                                : context.colors.textMuted,
-                          ),
-                          title: Text(
-                            process.command,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            '${process.repositoryName ?? 'Project'} · ${process.status}${process.error == null ? '' : '\n${process.error}'}',
-                          ),
-                          onTap: () => showModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            builder: (_) => _ProcessLogs(
-                              repository: _repo!,
-                              pid: widget.projectId,
-                              cid: _selected!,
-                              process: process,
-                            ),
-                          ),
-                          trailing: process.canStop
-                              ? IconButton(
-                                  onPressed: _canControl
-                                      ? () => _act(
-                                          (repository) =>
-                                              repository.stopProcess(
-                                                widget.projectId,
-                                                _selected!,
-                                                process,
-                                              ),
-                                        )
-                                      : null,
-                                  tooltip: context.tr('Stop this process'),
-                                  icon: const Icon(Icons.stop_circle_outlined),
-                                )
-                              : const Icon(Icons.chevron_right),
-                        ),
-                        // Outside the tile so it is its own tap target and
-                        // accessibility node, not merged into "view logs".
-                        if (process.appUrl case final url?)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(68, 0, 16, 8),
-                            child: _AppLink(url: url),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
@@ -1072,114 +1005,329 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             enabled: _canControl,
             onDecided: _refresh,
           ),
-        SafeArea(
-          top: false,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: context.colors.surfaceAlt)),
-            ),
-            child: Column(
-              children: [
-                if (snapshot.running)
-                  Row(
-                    children: [
-                      AppText(
-                        'Follow-up',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.colors.textMuted,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: DropdownButton<String>(
-                          isExpanded: true,
-                          value: _mode,
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'queue',
-                              child: AppText('Queue next turn'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'steer',
-                              child: AppText('Steer current work'),
-                            ),
-                          ],
-                          onChanged: _canControl
-                              ? (value) => setState(() => _mode = value!)
-                              : null,
-                        ),
-                      ),
-                    ],
+        _composer(snapshot),
+      ],
+    );
+  }
+
+  /// The message bar, as in any messaging app: attach on the left, a rounded
+  /// field, and one round button that sends — or, while the agent works and
+  /// nothing is typed, stops it.
+  Widget _composer(MissionSnapshot snapshot) {
+    final c = context.colors;
+    final apple = isApple(context);
+    final hasText = _draft.text.trim().isNotEmpty || (_attachments[_selected]?.isNotEmpty ?? false);
+    final stopping = snapshot.running && !hasText;
+    final canAttach = _capabilities?.canMcp('specrails_missions', 'attach') ?? false;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.background,
+        border: Border(top: BorderSide(color: c.border, width: 0.5)),
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 6),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 8, 0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // While the agent works, a typed message either waits for the
+              // next turn or steers the current one.
+              if (snapshot.running && hasText)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: apple
+                        ? CupertinoSlidingSegmentedControl<String>(
+                            key: const ValueKey('follow-up-mode'),
+                            groupValue: _mode,
+                            onValueChanged: (v) => _canControl && v != null ? setState(() => _mode = v) : null,
+                            children: {
+                              'queue': Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: AppText('Queue next turn', style: const TextStyle(fontSize: 13))),
+                              'steer': Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: AppText('Steer current work', style: const TextStyle(fontSize: 13))),
+                            },
+                          )
+                        : SegmentedButton<String>(
+                            key: const ValueKey('follow-up-mode'),
+                            showSelectedIcon: false,
+                            segments: [
+                              ButtonSegment(value: 'queue', label: AppText('Queue next turn')),
+                              ButtonSegment(value: 'steer', label: AppText('Steer current work')),
+                            ],
+                            selected: {_mode},
+                            onSelectionChanged: _canControl ? (v) => setState(() => _mode = v.first) : null,
+                          ),
                   ),
-                PendingAttachmentsBar(
-                  items: _attachments[_selected] ?? const [],
-                  onRemove: (a) => setState(() => _attachments[_selected!]?.remove(a)),
                 ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (_capabilities?.canMcp('specrails_missions', 'attach') ?? false)
-                      IconButton(
-                        key: const ValueKey('mission-attach'),
-                        tooltip: context.tr('Attach a photo or file'),
-                        onPressed: _canControl && !_attaching ? _attach : null,
-                        icon: _attaching
-                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.add_photo_alternate_outlined),
-                      ),
-                    Expanded(
-                      // ⌘↵ / Ctrl+↵ sends from a hardware keyboard (iPad, Android tablets).
-                      child: CallbackShortcuts(
-                        bindings: {
-                          const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
-                            if (_canControl) _send();
-                          },
-                          const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
-                            if (_canControl) _send();
-                          },
+              PendingAttachmentsBar(
+                items: _attachments[_selected] ?? const [],
+                onRemove: (a) => setState(() => _attachments[_selected!]?.remove(a)),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (canAttach)
+                    _RoundIconButton(
+                      key: const ValueKey('mission-attach'),
+                      tooltip: context.tr('Attach a photo or file'),
+                      onPressed: _canControl && !_attaching ? _attach : null,
+                      child: _attaching
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+                          : Icon(apple ? CupertinoIcons.plus : Icons.add, size: 24, color: c.textMuted),
+                    )
+                  else
+                    const SizedBox(width: 6),
+                  Expanded(
+                    // ⌘↵ / Ctrl+↵ sends from a hardware keyboard (iPad, Android tablets).
+                    child: CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
+                          if (_canControl) _send();
                         },
-                        child: TextField(
+                        const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
+                          if (_canControl) _send();
+                        },
+                      },
+                      child: TextField(
                         key: const ValueKey('mission-composer'),
                         controller: _draft,
                         enabled: _capabilities?.control == true,
                         minLines: 1,
-                        maxLines: 5,
+                        maxLines: 6,
                         maxLength: 40000,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0),
                         decoration: InputDecoration(
                           hintText: context.tr('Message the mission…'),
                           counterText: '',
-                          border: OutlineInputBorder(),
+                          isDense: true,
+                          filled: true,
+                          fillColor: c.surfaceAlt,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: c.border, width: 0.5)),
+                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: c.textMuted, width: 0.8)),
+                          disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
-                      ),
                     ),
-                    const SizedBox(width: 8),
-                    IconButton.filled(
-                      onPressed: _canControl && (_draft.text.trim().isNotEmpty || (_attachments[_selected]?.isNotEmpty ?? false))
-                          ? _send
-                          : null,
-                      tooltip: snapshot.running && _mode == 'queue'
-                          ? context.tr('Queue message')
-                          : context.tr('Send message'),
-                      icon: _acting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.arrow_upward),
+                  ),
+                  const SizedBox(width: 6),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    // Grows from 60 %: the incoming button takes a tap from its first frame.
+                    transitionBuilder: (child, a) => ScaleTransition(
+                      scale: Tween(begin: .6, end: 1.0).animate(a),
+                      child: FadeTransition(opacity: a, child: child),
                     ),
-                  ],
-                ),
-              ],
-            ),
+                    // The button on its way out never takes a tap: a quick
+                    // send right after typing must not stop the mission.
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.center,
+                      children: [for (final p in previous) IgnorePointer(child: p), ?current],
+                    ),
+                    child: stopping
+                        ? _SendButton(
+                            key: const ValueKey('mission-stop'),
+                            tooltip: context.tr('Stop mission and cancel queued messages'),
+                            color: c.danger,
+                            iconColor: c.onDanger,
+                            icon: apple ? CupertinoIcons.stop_fill : Icons.stop_rounded,
+                            onPressed: _canControl
+                                ? () {
+                                    HapticFeedback.mediumImpact();
+                                    _act((repository) => repository.abort(widget.projectId, _selected!));
+                                  }
+                                : null,
+                          )
+                        : _SendButton(
+                            key: const ValueKey('mission-send'),
+                            tooltip: snapshot.running && _mode == 'queue' ? context.tr('Queue message') : context.tr('Send message'),
+                            color: c.primary,
+                            iconColor: c.onPrimary,
+                            icon: apple ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded,
+                            busy: _acting,
+                            onPressed: _canControl && hasText
+                                ? () {
+                                    HapticFeedback.lightImpact();
+                                    _send();
+                                  }
+                                : null,
+                          ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// A sheet in the system's style: a draggable Cupertino-like card on iOS, a
+  /// Material bottom sheet elsewhere.
+  Future<void> _sheet({required String title, required WidgetBuilder builder}) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: context.colors.background,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: .55,
+      minChildSize: .3,
+      maxChildSize: .92,
+      builder: (ctx, scroll) => ListView(
+        controller: scroll,
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+          ),
+          builder(ctx),
+        ],
+      ),
+    ),
+  );
+
+  /// The mission's details (tap on its title): model, repositories, apps.
+  Future<void> _showInfo() async {
+    final snapshot = _snapshot;
+    if (snapshot == null) return;
+    final apple = isApple(context);
+    await _sheet(
+      title: snapshot.mission.title,
+      builder: (ctx) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppListSection(
+            children: [
+              AppListTile(
+                navigates: false,
+                leading: Icon(apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined),
+                title: Text(snapshot.mission.provider),
+                subtitle: Text(snapshot.mission.model ?? context.tr('Default model')),
+              ),
+              AppListTile(
+                navigates: false,
+                leading: Icon(apple ? CupertinoIcons.circle_fill : Icons.circle, size: 12, color: snapshot.running ? context.colors.info : context.colors.textMuted),
+                title: AppText(snapshot.running ? 'Working' : 'Ready for a message'),
+              ),
+            ],
+          ),
+          if (_repositories.isNotEmpty)
+            AppListSection(
+              header: context.tr('Repositories'),
+              children: [
+                for (final r in _repositories)
+                  AppListTile(
+                    navigates: false,
+                    leading: Icon(r.kind == 'git' ? (apple ? CupertinoIcons.arrow_branch : Icons.account_tree_outlined) : (apple ? CupertinoIcons.folder : Icons.folder_outlined)),
+                    title: Text(r.name),
+                  ),
+              ],
+            ),
+          if (_processes.isNotEmpty) _processSection(ctx),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showProcesses() => _sheet(title: context.tr('Apps & process history'), builder: _processSection);
+
+  Widget _processSection(BuildContext ctx) {
+    final apple = isApple(context);
+    return AppListSection(
+      header: context.tr('Apps & process history'),
+      children: [
+        for (final process in _processes)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppListTile(
+                leading: Icon(
+                  apple ? CupertinoIcons.chevron_left_slash_chevron_right : Icons.terminal,
+                  color: process.status == 'running' ? context.colors.info : context.colors.textMuted,
+                ),
+                title: Text(process.command, maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${process.repositoryName ?? context.tr('Project')} · ${process.status}${process.error == null ? '' : '\n${process.error}'}'),
+                onTap: () => showModalBottomSheet(
+                  context: ctx,
+                  isScrollControlled: true,
+                  builder: (_) => _ProcessLogs(repository: _repo!, pid: widget.projectId, cid: _selected!, process: process),
+                ),
+                trailing: process.canStop
+                    ? IconButton(
+                        onPressed: _canControl
+                            ? () {
+                                HapticFeedback.mediumImpact();
+                                _act((repository) => repository.stopProcess(widget.projectId, _selected!, process));
+                                Navigator.maybePop(ctx);
+                              }
+                            : null,
+                        tooltip: context.tr('Stop this process'),
+                        icon: Icon(apple ? CupertinoIcons.stop_circle : Icons.stop_circle_outlined, color: context.colors.danger),
+                      )
+                    : null,
+              ),
+              if (process.appUrl case final url?)
+                Padding(padding: const EdgeInsets.fromLTRB(56, 0, 16, 10), child: _AppLink(url: url)),
+            ],
+          ),
       ],
     );
+  }
+
+  /// A queued message's choices, as the platform's action sheet.
+  Future<void> _queuedActions(PendingMissionMessage message) async {
+    HapticFeedback.selectionClick();
+    final edit = context.tr('Edit'), steer = context.tr('Steer now'), remove = context.tr('Remove queued message');
+    String? choice;
+    if (isApple(context)) {
+      choice = await showCupertinoModalPopup<String>(
+        context: context,
+        builder: (ctx) => CupertinoActionSheet(
+          message: Text(message.text, maxLines: 3, overflow: TextOverflow.ellipsis),
+          actions: [
+            if (!message.truncated) CupertinoActionSheetAction(onPressed: () => Navigator.pop(ctx, 'edit'), child: Text(edit)),
+            CupertinoActionSheetAction(onPressed: () => Navigator.pop(ctx, 'steer'), child: Text(steer)),
+            CupertinoActionSheetAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, 'remove'), child: Text(remove)),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+        ),
+      );
+    } else {
+      choice = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (!message.truncated) ListTile(leading: const Icon(Icons.edit_outlined), title: Text(edit), onTap: () => Navigator.pop(ctx, 'edit')),
+            ListTile(leading: const Icon(Icons.bolt_outlined), title: Text(steer), onTap: () => Navigator.pop(ctx, 'steer')),
+            ListTile(leading: Icon(Icons.delete_outline, color: context.colors.danger), title: Text(remove, style: TextStyle(color: context.colors.danger)), onTap: () => Navigator.pop(ctx, 'remove')),
+          ]),
+        ),
+      );
+    }
+    if (!mounted || choice == null || _selected == null) return;
+    final cid = _selected!;
+    switch (choice) {
+      case 'edit':
+        await _edit(message);
+      case 'steer':
+        await _act((r) => r.steer(widget.projectId, cid, message.id));
+      case 'remove':
+        await _act((r) => r.remove(widget.projectId, cid, message.id));
+    }
   }
 
   /// Loads a message image of [cid], fixed at build time so a later mission
@@ -1256,21 +1404,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     bool live = false,
     bool actionable = false,
     MissionMessage? message,
-  }) => Align(
-    alignment: user ? Alignment.centerRight : Alignment.centerLeft,
-    child: Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      constraints: const BoxConstraints(maxWidth: 760),
-      decoration: BoxDecoration(
-        color: user
-            ? context.colors.primary.withValues(alpha: .1)
-            : context.colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: live
-            ? Border.all(color: context.colors.primary.withValues(alpha: .35))
-            : null,
-      ),
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: _Appear(
+      key: ValueKey('appear-${message?.id ?? (live ? 'live' : text.hashCode)}'),
+      animate: _appeared.add(message?.id ?? (live ? 'live' : '')),
+      fromRight: user,
       child: MissionContent(
         text: text,
         user: user,
@@ -1698,3 +1837,277 @@ String effortLabel(String effort) => switch (effort) {
   'ultra' => 'Ultra',
   _ => effort,
 };
+
+
+/// A new message's entrance: it rises in from its speaker's side and fades
+/// up (Reduce Motion: it simply appears).
+class _Appear extends StatefulWidget {
+  final bool animate, fromRight;
+  final Widget child;
+  const _Appear({super.key, required this.animate, required this.fromRight, required this.child});
+  @override
+  State<_Appear> createState() => _AppearState();
+}
+
+class _AppearState extends State<_Appear> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+  late final Animation<double> _t = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) {
+      _c.forward();
+    } else {
+      _c.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return widget.child;
+    return AnimatedBuilder(
+      animation: _t,
+      child: widget.child,
+      builder: (context, child) => Opacity(
+        opacity: _t.value,
+        child: Transform.translate(
+          offset: Offset((widget.fromRight ? 18 : -18) * (1 - _t.value), 14 * (1 - _t.value)),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+
+/// The slim live bar under the navigation bar while the mission's apps run.
+class _ActivityBar extends StatelessWidget {
+  final List<MissionProcess> processes;
+  final VoidCallback onTap;
+  const _ActivityBar({required this.processes, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final url = processes.map((p) => p.appUrl).whereType<String>().firstOrNull;
+    final label = processes.length == 1
+        ? context.tr('1 app running')
+        : context.trf('{n} apps running', {'n': processes.length});
+    return Material(
+      color: c.info.withValues(alpha: .12),
+      child: InkWell(
+        key: const ValueKey('mission-activity'),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+          child: Row(
+            children: [
+              const _Pulse(),
+              const SizedBox(width: 8),
+              Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.info)),
+              if (url != null) ...[
+                Text('  ·  ', style: TextStyle(fontSize: 13, color: c.info)),
+                Expanded(child: Text(url.replaceFirst(RegExp('^https?://'), ''), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.info))),
+              ] else
+                const Spacer(),
+              Icon(isApple(context) ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 15, color: c.info),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A breathing dot: something is live (still under Reduce Motion).
+class _Pulse extends StatefulWidget {
+  const _Pulse();
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _c.stop();
+      _c.value = 1;
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: Tween(begin: .35, end: 1.0).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
+    child: Container(width: 8, height: 8, decoration: BoxDecoration(color: context.colors.info, shape: BoxShape.circle)),
+  );
+}
+
+/// A centred system line in the chat ("npm run dev · Storefront"), like a
+/// messaging app's event row; tapping opens what it is about.
+class _SystemLine extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final VoidCallback? onTap;
+  const _SystemLine({super.key, required this.icon, required this.text, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Center(
+        child: Material(
+          color: c.surfaceAlt,
+          shape: const StadiumBorder(),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 14, color: c.info),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textMuted))),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A message the person sent that waits for the agent: their own bubble,
+/// dimmed, with a clock and what will happen to it.
+class _QueuedBubble extends StatelessWidget {
+  final String text, label;
+  final VoidCallback? onTap;
+  const _QueuedBubble({super.key, required this.text, required this.label, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final width = MediaQuery.sizeOf(context).width;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width < 700 ? width * .84 : 620),
+            child: GestureDetector(
+              onTap: onTap,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+                decoration: BoxDecoration(
+                  color: c.primary.withValues(alpha: .55),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(20),
+                    topRight: Radius.circular(20),
+                    bottomLeft: Radius.circular(20),
+                    bottomRight: Radius.circular(6),
+                  ),
+                ),
+                child: Text(text, style: TextStyle(fontSize: isApple(context) ? 17 : 16, color: c.onPrimary, letterSpacing: isApple(context) ? -0.4 : 0)),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 3, right: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(isApple(context) ? CupertinoIcons.clock : Icons.schedule, size: 12, color: c.warning),
+                const SizedBox(width: 4),
+                Text(label, style: TextStyle(fontSize: 11, color: c.warning)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The composer's round send / stop button: presses down under the finger.
+class _SendButton extends StatelessWidget {
+  final Color color, iconColor;
+  final IconData icon;
+  final String tooltip;
+  final bool busy;
+  final VoidCallback? onPressed;
+  const _SendButton({super.key, required this.color, required this.iconColor, required this.icon, required this.tooltip, this.onPressed, this.busy = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: tooltip,
+        child: Pressable(
+          onTap: onPressed,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: 36,
+            height: 36,
+            margin: const EdgeInsets.only(bottom: 2),
+            decoration: BoxDecoration(color: enabled ? color : context.colors.surfaceAlt, shape: BoxShape.circle),
+            child: Center(
+              child: busy
+                  ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: iconColor))
+                  : Icon(icon, size: 19, color: enabled ? iconColor : context.colors.textMuted),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A 44-pt round icon button in the composer.
+class _RoundIconButton extends StatelessWidget {
+  final String tooltip;
+  final Widget child;
+  final VoidCallback? onPressed;
+  const _RoundIconButton({super.key, required this.tooltip, required this.child, this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Semantics(
+      button: true,
+      label: tooltip,
+      child: Pressable(
+        onTap: onPressed,
+        child: SizedBox(width: 40, height: 40, child: Center(child: child)),
+      ),
+    ),
+  );
+}
