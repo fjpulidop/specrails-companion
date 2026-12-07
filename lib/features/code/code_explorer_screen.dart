@@ -24,10 +24,10 @@ Future<Map<String, dynamic>> codeRequest(WidgetRef ref, String path) async {
 /// A Code explorer read through Desktop's MCP (`specrails_integrations`
 /// code_tree / code_find / code_read). Never from the offline cache: the
 /// explorer reads the files as they are now.
-Future<McpEnvelope> codeCall(WidgetRef ref, Map<String, dynamic> args) async {
+Future<McpEnvelope> codeCall(WidgetRef ref, Map<String, dynamic> args, {String tool = 'specrails_integrations'}) async {
   final session = ref.read(desktopSessionProvider);
   if (!session.isOnline) throw const CodeFailure('Desktop is offline');
-  final env = await McpClient(session.rpc, language: () => ref.read(languageProvider)).call('specrails_integrations', args);
+  final env = await McpClient(session.rpc, language: () => ref.read(languageProvider)).call(tool, args);
   if (!env.ok) {
     // Desktop's own route answered (a denied, changed or binary file): its status says which.
     final status = env.httpStatus ??
@@ -112,13 +112,11 @@ class _CodeExplorerScreenState extends ConsumerState<CodeExplorerScreen> {
           );
         }
         if (!mounted) return;
-        final data = await codeRequest(
-          ref,
-          '/v1/projects/${Uri.encodeComponent(widget.projectId)}/repositories',
-        );
-        _repositories = (data['repositories'] as List? ?? [])
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
+        final env = await codeCall(ref, {'action': 'repositories', 'project': widget.projectId}, tool: 'specrails_projects');
+        _repositories = [
+          for (final r in (env.data['items'] is List ? env.data['items'] as List : const []))
+            if (r is Map && r['id'] != null) {'id': '${r['id']}', 'name': '${r['name'] ?? r['id']}', 'isPrimary': r['primary'] == true},
+        ];
       }
       if (!mounted) return;
       if (_repositories.isEmpty) {

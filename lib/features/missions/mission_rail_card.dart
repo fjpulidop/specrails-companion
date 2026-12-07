@@ -498,25 +498,6 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
       }
       final launched = launchedRuns(env);
       final ids = launched.runIds;
-      if (widget.messageId != null) {
-        try {
-          await railRequest(
-            ref,
-            'PATCH',
-            '/v1/projects/${Uri.encodeComponent(pid)}/missions/${Uri.encodeComponent(widget.conversationId)}/messages/${Uri.encodeComponent(widget.messageId!)}/intent',
-            {
-              'kind': 'rail-launch',
-              'proposalIndex': widget.proposalIndex,
-              'status': 'launched',
-              'railIndex': index,
-              'runIds': ids,
-              'prDeliveryId': launched.deliveryId,
-            },
-          );
-        } catch (_) {
-          /* Execution succeeded: return its IDs, never retry the launch. */
-        }
-      }
       ref.invalidate(railsProvider(widget.projectId));
       if (mounted) {
         final launchResult = <String, dynamic>{'railIndex': index, 'runIds': ids};

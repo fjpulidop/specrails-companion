@@ -23,11 +23,17 @@ class CodeTransport extends FakeTransport {
         'features': {'codeExplorer': true},
       };
     }
-    if (uri.path.endsWith('/repositories')) {
+    // The project's repositories come from specrails_projects(repositories).
+    if (uri.path == '/v1/mcp/specrails_projects') {
       data = {
-        'repositories': [
-          {'id': 'r1', 'name': 'Repo'},
-        ],
+        'v': 2,
+        'ok': true,
+        'summary': 'repositories',
+        'data': {
+          'items': [
+            {'ref': 'repository:p/r1', 'id': 'r1', 'name': 'Repo', 'primary': true},
+          ],
+        },
       };
     }
     // The explorer reads code through Desktop's MCP (specrails_integrations).
@@ -163,13 +169,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('src/main.dart'), findsOneWidget);
       expect(find.text('/etc/passwd'), findsNothing, reason: 'only repository-relative paths are listed');
-      // Reads only: the explorer never calls anything but the code reads.
+      // Reads only: the explorer never calls anything but the repositories and the code reads.
       expect(
         transport.sent
             .where((f) => f['type'] == 'rpc' && f['method'] == 'POST')
             .map((f) => (f['body'] as Map)['action'])
             .toSet(),
-        {'code_tree', 'code_read', 'code_find'},
+        {'repositories', 'code_tree', 'code_read', 'code_find'},
       );
     });
   }

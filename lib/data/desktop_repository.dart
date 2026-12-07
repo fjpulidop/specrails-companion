@@ -4,22 +4,17 @@ import 'mission_models.dart' show modelCatalogOf;
 import 'models.dart';
 import 'rpc_channel.dart';
 
-/// Typed access to Desktop for the screens. Projects, specs, rails, runs, the
-/// queue, loops, profiles, spend, the inbox and the Explore chat go through
+/// Typed access to Desktop for the screens: everything goes through
 /// Desktop's MCP v2 tools (`POST /v1/mcp/:tool`, the same surface an MCP client
 /// gets: permission tiers, confirmations, localized text). Calls travel over the WebRTC DataChannel as RPC (the
 /// desktop authorizes the device once at pairing). Reads replay their last
 /// answer while Desktop is unreachable; actions return success booleans.
 class DesktopRepository {
-  final RpcChannel _rpc;
   final McpClient _mcp;
-  DesktopRepository(this._rpc, {McpClient? mcp}) : _mcp = mcp ?? McpClient(_rpc, language: () => 'en');
-
-  static const _b = '/v1';
+  DesktopRepository(RpcChannel rpc, {McpClient? mcp}) : _mcp = mcp ?? McpClient(rpc, language: () => 'en');
 
   /// Ref ids MCP writes as they are (others percent-encoded).
   static final _safeRefId = RegExp(r'^[A-Za-z0-9._~:@-]+$');
-  String _p(String pid) => '$_b/projects/${Uri.encodeComponent(pid)}';
 
   /// Pages a list read to the end (bounded): every item of every page.
   /// [cached]: replayed from the offline cache while Desktop is unreachable.
@@ -146,10 +141,6 @@ class DesktopRepository {
     return _items(env.data);
   }
 
-  Future<List<Map<String, dynamic>>> activity(String pid) async {
-    final r = await _rpc.getJson('${_p(pid)}/activity');
-    return extractList(r.json, 'activity');
-  }
 
   /// Spend over [period]: `7d`, `30d` (default) or `90d`, for one [provider] or all.
   Future<SpendingSummary> spending(String pid, {String? provider, String period = '30d'}) async {

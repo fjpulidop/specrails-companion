@@ -296,8 +296,6 @@ class DemoRepository implements DesktopRepository {
   Future<QueueSnapshot> queue(String pid) async =>
       QueueSnapshot(jobs: _jobs, paused: false, activeJobId: 'demo-job-2');
 
-  @override
-  Future<List<Map<String, dynamic>>> activity(String pid) async => const [];
 
   @override
   Future<SpendingSummary> spending(String pid, {String? provider, String period = '30d'}) async {
