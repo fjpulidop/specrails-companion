@@ -32,7 +32,9 @@ void main() {
         child: MaterialApp(theme: buildAppTheme(platform: platform), home: const CompanionShell()),
       ));
       await _wait(tester);
-      // A fresh chat first: the question and the composer.
+      // A fresh chat first: what waits on the person, then the question and the composer.
+      expect(find.byKey(const ValueKey('needs-you')), findsOneWidget);
+      expect(find.byKey(const ValueKey('menu-badge')), findsOneWidget);
       expect(find.text('What shall we work on?'), findsOneWidget);
       expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
 
@@ -66,5 +68,23 @@ void main() {
     await tester.dragFrom(const Offset(360, 400), const Offset(-300, 0));
     await _wait(tester);
     expect(tester.getTopLeft(compose).dx, closeTo(closedX, 1));
+  });
+
+  testWidgets('a waiting decision on the home screen opens the Inbox', (tester) async {
+    await _phone(tester);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    final first = find.descendant(of: find.byKey(const ValueKey('needs-you')), matching: find.byType(InkWell)).at(1);
+    await tester.tap(first);
+    await _wait(tester);
+    expect(find.byKey(const ValueKey('needs-you')), findsNothing, reason: 'the Inbox replaced the home screen');
+    expect(find.text('Inbox'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    // The Inbox keeps a refresh timer: let it run out after unmounting.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
   });
 }

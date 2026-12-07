@@ -1,6 +1,7 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "{n} need you": "Need you: {n}",
     "1 app running": "1 app running",
     "{n} apps running": "{n} apps running",
     "Copy": "Copy",
@@ -670,6 +671,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "{n} need you": "Te necesitan: {n}",
     "1 app running": "1 app en marcha",
     "{n} apps running": "{n} apps en marcha",
     "Copy": "Copiar",
@@ -1339,6 +1341,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "{n} need you": "Vous attendent : {n}",
     "1 app running": "1 app en cours",
     "{n} apps running": "{n} apps en cours",
     "Copy": "Copier",
@@ -2008,6 +2011,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "{n} need you": "Warten auf dich: {n}",
     "1 app running": "1 App läuft",
     "{n} apps running": "{n} Apps laufen",
     "Copy": "Kopieren",
@@ -2678,6 +2682,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "{n} need you": "Precisam de si: {n}",
     "1 app running": "1 app em execução",
     "{n} apps running": "{n} apps em execução",
     "Copy": "Copiar",
@@ -3346,6 +3351,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "{n} need you": "Ti aspettano: {n}",
     "1 app running": "1 app in esecuzione",
     "{n} apps running": "{n} app in esecuzione",
     "Copy": "Copia",
@@ -4015,6 +4021,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "{n} need you": "等你处理：{n}",
     "1 app running": "1 个应用正在运行",
     "{n} apps running": "{n} 个应用正在运行",
     "Copy": "复制",
@@ -4670,6 +4677,7 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "{n} need you": "対応待ち: {n}",
     "1 app running": "1 個のアプリが実行中",
     "{n} apps running": "{n} 個のアプリが実行中",
     "Copy": "コピー",

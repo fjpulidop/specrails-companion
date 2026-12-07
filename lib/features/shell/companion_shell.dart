@@ -18,6 +18,7 @@ import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/splash_mark.dart';
+import '../inbox/inbox_format.dart';
 import '../inbox/inbox_screen.dart';
 import '../missions/all_missions_screen.dart';
 import '../missions/missions_screen.dart';
@@ -124,19 +125,39 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
     _closeMenu();
   }
 
+  /// The Inbox, optionally scrolled to the item the person tapped.
+  void _openInbox([String? focus]) {
+    _show(const _View(_Kind.inbox));
+    if (focus != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(inboxFocusProvider.notifier).focus(focus);
+      });
+    }
+  }
+
   void _openMission(String projectId, String projectName, String missionId) =>
       _show(_View(_Kind.mission, projectId: projectId, projectName: projectName, missionId: missionId));
 
   Widget _menuButton({bool wide = false}) {
     if (wide) return const SizedBox.shrink();
+    // What waits on the person shows on the way in, wherever they are.
+    final waiting = ref.watch(inboxCountProvider);
+    final button = _RoundButton(
+      key: const ValueKey('open-menu'),
+      tooltip: context.tr('Menu'),
+      onTap: _openMenu,
+      icon: isApple(context) ? CupertinoIcons.line_horizontal_3 : Icons.menu,
+    );
     return Padding(
       padding: const EdgeInsets.only(left: 8),
-      child: _RoundButton(
-        key: const ValueKey('open-menu'),
-        tooltip: context.tr('Menu'),
-        onTap: _openMenu,
-        icon: isApple(context) ? CupertinoIcons.line_horizontal_3 : Icons.menu,
-      ),
+      child: waiting == 0
+          ? button
+          : Badge(
+              key: const ValueKey('menu-badge'),
+              label: Text(waiting > 99 ? '99+' : '$waiting'),
+              offset: const Offset(-2, 2),
+              child: button,
+            ),
     );
   }
 
@@ -179,6 +200,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
       case _Kind.compose:
         return _ComposeView(
           leading: menu,
+          onOpenInbox: _openInbox,
           onStarted: (pid, name, cid) {
             _openMission(pid, name, cid);
             unawaited(_loadRecents());
@@ -194,7 +216,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
     onProject: (p) => _show(_View(_Kind.project, projectId: p.id, projectName: p.name)),
     onMission: (r) => _openMission(r.projectId, r.projectName, r.id),
     onAll: () => _show(const _View(_Kind.all)),
-    onInbox: () => _show(const _View(_Kind.inbox)),
+    onInbox: () => _openInbox(),
     onCompose: () => _show(const _View(_Kind.compose)),
     onSettings: () {
       _closeMenu();
@@ -454,6 +476,18 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       ],
                     ),
                   ),
+                  // What waits on the person comes first.
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: row(
+                      key: const ValueKey('menu-inbox'),
+                      leading: Icon(apple ? CupertinoIcons.tray : Icons.inbox_outlined),
+                      selected: widget.view.kind == _Kind.inbox,
+                      onTap: widget.onInbox,
+                      trailing: inbox > 0 ? Badge(label: Text(inbox > 99 ? '99+' : '$inbox')) : chevron,
+                      child: AppText(inbox > 0 ? 'Needs you' : 'Inbox'),
+                    ),
+                  ),
                   header(
                     context.tr('Projects'),
                     onTap: () => setState(() => _projectsOpen = !_projectsOpen),
@@ -508,17 +542,6 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       trailing: chevron,
                       child: AppText('See all', style: TextStyle(color: c.textMuted)),
                     ),
-                  header(context.tr('More')),
-                  row(
-                    key: const ValueKey('menu-inbox'),
-                    leading: Icon(apple ? CupertinoIcons.tray : Icons.inbox_outlined),
-                    selected: widget.view.kind == _Kind.inbox,
-                    onTap: widget.onInbox,
-                    trailing: inbox > 0
-                        ? Badge(label: Text(inbox > 99 ? '99+' : '$inbox'))
-                        : chevron,
-                    child: AppText('Inbox'),
-                  ),
                 ],
               ),
             ),
@@ -557,7 +580,8 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
 class _ComposeView extends ConsumerStatefulWidget {
   final Widget leading;
   final void Function(String projectId, String projectName, String missionId) onStarted;
-  const _ComposeView({required this.leading, required this.onStarted});
+  final void Function([String? focus]) onOpenInbox;
+  const _ComposeView({required this.leading, required this.onStarted, required this.onOpenInbox});
   @override
   ConsumerState<_ComposeView> createState() => _ComposeViewState();
 }
@@ -680,6 +704,8 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
               height: 56,
               child: Row(children: [widget.leading, const Spacer(), const LinkPill()]),
             ),
+            // Before "what shall we work on": what already waits on you.
+            _NeedsYou(onOpen: widget.onOpenInbox),
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
@@ -819,6 +845,93 @@ class _ComposeChip extends StatelessWidget {
               Icon(apple ? CupertinoIcons.chevron_down : Icons.expand_more, size: 13, color: c.textMuted),
             ],
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// "Needs you": the decisions waiting on the person, first thing on the
+/// home screen — up to three, oldest wait shown, the rest one tap away.
+class _NeedsYou extends ConsumerWidget {
+  final void Function([String? focus]) onOpen;
+  const _NeedsYou({required this.onOpen});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(visibleInboxProvider);
+    if (items.isEmpty) return const SizedBox.shrink();
+    final c = context.colors;
+    final apple = isApple(context);
+    final shown = items.take(3).toList();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Material(
+        key: const ValueKey('needs-you'),
+        color: c.surface,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () => onOpen(),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
+                child: Row(
+                  children: [
+                    Container(width: 8, height: 8, decoration: BoxDecoration(color: c.warning, shape: BoxShape.circle)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        context.trf('{n} need you', {'n': items.length}),
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary),
+                      ),
+                    ),
+                    if (items.length > shown.length)
+                      AppText('See all', style: TextStyle(fontSize: 14, color: c.textMuted)),
+                    Icon(apple ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 15, color: c.textMuted),
+                  ],
+                ),
+              ),
+            ),
+            for (final item in shown)
+              InkWell(
+                key: ValueKey('needs-you-${item.id}'),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onOpen(item.id);
+                },
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Row(
+                      children: [
+                        Icon(inboxKindIcon(item.kind), size: 18, color: inboxKindColor(context, item.kind)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.textPrimary)),
+                              Text(
+                                '${inboxKindLabel(context, item.kind)} · ${item.projectName} · ${inboxAge(context, item.at)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, color: c.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 6),
+          ],
         ),
       ),
     );
