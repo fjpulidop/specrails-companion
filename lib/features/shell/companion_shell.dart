@@ -23,6 +23,7 @@ import '../inbox/inbox_format.dart';
 import '../inbox/inbox_screen.dart';
 import '../missions/all_missions_screen.dart';
 import '../missions/missions_screen.dart';
+import '../missions/mission_actions.dart';
 import '../missions/model_picker.dart';
 import '../project/project_live.dart';
 import '../project/project_shell.dart';
@@ -227,12 +228,24 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
     }
   }
 
+  /// A recent mission's actions (long press), the same sheet a project's
+  /// list opens. Archiving or trashing the open mission leaves it.
+  Future<void> _organize(_Recent r) async {
+    final result = await showMissionActions(context, ref, missionId: r.id, title: r.title);
+    if (!mounted || result == null) return;
+    if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _view.kind == _Kind.mission && _view.missionId == r.id) {
+      _show(const _View(_Kind.compose));
+    }
+    await _loadRecents();
+  }
+
   Widget _panel({required bool wide}) => _MenuPanel(
     view: _view,
     recents: _recents,
     loading: _loadingRecents,
     onProject: (p) => _show(_View(_Kind.project, projectId: p.id, projectName: p.name)),
     onMission: (r) => _openMission(r.projectId, r.projectName, r.id),
+    onOrganize: _organize,
     onAll: () => _show(const _View(_Kind.all)),
     onInbox: () => _openInbox(),
     onCompose: () => _show(const _View(_Kind.compose)),
@@ -376,7 +389,7 @@ class _MenuPanel extends ConsumerStatefulWidget {
   final List<_Recent> recents;
   final bool loading;
   final ValueChanged<Project> onProject;
-  final ValueChanged<_Recent> onMission;
+  final ValueChanged<_Recent> onMission, onOrganize;
   final VoidCallback onAll, onInbox, onCompose, onSettings;
   final Future<void> Function() onRefresh;
   const _MenuPanel({
@@ -385,6 +398,7 @@ class _MenuPanel extends ConsumerStatefulWidget {
     required this.loading,
     required this.onProject,
     required this.onMission,
+    required this.onOrganize,
     required this.onAll,
     required this.onInbox,
     required this.onCompose,
@@ -422,7 +436,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
       ),
     );
 
-    Widget row({required Widget child, Widget? leading, Widget? trailing, required VoidCallback onTap, bool selected = false, Key? key}) => Padding(
+    Widget row({required Widget child, Widget? leading, Widget? trailing, required VoidCallback onTap, VoidCallback? onLongPress, bool selected = false, Key? key}) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Material(
         color: selected ? c.surfaceAlt : Colors.transparent,
@@ -434,6 +448,12 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
             HapticFeedback.selectionClick();
             onTap();
           },
+          onLongPress: onLongPress == null
+              ? null
+              : () {
+                  HapticFeedback.mediumImpact();
+                  onLongPress();
+                },
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
@@ -548,6 +568,9 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       key: ValueKey('menu-mission-${r.id}'),
                       selected: widget.view.kind == _Kind.mission && widget.view.missionId == r.id,
                       onTap: () => widget.onMission(r),
+                      // As in a project's mission list: a long press opens the
+                      // mission's actions (rename, favorite, archive, trash).
+                      onLongPress: () => widget.onOrganize(r),
                       trailing: r.running
                           ? Container(width: 9, height: 9, margin: const EdgeInsets.only(left: 8), decoration: BoxDecoration(color: c.info, shape: BoxShape.circle))
                           : null,
