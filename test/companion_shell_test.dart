@@ -89,6 +89,7 @@ void main() {
     double morph() => tester.widget<MenuBackIcon>(find.byType(MenuBackIcon).first).progress;
     expect(morph(), 0);
     final menuAt = tester.getTopLeft(find.byKey(const ValueKey('open-menu')));
+    final tabAt = tester.getTopLeft(find.byKey(const ValueKey('section-board')));
     final gesture = await tester.startGesture(const Offset(4, 420));
     await gesture.moveBy(const Offset(30, 0));
     await gesture.moveBy(const Offset(40, 0));
@@ -96,6 +97,8 @@ void main() {
     expect(morph(), greaterThan(.3));
     // The header stays put while the content follows the finger.
     expect(tester.getTopLeft(find.byKey(const ValueKey('open-menu'))).dx, closeTo(menuAt.dx, .5));
+    // And so do the section icons at the bottom.
+    expect(tester.getTopLeft(find.byKey(const ValueKey('section-board'))).dx, closeTo(tabAt.dx, .5));
     // Under the leaving screen: the picture of the one it leads to.
     expect(find.byKey(const ValueKey('swipe-underlay')), findsOneWidget);
     await gesture.up();

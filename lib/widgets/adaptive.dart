@@ -237,7 +237,9 @@ class AppTabBar extends StatelessWidget {
     // them. With a home indicator the bar keeps clear of it (a thumb aiming
     // for an icon must not catch the system's swipe-up bar), as Claude's does.
     final indicator = MediaQuery.viewPaddingOf(context).bottom > 0;
-    return ColoredBox(
+    // It stays put while the screen above it is swiped, as the header does.
+    return SwipeFixed(
+      child: ColoredBox(
       // No bar of its own: the icons float on the conversation (a chat's
       // composer dock fades the messages out behind them).
       color: Colors.transparent,
@@ -254,6 +256,7 @@ class AppTabBar extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }

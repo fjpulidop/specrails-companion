@@ -170,6 +170,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   final _stageShot = GlobalKey();
   static const _keptSnapshots = 6;
 
+  /// Screens with the project's section icons at the bottom (a mission on a
+  /// phone, a project).
+  static bool _hasSections(_View v) => v.kind == _Kind.mission || v.kind == _Kind.project;
+
   String _shotKey(_View v) => '${v.kind.name}|${v.projectId}|${v.missionId}';
 
   ui.Image? _shotOf(_View? v) => v == null ? null : _snapshots[_shotKey(v)];
@@ -649,6 +653,8 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                     final under = v > 0 ? _shotOf(_history.lastOrNull) : v < 0 ? _shotOf(_forward.lastOrNull) : null;
                     final rest = 1 - v.abs();
                     final band = MediaQuery.paddingOf(context).top + 64;
+                    // The section icons' band at the bottom stays too.
+                    final foot = MediaQuery.paddingOf(context).bottom + 64;
                     return Stack(
                       children: [
                         if (under != null) ...[
@@ -667,6 +673,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                           // The header stays put above (the leaving screen's
                           // buttons): the picture's own header is not shown twice.
                           Positioned(left: 0, right: 0, top: 0, height: band, child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor)),
+                          if (_hasSections(_view)) Positioned(left: 0, right: 0, bottom: 0, height: foot, child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor)),
                         ],
                         // The leaving screen fades as it goes (opacity and a
                         // translation only: the compositor's, smooth on a web view).
@@ -679,8 +686,20 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                             shaderCallback: (rect) => LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [const Color(0xFF000000), const Color(0xFF000000), Color.fromRGBO(0, 0, 0, 1 - .5 * v.abs())],
-                              stops: [0, (band / rect.height).clamp(0.0, 1.0), ((band + 24) / rect.height).clamp(0.0, 1.0)],
+                              colors: [
+                                const Color(0xFF000000),
+                                const Color(0xFF000000),
+                                Color.fromRGBO(0, 0, 0, 1 - .5 * v.abs()),
+                                Color.fromRGBO(0, 0, 0, 1 - .5 * v.abs()),
+                                Color(_hasSections(_view) ? 0xFF000000 : 0x00000000).withValues(alpha: _hasSections(_view) ? 1 : 1 - .5 * v.abs()),
+                              ],
+                              stops: [
+                                0,
+                                (band / rect.height).clamp(0.0, 1.0),
+                                ((band + 24) / rect.height).clamp(0.0, 1.0),
+                                ((rect.height - foot - 24) / rect.height).clamp(0.0, 1.0),
+                                ((rect.height - foot) / rect.height).clamp(0.0, 1.0),
+                              ],
                             ).createShader(rect),
                             child: DecoratedBox(
                             decoration: BoxDecoration(
