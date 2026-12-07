@@ -459,25 +459,25 @@ class _HaloPainter extends CustomPainter {
       // within ~6 px of the pill, inside the room the header leaves round it
       // (the screen's edge, the bar under it), so nothing cuts it.
       final b = breath!;
-      canvas.drawRRect(shape, stroke(3 + b, alpha: .25 + .55 * b, blur: 1.8 + .8 * b));
-      canvas.drawRRect(shape, stroke(1.5 + .5 * b, alpha: .75 + .25 * b));
+      canvas.drawRRect(shape, stroke(3 + b, alpha: .12 + .26 * b, blur: 1.8 + .8 * b));
+      canvas.drawRRect(shape, stroke(1.2 + .3 * b, alpha: .5 + .25 * b));
     } else if (spin == null) {
-      canvas.drawRRect(shape, stroke(3, alpha: .35, blur: 2)); // glow
-      canvas.drawRRect(shape, stroke(1.5));
+      canvas.drawRRect(shape, stroke(3, alpha: .16, blur: 2)); // a soft glow
+      canvas.drawRRect(shape, stroke(1.2, alpha: .6));
     } else {
       // A faint track, and a light running round it.
-      canvas.drawRRect(shape, stroke(1.5, alpha: .25));
+      canvas.drawRRect(shape, stroke(1.2, alpha: .18));
       final runner = SweepGradient(
         colors: [color.withValues(alpha: 0), color, color.withValues(alpha: 0)],
         stops: const [0, .5, 1],
         transform: GradientRotation(spin! * 2 * 3.141592653589793),
       ).createShader(rect);
-      canvas.drawRRect(shape, stroke(3, shader: runner, blur: 2));
-      canvas.drawRRect(shape, stroke(1.8, shader: runner));
+      canvas.drawRRect(shape, stroke(3, alpha: .5, shader: runner, blur: 2));
+      canvas.drawRRect(shape, stroke(1.4, shader: runner));
     }
     if (pulse > 0 && pulse < 1) {
       final grown = shape.inflate(6 * pulse);
-      canvas.drawRRect(grown, stroke(1.5, alpha: (1 - pulse) * .7));
+      canvas.drawRRect(grown, stroke(1.2, alpha: (1 - pulse) * .45));
     }
   }
 
