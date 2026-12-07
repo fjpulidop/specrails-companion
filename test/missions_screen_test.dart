@@ -13,6 +13,7 @@ import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'connection_manager_test.dart' show FakeTransport;
 import 'package:specrails_companion/features/missions/missions_screen.dart';
+import 'package:specrails_companion/features/missions/mission_actions.dart' show missionsGone;
 import 'package:specrails_companion/widgets/adaptive.dart';
 import 'package:specrails_companion/features/missions/mission_protocol.dart';
 
@@ -28,6 +29,7 @@ class _Repository extends MissionRepository {
   final sends = <({String text, String id, String mode})>[];
   final delayed = <String, Completer<MissionSnapshot>>{};
   bool longTranscript = false;
+  final gone = <String>{};
   bool failSend = false, failEdit = false, failProcesses = false;
   List<MissionProcess> processList = const [];
   int processCalls = 0;
@@ -77,6 +79,7 @@ class _Repository extends MissionRepository {
         'Missions require all-projects access',
       );
     }
+    if (gone.contains(cid)) throw MissionRequestException(404, 'Unknown conversation');
     if (delayed[cid] case final pending?) return pending.future;
     return value(cid);
   }
@@ -695,6 +698,25 @@ void main() {
     expect(offset(), closeTo(left, 1), reason: 'the first frame is the frame that was left');
     await tester.pump(const Duration(milliseconds: 300));
     expect(offset(), closeTo(left, 1), reason: 'no jump to the end, no slide');
+  });
+  testWidgets('a mission gone on Desktop leaves instead of standing as an unknown conversation', (tester) async {
+    await size(tester, const Size(700, 900));
+    final repository = _Repository()..gone.add('b');
+    final left = <String>[];
+    final sub = missionsGone.stream.listen(left.add);
+    addTearDown(sub.cancel);
+    var closed = false;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, onClose: () => closed = true)),
+      ),
+    ));
+    await settle(tester);
+    expect(left, ['b'], reason: 'the navigation lets it go');
+    expect(closed, isTrue);
+    expect(find.text('Unknown conversation'), findsNothing);
   });
   testWidgets('demo renders real phone mission view without enabling control', (
     tester,

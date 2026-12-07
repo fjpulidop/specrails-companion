@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,10 @@ import 'mission_content.dart' show AskPhase;
 
 const _tool = 'specrails_missions';
 
+/// Missions that just left the lists (archived or moved to the trash), by
+/// id: screens holding them (the navigation history) let them go.
+final missionsGone = StreamController<String>.broadcast();
+
 /// What happened to a mission from its actions sheet (the caller refreshes or leaves it).
 enum MissionActionResult { renamed, favorited, archived, unarchived, trashed, intentChanged }
 
@@ -21,6 +27,12 @@ enum MissionActionResult { renamed, favorited, archived, unarchived, trashed, in
 /// [onUndone]: an Undo (from archive or trash) brought the mission back; the
 /// caller reloads its list.
 Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, List<McpOffer> intentOffers = const [], VoidCallback? onUndone}) async {
+  final result = await _missionActions(context, ref, missionId: missionId, title: title, onOpenBeside: onOpenBeside, intentOffers: intentOffers, onUndone: onUndone);
+  if (result == MissionActionResult.archived || result == MissionActionResult.trashed) missionsGone.add(missionId);
+  return result;
+}
+
+Future<MissionActionResult?> _missionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, List<McpOffer> intentOffers = const [], VoidCallback? onUndone}) async {
   final client = ref.read(mcpClientProvider);
   final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
   if (client == null || caps == null) return null;
@@ -29,6 +41,10 @@ Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef 
   if (!context.mounted) return null;
   final favorite = env.data['favorite'] == true;
   final archived = env.data['archived'] == true;
+  // Nothing this device may do here (the demo, a read-only tier): no sheet
+  // holding only a title.
+  final any = onOpenBeside != null || intentOffers.isNotEmpty || caps.canMcp(_tool, 'update') || caps.canMcp(_tool, archived ? 'unarchive' : 'archive') || caps.canMcp(_tool, 'delete');
+  if (!any) return null;
   final picked = await showModalBottomSheet<String>(
     context: context,
     backgroundColor: context.colors.surface,

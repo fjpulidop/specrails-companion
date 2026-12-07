@@ -5,6 +5,7 @@ import 'package:specrails_companion/widgets/menu_back_icon.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/shell/companion_shell.dart';
+import 'package:specrails_companion/features/missions/mission_actions.dart' show missionsGone;
 import 'package:specrails_companion/widgets/common.dart';
 
 class _DemoOn extends DemoModeNotifier {
@@ -135,6 +136,37 @@ void main() {
     await _wait(tester);
     expect(find.byKey(const ValueKey('compose-field')), findsNothing);
     expect(tester.getTopLeft(composer).dx, greaterThan(x + 100), reason: 'the menu pushed the mission aside');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an archived or trashed mission leaves the navigation: Back never leads to it', (tester) async {
+    await _phone(tester);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    Future<void> open(String title) async {
+      await tester.tap(find.byKey(const ValueKey('open-menu')));
+      await _wait(tester);
+      await tester.tap(find.text(title).last);
+      await _wait(tester);
+    }
+    // A mission → another → the first again: history holds both.
+    await open('Checkout across web and API');
+    await open('Review the accessibility spec');
+    await open('Checkout across web and API');
+    // The one on show goes to the trash: New mission takes its place, and
+    // Back leads to the other one, not to the gone mission (twice).
+    missionsGone.add('demo-mission');
+    await _wait(tester);
+    expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
+    await tester.dragFrom(const Offset(4, 420), const Offset(260, 0));
+    await _wait(tester);
+    expect(find.text('Review the accessibility spec'), findsWidgets);
+    expect(find.text('Unknown conversation'), findsNothing);
+    // Nothing behind it any more: a swipe right opens the menu, not Back.
+    expect(find.byKey(const ValueKey('swipe-underlay')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

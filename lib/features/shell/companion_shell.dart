@@ -100,10 +100,48 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     _morph = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 260));
     _morph.addListener(() => navigationMorph.value = _morph.value);
     Future.microtask(_loadRecents);
+    _gone = missionsGone.stream.listen(_letGo);
+  }
+
+  StreamSubscription<String>? _gone;
+
+  /// A mission archived or trashed leaves the navigation: Back and Forward
+  /// no longer lead to it (it would open as an unknown conversation), its
+  /// picture goes, and if it is on show New mission takes its place.
+  void _letGo(String missionId) {
+    if (!mounted) return;
+    bool gone(_View v) => v.kind == _Kind.mission && v.missionId == missionId;
+    _history.removeWhere(gone);
+    _forward.removeWhere(gone);
+    for (final key in _snapshots.keys.where((k) => k.endsWith('|$missionId')).toList()) {
+      _snapshots.remove(key)?.dispose();
+    }
+    final showing = gone(_view);
+    final next = showing ? const _View(_Kind.compose) : _view;
+    // Without it, the screens around it may now meet twice in a row.
+    void squeeze(List<_View> list, _View edge) {
+      for (var i = list.length - 1; i > 0; i--) {
+        if (list[i] == list[i - 1]) list.removeAt(i);
+      }
+      while (list.isNotEmpty && list.last == edge) {
+        list.removeLast();
+      }
+    }
+    squeeze(_history, next);
+    squeeze(_forward, next);
+    unawaited(_loadRecents());
+    setState(() {
+      if (showing) {
+        _goingBack = false;
+        _goingForward = false;
+        _view = next;
+      }
+    });
   }
 
   @override
   void dispose() {
+    _gone?.cancel();
     _menu.dispose();
     _backDrag.dispose();
     navigationMorph.value = 0;
@@ -535,9 +573,9 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   Future<void> _organize(_Recent r) async {
     final result = await showMissionActions(context, ref, missionId: r.id, title: r.title, onUndone: () { if (mounted) _loadRecents(); });
     if (!mounted || result == null) return;
-    if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _view.kind == _Kind.mission && _view.missionId == r.id) {
-      _show(const _View(_Kind.compose));
-    }
+    // An archived or trashed mission leaves the navigation (and reloads the
+    // list) by itself, through missionsGone.
+    if (result == MissionActionResult.archived || result == MissionActionResult.trashed) return;
     await _loadRecents();
   }
 

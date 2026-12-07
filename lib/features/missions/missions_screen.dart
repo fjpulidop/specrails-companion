@@ -437,7 +437,25 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       List<MissionProcess> processes = [];
       String? processError;
       if (selected != null) {
-        snapshot = await repository.snapshot(widget.projectId, selected);
+        try {
+          snapshot = await repository.snapshot(widget.projectId, selected);
+        } on MissionRequestException catch (error) {
+          // Gone on Desktop (trashed there, or from another device): it
+          // leaves the navigation as one trashed here does, instead of
+          // standing as an unknown conversation.
+          if (error.status != 404 || !mounted || version != _snapshotVersion) rethrow;
+          _seen(repository).shots.remove(_shotKey(widget.projectId, selected));
+          missionsGone.add(selected);
+          if (!widget.detailOnly) {
+            _select(null);
+          } else if (widget.onClose != null) {
+            widget.onClose!();
+          } else if (widget.asPage && widget.leading == null) {
+            // A pushed page (a project's list opened it): back to that list.
+            unawaited(Navigator.maybePop(context));
+          }
+          return;
+        }
         if (_capabilities?.processes == true) {
           try {
             processes = await repository.processes(widget.projectId, selected);
