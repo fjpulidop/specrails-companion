@@ -565,3 +565,8 @@ class _BreathingHaloState extends State<BreathingHalo> with TickerProviderStateM
     );
   }
 }
+
+/// Whether the person has text selected somewhere (a message, a passage
+/// across messages). While it holds, horizontal swipes (the side menu, Back)
+/// stay still, so dragging a selection never breaks it.
+final textSelectionActive = ValueNotifier<bool>(false);

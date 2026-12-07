@@ -373,8 +373,9 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with SingleTick
           dragStartBehavior: DragStartBehavior.down,
           onHorizontalDragStart: (d) {
             // A drag from the left edge is Back (the edge strip's); it never
-            // also moves the menu.
-            _edgeOwned = !_menuOpen && _history.isNotEmpty && d.globalPosition.dx < 28;
+            // also moves the menu. Nor does any drag while text is selected:
+            // the selection would break.
+            _edgeOwned = (!_menuOpen && _history.isNotEmpty && d.globalPosition.dx < 28) || textSelectionActive.value;
             if (!_edgeOwned) _menu.stop();
           },
           onHorizontalDragUpdate: (d) {

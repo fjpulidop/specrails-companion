@@ -475,11 +475,21 @@ class ConversationSelection extends StatefulWidget {
 
 class _ConversationSelectionState extends State<ConversationSelection> {
   String _selected = '';
+
+  @override
+  void dispose() {
+    if (_selected.isNotEmpty) textSelectionActive.value = false;
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => _AskAsideScope(
     controller: widget.controller,
     child: SelectionArea(
-      onSelectionChanged: (content) => _selected = content?.plainText ?? '',
+      onSelectionChanged: (content) {
+        _selected = content?.plainText ?? '';
+        textSelectionActive.value = _selected.isNotEmpty;
+      },
       contextMenuBuilder: (menuContext, region) =>
           _askMenu(context, region, _selected, widget.controller.onAsk == null || !widget.controller.available() ? null : widget.controller.ask),
       child: widget.child,
@@ -524,6 +534,7 @@ class _SelectableBubbleState extends State<SelectableBubble> {
   @override
   void dispose() {
     _scope?.unregister(this);
+    if (_scope == null && _selected.isNotEmpty) textSelectionActive.value = false;
     _listener.dispose();
     _ask.dispose();
     super.dispose();
@@ -552,7 +563,10 @@ class _SelectableBubbleState extends State<SelectableBubble> {
     }
     final ask = widget.onAskAside;
     return SelectionArea(
-      onSelectionChanged: (content) => _selected = content?.plainText ?? '',
+      onSelectionChanged: (content) {
+        _selected = content?.plainText ?? '';
+        textSelectionActive.value = _selected.isNotEmpty;
+      },
       contextMenuBuilder: (menuContext, region) => _askMenu(
         context,
         region,

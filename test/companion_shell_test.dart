@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/shell/companion_shell.dart';
+import 'package:specrails_companion/widgets/common.dart';
 
 class _DemoOn extends DemoModeNotifier {
   @override
@@ -92,6 +93,26 @@ void main() {
     await _wait(tester);
     expect(tester.getTopLeft(find.byKey(const ValueKey('compose-field'))).dx, greaterThan(x + 100));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with text selected, a horizontal swipe leaves the menu shut', (tester) async {
+    await _phone(tester);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    final compose = find.byKey(const ValueKey('compose-field'));
+    final x = tester.getTopLeft(compose).dx;
+    textSelectionActive.value = true;
+    addTearDown(() => textSelectionActive.value = false);
+    await tester.dragFrom(const Offset(60, 400), const Offset(300, 0));
+    await _wait(tester);
+    expect(tester.getTopLeft(compose).dx, closeTo(x, 1), reason: 'the selection keeps the screen still');
+    textSelectionActive.value = false;
+    await tester.dragFrom(const Offset(60, 400), const Offset(300, 0));
+    await _wait(tester);
+    expect(tester.getTopLeft(compose).dx, greaterThan(x + 200));
   });
 
   testWidgets('a swipe from the left opens the menu and a swipe back closes it', (tester) async {

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'common.dart' show textSelectionActive;
+
 /// Navigation only starts in a narrow edge gutter. Horizontal gestures inside
 /// charts, code blocks, boards and text fields retain their normal meaning.
 class EdgeNavigation extends StatefulWidget {
@@ -28,6 +30,8 @@ class _EdgeNavigationState extends State<EdgeNavigation> {
       onHorizontalDragStart: (_) => _distance = 0,
       onHorizontalDragUpdate: (d) => _distance += d.primaryDelta ?? 0,
       onHorizontalDragEnd: (d) {
+        // With text selected, the edge belongs to the selection.
+        if (textSelectionActive.value) return;
         final distance = back ? _distance : -_distance;
         final velocity = (d.primaryVelocity ?? 0) * (back ? 1 : -1);
         if (distance > 64 || (distance > 24 && velocity > 450)) {
