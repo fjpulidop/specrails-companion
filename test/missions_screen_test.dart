@@ -73,6 +73,18 @@ class _Repository extends MissionRepository {
   @override
   Future<MissionSnapshot> snapshot(String pid, String cid) async {
     snapshotCalls++;
+    // A branch of mission a: two copied turns, then its own.
+    if (cid == 'fork') {
+      return const MissionSnapshot(
+        mission: Mission(id: 'fork', title: 'Markets, part 2'),
+        forkedFrom: MissionOrigin(mission: 'a', title: 'Christmas markets', after: 'c2'),
+        messages: [
+          MissionMessage(id: 'c1', role: 'user', content: 'Which markets are open?'),
+          MissionMessage(id: 'c2', role: 'assistant', content: 'Plaza de la Reina until 21:00.'),
+          MissionMessage(id: 'n1', role: 'user', content: 'And with a toddler?'),
+        ],
+      );
+    }
     if (denied) {
       throw MissionRequestException(
         403,
@@ -748,6 +760,29 @@ void main() {
     expect(client.calls.single, allOf(containsPair('action', 'branch'), containsPair('ref', 'mission:b')));
     expect(client.calls.single['options'], {'mode': 'fork', 'throughMessageId': 'm-b'});
     expect(opened, ['b2'], reason: 'the branch opens as its own mission');
+  });
+
+  testWidgets('a branch says where it came from after the copied history; the title opens the original', (tester) async {
+    await size(tester, const Size(700, 900));
+    final repository = _Repository();
+    final opened = <String>[];
+    await tester.pumpWidget(ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'fork', detailOnly: true, onOpenMission: opened.add)),
+      ),
+    ));
+    await settle(tester);
+    expect(find.text('Created from'), findsOneWidget);
+    expect(find.text('Christmas markets'), findsOneWidget);
+    // Between the last copied turn and the branch's own first one.
+    final line = tester.getTopLeft(find.byKey(const ValueKey('fork-origin'))).dy;
+    expect(line, greaterThan(tester.getTopLeft(find.text('Plaza de la Reina until 21:00.')).dy));
+    expect(line, lessThan(tester.getTopLeft(find.text('And with a toddler?')).dy));
+    await tester.tap(find.byKey(const ValueKey('fork-origin-open')));
+    await settle(tester);
+    expect(opened, ['a']);
   });
 
   testWidgets('demo renders real phone mission view without enabling control', (

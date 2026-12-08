@@ -1954,6 +1954,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         last = at;
       }
       out.add(_Reveal(key: ValueKey('reveal-${m.id}'), startAt: _revealAt[m.id], fromRight: m.role == 'user', child: _message(m)));
+      // A branch: where the copied history ends and this mission begins.
+      final origin = _snapshot?.forkedFrom;
+      if (origin != null && origin.after == m.id) {
+        out.add(_ForkLine(key: const ValueKey('fork-origin'), title: origin.title ?? context.tr('Untitled mission'), onOpen: () => _open(origin.mission)));
+      }
     }
     return out;
   }
@@ -2859,6 +2864,56 @@ class _ErrorLine extends StatelessWidget {
 
 
 /// A centred day line in the conversation: "Today", "Yesterday" or the date.
+/// "Created from" and the original mission between the copied history and the branch's own
+/// turns, the original's title a link to it.
+class _ForkLine extends StatelessWidget {
+  final String title;
+  final VoidCallback onOpen;
+  const _ForkLine({super.key, required this.title, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final rule = Expanded(child: Divider(color: c.textMuted.withValues(alpha: .5), thickness: .8));
+    return Semantics(
+      link: true,
+      label: '${context.tr('Created from')} $title',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 22),
+        child: Row(children: [
+          rule,
+          Flexible(
+            flex: 3,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: InkWell(
+                key: const ValueKey('fork-origin-open'),
+                onTap: onOpen,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    AppText('Created from', textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: c.textMuted)),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, color: c.textMuted, decoration: TextDecoration.underline, decorationColor: c.textMuted),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+          rule,
+        ]),
+      ),
+    );
+  }
+}
+
 class _DayLine extends StatelessWidget {
   final DateTime day;
   const _DayLine({super.key, required this.day});

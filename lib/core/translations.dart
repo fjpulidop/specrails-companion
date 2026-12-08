@@ -1,6 +1,8 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Created from": "Created from",
+    "Untitled mission": "Untitled mission",
     "Branch into a new mission": "Branch into a new mission",
     "Branched into a new mission": "Branched into a new mission",
     "Branch from here": "Branch from here",
@@ -860,6 +862,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Created from": "Creada a partir de",
+    "Untitled mission": "Misión sin título",
     "Branch into a new mission": "Bifurcar en una misión nueva",
     "Branched into a new mission": "Bifurcada en una misión nueva",
     "Branch from here": "Bifurcar desde aquí",
@@ -1719,6 +1723,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Created from": "Créée à partir de",
+    "Untitled mission": "Mission sans titre",
     "Branch into a new mission": "Dériver dans une nouvelle mission",
     "Branched into a new mission": "Dérivée dans une nouvelle mission",
     "Branch from here": "Dériver d'ici",
@@ -2578,6 +2584,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Created from": "Erstellt aus",
+    "Untitled mission": "Mission ohne Titel",
     "Branch into a new mission": "In eine neue Mission abzweigen",
     "Branched into a new mission": "In eine neue Mission abgezweigt",
     "Branch from here": "Ab hier abzweigen",
@@ -3438,6 +3446,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Created from": "Criada a partir de",
+    "Untitled mission": "Missão sem título",
     "Branch into a new mission": "Ramificar numa nova missão",
     "Branched into a new mission": "Ramificada numa nova missão",
     "Branch from here": "Ramificar a partir daqui",
@@ -4296,6 +4306,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Created from": "Creata da",
+    "Untitled mission": "Missione senza titolo",
     "Branch into a new mission": "Dirama in una nuova missione",
     "Branched into a new mission": "Diramata in una nuova missione",
     "Branch from here": "Dirama da qui",
@@ -5155,6 +5167,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Created from": "创建自",
+    "Untitled mission": "未命名任务",
     "Branch into a new mission": "分支为新任务",
     "Branched into a new mission": "已分支为新任务",
     "Branch from here": "从这里分支",
@@ -6000,6 +6014,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Created from": "作成元",
+    "Untitled mission": "無題のミッション",
     "Branch into a new mission": "新しいミッションに分岐",
     "Branched into a new mission": "新しいミッションに分岐しました",
     "Branch from here": "ここから分岐",

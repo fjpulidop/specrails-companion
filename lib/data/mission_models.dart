@@ -211,8 +211,29 @@ List<Map<String, dynamic>> missionRows(dynamic value) => value is List
           .toList()
     : [];
 
+/// Where a branched mission came from: the original mission, its title when
+/// branched, and the copied turn this conversation starts after.
+class MissionOrigin {
+  final String mission;
+  final String? title;
+  final String? after;
+  const MissionOrigin({required this.mission, this.title, this.after});
+
+  static MissionOrigin? fromJson(Object? raw) {
+    if (raw is! Map || raw['mission'] is! String) return null;
+    return MissionOrigin(
+      mission: raw['mission'] as String,
+      title: raw['title'] is String && (raw['title'] as String).trim().isNotEmpty ? raw['title'] as String : null,
+      after: raw['after'] is String ? raw['after'] as String : null,
+    );
+  }
+}
+
 class MissionSnapshot {
   final Mission mission;
+
+  /// A branch: the mission it came from (null otherwise).
+  final MissionOrigin? forkedFrom;
   final List<MissionMessage> messages;
   final List<PendingMissionMessage> pending;
   final bool running, truncated;
@@ -224,6 +245,7 @@ class MissionSnapshot {
     this.running = false,
     this.truncated = false,
     this.streamingText = '',
+    this.forkedFrom,
   });
   factory MissionSnapshot.fromJson(Map<String, dynamic> json) {
     final live = json['live'] is Map ? json['live'] as Map : const {};
@@ -245,6 +267,7 @@ class MissionSnapshot {
       running: live['isStreaming'] == true,
       streamingText: '${live['streamingText'] ?? ''}',
       truncated: json['truncated'] == true,
+      forkedFrom: MissionOrigin.fromJson(json['forkedFrom']),
     );
   }
 }
