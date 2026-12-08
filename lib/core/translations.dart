@@ -1,6 +1,8 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Update Specrails Desktop": "Update Specrails Desktop",
+    "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.",
     "Created from": "Created from",
     "Untitled mission": "Untitled mission",
     "Branch into a new mission": "Branch into a new mission",
@@ -862,6 +864,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Update Specrails Desktop": "Actualiza Specrails Desktop",
+    "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "Esta app necesita un Specrails Desktop más reciente. Actualízalo en tu ordenador (Ajustes ▸ Actualizaciones) y vuelve a comprobarlo.",
     "Created from": "Creada a partir de",
     "Untitled mission": "Misión sin título",
     "Branch into a new mission": "Bifurcar en una misión nueva",
@@ -1723,6 +1727,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Update Specrails Desktop": "Mettez à jour Specrails Desktop",
+    "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "Cette app nécessite un Specrails Desktop plus récent. Mettez-le à jour sur votre ordinateur (Réglages ▸ Mises à jour), puis vérifiez à nouveau.",
     "Created from": "Créée à partir de",
     "Untitled mission": "Mission sans titre",
     "Branch into a new mission": "Dériver dans une nouvelle mission",
@@ -2584,6 +2590,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Update Specrails Desktop": "Specrails Desktop aktualisieren",
+    "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "Diese App braucht ein neueres Specrails Desktop. Aktualisiere es auf deinem Computer (Einstellungen ▸ Updates) und prüfe dann erneut.",
     "Created from": "Erstellt aus",
     "Untitled mission": "Mission ohne Titel",
     "Branch into a new mission": "In eine neue Mission abzweigen",
@@ -3446,6 +3454,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Update Specrails Desktop": "Atualiza o Specrails Desktop",
+    "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "Esta app precisa de um Specrails Desktop mais recente. Atualiza-o no teu computador (Definições ▸ Atualizações) e verifica de novo.",
     "Created from": "Criada a partir de",
     "Untitled mission": "Missão sem título",
     "Branch into a new mission": "Ramificar numa nova missão",
@@ -4306,6 +4316,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Update Specrails Desktop": "Aggiorna Specrails Desktop",
+    "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "Questa app richiede uno Specrails Desktop più recente. Aggiornalo sul computer (Impostazioni ▸ Aggiornamenti), poi controlla di nuovo.",
     "Created from": "Creata da",
     "Untitled mission": "Missione senza titolo",
     "Branch into a new mission": "Dirama in una nuova missione",
@@ -5167,6 +5179,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Update Specrails Desktop": "请更新 Specrails Desktop",
+    "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "此应用需要更新版本的 Specrails Desktop。请在电脑上更新（设置 ▸ 更新），然后再次检查。",
     "Created from": "创建自",
     "Untitled mission": "未命名任务",
     "Branch into a new mission": "分支为新任务",
@@ -6014,6 +6028,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Update Specrails Desktop": "Specrails Desktop を更新してください",
+    "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "このアプリには新しい Specrails Desktop が必要です。コンピュータで更新してから（設定 ▸ アップデート）、もう一度確認してください。",
     "Created from": "作成元",
     "Untitled mission": "無題のミッション",
     "Branch into a new mission": "新しいミッションに分岐",

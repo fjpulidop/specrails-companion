@@ -5,6 +5,8 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
+import '../../data/mission_models.dart' show MobileCapabilities;
+import '../../data/mission_providers.dart';
 import '../../data/providers.dart';
 import '../../widgets/install_hint.dart';
 import '../../widgets/splash_mark.dart';
@@ -50,6 +52,8 @@ class _SplashGateState extends ConsumerState<SplashGate> {
     final Widget screen;
     if (!_ready) {
       screen = const _SplashScreen(key: ValueKey('splash'));
+    } else if (conn != null && !demo && desktopTooOld(ref.watch(mobileCapabilitiesProvider).asData?.value)) {
+      screen = const UpdateDesktopScreen(key: ValueKey('update-desktop'));
     } else if (conn != null || demo) {
       screen = const CompanionShell(key: ValueKey('home'));
     } else {
@@ -61,6 +65,53 @@ class _SplashGateState extends ConsumerState<SplashGate> {
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeOut,
       child: screen,
+    );
+  }
+}
+
+/// The Desktop speaks an older protocol than this app needs (it reaches
+/// everything through MCP v2 since protocol 3): nothing here would work.
+bool desktopTooOld(MobileCapabilities? caps) => caps != null && caps.version < kMinDesktopProtocol;
+
+/// The oldest Desktop protocol this app talks to: 3, the phone through MCP v2.
+const kMinDesktopProtocol = 3;
+
+/// A paired Desktop too old for this app: what to do, instead of screens
+/// that would fail one by one.
+class UpdateDesktopScreen extends ConsumerWidget {
+  const UpdateDesktopScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const SplashMark(width: 96),
+                const SizedBox(height: 28),
+                AppText('Update Specrails Desktop', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                AppText(
+                  'This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, height: 1.4, color: c.textMuted),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  key: const ValueKey('update-desktop-check'),
+                  onPressed: () => ref.invalidate(mobileCapabilitiesProvider),
+                  child: AppText('Check again'),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
