@@ -5,275 +5,212 @@
     "QrPayload": {
       "type": "object",
       "required": [
+        "k",
         "v",
         "hub",
         "name",
-        "addrs",
-        "port",
-        "fp",
-        "secret",
-        "claimId",
-        "exp"
+        "sdp",
+        "sec"
       ],
       "properties": {
+        "k": {
+          "const": "offer"
+        },
         "v": {
           "type": "integer"
         },
         "hub": {
-          "type": "string"
+          "type": "string",
+          "description": "desktop instance id (hubInstanceId)"
         },
         "name": {
-          "type": "string"
-        },
-        "addrs": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "port": {
-          "type": "integer"
-        },
-        "fp": {
           "type": "string",
-          "description": "sha256 hex of the gateway cert DER (pin target)"
+          "description": "desktop display name (hubName)"
         },
-        "secret": {
-          "type": "string"
-        },
-        "claimId": {
-          "type": "string"
-        },
-        "exp": {
-          "type": "integer"
-        }
-      }
-    },
-    "Project": {
-      "type": "object",
-      "required": [
-        "id",
-        "name",
-        "providers"
-      ],
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "providers": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      }
-    },
-    "Ticket": {
-      "type": "object",
-      "required": [
-        "id",
-        "title",
-        "status"
-      ],
-      "properties": {
-        "id": {
-          "type": "integer"
-        },
-        "title": {
-          "type": "string"
-        },
-        "description": {
-          "type": "string"
-        },
-        "status": {
+        "sdp": {
           "type": "string",
-          "enum": [
-            "todo",
-            "in_progress",
-            "done",
-            "cancelled",
-            "draft"
-          ]
+          "description": "WebRTC offer SDP (host candidates only)"
         },
-        "priority": {
+        "sec": {
+          "type": "string",
+          "description": "single-use pairing secret, sent back in the channel hello"
+        },
+        "language": {
           "type": [
             "string",
             "null"
           ]
+        }
+      }
+    },
+    "Capabilities": {
+      "type": "object",
+      "required": [
+        "protocolVersion",
+        "features"
+      ],
+      "properties": {
+        "protocolVersion": {
+          "type": "integer",
+          "minimum": 3
         },
-        "labels": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "source": {
-          "type": "string",
-          "description": "Origin of the spec. 'flow' marks the placeholder spec a Desktop Flow session creates."
-        },
-        "metadata": {
+        "features": {
           "type": "object",
           "properties": {
-            "flow": {
-              "$ref": "#/definitions/FlowTicketMetadata"
+            "missions": {
+              "type": "boolean"
+            },
+            "repositories": {
+              "type": "boolean"
+            },
+            "codeExplorer": {
+              "type": "boolean"
+            },
+            "missionRailCards": {
+              "type": "boolean"
+            },
+            "missionImages": {
+              "type": "boolean"
+            },
+            "mcp": {
+              "type": "object",
+              "description": "tool -> actions this device may call",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "missionsUnavailableReason": {
+          "type": "string"
+        }
+      }
+    },
+    "McpEnvelope": {
+      "type": "object",
+      "required": [
+        "v",
+        "ok"
+      ],
+      "properties": {
+        "v": {
+          "const": 2
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object"
+        },
+        "refs": {
+          "type": "object"
+        },
+        "state": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "recommended": {
+              "type": "string"
+            },
+            "offers": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/McpOffer"
+              }
+            }
+          }
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "confirmToken": {
+              "type": "string"
+            }
+          }
+        },
+        "page": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "total": {
+              "type": "integer"
             }
           }
         }
       }
     },
-    "FlowTicketMetadata": {
-      "type": "object",
-      "description": "Desktop Flow session that owns the spec. Companion shows an «In Flow» label only for state active or paused; any other or unknown state shows nothing. Read-only.",
-      "required": [
-        "state"
-      ],
-      "properties": {
-        "conversationId": {
-          "type": "string"
-        },
-        "flowId": {
-          "type": "string"
-        },
-        "worktreeId": {
-          "type": "string"
-        },
-        "startedAt": {
-          "type": "string"
-        },
-        "state": {
-          "type": "string",
-          "description": "Known values: active, paused, handed_off, delivered, discarded, needs-review. Clients must tolerate unknown values."
-        }
-      }
-    },
-    "Job": {
+    "McpOffer": {
       "type": "object",
       "required": [
         "id",
-        "command",
-        "status"
+        "label",
+        "call"
       ],
       "properties": {
         "id": {
           "type": "string"
         },
-        "command": {
+        "label": {
           "type": "string"
         },
-        "status": {
+        "effect": {
           "type": "string"
         },
-        "startedAt": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "why": {
+          "type": "string"
         },
-        "finishedAt": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "tier": {
+          "type": "string"
         },
-        "total_cost_usd": {
-          "type": [
-            "number",
-            "null"
-          ]
+        "needsConfirm": {
+          "type": "boolean"
         },
-        "model": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "duration_ms": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "num_turns": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      }
-    },
-    "QueueSnapshot": {
-      "type": "object",
-      "required": [
-        "jobs",
-        "paused"
-      ],
-      "properties": {
-        "jobs": {
+        "needs": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/Job"
+            "type": "string"
           }
         },
-        "activeJobId": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "paused": {
+        "off": {
           "type": "boolean"
+        },
+        "call": {
+          "type": "object",
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "args": {
+              "type": "object"
+            }
+          }
         }
-      }
-    },
-    "Rail": {
-      "type": "object",
-      "description": "A rail row. Consumed as an untyped map; loop* fields are folded in from the rails snapshot's activeLoopRuns when the rail is running a Loop (rails-as-loops).",
-      "required": ["railIndex", "ticketIds"],
-      "properties": {
-        "railIndex": { "type": "integer" },
-        "ticketIds": { "type": "array", "items": { "type": "integer" } },
-        "mode": { "type": "string", "description": "Legacy/derived mode: implement | freestyle | loop (older desktops may still report batch-implement, which is launched as implement, or ultracode, the former name of freestyle)" },
-        "profileName": { "type": ["string", "null"] },
-        "aiEngine": { "type": ["string", "null"], "description": "Configured per-rail provider override" },
-        "name": { "type": ["string", "null"] },
-        "jobId": { "type": ["string", "null"], "description": "Folded from activeJobs — a queue-backed run" },
-        "loopRunId": { "type": ["string", "null"], "description": "Folded from activeLoopRuns — a Loop run (no jobId)" },
-        "loopId": { "type": ["string", "null"] },
-        "loopName": { "type": ["string", "null"] },
-        "loopProvider": { "type": ["string", "null"], "description": "Resolved provider the loop run actually used" },
-        "loopModel": { "type": ["string", "null"] },
-        "iteration": { "type": ["integer", "null"] }
-      }
-    },
-    "Loop": {
-      "type": "object",
-      "description": "A catalog loop (custom published, or built-in factory).",
-      "required": ["id", "name"],
-      "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "status": { "type": "string" },
-        "mode": { "type": "string" },
-        "claudeOnly": { "type": "boolean" }
-      }
-    },
-    "LoopRun": {
-      "type": "object",
-      "description": "A single loop run's live/terminal state (the running surface — a loop run has no jobId).",
-      "required": ["id", "loop_id", "status"],
-      "properties": {
-        "id": { "type": "string" },
-        "loop_id": { "type": "string" },
-        "loop_name": { "type": ["string", "null"] },
-        "rail_index": { "type": ["integer", "null"] },
-        "provider": { "type": ["string", "null"] },
-        "model": { "type": ["string", "null"] },
-        "status": { "type": "string", "description": "running | success | max-iterations | stopped | failed (success + max-iterations are successful terminal states)" },
-        "iteration_count": { "type": "integer" },
-        "iteration_limit": { "type": "integer" }
       }
     }
   }
