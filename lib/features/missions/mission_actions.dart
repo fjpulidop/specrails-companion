@@ -26,13 +26,13 @@ enum MissionActionResult { renamed, favorited, archived, unarchived, trashed, in
 /// the quick row above the composer and listed here, in red, as iOS does.
 /// [onUndone]: an Undo (from archive or trash) brought the mission back; the
 /// caller reloads its list.
-Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, List<McpOffer> intentOffers = const [], VoidCallback? onUndone}) async {
-  final result = await _missionActions(context, ref, missionId: missionId, title: title, onOpenBeside: onOpenBeside, intentOffers: intentOffers, onUndone: onUndone);
+Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, VoidCallback? onBranch, List<McpOffer> intentOffers = const [], VoidCallback? onUndone}) async {
+  final result = await _missionActions(context, ref, missionId: missionId, title: title, onOpenBeside: onOpenBeside, onBranch: onBranch, intentOffers: intentOffers, onUndone: onUndone);
   if (result == MissionActionResult.archived || result == MissionActionResult.trashed) missionsGone.add(missionId);
   return result;
 }
 
-Future<MissionActionResult?> _missionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, List<McpOffer> intentOffers = const [], VoidCallback? onUndone}) async {
+Future<MissionActionResult?> _missionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, VoidCallback? onBranch, List<McpOffer> intentOffers = const [], VoidCallback? onUndone}) async {
   final client = ref.read(mcpClientProvider);
   final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
   if (client == null || caps == null) return null;
@@ -43,7 +43,8 @@ Future<MissionActionResult?> _missionActions(BuildContext context, WidgetRef ref
   final archived = env.data['archived'] == true;
   // Nothing this device may do here (the demo, a read-only tier): no sheet
   // holding only a title.
-  final any = onOpenBeside != null || intentOffers.isNotEmpty || caps.canMcp(_tool, 'update') || caps.canMcp(_tool, archived ? 'unarchive' : 'archive') || caps.canMcp(_tool, 'delete');
+  final branch = onBranch != null && caps.canMcp(_tool, 'branch');
+  final any = onOpenBeside != null || branch || intentOffers.isNotEmpty || caps.canMcp(_tool, 'update') || caps.canMcp(_tool, archived ? 'unarchive' : 'archive') || caps.canMcp(_tool, 'delete');
   if (!any) return null;
   final picked = await showModalBottomSheet<String>(
     context: context,
@@ -59,6 +60,13 @@ Future<MissionActionResult?> _missionActions(BuildContext context, WidgetRef ref
             leading: const Icon(Icons.vertical_split_outlined),
             title: AppText('Open beside'),
             onTap: () => Navigator.pop(ctx, 'beside'),
+          ),
+        if (branch)
+          ListTile(
+            key: const ValueKey('mission-action-branch'),
+            leading: const Icon(Icons.call_split),
+            title: AppText('Branch into a new mission'),
+            onTap: () => Navigator.pop(ctx, 'branch'),
           ),
         if (caps.canMcp(_tool, 'update')) ...[
           ListTile(key: const ValueKey('mission-action-rename'), leading: const Icon(Icons.drive_file_rename_outline), title: AppText('Rename'), onTap: () => Navigator.pop(ctx, 'rename')),
@@ -117,6 +125,9 @@ Future<MissionActionResult?> _missionActions(BuildContext context, WidgetRef ref
   switch (picked) {
     case 'beside':
       onOpenBeside?.call();
+      return null;
+    case 'branch':
+      onBranch?.call();
       return null;
     case 'rename':
       final name = await _askName(context, title ?? '');

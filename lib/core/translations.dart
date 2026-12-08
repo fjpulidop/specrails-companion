@@ -1,6 +1,9 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Branch into a new mission": "Branch into a new mission",
+    "Branched into a new mission": "Branched into a new mission",
+    "Branch from here": "Branch from here",
     "Desktop restarted: 1 run was interrupted": "Desktop restarted: 1 run was interrupted",
     "Desktop restarted: {n} runs were interrupted": "Desktop restarted: {n} runs were interrupted",
     "Open the run": "Open the run",
@@ -857,6 +860,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Branch into a new mission": "Bifurcar en una misión nueva",
+    "Branched into a new mission": "Bifurcada en una misión nueva",
+    "Branch from here": "Bifurcar desde aquí",
     "Desktop restarted: 1 run was interrupted": "El Desktop se reinició: se interrumpió 1 run",
     "Desktop restarted: {n} runs were interrupted": "El Desktop se reinició: se interrumpieron {n} runs",
     "Open the run": "Abrir el run",
@@ -1713,6 +1719,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Branch into a new mission": "Dériver dans une nouvelle mission",
+    "Branched into a new mission": "Dérivée dans une nouvelle mission",
+    "Branch from here": "Dériver d'ici",
     "Desktop restarted: 1 run was interrupted": "Desktop a redémarré : 1 exécution a été interrompue",
     "Desktop restarted: {n} runs were interrupted": "Desktop a redémarré : {n} exécutions ont été interrompues",
     "Open the run": "Ouvrir l'exécution",
@@ -2569,6 +2578,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Branch into a new mission": "In eine neue Mission abzweigen",
+    "Branched into a new mission": "In eine neue Mission abgezweigt",
+    "Branch from here": "Ab hier abzweigen",
     "Desktop restarted: 1 run was interrupted": "Desktop wurde neu gestartet: 1 Lauf wurde unterbrochen",
     "Desktop restarted: {n} runs were interrupted": "Desktop wurde neu gestartet: {n} Läufe wurden unterbrochen",
     "Open the run": "Lauf öffnen",
@@ -3426,6 +3438,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Branch into a new mission": "Ramificar numa nova missão",
+    "Branched into a new mission": "Ramificada numa nova missão",
+    "Branch from here": "Ramificar a partir daqui",
     "Desktop restarted: 1 run was interrupted": "O Desktop reiniciou: 1 execução foi interrompida",
     "Desktop restarted: {n} runs were interrupted": "O Desktop reiniciou: {n} execuções foram interrompidas",
     "Open the run": "Abrir a execução",
@@ -4281,6 +4296,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Branch into a new mission": "Dirama in una nuova missione",
+    "Branched into a new mission": "Diramata in una nuova missione",
+    "Branch from here": "Dirama da qui",
     "Desktop restarted: 1 run was interrupted": "Desktop si è riavviato: 1 esecuzione è stata interrotta",
     "Desktop restarted: {n} runs were interrupted": "Desktop si è riavviato: {n} esecuzioni sono state interrotte",
     "Open the run": "Apri l'esecuzione",
@@ -5137,6 +5155,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Branch into a new mission": "分支为新任务",
+    "Branched into a new mission": "已分支为新任务",
+    "Branch from here": "从这里分支",
     "Desktop restarted: 1 run was interrupted": "Desktop 已重启：1 个运行被中断",
     "Desktop restarted: {n} runs were interrupted": "Desktop 已重启：{n} 个运行被中断",
     "Open the run": "打开运行",
@@ -5979,6 +6000,9 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Branch into a new mission": "新しいミッションに分岐",
+    "Branched into a new mission": "新しいミッションに分岐しました",
+    "Branch from here": "ここから分岐",
     "Desktop restarted: 1 run was interrupted": "Desktop が再起動しました：1 件の実行が中断されました",
     "Desktop restarted: {n} runs were interrupted": "Desktop が再起動しました：{n} 件の実行が中断されました",
     "Open the run": "実行を開く",

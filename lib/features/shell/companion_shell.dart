@@ -519,6 +519,8 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
             detailOnly: true,
             asPage: true,
             leading: menu,
+            // A branch opens as its own screen, in the history like any mission.
+            onOpenMission: (id) => _openMission(v.projectId!, v.projectName!, id),
           ),
         );
         if (Breakpoints.isTablet(context)) return chat;

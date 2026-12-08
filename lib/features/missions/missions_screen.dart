@@ -1,3 +1,4 @@
+import '../../data/models.dart' show refId;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
@@ -566,12 +567,37 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       missionId: id,
       title: title,
       onOpenBeside: widget.onOpenBeside == null || id == _selected ? null : () => widget.onOpenBeside!(id),
+      onBranch: id == _selected ? () => _branch(null) : null,
       intentOffers: id == _selected ? _intentMenuOffers : const [],
       onUndone: () { if (mounted) _refresh(); },
     );
     if (!mounted || result == null) return;
     if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _selected == id) _select(null);
     await _refresh();
+  }
+
+  bool get _canBranch => _capabilities?.canMcp('specrails_missions', 'branch') == true && _online;
+
+  /// A new mission with this one's history up to [throughMessageId] (the
+  /// last message when null), opened at once; this one stays as it was.
+  Future<void> _branch(String? throughMessageId) async {
+    final client = ref.read(mcpClientProvider);
+    final id = _selected;
+    if (client == null || id == null) return;
+    HapticFeedback.selectionClick();
+    final env = await client.call('specrails_missions', {
+      'action': 'branch',
+      'ref': 'mission:$id',
+      'options': {'mode': 'fork', 'throughMessageId': ?throughMessageId},
+    });
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (!env.ok) {
+      messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env))));
+      return;
+    }
+    messenger.showSnackBar(SnackBar(content: AppText('Branched into a new mission')));
+    await _open(refId(env.data['ref']));
   }
 
   /// Phones open a mission as its own screen (one navigation bar, the whole
@@ -1838,6 +1864,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             padding: const EdgeInsets.only(left: 2, bottom: 18),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               if (message.content.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-${message.id}'), text: message.content),
+              // A new mission from this turn, as in the chat apps.
+              if (_canBranch)
+                Semantics(
+                  button: true,
+                  label: context.tr('Branch from here'),
+                  excludeSemantics: true,
+                  child: Pressable(
+                    key: ValueKey('branch-${message.id}'),
+                    onTap: () => _branch(message.id),
+                    child: SizedBox(width: 36, height: 32, child: Center(child: Icon(Icons.call_split, size: 17, color: context.colors.textMuted))),
+                  ),
+                ),
               if (message.at != null)
                 Padding(
                   padding: const EdgeInsets.only(left: 4),

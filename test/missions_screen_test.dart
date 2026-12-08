@@ -155,6 +155,17 @@ class _Repository extends MissionRepository {
   }
 }
 
+/// Desktop branching a mission: a new one, b2.
+class _Branching extends McpClient {
+  _Branching() : super(RpcChannel((_) {}), language: () => 'en');
+  final calls = <Map<String, dynamic>>[];
+  @override
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
+    calls.add(args);
+    return McpEnvelope.fromJson({'ok': true, 'summary': 'Branched.', 'data': {'ref': 'mission:b2', 'from': 'mission:b', 'mode': 'fork'}});
+  }
+}
+
 Widget app(MissionRepository repository, {String pid = 'p'}) => ProviderScope(
   overrides: [missionRepositoryProvider.overrideWithValue(repository)],
   child: MaterialApp(
@@ -718,6 +729,27 @@ void main() {
     expect(closed, isTrue);
     expect(find.text('Unknown conversation'), findsNothing);
   });
+  testWidgets('an agent turn branches into a new mission, which opens', (tester) async {
+    await size(tester, const Size(700, 900));
+    final repository = _Repository()
+      ..caps = const MobileCapabilities(version: 2, missions: true, control: true, mcp: {'specrails_missions': {'branch'}});
+    final client = _Branching();
+    final opened = <String>[];
+    await tester.pumpWidget(ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository), mcpClientProvider.overrideWithValue(client)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, onOpenMission: opened.add)),
+      ),
+    ));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('branch-m-b')));
+    await settle(tester);
+    expect(client.calls.single, allOf(containsPair('action', 'branch'), containsPair('ref', 'mission:b')));
+    expect(client.calls.single['options'], {'mode': 'fork', 'throughMessageId': 'm-b'});
+    expect(opened, ['b2'], reason: 'the branch opens as its own mission');
+  });
+
   testWidgets('demo renders real phone mission view without enabling control', (
     tester,
   ) async {
