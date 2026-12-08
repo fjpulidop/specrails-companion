@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/demo_mcp_client.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
+import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/jobs/job_detail_screen.dart';
@@ -19,6 +20,10 @@ class _Runs extends DemoMcpClient {
   final calls = <Map<String, dynamic>>[];
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
+    if (tool == 'specrails_runs' && args['action'] == 'steer') {
+      calls.add(args);
+      return McpEnvelope.fromJson({'ok': true, 'summary': 'Steer accepted.', 'data': {'ref': 'run:p1/demo-job-2'}});
+    }
     if (tool == 'specrails_runs' && args['action'] == 'remedy') {
       calls.add(args);
       return McpEnvelope.fromJson({'ok': true, 'summary': 'Continue accepted.', 'data': {'ref': 'run:p1/demo-job-f', 'run': 'run:p1/demo-job-2', 'mode': 'fork'}});
@@ -34,6 +39,30 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a live run takes a word for its agent (steer) without stopping', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 1200);
+    addTearDown(tester.view.reset);
+    final client = _Runs();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        demoModeProvider.overrideWith(_DemoOn.new),
+        mcpClientProvider.overrideWithValue(client),
+        mobileCapabilitiesProvider.overrideWith((ref) async => const MobileCapabilities(version: 2, mcp: {'specrails_runs': {'get', 'steer'}})),
+      ],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const JobDetailScreen(projectId: 'p1', jobId: 'demo-job-2')),
+    ));
+    await _settle(tester);
+    await tester.tap(find.text('Tell the agent'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('run-instruction')), 'Use the staging API keys');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('run-instruction-send')));
+    await _settle(tester);
+    expect(client.calls.single, allOf(containsPair('action', 'steer'), containsPair('ref', 'demo-job-2'), containsPair('message', 'Use the staging API keys')));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a failed run offers its way out: the recommended move first, an instruction, and a new attempt opens', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 1600);

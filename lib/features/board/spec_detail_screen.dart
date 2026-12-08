@@ -1,5 +1,6 @@
 import '../deliveries/decision_flow.dart';
 import '../missions/mission_attachments.dart';
+import 'spec_notes.dart';
 import 'spec_status_control.dart';
 import 'specs_zone.dart' show SpecBodyView, trashSpec;
 import '../../core/localization.dart';
@@ -116,6 +117,7 @@ class SpecDetailScreen extends ConsumerWidget {
           ],
           const Divider(height: 32),
           SpecBodyView(projectId: projectId, ticket: t, softLineBreak: true),
+          SpecNotes(projectId: projectId, specId: t.id),
         ],
       )),
     );

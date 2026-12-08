@@ -217,6 +217,8 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (canDiagnose)
             ListTile(key: const ValueKey('job-diagnose'), leading: Icon(apple ? CupertinoIcons.waveform_path_ecg : Icons.troubleshoot), title: AppText('Why it stopped'), onTap: () => Navigator.pop(ctx, 'diagnose')),
+          if (_canSteer)
+            ListTile(key: const ValueKey('job-steer'), leading: Icon(apple ? CupertinoIcons.text_bubble : Icons.chat_bubble_outline), title: AppText('Tell the agent'), onTap: () => Navigator.pop(ctx, 'steer')),
           ListTile(leading: Icon(apple ? CupertinoIcons.doc_on_doc : Icons.copy_outlined), title: AppText('Copy log'), onTap: () => Navigator.pop(ctx, 'copy')),
           if (_running)
             ListTile(
@@ -232,6 +234,8 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     switch (choice) {
       case 'diagnose':
         await showRunDiagnosis(context, ref, projectId: widget.projectId, jobId: widget.jobId);
+      case 'steer':
+        await _steer();
       case 'copy':
         await _copy(rawLog);
       case 'cancel':
@@ -243,7 +247,8 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   /// stopped, the log) and moves that need a value the phone cannot give stay out.
   List<McpOffer> get _shownMoves => [
         for (final o in _moves.offers)
-          if (o.id != 'stop' && !const {'stop', 'diagnose', 'get'}.contains(o.args['action']) && o.needs.isEmpty) o,
+          if (o.id != 'stop' && !const {'stop', 'diagnose', 'get'}.contains(o.args['action']) && o.needs.isEmpty &&
+              (ref.read(mobileCapabilitiesProvider).value?.canMcp(o.tool, '${o.args['action']}') ?? true)) o,
       ];
 
   /// A plain "continue" (no analysis option, no provider switch) also comes
@@ -301,6 +306,25 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     if (instruction == null || !mounted) return;
     await _move(offer, instruction: instruction);
   }
+
+  /// A word for the running agent: it reads it at its next turn.
+  Future<void> _steer() async {
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.colors.surface,
+      builder: (_) => const _InstructionSheet(
+        title: 'Tell the agent',
+        explanation: 'The agent reads it at its next turn, without stopping the run.',
+        hint: 'What should it know or change?',
+        button: 'Send',
+      ),
+    );
+    if (message == null || !mounted) return;
+    await _move(McpOffer(id: 'steer', label: context.tr('Tell the agent'), tool: 'specrails_runs', args: {'action': 'steer', 'ref': widget.jobId, 'project': widget.projectId, 'message': message}));
+  }
+
+  bool get _canSteer => _running && (ref.read(mobileCapabilitiesProvider).value?.canMcp('specrails_runs', 'steer') ?? false);
 
   Future<void> _cancel() async {
     if (demoGuard(context, ref)) return;
@@ -361,6 +385,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                     onMove: _move,
                     onInstruct: _continueWith,
                     takesInstruction: _takesInstruction,
+                    onSteer: _running && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_runs', 'steer') ?? false) ? _steer : null,
                   )),
                 if (job != null) _inset(_Metrics(job: job, log: _log)),
                 if (_log.steps.isNotEmpty) ...[
@@ -575,7 +600,13 @@ Color _toneColor(BuildContext context, RunLineTone tone) => switch (tone) {
 /// The words for the agent a run continues with (the sheet owns its field:
 /// it outlives the call that opened it while it slides away).
 class _InstructionSheet extends StatefulWidget {
-  const _InstructionSheet();
+  final String title, explanation, hint, button;
+  const _InstructionSheet({
+    this.title = 'Continue with an instruction',
+    this.explanation = 'The run goes on from where it stopped, with your words for the agent.',
+    this.hint = 'What should it do differently?',
+    this.button = 'Continue',
+  });
   @override
   State<_InstructionSheet> createState() => _InstructionSheetState();
 }
@@ -596,9 +627,9 @@ class _InstructionSheetState extends State<_InstructionSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppText('Continue with an instruction', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        AppText(widget.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
-        AppText('The run goes on from where it stopped, with your words for the agent.', style: TextStyle(color: context.colors.textMuted)),
+        AppText(widget.explanation, style: TextStyle(color: context.colors.textMuted)),
         const SizedBox(height: 14),
         TextField(
           key: const ValueKey('run-instruction'),
@@ -607,7 +638,7 @@ class _InstructionSheetState extends State<_InstructionSheet> {
           minLines: 3,
           maxLines: 8,
           maxLength: 4000,
-          decoration: InputDecoration(hintText: context.tr('What should it do differently?')),
+          decoration: InputDecoration(hintText: context.tr(widget.hint)),
         ),
         const SizedBox(height: 8),
         ValueListenableBuilder(
@@ -615,7 +646,7 @@ class _InstructionSheetState extends State<_InstructionSheet> {
           builder: (_, value, _) => FilledButton(
             key: const ValueKey('run-instruction-send'),
             onPressed: value.text.trim().isEmpty ? null : () => Navigator.pop(context, value.text.trim()),
-            child: AppText('Continue'),
+            child: AppText(widget.button),
           ),
         ),
       ],
@@ -638,6 +669,9 @@ class _Outcome extends ConsumerWidget {
   final bool busy;
   final ValueChanged<McpOffer> onMove, onInstruct;
   final bool Function(McpOffer) takesInstruction;
+
+  /// A live run: a word for its agent (steer).
+  final VoidCallback? onSteer;
   const _Outcome({
     required this.job,
     required this.log,
@@ -650,6 +684,7 @@ class _Outcome extends ConsumerWidget {
     required this.onMove,
     required this.onInstruct,
     required this.takesInstruction,
+    this.onSteer,
   });
 
   /// The run's moves as a column of buttons: the recommended one filled.
@@ -704,7 +739,10 @@ class _Outcome extends ConsumerWidget {
             ? context.tr('Running')
             : context.trf('Running {step} · step {n}', {'step': current.title, 'n': log.steps.length}),
         detail: troubled?.problem == null ? hold : _eventWords(context, troubled!.problem!).$2,
-        actions: [if (troubled != null) _action(context, 'Show in log', () => onShowStep(troubled), primary: moves.isEmpty)],
+        actions: [
+          if (troubled != null) _action(context, 'Show in log', () => onShowStep(troubled), primary: moves.isEmpty),
+          if (onSteer != null) _action(context, 'Tell the agent', onSteer!),
+        ],
         below: _movesOf(context),
       );
     }
