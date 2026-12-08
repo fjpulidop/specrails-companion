@@ -276,15 +276,20 @@ class DemoMissionRepository extends MissionRepository {
   );
   @override
   Future<MobileCapabilities> capabilities() async => const MobileCapabilities(
-    version: 2,
+    version: 3,
     missions: true,
     control: false,
     processes: true,
     repositories: true,
     reason:
         'Demo · observation only. Pair Desktop to send messages or run actions.',
+    // What the demo shows the way a paired Desktop offers it; running any of
+    // it answers the demo notice (DemoMcpClient).
     mcp: {
       'specrails_deliveries': {'list', 'get', 'decide'},
+      'specrails_runs': {'get', 'remedy', 'limit', 'steer', 'pause', 'launch_all'},
+      'specrails_missions': {'branch', 'update', 'archive', 'delete', 'trash', 'restore'},
+      'specrails_specs': {'get', 'trash', 'restore', 'addendum_add', 'addendum_dismiss', 'addendum_reopen'},
     },
   );
   @override

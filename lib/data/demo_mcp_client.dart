@@ -132,6 +132,34 @@ class DemoMcpClient extends McpClient {
         },
       });
     }
+    // A project's trash, as Desktop lists it (restoring stays demo-only).
+    if (action == 'trash' && (tool == 'specrails_missions' || tool == 'specrails_specs')) {
+      final missions = tool == 'specrails_missions';
+      return McpEnvelope.fromJson({
+        'v': 2,
+        'ok': true,
+        'summary': 'Recently deleted.',
+        'data': {
+          'retentionDays': 30,
+          'items': missions
+              ? [{'ref': 'mission:demo-old', 'title': 'Try a new checkout layout', 'deleted': '2026-12-02T10:00Z', 'purgeAt': '2027-01-01T10:00Z'}]
+              : [{'ref': 'spec:demo/15', 'title': 'Old promo banner', 'status': 'todo', 'deleted': '2026-12-03T09:00Z', 'purge': '2027-01-02T09:00Z'}],
+        },
+      });
+    }
+    // A spec's notes for its next launch.
+    if (tool == 'specrails_specs' && action == 'get' && args['fields'] is List && (args['fields'] as List).contains('addenda')) {
+      return McpEnvelope.fromJson({
+        'v': 2,
+        'ok': true,
+        'summary': 'Spec.',
+        'data': {
+          'addenda': [
+            {'ref': 'addendum:demo/16:n1', 'kind': 'change-request', 'status': 'open', 'body': 'Keep the existing card form as a fallback when Apple Pay is unavailable.'},
+          ],
+        },
+      });
+    }
     if (tool != 'specrails_deliveries' || action == 'decide') return McpEnvelope.failure('demo', demoNotice);
     if (action == 'list') {
       return McpEnvelope.fromJson({
