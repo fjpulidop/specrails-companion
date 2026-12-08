@@ -53,18 +53,32 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
     this.floating = false,
   });
 
-  /// The fade a floating bar lays over the content: solid where the status
-  /// bar and title sit, clear at its lower edge.
-  static BoxDecoration floatingFade(BuildContext context) {
+  /// How far a floating bar fades out under its content: the rest of it, the
+  /// status bar and the title line, stays solid.
+  static const double fadeBand = 16;
+
+  /// The backdrop a floating bar lays over the content: solid where the status
+  /// bar, the title and its status line sit, clearing only in the last
+  /// [fadeBand] points. Measured, not a fixed share of the height: with no
+  /// status bar above it (a browser tab on Android) a share left the title
+  /// line half see-through, the conversation's text showing under it.
+  static Widget floatingFade(BuildContext context) {
     final b = context.colors.background;
-    return BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [b, b.withValues(alpha: .94), b.withValues(alpha: 0)],
-        stops: const [0, .62, 1],
-      ),
-    );
+    return LayoutBuilder(builder: (context, box) {
+      final h = box.maxHeight;
+      final solid = h.isFinite && h > fadeBand ? (h - fadeBand) / h : .62;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [b, b, b.withValues(alpha: 0)],
+            stops: [0, solid, 1],
+          ),
+        ),
+        child: const SizedBox.expand(),
+      );
+    });
   }
 
   static bool get _appleBar => appPlatform == TargetPlatform.iOS || appPlatform == TargetPlatform.macOS;
@@ -143,7 +157,7 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
         surfaceTintColor: floating ? Colors.transparent : null,
         elevation: floating ? 0 : null,
         scrolledUnderElevation: floating ? 0 : null,
-        flexibleSpace: floating ? DecoratedBox(decoration: floatingFade(context)) : null,
+        flexibleSpace: floating ? floatingFade(context) : null,
       );
       // A floating bar stays put while the screen under it is swiped.
       return floating ? SwipeFixed(child: appBar) : appBar;
@@ -173,9 +187,9 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
     if (floating) {
       // It stays put while the screen under it is swiped (as a system bar).
       return SwipeFixed(
-        child: DecoratedBox(
-        decoration: floatingFade(context),
-        child: IconTheme.merge(
+        child: Stack(children: [
+        Positioned.fill(child: floatingFade(context)),
+        IconTheme.merge(
           data: IconThemeData(color: c.primary),
           // A touch lower than a system bar: the fade needs room under the title.
           child: Padding(
@@ -183,7 +197,7 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [bar, ?bottom]),
           ),
         ),
-        ),
+        ]),
       );
     }
     return ClipRect(
