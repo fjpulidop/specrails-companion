@@ -23,6 +23,7 @@ import '../../widgets/common.dart';
 import '../../widgets/menu_back_icon.dart';
 import '../../widgets/splash_mark.dart';
 import '../inbox/inbox_format.dart';
+import '../today/continuity_banner.dart';
 import '../inbox/inbox_screen.dart';
 import '../board/spec_detail_screen.dart';
 import '../code/code_explorer_screen.dart';
@@ -1405,6 +1406,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
               child: SwipeFixed(child: Row(children: [widget.leading, const Spacer(), const LinkPill()])),
             ),
             // Before "what shall we work on": what already waits on you.
+            const ContinuityBanner(),
             _NeedsYou(onOpen: widget.onOpenInbox),
             Expanded(
               child: Center(

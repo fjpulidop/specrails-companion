@@ -1,3 +1,4 @@
+import 'project_trash_screen.dart';
 import '../../data/mission_providers.dart';
 import '../deliveries/deliveries_screen.dart';
 import '../../core/localization.dart';
@@ -119,6 +120,13 @@ class RightPanelDrawer extends ConsumerWidget {
               onTap: () =>
                   _push(context, CodeExplorerScreen(projectId: projectId)),
             ),
+            if (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_missions', 'trash') ?? false)
+              _NavRow(
+                key: const ValueKey('drawer-trash'),
+                icon: Icons.delete_outline,
+                label: 'Trash',
+                onTap: () => _push(context, ProjectTrashScreen(projectId: projectId)),
+              ),
             const Divider(height: 20),
             Padding(
               padding: EdgeInsets.fromLTRB(20, 4, 20, 4),

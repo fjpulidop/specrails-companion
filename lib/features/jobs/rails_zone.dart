@@ -1,4 +1,5 @@
 import '../../data/desktop_repository.dart';
+import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../deliveries/decision_flow.dart';
 import '../../core/localization.dart';
@@ -52,12 +53,38 @@ class RailsZone extends ConsumerWidget {
                   child: EmptyState(icon: Icons.play_circle_outline, message: 'No rails yet'),
                 );
         }
+        // Every rail with specs and nothing running, launched at once (each with its own settings).
+        final ready = list.where((r) => '${r['status'] ?? r['state'] ?? 'idle'}' != 'running' && r['jobId'] == null && r['loopRunId'] == null && ((r['ticketIds'] as List?) ?? const []).isNotEmpty).length;
+        final canLaunchAll = ready >= 2 && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_runs', 'launch_all') ?? false);
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (showInlineHeader) const _RailsHeader('Rails'),
           for (var i = 0; i < list.length; i++) _wrapRail(context, i, list[i]),
+          if (canLaunchAll)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('rails-launch-all'),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  label: Text(context.trf('Launch all {n} rails', {'n': ready})),
+                  onPressed: () => _launchAll(context, ref),
+                ),
+              ),
+            ),
         ]);
       },
     );
+  }
+
+  /// Desktop shows what it will cost first, then launches each ready rail.
+  Future<void> _launchAll(BuildContext context, WidgetRef ref) async {
+    final env = await runMcpOffer(
+      context,
+      ref,
+      McpOffer(id: 'launch_all', label: context.tr('Launch all rails'), tool: 'specrails_runs', tier: 'ai-spawn', needsConfirm: true, args: {'action': 'launch_all', 'project': projectId}),
+    );
+    if (env != null && env.ok) ref.invalidate(railsProvider(projectId));
   }
 
   Widget _wrapRail(BuildContext context, int i, Map<String, dynamic> rail) {
