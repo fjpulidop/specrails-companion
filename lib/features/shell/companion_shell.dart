@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../data/mission_models.dart';
 
 import '../../core/breakpoints.dart';
 import '../../core/localization.dart';
@@ -93,6 +95,46 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
 
   static const _menuFraction = .84;
 
+  /// Wide screens: whether the side menu shows beside the main area. The
+  /// person's choice is kept; opening a mission where the room is short
+  /// folds it away, as the iPad's Mail does, and its button brings it back.
+  bool _sidebar = true;
+  static const _sidebarKey = 'shell.sidebar';
+
+  /// Width under which opening a mission folds the side menu away.
+  static const _roomForThree = 1280.0;
+
+  /// Projects known to have no missions yet: their first screen on a wide
+  /// tablet is a new mission there, not an empty pane.
+  final Set<String> _emptyProjects = {};
+
+  void _setSidebar(bool shown, {bool remember = true}) {
+    if (_sidebar == shown) return;
+    setState(() => _sidebar = shown);
+    if (remember) unawaited(SharedPreferences.getInstance().then((p) => p.setBool(_sidebarKey, shown)).then((_) {}, onError: (_) {}));
+  }
+
+  /// A project's missions loaded beside its list. On a wide tablet the
+  /// project's Missions opens on the newest one (no empty pane); with none,
+  /// on a new mission there.
+  void _missionsLoaded(String projectId, String projectName, List<Mission> missions) {
+    if (!mounted) return;
+    final v = _view;
+    final landing = v.kind == _Kind.project && v.projectId == projectId && v.section == 0;
+    if (missions.isEmpty) {
+      if (_emptyProjects.add(projectId)) setState(() {});
+      return;
+    }
+    if (_emptyProjects.remove(projectId)) setState(() {});
+    if (!landing || MediaQuery.sizeOf(context).width < 900) return;
+    // In place of the landing, not after it: Back skips the empty step.
+    final width = MediaQuery.sizeOf(context).width;
+    setState(() {
+      _view = _View(_Kind.mission, projectId: projectId, projectName: projectName, missionId: missions.first.id);
+      if (width < _roomForThree) _sidebar = false;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -101,6 +143,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     _morph = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 260));
     _morph.addListener(() => navigationMorph.value = _morph.value);
     Future.microtask(_loadRecents);
+    unawaited(SharedPreferences.getInstance().then((p) {
+      final shown = p.getBool(_sidebarKey);
+      if (shown != null && mounted) setState(() => _sidebar = shown);
+    }, onError: (_) {}));
     _gone = missionsGone.stream.listen(_letGo);
   }
 
@@ -252,11 +298,14 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       if (_history.length > 40) _history.removeAt(0);
       _forward.clear();
     }
+    final width = MediaQuery.sizeOf(context).width;
     setState(() {
       _goingBack = false;
       _goingForward = false;
       _swipedOut = false;
       _view = view;
+      // A mission wants the room: list and chat, the menu folded (not remembered).
+      if (view.kind == _Kind.mission && width >= 900 && width < _roomForThree) _sidebar = false;
     });
     _closeMenu();
   }
@@ -433,11 +482,20 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       _show(_View(_Kind.mission, projectId: projectId, projectName: projectName, missionId: missionId));
 
   Widget _menuButton({bool wide = false}) {
-    if (wide) return const SizedBox.shrink();
     // What waits on the person shows on the way in, wherever they are.
     final waiting = ref.watch(inboxCountProvider);
     final apple = isApple(context);
-    final button = _RoundButton(
+    final button = wide
+        ? _RoundButton(
+            key: const ValueKey('toggle-sidebar'),
+            tooltip: context.tr(_sidebar ? 'Hide sidebar' : 'Show sidebar'),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              _setSidebar(!_sidebar);
+            },
+            icon: apple ? CupertinoIcons.sidebar_left : Icons.view_sidebar_outlined,
+          )
+        : _RoundButton(
       key: const ValueKey('open-menu'),
       tooltip: context.tr('Menu'),
       onTap: _openMenu,
@@ -448,7 +506,8 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     );
     return Padding(
       padding: const EdgeInsets.only(left: 8),
-      child: waiting == 0
+      // With the menu beside it, its own Inbox row already says what waits.
+      child: waiting == 0 || (wide && _sidebar)
           ? button
           : Badge(
               key: const ValueKey('menu-badge'),
@@ -518,12 +577,15 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
             initialMissionId: v.missionId,
             detailOnly: true,
             asPage: true,
-            leading: menu,
+            // Wide: the menu's button sits on the list beside the chat.
+            leading: wide ? const SizedBox(width: 8) : menu,
             // A branch opens as its own screen, in the history like any mission.
             onOpenMission: (id) => _openMission(v.projectId!, v.projectName!, id),
           ),
         );
-        if (Breakpoints.isTablet(context)) return chat;
+        // A wide tablet keeps the project's missions beside the chat, as
+        // Mail keeps a mailbox beside the message.
+        if (wide) return _beside(v, chat);
         // A mission belongs to its project: the project's places stay one tap
         // away under the composer (Missions leads back to the project's list).
         return Scaffold(
@@ -537,6 +599,26 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
           ),
         );
       case _Kind.project:
+        if (wide && v.section == 0) {
+          // Its newest mission takes the room once the list loads; with none
+          // yet, a new mission there.
+          final empty = _emptyProjects.contains(v.projectId);
+          return _beside(
+            v,
+            empty
+                ? _ComposeView(
+                    key: ValueKey('compose-${v.projectId}'),
+                    leading: const SizedBox(width: 8),
+                    projectId: v.projectId,
+                    onOpenInbox: _openInbox,
+                    onStarted: (pid, name, cid) {
+                      _openMission(pid, name, cid);
+                      unawaited(_loadRecents());
+                    },
+                  )
+                : const SizedBox.expand(),
+          );
+        }
         return ProjectShell(
           key: ValueKey('project-${v.projectId}'),
           projectId: v.projectId!,
@@ -547,7 +629,9 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
             if (i != _view.section) _show(_View(_Kind.project, projectId: v.projectId, projectName: v.projectName, section: i));
           },
           leading: menu,
+          sectionsInMenu: wide,
           onOpenMission: (id) => _openMission(v.projectId!, v.projectName!, id),
+          onMissionsLoaded: (missions) => _missionsLoaded(v.projectId!, v.projectName!, missions),
         );
       case _Kind.inbox:
         return Scaffold(
@@ -571,6 +655,30 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     }
   }
 
+  /// A project's missions as a column beside [pane] (wide tablets).
+  Widget _beside(_View v, Widget pane) {
+    final c = context.colors;
+    return Row(
+      children: [
+        SizedBox(
+          width: 340,
+          child: ProjectShell(
+            key: ValueKey('list-${v.projectId}'),
+            projectId: v.projectId!,
+            projectName: v.projectName!,
+            leading: _menuButton(wide: true),
+            listOnly: true,
+            current: v.kind == _Kind.mission ? v.missionId : null,
+            onOpenMission: (id) => _openMission(v.projectId!, v.projectName!, id),
+            onMissionsLoaded: (missions) => _missionsLoaded(v.projectId!, v.projectName!, missions),
+          ),
+        ),
+        VerticalDivider(width: 0.5, thickness: 0.5, color: c.border),
+        Expanded(child: pane),
+      ],
+    );
+  }
+
   /// A recent mission's actions (long press), the same sheet a project's
   /// list opens. Archiving or trashing the open mission leaves it.
   Future<void> _organize(_Recent r) async {
@@ -584,6 +692,8 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
 
   Widget _panel({required bool wide}) => _MenuPanel(
     view: _view,
+    wide: wide,
+    onSection: (p, i) => _show(_View(_Kind.project, projectId: p.id, projectName: p.name, section: i)),
     recents: _recents,
     loading: _loadingRecents,
     onProject: (p) => _show(_View(_Kind.project, projectId: p.id, projectName: p.name)),
@@ -608,10 +718,28 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     final size = MediaQuery.sizeOf(context);
     final wide = size.width >= 900;
     if (wide) {
+      final reduce = MediaQuery.of(context).disableAnimations;
       return Row(
         children: [
-          SizedBox(width: 320, child: _panel(wide: true)),
-          VerticalDivider(width: 0.5, thickness: 0.5, color: context.colors.border),
+          // The menu folds away to the left (its button, top left, brings it
+          // back); laid out at its full width throughout, so nothing reflows.
+          AnimatedContainer(
+            key: const ValueKey('shell-sidebar'),
+            duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            width: _sidebar ? 320.5 : 0,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerRight,
+                minWidth: 320.5,
+                maxWidth: 320.5,
+                child: Row(children: [
+                  SizedBox(width: 320, child: ExcludeFocus(excluding: !_sidebar, child: _panel(wide: true))),
+                  VerticalDivider(width: 0.5, thickness: 0.5, color: context.colors.border),
+                ]),
+              ),
+            ),
+          ),
           Expanded(child: _stage(wide: true)),
         ],
       );
@@ -817,6 +945,11 @@ class _RoundButton extends StatelessWidget {
 /// and a new mission float at its foot.
 class _MenuPanel extends ConsumerStatefulWidget {
   final _View view;
+
+  /// Beside the main area (wide tablets): the open project's places
+  /// (Missions · Board · Analytics) nest under it, as a folder's in Files.
+  final bool wide;
+  final void Function(Project project, int section) onSection;
   final List<_Recent> recents;
   final bool loading;
   final ValueChanged<Project> onProject;
@@ -824,6 +957,8 @@ class _MenuPanel extends ConsumerStatefulWidget {
   final VoidCallback onAll, onInbox, onCompose, onSettings;
   const _MenuPanel({
     required this.view,
+    required this.wide,
+    required this.onSection,
     required this.recents,
     required this.loading,
     required this.onProject,
@@ -1113,6 +1248,15 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
 
     final chevron = Icon(apple ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 17, color: c.textMuted.withValues(alpha: .7));
     final recents = widget.recents.take(8).toList();
+    // The project on show, wide: its places listed under it.
+    final v = widget.view;
+    bool open(Project p) => widget.wide && (v.kind == _Kind.project || v.kind == _Kind.mission) && v.projectId == p.id;
+    final section = v.kind == _Kind.mission ? 0 : v.section;
+    final places = [
+      (apple ? CupertinoIcons.chat_bubble_2 : Icons.forum_outlined, 'Missions'),
+      (apple ? CupertinoIcons.square_grid_2x2 : Icons.view_kanban_outlined, 'Board'),
+      (apple ? CupertinoIcons.chart_bar : Icons.insights_outlined, 'Analytics'),
+    ];
 
     return Material(
       color: c.backgroundDeep,
@@ -1172,15 +1316,30 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                     child: _projectsOpen
                         ? Column(
                             children: [
-                              for (final p in projects)
+                              for (final p in projects) ...[
                                 row(
                                   key: ValueKey('menu-project-${p.id}'),
-                                  leading: Icon(apple ? CupertinoIcons.folder : Icons.folder_outlined),
-                                  trailing: chevron,
-                                  selected: widget.view.kind == _Kind.project && widget.view.projectId == p.id,
+                                  leading: Icon(apple
+                                      ? (open(p) ? CupertinoIcons.folder_open : CupertinoIcons.folder)
+                                      : (open(p) ? Icons.folder_open_outlined : Icons.folder_outlined)),
+                                  trailing: open(p) ? null : chevron,
+                                  selected: !widget.wide && widget.view.kind == _Kind.project && widget.view.projectId == p.id,
                                   onTap: () => widget.onProject(p),
-                                  child: Text(p.name),
+                                  child: Text(p.name, style: open(p) ? const TextStyle(fontWeight: FontWeight.w600) : null),
                                 ),
+                                if (open(p))
+                                  for (final (i, place) in places.indexed)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 22),
+                                      child: row(
+                                        key: ValueKey('menu-section-${p.id}-$i'),
+                                        leading: Icon(place.$1),
+                                        selected: section == i,
+                                        onTap: () => widget.onSection(p, i),
+                                        child: Text(context.tr(place.$2)),
+                                      ),
+                                    ),
+                              ],
                             ],
                           )
                         : const SizedBox(width: double.infinity),
@@ -1262,16 +1421,19 @@ const composerRestGap = 8.0;
 
 class _ComposeView extends ConsumerStatefulWidget {
   final Widget leading;
+
+  /// The project it starts in (a project with no missions yet, wide).
+  final String? projectId;
   final void Function(String projectId, String projectName, String missionId) onStarted;
   final void Function([String? focus]) onOpenInbox;
-  const _ComposeView({required this.leading, required this.onStarted, required this.onOpenInbox});
+  const _ComposeView({super.key, required this.leading, required this.onStarted, required this.onOpenInbox, this.projectId});
   @override
   ConsumerState<_ComposeView> createState() => _ComposeViewState();
 }
 
 class _ComposeViewState extends ConsumerState<_ComposeView> {
   final _draft = TextEditingController();
-  String? _projectId;
+  late String? _projectId = widget.projectId;
   bool _sending = false;
 
   /// The engine the new mission starts on (null: the project's first provider, its default model).

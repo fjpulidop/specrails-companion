@@ -91,6 +91,14 @@ class MissionsScreen extends ConsumerStatefulWidget {
   /// The navigation bar's leading control when the chat is the shell's main
   /// view (the menu button).
   final Widget? leading;
+
+  /// Only the list (the first column of a wide tablet, the chat beside it):
+  /// it never opens a mission itself, and marks [current] as the open one.
+  final bool listOnly;
+  final String? current;
+
+  /// Told the project's missions each time they load (newest first).
+  final ValueChanged<List<Mission>>? onLoaded;
   const MissionsScreen({
     super.key,
     required this.projectId,
@@ -102,6 +110,9 @@ class MissionsScreen extends ConsumerStatefulWidget {
     this.asPage = false,
     this.onOpenMission,
     this.leading,
+    this.listOnly = false,
+    this.current,
+    this.onLoaded,
   });
   @override
   ConsumerState<MissionsScreen> createState() => _MissionsScreenState();
@@ -474,6 +485,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           selected != _selected) {
         return;
       }
+      widget.onLoaded?.call(missions);
       setState(() {
         _missions = missions;
         if (!_seededAppear && snapshot != null) {
@@ -956,7 +968,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                   }
                 },
               },
-              child: widget.detailOnly ? _detail() : LayoutBuilder(
+              child: widget.detailOnly ? _detail() : widget.listOnly ? _list() : LayoutBuilder(
               builder: (context, size) {
                 final wide = size.maxWidth >= 900;
                 return EdgeNavigation(
@@ -1103,14 +1115,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             )
           else
             AppListSection(
-              header: context.tr('Missions'),
+              // A column under the project's own bar needs no second title.
+              header: widget.listOnly ? null : context.tr('Missions'),
               children: [
                 for (final mission in _missions)
                   // Right-click (mouse, iPad trackpad) opens the same actions as a long-press.
                   GestureDetector(
                     onSecondaryTap: _canOrganize ? () => _organize(mission.id, mission.title) : null,
                     child: AppListTile(
-                      selected: mission.id == _selected,
+                      selected: mission.id == (widget.listOnly ? widget.current : _selected),
                       leading: Icon(
                         apple ? (mission.running ? CupertinoIcons.chat_bubble_fill : CupertinoIcons.chat_bubble) : (mission.running ? Icons.chat_bubble : Icons.chat_bubble_outline),
                         color: mission.running ? c.info : c.textMuted,

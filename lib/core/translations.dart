@@ -1,6 +1,8 @@
 // Interface copy only; user content is not translated.
 const translations = <String, Map<String, String>>{
   "en": {
+    "Hide sidebar": "Hide sidebar",
+    "Show sidebar": "Show sidebar",
     "Update Specrails Desktop": "Update Specrails Desktop",
     "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.",
     "Created from": "Created from",
@@ -864,6 +866,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Install Specrails — open your browser menu, then “Add to Home Screen”.",
   },
   "es": {
+    "Hide sidebar": "Ocultar barra lateral",
+    "Show sidebar": "Mostrar barra lateral",
     "Update Specrails Desktop": "Actualiza Specrails Desktop",
     "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "Esta app necesita un Specrails Desktop más reciente. Actualízalo en tu ordenador (Ajustes ▸ Actualizaciones) y vuelve a comprobarlo.",
     "Created from": "Creada a partir de",
@@ -1727,6 +1731,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instala Specrails: abre el menú del navegador y luego «Añadir a pantalla de inicio».",
   },
   "fr": {
+    "Hide sidebar": "Masquer la barre latérale",
+    "Show sidebar": "Afficher la barre latérale",
     "Update Specrails Desktop": "Mettez à jour Specrails Desktop",
     "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "Cette app nécessite un Specrails Desktop plus récent. Mettez-le à jour sur votre ordinateur (Réglages ▸ Mises à jour), puis vérifiez à nouveau.",
     "Created from": "Créée à partir de",
@@ -2590,6 +2596,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installez Specrails — ouvrez le menu du navigateur, puis « Ajouter à l'écran d'accueil ».",
   },
   "de": {
+    "Hide sidebar": "Seitenleiste ausblenden",
+    "Show sidebar": "Seitenleiste einblenden",
     "Update Specrails Desktop": "Specrails Desktop aktualisieren",
     "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "Diese App braucht ein neueres Specrails Desktop. Aktualisiere es auf deinem Computer (Einstellungen ▸ Updates) und prüfe dann erneut.",
     "Created from": "Erstellt aus",
@@ -3454,6 +3462,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installiere Specrails – öffne das Browsermenü, dann „Zum Startbildschirm hinzufügen“.",
   },
   "pt": {
+    "Hide sidebar": "Ocultar barra lateral",
+    "Show sidebar": "Mostrar barra lateral",
     "Update Specrails Desktop": "Atualiza o Specrails Desktop",
     "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "Esta app precisa de um Specrails Desktop mais recente. Atualiza-o no teu computador (Definições ▸ Atualizações) e verifica de novo.",
     "Created from": "Criada a partir de",
@@ -4316,6 +4326,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Instale o Specrails — abra o menu do navegador e depois “Adicionar ao ecrã principal”.",
   },
   "it": {
+    "Hide sidebar": "Nascondi barra laterale",
+    "Show sidebar": "Mostra barra laterale",
     "Update Specrails Desktop": "Aggiorna Specrails Desktop",
     "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "Questa app richiede uno Specrails Desktop più recente. Aggiornalo sul computer (Impostazioni ▸ Aggiornamenti), poi controlla di nuovo.",
     "Created from": "Creata da",
@@ -5179,6 +5191,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "Installa Specrails — apri il menu del browser, poi “Aggiungi a schermata Home”.",
   },
   "zh": {
+    "Hide sidebar": "隐藏边栏",
+    "Show sidebar": "显示边栏",
     "Update Specrails Desktop": "请更新 Specrails Desktop",
     "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "此应用需要更新版本的 Specrails Desktop。请在电脑上更新（设置 ▸ 更新），然后再次检查。",
     "Created from": "创建自",
@@ -6028,6 +6042,8 @@ const translations = <String, Map<String, String>>{
     "Install Specrails — open your browser menu, then “Add to Home Screen”.": "安装 Specrails——打开浏览器菜单，然后选择“添加到主屏幕”。",
   },
   "ja": {
+    "Hide sidebar": "サイドバーを隠す",
+    "Show sidebar": "サイドバーを表示",
     "Update Specrails Desktop": "Specrails Desktop を更新してください",
     "This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.": "このアプリには新しい Specrails Desktop が必要です。コンピュータで更新してから（設定 ▸ アップデート）、もう一度確認してください。",
     "Created from": "作成元",

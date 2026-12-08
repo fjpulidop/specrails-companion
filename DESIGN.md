@@ -27,9 +27,16 @@ the brand only through the graphite palette and the N-a1 mark.
 
 - `CompanionShell` (`lib/features/shell/`): main area + side menu. Main views:
   new mission (mark, question, composer), a mission chat, a project
-  (Missions · Board · Analytics in the bottom tab bar on phones, a rail on
+  (Missions · Board · Analytics in the bottom tab bar on phones and narrow
   tablets), Inbox, all missions. A project's missions list has a floating
-  "New mission" pill bottom right, where the thumb is. Wide screens (≥ 900) keep the menu beside the main area.
+  "New mission" pill bottom right, where the thumb is.
+- Wide screens (≥ 900, an iPad in landscape) work as the iPad's Mail: the
+  menu beside the main area, with the open project's places nested under it
+  (no rail, no tab bar); a project's Missions is its list (340) beside the
+  open chat, which starts on the newest mission (a new mission there when it
+  has none), never an empty pane. The sidebar button (top left) folds the
+  menu away and brings it back; the choice is kept, and under 1280 opening a
+  mission folds it on its own.
 - Menu: title + link status + search; **Projects** (collapsible), **Recents**
   (missions, a blue dot while working, "See all"), **More** (Inbox). Settings
   (round, bottom-left) and New mission (filled, bottom-right) float at its foot.

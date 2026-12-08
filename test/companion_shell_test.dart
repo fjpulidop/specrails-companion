@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/widgets/menu_back_icon.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/providers.dart';
@@ -26,7 +27,72 @@ Future<void> _wait(WidgetTester tester) async {
   }
 }
 
+Future<void> _size(WidgetTester tester, Size size) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('wide iPad: a project nests its places in the menu and opens its newest mission beside the list', (tester) async {
+    await _size(tester, const Size(1366, 1024));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    await tester.tap(find.byKey(const ValueKey('menu-project-demo-project')));
+    await _wait(tester);
+    await _wait(tester);
+    // The project's places sit under it in the menu; no rail, no tab bar.
+    for (var i = 0; i < 3; i++) {
+      expect(find.byKey(ValueKey('menu-section-demo-project-$i')), findsOneWidget);
+    }
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byKey(const ValueKey('project-sections')), findsNothing);
+    // No empty pane: the newest mission opens beside the list.
+    expect(find.text('Select a mission to see the conversation and live work.'), findsNothing);
+    expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+    // Board from the menu, then back to Missions.
+    await tester.tap(find.byKey(const ValueKey('menu-section-demo-project-1')));
+    await _wait(tester);
+    expect(find.text('SPECS'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('menu-section-demo-project-0')));
+    await _wait(tester);
+    await _wait(tester);
+    expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+    // The sidebar button folds the menu away and brings it back.
+    final sidebar = find.byKey(const ValueKey('shell-sidebar'));
+    expect(tester.getSize(sidebar).width, greaterThan(300));
+    await tester.tap(find.byKey(const ValueKey('toggle-sidebar')).first);
+    await _wait(tester);
+    expect(tester.getSize(sidebar).width, 0);
+    await tester.tap(find.byKey(const ValueKey('toggle-sidebar')).first);
+    await _wait(tester);
+    expect(tester.getSize(sidebar).width, greaterThan(300));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('portrait iPad (narrow): a mission keeps the project\'s places in the bottom tab bar', (tester) async {
+    await _size(tester, const Size(834, 1194));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await _wait(tester);
+    await tester.tap(find.text('Checkout across web and API').first);
+    await _wait(tester);
+    expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+    expect(find.byKey(const ValueKey('project-sections')), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets('one navigation ($platform): the menu opens a recent mission as the whole screen', (tester) async {
       await _phone(tester);

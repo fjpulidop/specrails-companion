@@ -42,9 +42,20 @@ void main() {
       tester.view.physicalSize = const Size(1366, 1024);
       await tester.pump();
       expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
-      await tester.tap(find.text('Board').first);
+      // Wide, the list keeps the chat beside it: back to it, open the mission there.
+      Navigator.of(tester.element(find.byKey(const ValueKey('mission-composer')))).pop();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.tap(find.text('Checkout across web and API'));
       await tester.pump();
-      await tester.tap(find.text('Missions').first);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+      // Standalone (pushed), the project keeps its sections in the tab bar,
+      // and the open mission survives a trip to the Board.
+      await tester.tap(find.byKey(const ValueKey('section-board')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('section-missions')));
       await tester.pump();
       expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
       expect(tester.takeException(), isNull);

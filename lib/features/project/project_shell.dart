@@ -13,6 +13,7 @@ import 'project_live.dart';
 import 'tablet_project_shell.dart';
 import '../missions/missions_screen.dart';
 import '../missions/header_pill.dart';
+import '../../data/mission_models.dart';
 
 /// Per-project container: subscribes the live WS link to this project's topics
 /// and invalidates the relevant data providers as events arrive, so every tab
@@ -37,6 +38,18 @@ class ProjectShell extends ConsumerStatefulWidget {
 
   /// The person moved to another section (the app's Back history records it).
   final ValueChanged<int>? onSection;
+
+  /// A wide tablet's app shell lists the project's sections in its side menu,
+  /// so the project shows no tab bar of its own.
+  final bool sectionsInMenu;
+
+  /// Only the missions list, as the first column beside an open chat (wide
+  /// tablets); [current] is the mission open beside it.
+  final bool listOnly;
+  final String? current;
+
+  /// Told the project's missions each time they load (newest first).
+  final ValueChanged<List<Mission>>? onMissionsLoaded;
   const ProjectShell({
     super.key,
     required this.projectId,
@@ -46,6 +59,10 @@ class ProjectShell extends ConsumerStatefulWidget {
     this.onOpenMission,
     this.initialSection = 0,
     this.onSection,
+    this.sectionsInMenu = false,
+    this.listOnly = false,
+    this.current,
+    this.onMissionsLoaded,
   });
 
   @override
@@ -92,7 +109,17 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
       widget.onSection?.call(value);
     }
     final tablet = Breakpoints.isTablet(context);
-    final workspace = IndexedStack(
+    final workspace = widget.listOnly
+        ? MissionsScreen(
+            key: _mainMissions,
+            projectId: widget.projectId,
+            projectName: widget.projectName,
+            listOnly: true,
+            current: widget.current,
+            onOpenMission: widget.onOpenMission,
+            onLoaded: widget.onMissionsLoaded,
+          )
+        : IndexedStack(
       index: selected,
       children: [
         LayoutBuilder(
@@ -105,6 +132,7 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
               projectName: widget.projectName,
               initialMissionId: widget.initialMissionId,
               onOpenMission: widget.onOpenMission,
+              onLoaded: widget.onMissionsLoaded,
               onOpenBeside: roomForTwo ? (id) => setState(() => _beside = id) : null,
             );
             final beside = _beside;
@@ -158,35 +186,12 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         projectName: widget.projectName,
         isTablet: tablet,
       ),
-      // Phones: the project's three places as the bottom tab bar, under the
-      // composer of a chat as in the system's own apps; tablets keep a rail.
-      bottomNavigationBar: tablet ? null : ProjectSectionsBar(selected: selected, onSelect: navigate),
-      body: Row(
-        children: [
-          if (tablet)
-            NavigationRail(
-              selectedIndex: selected,
-              onDestinationSelected: navigate,
-              labelType: NavigationRailLabelType.all,
-              destinations: [
-                NavigationRailDestination(
-                  icon: Icon(Icons.chat_bubble_outline),
-                  label: AppText('Missions'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.view_kanban_outlined),
-                  label: AppText('Board'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.insights_outlined),
-                  label: AppText('Analytics'),
-                ),
-              ],
-            ),
-          if (tablet) const VerticalDivider(width: 1),
-          Expanded(key: const ValueKey('workspace'), child: workspace),
-        ],
-      ),
+      // The project's three places as the system's bottom tab bar, under the
+      // composer of a chat as in the system's own apps: on phones and narrow
+      // tablets. A wide tablet lists them in its side menu instead, as the
+      // iPad's own apps nest a folder's places under it.
+      bottomNavigationBar: widget.sectionsInMenu || widget.listOnly ? null : ProjectSectionsBar(selected: selected, onSelect: navigate),
+      body: KeyedSubtree(key: const ValueKey('workspace'), child: workspace),
     ));
   }
 }
