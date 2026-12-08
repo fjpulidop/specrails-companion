@@ -216,6 +216,17 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'Hi');
     await tester.pump();
     expect(find.descendant(of: pill, matching: find.byKey(const ValueKey('mission-send'))), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    // Attach and send share one centre line at the pill's foot, and the pill
+    // leaves the same room left of attach as right of send.
+    final box = tester.getRect(pill);
+    final attach = tester.getRect(find.byKey(const ValueKey('mission-attach')));
+    final send = tester.getRect(find.byKey(const ValueKey('mission-send')));
+    expect(send.size, attach.size);
+    expect(send.center.dy, moreOrLessEquals(attach.center.dy, epsilon: 0.5));
+    expect(box.bottom - attach.bottom, moreOrLessEquals(attach.left - box.left, epsilon: 0.5));
+    expect(box.right - send.right, moreOrLessEquals(attach.left - box.left, epsilon: 0.5));
   });
 
   testWidgets(

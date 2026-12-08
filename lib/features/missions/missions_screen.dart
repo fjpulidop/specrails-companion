@@ -1471,8 +1471,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               // the text in the middle, send (or stop) inside on the right.
               Container(
                 key: const ValueKey('mission-composer-pill'),
-                constraints: const BoxConstraints(minHeight: 46),
-                padding: const EdgeInsets.fromLTRB(4, 4, 5, 4),
+                // One 40-pt line inside a 4-pt ring: attach, the text and send
+                // share that line, so all three sit on the same centre.
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: c.surfaceAlt,
                   borderRadius: BorderRadius.circular(24),
@@ -1503,7 +1505,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                           if (_canControl) _send();
                         },
                       },
-                      child: TextField(
+                      // One line: centred in the buttons' 40 pt; more lines grow
+                      // the pill and the buttons stay at its foot.
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: _composerLine),
+                        alignment: Alignment.centerLeft,
+                        child: TextField(
                         key: const ValueKey('mission-composer'),
                         controller: _draft,
                         enabled: _capabilities?.control == true,
@@ -1518,13 +1525,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                           isDense: true,
                           // The pill around it is the field's shape.
                           filled: false,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none,
                           disabledBorder: InputBorder.none,
                         ),
                         onChanged: (_) => setState(() {}),
+                      ),
                       ),
                     ),
                   ),
@@ -2756,6 +2764,9 @@ class _QueuedBubble extends StatelessWidget {
 }
 
 /// The composer's round send / stop button: presses down under the finger.
+/// The composer's line: one text line, the attach and send buttons.
+const double _composerLine = 40;
+
 class _SendButton extends StatelessWidget {
   final Color color, iconColor;
   final IconData icon;
@@ -2775,16 +2786,23 @@ class _SendButton extends StatelessWidget {
         label: tooltip,
         child: Pressable(
           onTap: onPressed,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: 36,
-            height: 36,
-            margin: const EdgeInsets.only(bottom: 2),
-            decoration: BoxDecoration(color: enabled ? color : context.colors.surfaceAlt, shape: BoxShape.circle),
+          // The composer's 40-pt line, the 36-pt circle centred in it: the
+          // same 6-pt ring of pill around it on every side.
+          child: SizedBox(
+            width: _composerLine,
+            height: _composerLine,
             child: Center(
-              child: busy
-                  ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: iconColor))
-                  : Icon(icon, size: 19, color: enabled ? iconColor : context.colors.textMuted),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(color: enabled ? color : context.colors.surfaceAlt, shape: BoxShape.circle),
+                child: Center(
+                  child: busy
+                      ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: iconColor))
+                      : Icon(icon, size: 19, color: enabled ? iconColor : context.colors.textMuted),
+                ),
+              ),
             ),
           ),
         ),
@@ -2808,7 +2826,7 @@ class _RoundIconButton extends StatelessWidget {
       label: tooltip,
       child: Pressable(
         onTap: onPressed,
-        child: SizedBox(width: 40, height: 40, child: Center(child: child)),
+        child: SizedBox(width: _composerLine, height: _composerLine, child: Center(child: child)),
       ),
     ),
   );
