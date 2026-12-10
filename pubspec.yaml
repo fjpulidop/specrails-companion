@@ -1,5 +1,5 @@
 name: specrails_companion
-description: "Specrails Desktop mobile companion — 100% local LAN control of your AI pipeline"
+description: "Specrails Companion: your Specrails Desktop missions, specs and runs from a phone or tablet"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -84,6 +84,11 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Flutter reads a root NOTICES *instead of* LICENSE, so the app's own licence
+  # must be listed for the licence page (Settings ▸ About ▸ Licenses) to show it.
+  licenses:
+    - LICENSE
 
   # To add assets to your application, add an assets section, like this:
   # assets:
