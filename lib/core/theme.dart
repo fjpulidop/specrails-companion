@@ -8,47 +8,48 @@ import 'package:flutter/material.dart';
 /// Dark is "graphite" (the desktop app's default theme): hue-free neutral
 /// greys, white text, white primary actions and selection. Colour is reserved
 /// for functional state (info/running, success, warning, danger); there are no brand accents
-/// in the chrome. Light mirrors it in monochrome with a near-black primary.
+/// in the chrome. Light is the desktop's "graphite-light": the same hue-free
+/// ladder turned over, near-black type and actions on white.
 class AppPalette {
   final bool light;
   const AppPalette(this.light);
 
   /// Work area (graphite 0 0% 10%).
   Color get background =>
-      light ? const Color(0xFFFCFCFD) : const Color(0xFF1A1A1A);
+      light ? const Color(0xFFFCFCFC) : const Color(0xFF1A1A1A);
 
   /// Cards (13%).
   Color get surface => light ? Colors.white : const Color(0xFF212121);
 
   /// Raised surfaces, inputs and secondary fills (16%).
   Color get surfaceAlt =>
-      light ? const Color(0xFFF2F4F7) : const Color(0xFF292929);
+      light ? const Color(0xFFF2F2F2) : const Color(0xFF292929);
 
   /// Sidebars and deeper chrome (8%).
   Color get backgroundDeep =>
-      light ? const Color(0xFFF2F4F7) : const Color(0xFF141414);
+      light ? const Color(0xFFF5F5F5) : const Color(0xFF141414);
 
   /// Buttons, links, selection, focus, active tab/nav.
   Color get primary =>
-      light ? const Color(0xFF1A1A1A) : const Color(0xFFEDEDED);
+      light ? const Color(0xFF1C1C1C) : const Color(0xFFEDEDED);
 
   /// Text and icons drawn on [primary].
   Color get onPrimary => light ? Colors.white : const Color(0xFF1A1A1A);
 
   /// Quieter accent: a light grey on graphite, a mid grey on light.
   Color get secondary =>
-      light ? const Color(0xFF5C5C5C) : const Color(0xFFB3B3B3);
+      light ? const Color(0xFF575757) : const Color(0xFFB3B3B3);
   Color get highlight => secondary;
 
   /// Running / in-progress and informational notes: the desktop's
-  /// `accent-info` (graphite hsl(205 80% 66%); steel blue hsl(205 58% 40%)
+  /// `accent-info` (graphite hsl(205 80% 66%); graphite-light hsl(208 72% 38%)
   /// on light), so live work never reads as the white primary or a muted state.
-  Color get info => light ? const Color(0xFF2B70A1) : const Color(0xFF63B4EE);
+  Color get info => light ? const Color(0xFF1B66A7) : const Color(0xFF63B4EE);
   Color get success =>
-      light ? const Color(0xFF178249) : const Color(0xFF54C985);
+      light ? const Color(0xFF157944) : const Color(0xFF54C985);
   Color get warning =>
-      light ? const Color(0xFFBA7008) : const Color(0xFFF0AF4C);
-  Color get danger => light ? const Color(0xFFC11F1F) : const Color(0xFFE87373);
+      light ? const Color(0xFF9D5707) : const Color(0xFFF0AF4C);
+  Color get danger => light ? const Color(0xFFC12525) : const Color(0xFFE87373);
 
   /// A mission card's accent by kind, so each kind is told at a glance in the
   /// chat: muted hues that hold contrast on graphite and on white. States
@@ -71,10 +72,10 @@ class AppPalette {
   /// soft dark-theme red (white there falls under 3:1).
   Color get onDanger => light ? Colors.white : const Color(0xFF1A1A1A);
   Color get textPrimary =>
-      light ? const Color(0xFF181B25) : const Color(0xFFEDEDED);
+      light ? const Color(0xFF1C1C1C) : const Color(0xFFEDEDED);
   Color get textMuted =>
-      light ? const Color(0xFF575B6B) : const Color(0xFFA3A3A3);
-  Color get border => light ? const Color(0xFFD6D8E1) : const Color(0xFF2E2E2E);
+      light ? const Color(0xFF616161) : const Color(0xFFA3A3A3);
+  Color get border => light ? const Color(0xFFDEDEDE) : const Color(0xFF2E2E2E);
 }
 
 /// Commands, paths and code: Roboto Mono, bundled so the web app shows a real

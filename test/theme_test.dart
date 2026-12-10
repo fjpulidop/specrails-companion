@@ -81,36 +81,58 @@ void main() {
     expect(scheme.onPrimary, c.onPrimary);
   });
 
-  test('light primary is near-black for monochrome parity', () {
+  test('light is graphite-light: hue-free chrome, near-black primary', () {
     const c = AppPalette(true);
-    expect(c.primary, const Color(0xFF1A1A1A));
+    expect(c.background, const Color(0xFFFCFCFC));
+    expect(c.backgroundDeep, const Color(0xFFF5F5F5));
+    expect(c.surface, const Color(0xFFFFFFFF));
+    expect(c.primary, const Color(0xFF1C1C1C));
+    expect(c.textPrimary, const Color(0xFF1C1C1C));
+    for (final chrome in [
+      c.background,
+      c.backgroundDeep,
+      c.surface,
+      c.surfaceAlt,
+      c.primary,
+      c.onPrimary,
+      c.secondary,
+      c.textPrimary,
+      c.textMuted,
+      c.border,
+    ]) {
+      expect(chrome.r, chrome.g, reason: '$chrome has a hue');
+      expect(chrome.g, chrome.b, reason: '$chrome has a hue');
+    }
     expect(contrast(c.onPrimary, c.primary), greaterThanOrEqualTo(4.5));
   });
 
-  test('graphite state colours and muted text read on every surface', () {
-    const c = AppPalette(false);
-    for (final fg in [
-      c.textPrimary,
-      c.textMuted,
-      c.secondary,
-      c.success,
-      c.warning,
-      c.danger,
-    ]) {
-      for (final bg in [
-        c.backgroundDeep,
-        c.background,
-        c.surface,
-        c.surfaceAlt,
+  for (final light in [true, false]) {
+    test('${light ? 'graphite-light' : 'graphite'} state colours and muted text read on every surface', () {
+      final c = AppPalette(light);
+      for (final fg in [
+        c.textPrimary,
+        c.textMuted,
+        c.secondary,
+        c.info,
+        c.success,
+        c.warning,
+        c.danger,
       ]) {
-        expect(
-          contrast(fg, bg),
-          greaterThanOrEqualTo(4.5),
-          reason: '$fg on $bg',
-        );
+        for (final bg in [
+          c.backgroundDeep,
+          c.background,
+          c.surface,
+          c.surfaceAlt,
+        ]) {
+          expect(
+            contrast(fg, bg),
+            greaterThanOrEqualTo(4.5),
+            reason: '$fg on $bg',
+          );
+        }
       }
-    }
-  });
+    });
+  }
 
   testWidgets('theme toggles recolor the workspace, persist and restore', (
     tester,
