@@ -1,0 +1,137 @@
+# Puts a release's web app on https://specrails.dev/companion-app/ by FTP.
+# The Release workflow calls it. Run it by hand to publish any release again:
+# an older tag is the rollback. specrails-web never writes to that folder (its
+# own deploy excludes it), so the two never meet.
+name: Publish web app
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to publish (for example v1.1.0)
+        type: string
+        required: true
+      dry_run:
+        description: Only list what would be uploaded
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: companion-production
+  cancel-in-progress: false
+
+env:
+  LIVE_URL: ${{ vars.LIVE_URL || 'https://specrails.dev/companion-app/' }}
+  # Relative to the folder the FTP account logs in to, ending in "/".
+  FTP_SERVER_DIR: ${{ vars.FTP_SERVER_DIR || 'domains/specrails.dev/public_html/companion-app/' }}
+  # Not the FTP action's default name: in a wrong folder it could read another
+  # site's state and delete that site's files.
+  FTP_STATE: .companion-deploy-state.json
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.LIVE_URL || 'https://specrails.dev/companion-app/' }}
+    steps:
+      - name: Check the FTP account is configured
+        env:
+          CONFIGURED: ${{ secrets.FTP_SERVER != '' && secrets.FTP_USERNAME != '' && secrets.FTP_PASSWORD != '' }}
+        run: |
+          if [ "$CONFIGURED" != true ]; then
+            echo "::error::Add the FTP_SERVER, FTP_USERNAME and FTP_PASSWORD secrets (docs/releases.md), then re-run this job."
+            exit 1
+          fi
+
+      - name: Download the app from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'specrails-companion-web.tar.gz*'
+          sha256sum --check specrails-companion-web.tar.gz.sha256
+          mkdir site
+          tar -xzf specrails-companion-web.tar.gz -C site
+          jq -e '.channel == "production"' site/build-info.json
+
+      # An FTP account rooted in the wrong folder would overwrite another site
+      # and look right until it did. The folder is the right one only if the file
+      # in it is the one the live app is serving.
+      - name: Check the FTP folder is the live app's
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ftp() {
+            curl --silent --show-error --ssl-reqd --insecure --max-time 60 --retry 3 \
+              --variable %FTP_USERNAME --variable %FTP_PASSWORD \
+              --expand-user '{{FTP_USERNAME}}:{{FTP_PASSWORD}}' "$@"
+          }
+          ftp --output folder.json "ftp://$FTP_SERVER/${FTP_SERVER_DIR}build-info.json"
+          curl --fail --silent --show-error --max-time 60 --retry 3 --output live.json "${LIVE_URL}build-info.json?run=$GITHUB_RUN_ID"
+          if ! cmp --silent folder.json live.json; then
+            echo "::error::$FTP_SERVER_DIR is not the folder served at $LIVE_URL. Nothing was uploaded."
+            exit 1
+          fi
+
+      # The FTP action trusts its state file instead of looking at the server, so
+      # after an interrupted upload it can find nothing to do. A hand run is how
+      # that is repaired: without the state, it uploads every file again.
+      - name: Upload every file again
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.dry_run }}
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          # "*": no state file is not an error.
+          curl --silent --show-error --ssl-reqd --insecure --max-time 60 --output /dev/null \
+            --variable %FTP_USERNAME --variable %FTP_PASSWORD \
+            --expand-user '{{FTP_USERNAME}}:{{FTP_PASSWORD}}' \
+            --quote "*DELE ${FTP_SERVER_DIR}${FTP_STATE}" "ftp://$FTP_SERVER/${FTP_SERVER_DIR}build-info.json"
+
+      - name: Upload
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          security: loose
+          local-dir: ./site/
+          server-dir: ${{ env.FTP_SERVER_DIR }}
+          state-name: ${{ env.FTP_STATE }}
+          dry-run: ${{ inputs.dry_run || false }}
+
+      # The host answers 200 with the app's page for a missing file: compare
+      # contents, never statuses.
+      - name: Check the live app is this one
+        if: ${{ !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          matches() {
+            curl --fail --silent --show-error --max-time 60 "${LIVE_URL}$1?run=$GITHUB_RUN_ID-$2" | cmp --silent - "site/$1"
+          }
+          for attempt in 1 2 3 4 5 6; do
+            if matches build-info.json "$attempt" && matches index.html "$attempt" && matches flutter_bootstrap.js "$attempt" && matches main.dart.js "$attempt"; then
+              echo "Live: $(jq -r '"\(.sourceVersion) (\(.sourceCommit[0:7]))"' site/build-info.json) at $LIVE_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$LIVE_URL is not serving this release."
+          exit 1
