@@ -7,11 +7,24 @@ import '../core/theme.dart';
 import '../data/connection_manager.dart';
 import '../data/providers.dart';
 
+/// A rail's identity on Desktop. It is NOT its position in the list: Desktop
+/// keeps every other rail's index when one is deleted, so the list has gaps.
+/// Everything sent back to Desktop (launch, stop, rename, assign…) uses this.
+int railIndexOf(Map<String, dynamic> rail) => (rail['railIndex'] as num).toInt();
+
+/// The rail with that Desktop index, or null once it is gone.
+Map<String, dynamic>? railAt(List<Map<String, dynamic>> rails, int railIndex) {
+  for (final rail in rails) {
+    if (railIndexOf(rail) == railIndex) return rail;
+  }
+  return null;
+}
+
 /// Display label for a rail: the user-given name (synced with Specrails Desktop)
 /// rendered as "Rail {name}", or the default "Rail N" when unnamed.
-String railLabel(Map<String, dynamic> rail, int index) {
+String railLabel(Map<String, dynamic> rail) {
   final name = (rail['name'] as String?)?.trim();
-  return (name != null && name.isNotEmpty) ? 'Rail $name' : 'Rail ${index + 1}';
+  return (name != null && name.isNotEmpty) ? 'Rail $name' : 'Rail ${railIndexOf(rail) + 1}';
 }
 
 /// Demo-mode action guard. Call at the top of every mutating action handler:

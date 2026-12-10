@@ -27,13 +27,16 @@ Future<bool> assignTicketToRail(
 }) async {
   final repo = ref.read(repoProvider);
   if (repo == null) return false;
-  final targetIds = {...railTicketIds(rails[target]), ticketId}.toList();
+  final targetRail = railAt(rails, target);
+  if (targetRail == null) return false;
+  final targetIds = {...railTicketIds(targetRail), ticketId}.toList();
   await repo.setRailTickets(pid, target, targetIds);
-  for (var i = 0; i < rails.length; i++) {
-    if (i == target) continue;
-    final ids = railTicketIds(rails[i]);
+  for (final rail in rails) {
+    final index = railIndexOf(rail);
+    if (index == target) continue;
+    final ids = railTicketIds(rail);
     if (ids.contains(ticketId)) {
-      await repo.setRailTickets(pid, i, ids.where((x) => x != ticketId).toList());
+      await repo.setRailTickets(pid, index, ids.where((x) => x != ticketId).toList());
     }
   }
   ref.invalidate(railsProvider(pid));
@@ -56,20 +59,21 @@ Future<int?> pickRailAndAssign(
     builder: (ctx) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(16), child: AppText('Move to which rail?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-        for (var i = 0; i < rails.length; i++)
+        for (final rail in rails)
           ListTile(
             leading: Icon(Icons.alt_route, color: context.colors.primary),
-            title: Text(railLabel(rails[i], i)),
-            subtitle: Text('${rails[i]['mode'] ?? 'implement'} · ${context.trf('{n} spec(s)', {'n': railTicketCount(rails[i])})}', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
-            onTap: () => Navigator.pop(ctx, i),
+            title: Text(railLabel(rail)),
+            subtitle: Text('${rail['mode'] ?? 'implement'} · ${context.trf('{n} spec(s)', {'n': railTicketCount(rail)})}', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+            onTap: () => Navigator.pop(ctx, railIndexOf(rail)),
           ),
       ]),
     ),
   );
   if (target == null) return null;
+  final rail = railAt(rails, target);
   final ok = await assignTicketToRail(ref, pid: pid, target: target, ticketId: ticketId, rails: rails);
-  if (ok && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('Moved to {rail}', {'rail': railLabel(rails[target], target)}))));
+  if (ok && rail != null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('Moved to {rail}', {'rail': railLabel(rail)}))));
   }
   return ok ? target : null;
 }
@@ -384,17 +388,13 @@ class RailAssign extends ConsumerWidget {
     final rails = ref.watch(railsProvider(projectId));
     return rails.maybeWhen(
       data: (list) {
-        int? assigned;
-        for (var i = 0; i < list.length; i++) {
-          if (railTicketIds(list[i]).contains(ticketId)) { assigned = i; break; }
-        }
+        final assigned = list.where((r) => railTicketIds(r).contains(ticketId)).firstOrNull;
         if (assigned != null) {
-          final idx = assigned;
           return Row(children: [
             Expanded(
               child: FilledButton.icon(
                 icon: const Icon(Icons.play_circle_outline),
-                label: Text(context.trf('Go to {rail}', {'rail': railLabel(list[idx], idx)})),
+                label: Text(context.trf('Go to {rail}', {'rail': railLabel(assigned)})),
                 onPressed: () {
                   onClose();
                   ref.read(projectTabProvider.notifier).set(1); // Rails surface (phone)
@@ -409,11 +409,11 @@ class RailAssign extends ConsumerWidget {
               onPressed: () async {
                 if (demoGuard(context, ref)) return;
                 final repo = ref.read(repoProvider);
-                final ids = railTicketIds(list[idx]).where((x) => x != ticketId).toList();
-                await repo?.setRailTickets(projectId, idx, ids);
+                final ids = railTicketIds(assigned).where((x) => x != ticketId).toList();
+                await repo?.setRailTickets(projectId, railIndexOf(assigned), ids);
                 ref.invalidate(railsProvider(projectId));
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('Removed from {rail}', {'rail': railLabel(list[idx], idx)}))));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('Removed from {rail}', {'rail': railLabel(assigned)}))));
                 }
               },
             ),

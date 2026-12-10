@@ -453,6 +453,8 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
 
   List<Widget> _summary(DeliveryDetail d) {
     final c = context.colors;
+    final checks = [for (final f in d.checks) ?reviewFactText(context, f)];
+    final watchOut = [for (final f in d.watchOut) ?reviewFactText(context, f)];
     final tone = switch (d.variant) { 'success' => c.success, 'failed' => c.danger, 'partial' => c.warning, _ => c.textMuted };
     Widget section(String title, List<Widget> children) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -480,10 +482,10 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
       if (d.specs.isNotEmpty)
         section('Specs', [for (final s in d.specs) Text('• ${s.title ?? s.ref.split('/').last}')]),
       if (d.whatChanged.isNotEmpty) section('What changed', [for (final w in d.whatChanged) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(w))]),
-      if (d.verification.isNotEmpty) section('How it was checked', [for (final v in d.verification) Text('• ${verificationText(context, v)}')]),
-      if (d.watchOut.isNotEmpty || d.humanChecks > 0)
+      if (checks.isNotEmpty) section('How it was checked', [for (final v in checks) Text('• $v')]),
+      if (watchOut.isNotEmpty || d.humanChecks > 0)
         section('Look at', [
-          for (final w in d.watchOut) Text('• $w'),
+          for (final w in watchOut) Text('• $w'),
           if (d.humanChecks > 0) Text(d.humanChecks == 1 ? context.tr('One check needs human eyes') : context.trf('{count} checks need human eyes', {'count': d.humanChecks})),
         ]),
       section('Merge', [
@@ -680,13 +682,37 @@ String mergeStatusText(String status) => switch (status) {
   _ => 'Merge check not run yet',
 };
 
-/// The review packet's verification codes, as the person reads them.
-String verificationText(BuildContext context, String code) => context.tr(switch (code) {
-  'verificationPassed' => 'Verification passed',
-  'verificationFailed' => 'Verification failed',
-  'testFilesChanged' => 'Test files changed',
-  'noTestFilesChanged' => 'No test files changed',
-  'noVerificationReported' => 'No verification was reported',
-  'filesChanged' => 'Files changed',
-  _ => code,
-});
+/// The review packet's lines, in the words Desktop uses for them. Keyed by code;
+/// [_factOne] has the singular of those that count something.
+const _fact = {
+  'filesChanged': '{files} files changed (+{added} / −{removed} lines)',
+  'testFilesChanged': '{count} test files were changed',
+  'noTestFilesChanged': 'No test files were changed.',
+  'hostCommandPassed': 'The runtime ran {label} itself: exit code {exitCode} ({seconds}s)',
+  'hostStaticCheckPassed': 'The runtime ran {label} itself, but it only reads file contents and does not run the code: exit code {exitCode} ({seconds}s)',
+  'hostCommandFailed': 'The runtime ran {label} itself and it FAILED: exit code {exitCode} ({seconds}s)',
+  'acceptanceCheckPassed': 'Reviewer check passed: {name}',
+  'acceptanceCheckFailed': 'Reviewer check FAILED: {name}',
+  'verificationPassed': 'The AI reported its checks passed ({count})',
+  'verificationFailed': 'The AI reported its checks FAILED ({count})',
+  'noVerificationReported': 'The AI did not report any verification.',
+  'humanReviewRecommended': 'The AI reviewer scored this {overall}/100 and recommends a person look at it.',
+  'lowConfidence': 'The AI reviewer scored this only {overall}/100.',
+  'verificationLeftToCi': 'Not verified locally: a check could not run here and verification was left to CI. Check the pull request\'s CI before merging.',
+  'noTestsForChangedCode': '{files} code files changed with no test changes.',
+};
+const _factOne = {
+  'filesChanged': '{files} file changed (+{added} / −{removed} lines)',
+  'testFilesChanged': '{count} test file was changed',
+};
+
+/// A review line as the person reads it; null for a code this app has no words
+/// for, or one whose values are missing (never shown raw).
+String? reviewFactText(BuildContext context, ReviewFact fact) {
+  final count = num.tryParse('${fact.values['count'] ?? fact.values['files']}');
+  final template = (count == 1 ? _factOne[fact.code] : null) ?? _fact[fact.code];
+  if (template == null) return null;
+  final wanted = RegExp(r'\{(\w+)\}').allMatches(template).map((m) => m.group(1));
+  if (wanted.any((name) => fact.values[name] == null)) return null;
+  return context.trf(template, fact.values);
+}

@@ -200,12 +200,12 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
 
   /// Wrap a rail tile as a drop target. Accepts a spec unless the rail is running
   /// or already holds it; highlights primary (accept) or red (reject-on-running).
-  Widget _railDropWrap(BuildContext context, int railIndex, Map<String, dynamic> rail, Widget child) {
+  Widget _railDropWrap(BuildContext context, Map<String, dynamic> rail, Widget child) {
     final running = (rail['status'] ?? rail['state']) == 'running' || rail['jobId'] != null;
     final ids = railTicketIds(rail);
     return DragTarget<int>(
       onWillAcceptWithDetails: (d) => !running && !ids.contains(d.data),
-      onAcceptWithDetails: (d) => _dropOnRail(railIndex, d.data),
+      onAcceptWithDetails: (d) => _dropOnRail(railIndexOf(rail), d.data),
       builder: (ctx, candidate, rejected) {
         final ok = candidate.isNotEmpty;
         final bad = rejected.isNotEmpty;
@@ -227,11 +227,12 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
     if (demoGuard(context, ref)) return;
     HapticFeedback.selectionClick();
     final rails = ref.read(railsProvider(_pid)).asData?.value ?? const <Map<String, dynamic>>[];
-    if (railIndex >= rails.length) return;
+    final rail = railAt(rails, railIndex);
+    if (rail == null) return;
     final ok = await assignTicketToRail(ref, pid: _pid, target: railIndex, ticketId: ticketId, rails: rails);
     if (ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.trf('Moved #{id} to {rail}', {'id': ticketId, 'rail': railLabel(rails[railIndex], railIndex)}))),
+        SnackBar(content: Text(context.trf('Moved #{id} to {rail}', {'id': ticketId, 'rail': railLabel(rail)}))),
       );
     }
   }

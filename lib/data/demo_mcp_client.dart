@@ -190,8 +190,12 @@ class DemoMcpClient extends McpClient {
           'whatChanged': [
             {'spec': 12, 'text': 'Totals now add the tax rate of the shipping country.'},
           ],
-          'verification': ['verificationPassed', 'testFilesChanged'],
-          'watchOut': ['Rounding happens per line, not on the total.'],
+          'checks': [
+            {'code': 'filesChanged', 'values': {'files': 2, 'added': 18, 'removed': 3}},
+            {'code': 'testFilesChanged', 'values': {'count': 1}},
+            {'code': 'hostCommandPassed', 'values': {'label': 'npm test', 'exitCode': 0, 'seconds': 14}},
+          ],
+          'watch': [],
           'humanChecks': 1,
         },
         'mergePreview': {'status': 'clean', 'conflictFileCount': 0},

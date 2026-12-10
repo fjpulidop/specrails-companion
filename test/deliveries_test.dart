@@ -110,7 +110,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('delivery-label')), findsOneWidget);
     expect(find.text('Adds tax to totals.'), findsOneWidget);
-    expect(find.textContaining('No test files changed'), findsOneWidget);
+    expect(find.textContaining('No test files were changed'), findsOneWidget);
     expect(find.text('Merges cleanly into the base'), findsOneWidget);
     expect(find.textContaining('PR #4'), findsOneWidget);
     expect(find.textContaining('unit-tests'), findsOneWidget);

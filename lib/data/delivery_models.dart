@@ -127,6 +127,42 @@ class PrCi {
   }
 }
 
+/// One line of the review packet (how it was checked, what to look at): a code
+/// and the values its sentence needs.
+class ReviewFact {
+  final String code;
+  final Map<String, Object?> values;
+  const ReviewFact(this.code, [this.values = const {}]);
+
+  /// `{code, values}` entries, or the plain strings an older Desktop sends
+  /// (`filesChanged 3/16/2`, `watch.reviewerFlag`).
+  static List<ReviewFact> list(Object? raw) => [
+    for (final item in (raw is List ? raw : const []))
+      if (item is Map && item['code'] is String)
+        ReviewFact(item['code'] as String, {
+          if (item['values'] is Map)
+            for (final e in (item['values'] as Map).entries) '${e.key}': e.value,
+        })
+      else if (item is String && item.isNotEmpty)
+        _legacy(item),
+  ];
+
+  static const _legacyNames = {
+    'filesChanged': ['files', 'added', 'removed'],
+    'testFilesChanged': ['count'],
+    'verificationPassed': ['count'],
+    'verificationFailed': ['count'],
+  };
+
+  static ReviewFact _legacy(String text) {
+    final space = text.indexOf(' ');
+    final code = (space < 0 ? text : text.substring(0, space)).replaceFirst(RegExp(r'^(proof|watch)\.'), '');
+    final names = _legacyNames[code] ?? const <String>[];
+    final parts = space < 0 ? const <String>[] : text.substring(space + 1).split('/');
+    return ReviewFact(code, parts.length == names.length ? Map.fromIterables(names, parts) : const {});
+  }
+}
+
 /// `specrails_deliveries(get)`: the review packet summary and what can be decided.
 class DeliveryDetail {
   final String ref;
@@ -141,8 +177,8 @@ class DeliveryDetail {
   final String variant;
   final int succeeded, failed, total;
   final List<String> whatChanged;
-  final List<String> verification;
-  final List<String> watchOut;
+  final List<ReviewFact> checks;
+  final List<ReviewFact> watchOut;
   final int humanChecks;
   final double? costUsd;
   final String mergeStatus;
@@ -165,7 +201,7 @@ class DeliveryDetail {
     this.failed = 0,
     this.total = 0,
     this.whatChanged = const [],
-    this.verification = const [],
+    this.checks = const [],
     this.watchOut = const [],
     this.humanChecks = 0,
     this.costUsd,
@@ -181,7 +217,6 @@ class DeliveryDetail {
     final counts = review['counts'] is Map ? review['counts'] as Map : const {};
     final merge = d['mergePreview'] is Map ? d['mergePreview'] as Map : const {};
     int n(Object? v) => v is num ? v.toInt() : 0;
-    List<String> strings(Object? v) => [for (final s in (v is List ? v : const [])) if (s is String && s.isNotEmpty) s];
     String? str(Object? v) => v is String && v.isNotEmpty ? v : null;
     return DeliveryDetail(
       ref: '${d['ref'] ?? ''}',
@@ -204,8 +239,8 @@ class DeliveryDetail {
         for (final w in (review['whatChanged'] is List ? review['whatChanged'] as List : const []))
           if (w is Map && w['text'] is String && (w['text'] as String).isNotEmpty) w['text'] as String,
       ],
-      verification: strings(review['verification']),
-      watchOut: strings(review['watchOut']),
+      checks: review['checks'] is List ? ReviewFact.list(review['checks']) : ReviewFact.list(review['verification']),
+      watchOut: review['watch'] is List ? ReviewFact.list(review['watch']) : ReviewFact.list(review['watchOut']),
       humanChecks: n(review['humanChecks']),
       costUsd: review['costUsd'] is num ? (review['costUsd'] as num).toDouble() : null,
       mergeStatus: '${merge['status'] ?? 'unknown'}',

@@ -14,8 +14,8 @@ import 'job_detail_screen.dart';
 import '../../widgets/swipe_back_route.dart';
 
 /// Wraps a rail tile so it can become a drop target (tablet drag layer). Given
-/// the rail index, the rail map, and the built tile; returns the wrapped widget.
-typedef RailDropWrap = Widget Function(BuildContext context, int railIndex, Map<String, dynamic> rail, Widget child);
+/// the rail map and the built tile; returns the wrapped widget.
+typedef RailDropWrap = Widget Function(BuildContext context, Map<String, dynamic> rail, Widget child);
 
 /// The RAILS surface body — the live list of rails with launch/stop/engine and
 /// their assigned specs. Reused by the phone [JobsScreen] (inside a ListView +
@@ -58,7 +58,7 @@ class RailsZone extends ConsumerWidget {
         final canLaunchAll = ready >= 2 && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_runs', 'launch_all') ?? false);
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (showInlineHeader) const _RailsHeader('Rails'),
-          for (var i = 0; i < list.length; i++) _wrapRail(context, i, list[i]),
+          for (final rail in list) _wrapRail(context, rail),
           if (canLaunchAll)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -87,17 +87,19 @@ class RailsZone extends ConsumerWidget {
     if (env != null && env.ok) ref.invalidate(railsProvider(projectId));
   }
 
-  Widget _wrapRail(BuildContext context, int i, Map<String, dynamic> rail) {
-    final tile = _RailTile(projectId: projectId, index: i, rail: rail);
-    return railDropWrap == null ? tile : railDropWrap!(context, i, rail, tile);
+  Widget _wrapRail(BuildContext context, Map<String, dynamic> rail) {
+    final tile = _RailTile(key: ValueKey('rail-${railIndexOf(rail)}'), projectId: projectId, rail: rail);
+    return railDropWrap == null ? tile : railDropWrap!(context, rail, tile);
   }
 }
 
 class _RailTile extends ConsumerWidget {
   final String projectId;
-  final int index;
   final Map<String, dynamic> rail;
-  const _RailTile({required this.projectId, required this.index, required this.rail});
+  const _RailTile({super.key, required this.projectId, required this.rail});
+
+  int get index => railIndexOf(rail);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = (rail['status'] ?? rail['state'] ?? 'idle').toString();
@@ -120,7 +122,7 @@ class _RailTile extends ConsumerWidget {
             Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(railLabel(rail, index), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(railLabel(rail), style: const TextStyle(fontWeight: FontWeight.w600)),
                   Text('$label · $engine${running ? ' · ${context.tr(status)}$iterationSuffix' : ''}', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
                 ]),
               ),
@@ -179,10 +181,10 @@ class _RailDetailSheet extends ConsumerWidget {
       maxChildSize: 0.9,
       builder: (ctx, scroll) => railsAsync.maybeWhen(
         data: (list) {
-          if (railIndex >= list.length) {
+          final rail = railAt(list, railIndex);
+          if (rail == null) {
             return const Padding(padding: EdgeInsets.all(24), child: AppText('This rail no longer exists.'));
           }
-          final rail = list[railIndex];
           final status = (rail['status'] ?? rail['state'] ?? 'idle').toString();
           final loopRunId = rail['loopRunId'] as String?;
           final running = status == 'running' || rail['jobId'] != null || loopRunId != null;
@@ -224,7 +226,7 @@ class _RailDetailSheet extends ConsumerWidget {
             if (demoGuard(ctx, ref)) return;
             await ref.read(repoProvider)?.setRailTickets(projectId, railIndex, ticketIds.where((x) => x != id).toList());
             ref.invalidate(railsProvider(projectId));
-            if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(context.trf('Removed #{id} from {rail}', {'id': id, 'rail': railLabel(rail, railIndex)}))));
+            if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(context.trf('Removed #{id} from {rail}', {'id': id, 'rail': railLabel(rail)}))));
           }
           Future<void> changeEngine() async {
             if (demoGuard(ctx, ref)) return;
@@ -248,7 +250,7 @@ class _RailDetailSheet extends ConsumerWidget {
             padding: const EdgeInsets.all(20),
             child: ListView(controller: scroll, children: [
               Row(children: [
-                Expanded(child: Text(railLabel(rail, railIndex), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+                Expanded(child: Text(railLabel(rail), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
                 IconButton(
                   tooltip: context.tr('Rename rail'),
                   icon: Icon(Icons.edit_outlined, size: 20, color: context.colors.textMuted),
