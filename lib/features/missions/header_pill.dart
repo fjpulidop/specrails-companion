@@ -11,8 +11,8 @@ import '../../widgets/common.dart';
 import 'context_ring.dart';
 import '../../widgets/menu_back_icon.dart';
 
-/// The header's actions in one pill holding the context ring and "…", as in
-/// the Claude app, wearing the link to Desktop as a halo.
+/// The header's actions in one pill holding the context ring and "…",
+/// wearing the link to Desktop as a halo.
 ///
 /// It is born from the status dot other screens show in the same corner: the
 /// dot grows into a ringed circle, the circle stretches left into the pill,

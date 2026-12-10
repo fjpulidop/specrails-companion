@@ -1,172 +1,69 @@
 <div align="center">
-  <img src="assets/icon/app_icon_rounded.png" alt="Specrails Companion icon" width="128">
+  <img src="assets/icon/app_icon_rounded.png" alt="Specrails Companion icon" width="112">
 
-  # SpecRails Companion
+  # Specrails Companion
 
-  **Your missions, within reach.**
+  Your Specrails Desktop, from your phone or tablet.
 
-  Follow missions, steer ongoing work, manage specs and inspect live apps from
-  your phone or tablet. Pair with SpecRails Desktop over an encrypted WebRTC
-  connection. No Companion account required.
+  [![CI](https://github.com/fjpulidop/specrails-companion/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fjpulidop/specrails-companion/actions/workflows/ci.yml)
+  [![License: FSL-1.1-MIT](https://img.shields.io/badge/license-FSL--1.1--MIT-blue.svg)](LICENSE)
 
-  [![Flutter](https://img.shields.io/badge/Flutter-iOS%20%7C%20Android-02569B?logo=flutter&logoColor=white)](https://flutter.dev/)
-  [![Local-first](https://img.shields.io/badge/architecture-local--first-7C3AED)](#privacy-and-security)
-  [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-
-  [Get started](#getting-started) · [Explore the demo](#explore-without-a-desktop) · [Development](#development)
+  [Open the app](https://specrails.dev/companion-app/) · [Guide](https://specrails.dev/docs/integrations-mobile-companion) · [Contributing](CONTRIBUTING.md)
 </div>
 
----
+Specrails Companion is the remote for [Specrails Desktop](https://github.com/fjpulidop/specrails-desktop). From it you follow and steer missions, decide what the agents ask, review deliveries, manage specs and rails, and recover runs. The agents run on your computer; nothing runs on the phone.
 
-## What is SpecRails Companion?
+## Use it
 
-SpecRails Companion is the mobile control surface for
-[SpecRails Desktop](https://github.com/fjpulidop/specrails-desktop). It gives you a
-clear, live view of the missions and implementation pipelines running on your
-computer. Desktop owns execution; Companion provides an approved control surface.
+You need a recent Specrails Desktop, running.
 
-Use it to check progress away from your desk, act on the queue, and keep an eye
-on spending and job outcomes while SpecRails Desktop continues doing the work.
+1. On your phone, open [specrails.dev/companion-app](https://specrails.dev/companion-app/) and add it to your Home Screen.
+2. On Desktop, choose **Companion** in the title bar, **Turn on** mobile access and choose **Pair web companion**.
+3. In the app, choose **Connect to Desktop** and scan the QR code. The phone shows one of its own: press **Scan phone's code** on Desktop and hold the phone up to its camera.
 
-> [!IMPORTANT]
-> SpecRails Companion does not run AI agents on your phone. A paired SpecRails
-> Desktop instance must be running and reachable. Network restrictions can
-> prevent the WebRTC peers from connecting.
+Just looking? The app has a demo with sample data that needs no Desktop. The [guide](https://specrails.dev/docs/integrations-mobile-companion) covers everything else.
 
-Missions is the default workspace. Switch to **Board** for the Specs/Rails interface, or **Analytics** for spending. The web app works on phones, tablets and desktop browsers at [specrails.dev/companion-app/](https://specrails.dev/companion-app/).
+## How it connects
 
-## Highlights
+```text
+ Companion  <── encrypted WebRTC data channel, direct ──>  Specrails Desktop
+     │                                                            │
+     └──── connection details, for up to 60 s ──> mailbox <───────┘
+                                            (specrails.dev)
+```
 
-| Capability | What you can do |
-|---|---|
-| **Appearance** | Light, dark and system themes aligned with specrails.dev, with a saved preference |
-| **Inbox** | See what needs you across projects (agent questions, reviews, failed or paused runs) and decide from the phone: Answer, Resume (with the run-cap Continue / Raise choice), Retry and Create draft PR. Merge, discard and settings stay on Desktop. Snooze is local; a badge counts what waits |
-| **Missions** | Create a mission, follow its conversation, send or queue messages, steer current work and stop a turn |
-| **Repositories & apps** | Read shared-project repository context, delivery summaries, process history and bounded logs |
-| **Specs board** | Browse specs, inspect details, create specs, and update ticket status. Specs a Desktop Flow session is building interactively show a read-only «In Flow» label (or «In Flow · paused») |
-| **Rails control** | Launch and stop rails, pause or resume the queue, and cancel jobs |
-| **Live activity** | Follow job logs and project changes through encrypted live events |
-| **Analytics** | Review pipeline activity and spending at a glance |
-| **Local alerts** | Receive job outcome notifications while the app is active; a new Inbox row notifies and a tap opens the Inbox on that row |
-| **Built-in demo** | Explore the complete interface with sample data before pairing |
+- **Pairing** needs two QR codes: the phone scans Desktop's, then Desktop scans the phone's. Desktop then keeps the device in its list, where you can limit it to some projects or revoke it.
+- **Project data** (missions, specs, runs, code) travels directly between the phone and your Desktop. There is no Companion account and no analytics.
+- **Reconnecting** uses a small mailbox at specrails.dev, where both devices leave their connection details (network addresses and device identifiers).
+- **Network.** Both devices must be on the same Wi-Fi or the same private network, such as Tailscale.
+- **Permissions.** Every action goes through Desktop's MCP server, so Desktop's **Settings ▸ MCP** decides what the phone may do.
 
-## Privacy and security
+Only pair devices you trust: a paired device can control your Desktop within those permissions. The app keeps recent reads on the device to show them offline; unpairing clears them. See [SECURITY.md](SECURITY.md) to report a problem.
 
-The phone communicates with the approved Desktop through an encrypted WebRTC data channel. A short-lived signaling mailbox exchanges connection information; it does not proxy mission RPCs or transcripts. Whether the peers can connect depends on the network and its ICE/firewall restrictions.
+## Develop it
 
-- Pairing starts from a short-lived QR/code and requires Desktop approval.
-- Desktop validates the device bearer token and current project grants on RPCs and events.
-- Device credentials use the platform secure storage (Keychain/Keystore on native platforms; the storage plugin's WebCrypto-backed storage on web).
-- Specs/Rails reads may be cached in local browser/native preferences for offline browsing. Unpairing, changing Desktop identity or a permission denial clears these cached reads.
-- Mission transcripts use live snapshots and are not added to that persistent read cache. In-memory mission state is cleared on revocation or a Desktop change.
-- **Mission access requires an all-projects device grant.** A mission's pinned project is context, not a security sandbox: its agent can work across projects. Devices restricted to selected projects retain their permitted Specs and Rails, but cannot read or control missions.
-
-Only pair devices you trust. Mission text and process logs can contain project information. The gateway drops known credential/path metadata and raw provider tool payloads; it cannot guarantee that arbitrary prose or application output contains no sensitive content.
-
-## Getting started
-
-### What you need
-
-- SpecRails Desktop with **Mobile companion** enabled
-- An iPhone or Android device on the same local network as the desktop
-- SpecRails Companion installed or running from source
-
-### Pair your device
-
-1. Open **SpecRails Desktop**.
-2. Go to **Settings → Mobile companion → Pair device**.
-3. Open SpecRails Companion and select **Pairing**.
-4. Scan the QR code shown on the desktop.
-5. Approve the device in SpecRails Desktop.
-
-Once paired, the app securely remembers the connection and opens directly into
-your project overview on future launches.
-
-> [!TIP]
-> If camera scanning is unavailable, select **Enter code manually** and paste
-> the pairing link or JSON payload.
-
-## Explore without a desktop
-
-Select **Demo** on the welcome screen to explore SpecRails Companion with
-realistic sample missions, multi-repository context, process output, specs, rails, jobs, and analytics.
-
-Demo mode is read-only. Actions that would change a real project are disabled.
-
-See [Mission control](docs/missions.md) for capabilities, compatibility and the current mobile boundaries.
-
-## Development
-
-### Prerequisites
-
-- [Flutter SDK](https://docs.flutter.dev/get-started/install)
-- Dart `3.12.1` or newer
-- Xcode for iOS development or Android Studio for Android development
-
-### Run locally
+It is a [Flutter](https://docs.flutter.dev/get-started/install) app: one codebase for the web (what is released today), iOS and Android.
 
 ```bash
 git clone https://github.com/fjpulidop/specrails-companion.git
 cd specrails-companion
 flutter pub get
-flutter run
+flutter run -d chrome
 ```
-
-On macOS and other non-mobile targets, the app supports manual pairing-code
-entry for development, but QR scanning is available only on iOS and Android.
-
-### Quality checks
-
-```bash
-flutter analyze
-flutter test
-```
-
-For the latest platform verification notes and end-to-end pairing coverage, see
-[STATUS.md](STATUS.md).
-
-## How it works
 
 ```text
-+---------------------+      pinned TLS + WebSocket      +---------------------+
-| SpecRails Companion | <------------------------------> |  SpecRails Desktop  |
-|    iOS / Android    |          local network           |    Mobile Gateway   |
-+---------------------+                                  +---------------------+
+lib/core/       theme, languages, platform and signaling helpers
+lib/data/       connection to Desktop, models and repositories
+lib/features/   the screens
+lib/widgets/    shared UI pieces
+scripts/        web packaging and release scripts
+test/           tests
 ```
 
-The QR payload gives the app the local gateway address, a one-time pairing
-secret, and the expected certificate fingerprint. After approval, Companion
-receives a device token and uses the gateway's allow-listed API plus a live
-WebSocket connection.
-
-## Project structure
-
-```text
-lib/
-|-- core/       # Theme, QR parsing, pinned HTTP, notifications
-|-- data/       # Models, repositories, pairing, connection state
-|-- features/   # Pairing, projects, specs, rails, analytics, settings
-`-- widgets/    # Shared UI components
-
-tool/           # End-to-end pairing utilities
-test/           # Automated tests
-```
-
-## Current limitations
-
-- Live updates and alerts require the app to remain open; iOS pauses local
-  network connections in the background.
-- The desktop and mobile device must be able to communicate over the same LAN.
-- Android builds require a locally configured Android SDK.
-
-## Contributing
-
-Issues and focused pull requests are welcome. Before submitting a change:
-
-1. Keep the companion local-first and avoid introducing cloud dependencies.
-2. Run `flutter analyze` and `flutter test`.
-3. Include tests for behavior changes where practical.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). [DESIGN.md](DESIGN.md) and [PRODUCT.md](PRODUCT.md) explain how the app looks and what it is for, and [docs/releases.md](docs/releases.md) how it ships.
 
 ## License
 
-SpecRails Companion is available under the [MIT License](LICENSE).
+Specrails Companion is source-available under the [Functional Source License, Version 1.1, MIT Future License](LICENSE) (FSL-1.1-MIT). You can use, modify and redistribute it for any purpose other than a competing commercial product or service, and each version becomes available under the MIT license two years after its release. Versions up to and including 1.0.1 were released under the MIT license and remain available under it.
+
+Third-party components keep their own licenses, listed in [NOTICES](NOTICES) and, in the app, under **Settings ▸ About ▸ Licenses**.

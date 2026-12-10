@@ -200,7 +200,7 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('attach and send sit inside the message pill, as Claude\'s', (tester) async {
+  testWidgets('attach and send sit inside the message pill', (tester) async {
     await size(tester, const Size(390, 844));
     final repository = _Repository()
       ..caps = const MobileCapabilities(version: 2, missions: true, control: true, repositories: true, processes: true, mcp: {
