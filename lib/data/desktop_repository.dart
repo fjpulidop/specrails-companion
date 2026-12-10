@@ -1,294 +1,234 @@
 import 'inbox_models.dart';
+import 'mcp_client.dart';
+import 'mission_models.dart' show modelCatalogOf;
 import 'models.dart';
 import 'rpc_channel.dart';
 
-/// Typed access to the desktop's `/v1` allow-list. Calls travel over the WebRTC
-/// DataChannel as RPC (the desktop authorizes the device once at pairing, so no
-/// per-call token is needed). Reads tolerate the desktop app's existing JSON
-/// shapes; actions return success booleans.
+/// Typed access to Desktop for the screens: everything goes through
+/// Desktop's MCP v2 tools (`POST /v1/mcp/:tool`, the same surface an MCP client
+/// gets: permission tiers, confirmations, localized text). Calls travel over the WebRTC DataChannel as RPC (the
+/// desktop authorizes the device once at pairing). Reads replay their last
+/// answer while Desktop is unreachable; actions return success booleans.
 class DesktopRepository {
-  final RpcChannel _rpc;
-  DesktopRepository(this._rpc);
+  final McpClient _mcp;
+  DesktopRepository(RpcChannel rpc, {McpClient? mcp}) : _mcp = mcp ?? McpClient(rpc, language: () => 'en');
 
-  static const _b = '/v1';
-  String _p(String pid) => '$_b/projects/${Uri.encodeComponent(pid)}';
+  /// Ref ids MCP writes as they are (others percent-encoded).
+  static final _safeRefId = RegExp(r'^[A-Za-z0-9._~:@-]+$');
 
-  Future<List<Project>> listProjects() async {
-    final r = await _rpc.getJson('$_b/projects');
-    _ensureOk(r, 'projects');
-    return extractList(r.json, 'projects').map(Project.fromJson).toList();
+  /// Pages a list read to the end (bounded): every item of every page.
+  /// [cached]: replayed from the offline cache while Desktop is unreachable.
+  Future<List<Map<String, dynamic>>> _all(String tool, Map<String, dynamic> args, String what, {int maxPages = 20, bool cached = true}) async {
+    final out = <Map<String, dynamic>>[];
+    String? cursor;
+    for (var page = 0; page < maxPages; page++) {
+      final pageArgs = {...args, 'cursor': ?cursor};
+      final env = cached ? await _mcp.read(tool, pageArgs) : await _mcp.call(tool, pageArgs);
+      _ensureOk(env, what);
+      out.addAll(_items(env.data));
+      cursor = env.cursor;
+      if (cursor == null) break;
+    }
+    return out;
   }
 
-  Future<List<Ticket>> tickets(String pid) async {
-    final r = await _rpc.getJson('${_p(pid)}/tickets');
-    _ensureOk(r, 'tickets');
-    return extractList(r.json, 'tickets').map(Ticket.fromJson).toList();
+  static List<Map<String, dynamic>> _items(Map<String, dynamic> data) => [
+        for (final e in (data['items'] is List ? data['items'] as List : const []))
+          if (e is Map) Map<String, dynamic>.from(e),
+      ];
+
+  /// A failed read (offline with nothing cached, refused, Desktop error) must
+  /// surface as an error so the UI shows "Could not load" — not a silent empty
+  /// list that reads as "no items".
+  void _ensureOk(McpEnvelope env, String what) {
+    if (env.ok) return;
+    throw Exception('Failed to load $what (${env.errorCode ?? env.errorMessage ?? 'error'})');
   }
 
+  // ─── Reads ──────────────────────────────────────────────────────────────
+
+  Future<List<Project>> listProjects() async =>
+      (await _all('specrails_projects', {'action': 'list', 'view': 'detail', 'limit': 100}, 'projects')).map(Project.fromMcp).toList();
+
+  /// The engines a project has (its primary first when it says which).
+  Future<List<String>> projectProviders(String pid) async {
+    final env = await _mcp.read('specrails_projects', {'action': 'get', 'project': pid});
+    _ensureOk(env, 'project');
+    final primary = env.data['provider'];
+    final all = companionProviders(env.data['providers']);
+    return [if (all.contains(primary)) '$primary', ...all.where((p) => p != primary)];
+  }
+
+  /// The whole backlog (every status), paged by cursor. Spec bodies are not
+  /// in the list: [specBody] reads one when a screen shows it.
+  Future<List<Ticket>> tickets(String pid) async =>
+      (await _all('specrails_specs', {'action': 'list', 'project': pid, 'filter': {'status': 'all'}, 'limit': 100}, 'tickets')).map(Ticket.fromMcp).toList();
+
+  /// A spec's full text (its description, Contract Layer included).
+  Future<String> specBody(String pid, int id) async {
+    final env = await _mcp.read('specrails_specs', {'action': 'get', 'project': pid, 'ref': '$id', 'view': 'detail', 'fields': ['criteria']});
+    _ensureOk(env, 'spec');
+    return '${env.data['body'] ?? ''}';
+  }
+
+  /// The project's runs, newest first (one page of 100).
   Future<List<Job>> jobs(String pid) async {
-    final r = await _rpc.getJson('${_p(pid)}/jobs');
-    _ensureOk(r, 'jobs');
-    return extractList(r.json, 'jobs').map(Job.fromJson).toList();
-  }
-
-  /// A failed RPC (timeout / disconnect / server error) must surface as an error
-  /// so the UI shows "Could not load" — not a silent empty list that reads as
-  /// "no items". `getJson` already replays a cached value as `ok` when one
-  /// exists, so this only throws on a genuine, uncached failure.
-  void _ensureOk(RpcResult r, String what) {
-    if (r.ok) return;
-    final detail = (r.json is Map && (r.json as Map)['error'] != null)
-        ? (r.json as Map)['error']
-        : 'status ${r.status}';
-    throw Exception('Failed to load $what ($detail)');
+    final env = await _mcp.read('specrails_runs', {'action': 'list', 'project': pid, 'limit': 100});
+    _ensureOk(env, 'jobs');
+    return _items(env.data).map(Job.fromMcp).toList();
   }
 
   Future<Job?> job(String pid, String jid) async {
-    final r = await _rpc.getJson('${_p(pid)}/jobs/${Uri.encodeComponent(jid)}');
-    if (!r.ok) return null;
-    final m = r.map;
-    final inner = (m['job'] is Map<String, dynamic>) ? m['job'] as Map<String, dynamic> : m;
-    return Job.fromJson(inner);
+    final env = await _mcp.read('specrails_runs', {'action': 'get', 'project': pid, 'ref': jid});
+    return env.ok ? Job.fromMcp(env.data) : null;
   }
 
-  /// Job + its historical events (so a finished job still shows a log).
-  Future<({Job? job, List<JobEvent> events})> jobDetail(String pid, String jid) async {
-    final r = await _rpc.getJson('${_p(pid)}/jobs/${Uri.encodeComponent(jid)}');
-    if (!r.ok) return (job: null, events: const <JobEvent>[]);
-    final m = r.map;
-    final inner = (m['job'] is Map<String, dynamic>) ? m['job'] as Map<String, dynamic> : m;
-    final events = ((m['events'] ?? const []) as List)
-        .map((e) => JobEvent.fromJson(e as Map<String, dynamic>))
-        .where((e) => const {'assistant', 'user', 'log', 'result'}.contains(e.type) && e.text.trim().isNotEmpty)
-        .toList();
-    return (job: Job.fromJson(inner), events: events);
+  /// A run and its whole log (`fields:[transcript]`): every event that says
+  /// something, with the step boundaries and the run's close, oldest first.
+  /// Read page by page (newest first) up to [pages] pages; [earlier] counts
+  /// the events of a very long run that stay on Desktop.
+  Future<({Job? job, List<JobEvent> events, int earlier, RunMoves moves})> jobDetail(String pid, String jid, {int pages = 20}) async {
+    final args = {'action': 'get', 'project': pid, 'ref': jid, 'view': 'detail', 'fields': ['transcript']};
+    final env = await _mcp.read('specrails_runs', args);
+    if (!env.ok) return (job: null, events: const <JobEvent>[], earlier: 0, moves: const RunMoves());
+    List<JobEvent> eventsOf(Object? transcript) => [
+          for (final item in (transcript is Map && transcript['items'] is List ? transcript['items'] as List : const []))
+            if (item is Map) JobEvent.fromTranscript(item),
+        ];
+    var transcript = env.data['transcript'];
+    final events = eventsOf(transcript);
+    for (var page = 1; page < pages && transcript is Map && transcript['next'] is String; page++) {
+      final more = await _mcp.read('specrails_runs', {...args, 'cursor': transcript['next']});
+      if (!more.ok) break;
+      transcript = more.data['transcript'];
+      events.insertAll(0, eventsOf(transcript));
+    }
+    final earlier = transcript is Map ? (_toInt(transcript['from']) ?? 0) : 0;
+    return (job: Job.fromMcp(env.data), events: events, earlier: earlier, moves: RunMoves.of(env));
   }
 
   Future<QueueSnapshot> queue(String pid) async {
-    final r = await _rpc.getJson('${_p(pid)}/queue');
-    return QueueSnapshot.fromJson(r.map);
+    final env = await _mcp.read('specrails_runs', {'action': 'queue', 'project': pid});
+    _ensureOk(env, 'queue');
+    return QueueSnapshot.fromMcp(env.data);
   }
 
+  /// The project's rails in the shape the screens read (`railIndex`,
+  /// `ticketIds`, `aiEngine`…), with the running state folded in: `status:
+  /// running` plus `jobId` (a job) or `loopRunId` and the loop's identity and
+  /// engine (a loop run).
   Future<List<Map<String, dynamic>>> rails(String pid) async {
-    final r = await _rpc.getJson('${_p(pid)}/rails');
-    final rails = extractList(r.json, 'rails');
-    // Running state lives in the top-level `activeJobs` map (keyed by railIndex),
-    // NOT on each rail. Fold it back in so the UI knows which rail is running.
-    final aj = r.map['activeJobs'];
-    if (aj is Map) {
-      for (final rail in rails) {
-        final idx = rail['railIndex'];
-        final active = aj['$idx'] ?? aj[idx];
-        if (active is Map) {
-          rail['jobId'] = active['jobId'];
-          rail['status'] = 'running';
-        }
-      }
-    }
-    // rails-as-loops: a rail running a Loop reports via `activeLoopRuns` (not
-    // `activeJobs`) — fold it in too, otherwise a loop-running rail shows idle.
-    // The entries carry the loop identity + resolved provider/model so the UI can
-    // label the run instead of showing the stale persisted `mode`/null engine.
-    final alr = r.map['activeLoopRuns'];
-    if (alr is Map) {
-      for (final rail in rails) {
-        final idx = rail['railIndex'];
-        final active = alr['$idx'] ?? alr[idx];
-        if (active is Map) {
-          rail['status'] = 'running';
-          rail['loopRunId'] = active['loopRunId'];
-          if (active['loopId'] != null) rail['loopId'] = active['loopId'];
-          if (active['loopName'] != null) rail['loopName'] = active['loopName'];
-          if (active['provider'] != null) rail['loopProvider'] = active['provider'];
-          if (active['model'] != null) rail['loopModel'] = active['model'];
-          if (active['iteration'] != null) rail['iteration'] = active['iteration'];
-        }
-      }
-    }
-    return rails;
+    final env = await _mcp.read('specrails_rails', {'action': 'list', 'project': pid, 'limit': 100});
+    _ensureOk(env, 'rails');
+    return _items(env.data).map(railFromMcp).toList();
   }
 
-  /// The global Loop catalog (published custom loops) for the rail Loop picker.
-  /// Returns `[]` when Loops are disabled on the desktop (the route 404s).
+  /// Published loops of the library (built-ins included) for the Loop picker.
+  /// Empty when Loops are off on Desktop.
   Future<List<Map<String, dynamic>>> loops() async {
-    final r = await _rpc.getJson('$_b/loops');
-    return r.ok ? extractList(r.json, 'loops') : const [];
+    final env = await _mcp.read('specrails_integrations', {'action': 'loops_list', 'limit': 100});
+    if (!env.ok) return const [];
+    return [for (final l in _items(env.data)) if (l['status'] == 'published') l];
   }
 
-  /// The built-in "factory" loops (e.g. Implement, Freestyle, Quick SDD).
-  /// Desktop edits built-ins in place; the phone only lists and launches them.
-  Future<List<Map<String, dynamic>>> factoryLoops() async {
-    final r = await _rpc.getJson('$_b/loops/factory');
-    return r.ok ? extractList(r.json, 'factoryLoops') : const [];
+  /// The built-in loops (Implement…): the library's `builtin` entries.
+  Future<List<Map<String, dynamic>>> factoryLoops() async => [for (final l in await loops()) if (l['builtin'] == true) l];
+
+  /// A project's agent profiles for [provider].
+  Future<List<Map<String, dynamic>>> profiles(String pid, String provider) async {
+    final env = await _mcp.read('specrails_providers', {'action': 'profiles_list', 'project': pid, 'provider': provider});
+    _ensureOk(env, 'profiles');
+    return _items(env.data);
   }
 
-  /// A single loop run's live/terminal state — the running surface for a
-  /// loop-backed rail (a loop run has no jobId, so it can't be tailed via /jobs).
-  Future<Map<String, dynamic>?> loopRun(String pid, String id) async {
-    final r = await _rpc.getJson('${_p(pid)}/loop-runs/${Uri.encodeComponent(id)}');
-    final lr = r.map['loopRun'];
-    return r.ok && lr is Map ? Map<String, dynamic>.from(lr) : null;
+
+  /// Spend over [period]: `7d`, `30d` (default) or `90d`, for one [provider] or all.
+  Future<SpendingSummary> spending(String pid, {String? provider, String period = '30d'}) async {
+    final env = await _mcp.read('specrails_insights', {
+      'action': 'spend',
+      'project': pid,
+      'since': const {'7d', '30d', '90d'}.contains(period) ? period : '30d',
+      'view': 'detail',
+      if (provider != null) 'options': {'provider': provider},
+    });
+    return env.ok ? SpendingSummary.fromMcp(env.data) : SpendingSummary.empty();
   }
 
-  Future<List<Map<String, dynamic>>> activity(String pid) async {
-    final r = await _rpc.getJson('${_p(pid)}/activity');
-    return extractList(r.json, 'activity');
+  /// The model Add Spec writes with for [provider] (default: the project's
+  /// primary engine), the spec models it allows and the project's engines.
+  Future<DefaultSpecModel> defaultSpecModel(String pid, {String? provider}) async {
+    final providers = provider == null ? await projectProviders(pid) : const <String>[];
+    final engine = provider ?? providers.firstOrNull ?? 'claude';
+    final env = await _mcp.read('specrails_providers', {'action': 'models', 'provider': engine, 'project': pid});
+    _ensureOk(env, 'models');
+    return DefaultSpecModel(
+      model: '${env.data['specModel'] ?? env.data['defaultModel'] ?? ''}',
+      allowed: [
+        for (final m in (env.data['specModels'] is List ? env.data['specModels'] as List : const []))
+          if (m is Map) SpecModelOption(value: '${m['value'] ?? ''}', label: '${m['label'] ?? m['value'] ?? ''}'),
+      ],
+      providers: providers,
+    );
   }
 
-  Future<SpendingSummary> spending(String pid, {String? provider}) async {
-    final q = provider != null ? '&provider=${Uri.encodeComponent(provider)}' : '';
-    final r = await _rpc.getJson('${_p(pid)}/spending?period=30d$q');
-    return SpendingSummary.fromJson(r.map);
+  /// A provider's models and the efforts [model] takes (the default model's
+  /// when null), as the mission pickers read them.
+  Future<Map<String, dynamic>> providerModels(String provider, {String? model}) async {
+    final env = await _mcp.read('specrails_providers', {'action': 'models', 'provider': provider});
+    _ensureOk(env, 'models');
+    return modelCatalogOf(env.data, model: model);
   }
 
   // ─── Actions ────────────────────────────────────────────────────────────
-  Future<bool> patchTicket(String pid, int tid, {String? status, String? priority, String? title}) async {
-    final body = <String, dynamic>{};
-    if (status != null) body['status'] = status;
-    if (priority != null) body['priority'] = priority;
-    if (title != null) body['title'] = title;
-    final r = await _rpc.patchJson('${_p(pid)}/tickets/$tid', body);
-    return r.ok;
-  }
 
-  Future<bool> deleteTicket(String pid, int tid) async {
-    final r = await _rpc.deleteJson('${_p(pid)}/tickets/$tid');
-    return r.ok;
-  }
+  Future<bool> _act(String tool, Map<String, dynamic> args) async => (await _mcp.call(tool, args)).ok;
 
-  Future<({bool ok, String? error})> launchRail(
-    String pid,
-    int railIndex, {
-    required String mode,
-    String? profileName,
-    String? aiEngine,
-    String? model,
-    String? loopId,
-    String? reasoningEffort,
-  }) async {
-    // The frozen path is bare `{mode}` (a v1 desktop maps factory modes back).
-    // When a Loop is picked, also send `loopId`: a rails-as-loops desktop runs it
-    // via the LoopRunManager; an older desktop simply ignores the stripped field.
-    final body = <String, dynamic>{'mode': mode};
-    if (profileName != null) body['profileName'] = profileName;
-    if (aiEngine != null) body['aiEngine'] = aiEngine;
-    if (model != null) body['model'] = model; // optional Freestyle model, validated against the rail engine
-    if (loopId != null) body['loopId'] = loopId;
-    if (reasoningEffort != null) body['reasoning_effort'] = reasoningEffort;
-    final r = await _rpc.postJson('${_p(pid)}/rails/$railIndex/launch', body);
-    return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
+  Future<bool> patchTicket(String pid, int tid, {String? status, String? priority, String? title}) => _act('specrails_specs', {
+        'action': 'update',
+        'project': pid,
+        'ref': '$tid',
+        'patch': {'status': ?status, 'priority': ?priority, 'title': ?title},
+      });
+
+  /// Moves the spec to Desktop's trash (restorable there).
+  /// Moves a spec to Desktop's trash ([restoreTicket] brings it back).
+  Future<bool> deleteTicket(String pid, int tid) => _act('specrails_specs', {'action': 'delete', 'project': pid, 'ref': '$tid'});
+
+  Future<bool> restoreTicket(String pid, int tid) => _act('specrails_specs', {'action': 'restore', 'project': pid, 'ref': '$tid'});
+
+  /// A new rail ([name] or the default "Rail N"); its index, or null.
+  Future<int?> createRail(String pid, {String? name}) async {
+    final env = await _mcp.call('specrails_rails', {'action': 'create', 'project': pid, 'name': ?name});
+    return env.ok ? (env.data['index'] as num?)?.toInt() : null;
   }
 
   /// Set a rail's AI engine (provider). `engine: null` clears the override and
   /// falls back to the project's primary provider.
-  Future<bool> setRailEngine(String pid, int railIndex, String? engine) async {
-    final r = await _rpc.putJson('${_p(pid)}/rails/$railIndex/engine', {'aiEngine': engine});
-    return r.ok;
-  }
+  Future<bool> setRailEngine(String pid, int railIndex, String? engine) =>
+      _act('specrails_rails', {'action': 'configure', 'project': pid, 'rail': railIndex, 'config': {'engine': engine}});
 
   /// Set a rail's display name (synced to Specrails Desktop). `name: null` or an
   /// empty string clears it back to the default "Rail N" label.
-  Future<bool> setRailName(String pid, int railIndex, String? name) async {
-    final r = await _rpc.putJson('${_p(pid)}/rails/$railIndex/name', {'name': name});
-    return r.ok;
-  }
+  Future<bool> setRailName(String pid, int railIndex, String? name) => (name == null || name.trim().isEmpty)
+      ? _act('specrails_rails', {'action': 'configure', 'project': pid, 'rail': railIndex, 'config': {'name': null}})
+      : _act('specrails_rails', {'action': 'rename', 'project': pid, 'rail': railIndex, 'name': name.trim()});
 
-  Future<bool> stopRail(String pid, int railIndex) async {
-    final r = await _rpc.postJson('${_p(pid)}/rails/$railIndex/stop');
-    return r.ok;
-  }
+  /// Stops every run on the rail.
+  Future<bool> stopRail(String pid, int railIndex) => _act('specrails_runs', {'action': 'stop', 'project': pid, 'ref': 'rail:$railIndex'});
 
-  Future<bool> setRailTickets(String pid, int railIndex, List<int> ticketIds) async {
-    final r = await _rpc.putJson('${_p(pid)}/rails/$railIndex/tickets', {'ticketIds': ticketIds});
-    return r.ok;
-  }
+  Future<bool> setRailTickets(String pid, int railIndex, List<int> ticketIds) =>
+      _act('specrails_rails', {'action': 'configure', 'project': pid, 'rail': railIndex, 'config': {'specIds': ticketIds}});
 
-  Future<bool> cancelJob(String pid, String jid) async {
-    final r = await _rpc.deleteJson('${_p(pid)}/jobs/${Uri.encodeComponent(jid)}');
-    return r.ok;
-  }
+  /// Stops a run (job or loop run).
+  Future<bool> cancelJob(String pid, String jid) => _act('specrails_runs', {'action': 'stop', 'project': pid, 'ref': jid});
 
-  Future<bool> pauseQueue(String pid) async => (await _rpc.postJson('${_p(pid)}/queue/pause')).ok;
-  Future<bool> resumeQueue(String pid) async => (await _rpc.postJson('${_p(pid)}/queue/resume')).ok;
+  Future<bool> pauseQueue(String pid) => _act('specrails_runs', {'action': 'queue', 'project': pid, 'options': {'op': 'pause'}});
+  Future<bool> resumeQueue(String pid) => _act('specrails_runs', {'action': 'queue', 'project': pid, 'options': {'op': 'resume'}});
 
-  /// Quick spec spawns an AI generation on the desktop, which can take well over the
-  /// default request timeout — give it a generous window and surface the real
-  /// server error (e.g. an invalid model) instead of a generic failure.
-  Future<({bool ok, String? error})> quickSpec(String pid, String prompt, {bool contractRefine = false}) async {
-    final r = await _rpc.request(
-      'POST',
-      '${_p(pid)}/tickets/generate-spec',
-      body: {'prompt': prompt, 'contractRefine': contractRefine},
-      timeout: const Duration(seconds: 180),
-    );
-    return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
-  }
-
+  /// Raw spec: the text becomes the spec as written (no AI).
   Future<({bool ok, String? error})> rawSpec(String pid, String prompt, {String? title}) async {
-    final body = <String, dynamic>{'prompt': prompt};
-    if (title != null) body['title'] = title;
-    final r = await _rpc.postJson('${_p(pid)}/tickets/from-prompt', body);
-    return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
-  }
-
-  /// Quick spec is fire-and-forget on the desktop: the POST returns 202 + a
-  /// requestId immediately; the real ticket arrives later via the spec_gen_done
-  /// WS event (or spec_gen_error). The caller should track that requestId.
-  Future<({bool ok, String? error, String? requestId})> quickSpecScoped(
-    String pid,
-    String idea, {
-    required String model,
-    required ContextScope scope,
-    String? engine,
-  }) async {
-    final r = await _rpc.request(
-      'POST',
-      '${_p(pid)}/tickets/generate-spec',
-      body: {
-        'prompt': idea, // gateway maps prompt→idea
-        'model': model,
-        'aiEngine': ?engine,
-        'contractRefine': scope.contractRefine,
-        'contextScope': scope.toJson(),
-      },
-      timeout: const Duration(seconds: 30),
-    );
-    if (!r.ok) return (ok: false, error: r.map['error']?.toString() ?? 'HTTP ${r.status}', requestId: null);
-    return (ok: true, error: null, requestId: r.map['requestId']?.toString());
-  }
-
-  // ─── Models + Explore chat ────────────────────────────────────────────────
-  Future<DefaultSpecModel> defaultSpecModel(String pid, {String? provider}) async {
-    final q = provider != null ? '?provider=${Uri.encodeComponent(provider)}' : '';
-    final r = await _rpc.getJson('${_p(pid)}/default-spec-model$q');
-    return DefaultSpecModel.fromJson(r.map);
-  }
-
-  Future<({String? id, String? error})> createConversation(String pid, {required String model, required ContextScope scope, String? engine}) async {
-    final r = await _rpc.postJson('${_p(pid)}/chat/conversations', {
-      'kind': 'explore',
-      'model': model,
-      'aiEngine': ?engine,
-      'contextScope': scope.toJson(),
-    });
-    if (!r.ok) return (id: null, error: r.map['error']?.toString() ?? 'HTTP ${r.status}');
-    final conv = (r.map['conversation'] is Map<String, dynamic>) ? r.map['conversation'] as Map<String, dynamic> : r.map;
-    return (id: conv['id']?.toString(), error: null);
-  }
-
-  Future<({bool ok, String? error})> sendMessage(String pid, String cid, String text) async {
-    final r = await _rpc.postJson('${_p(pid)}/chat/conversations/${Uri.encodeComponent(cid)}/messages', {'text': text, 'lightweight': true});
-    return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
-  }
-
-  Future<void> interruptStream(String pid, String cid) async {
-    await _rpc.deleteJson('${_p(pid)}/chat/conversations/${Uri.encodeComponent(cid)}/messages/stream');
-  }
-
-  Future<SpecDraft?> specDraft(String pid, String cid) async {
-    final r = await _rpc.getJson('${_p(pid)}/chat/conversations/${Uri.encodeComponent(cid)}/spec-draft');
-    if (!r.ok) return null;
-    return SpecDraft.fromJson(r.map);
+    final env = await _mcp.call('specrails_specs', {'action': 'create', 'project': pid, 'mode': 'verbatim', 'body': prompt, 'title': ?title});
+    return (ok: env.ok, error: env.ok ? null : _failure(env));
   }
 
   Future<({bool ok, String? error})> commitFromDraft(
@@ -300,76 +240,291 @@ class DesktopRepository {
     List<String> labels = const [],
     List<String> acceptanceCriteria = const [],
   }) async {
-    final r = await _rpc.postJson('${_p(pid)}/tickets/from-draft', {
-      'conversationId': conversationId,
+    final env = await _mcp.call('specrails_specs', {
+      'action': 'create',
+      'project': pid,
+      'mode': 'draft',
       'title': title,
-      'description': ?description,
-      'priority': priority,
-      if (labels.isNotEmpty) 'labels': labels,
-      if (acceptanceCriteria.isNotEmpty) 'acceptanceCriteria': acceptanceCriteria,
+      'body': ?description,
+      'options': {
+        'conversationId': conversationId,
+        'priority': priority,
+        if (labels.isNotEmpty) 'labels': labels,
+        if (acceptanceCriteria.isNotEmpty) 'criteria': acceptanceCriteria,
+      },
     });
-    return (ok: r.ok, error: r.ok ? null : (r.map['error']?.toString() ?? 'HTTP ${r.status}'));
+    return (ok: env.ok, error: env.ok ? null : _failure(env));
+  }
+
+  /// Desktop's words for a refused action (or the tier switch that refused it).
+  static String _failure(McpEnvelope env) => env.tierDisabled
+      ? tierDisabledMessage
+      : (env.errorMessage ?? (env.summary.isNotEmpty ? env.summary : (env.errorCode ?? 'error')));
+
+  // ─── Explore chat ─────────────────────────────────────────────────────────
+  /// A new Explore conversation (`specrails_missions(chat_create)`): its id
+  /// (the one the `chat_stream` / `spec_draft.update` frames carry).
+  Future<({String? id, String? error})> createConversation(String pid, {required String model, required ContextScope scope, String? engine}) async {
+    final env = await _mcp.call('specrails_missions', {
+      'action': 'chat_create',
+      'project': pid,
+      'model': model,
+      'provider': ?engine,
+      'options': {'kind': 'explore', 'contextScope': scope.toJson()},
+    });
+    if (!env.ok) return (id: null, error: _failure(env));
+    final ref = env.data['ref'];
+    return ref is String && ref.isNotEmpty ? (id: refId(ref), error: null) : (id: null, error: _failure(env));
+  }
+
+  /// Sends a turn; the reply streams over the event channel, so this does not wait for it.
+  Future<({bool ok, String? error})> sendMessage(String pid, String cid, String text) async {
+    final env = await _mcp.call('specrails_missions', {
+      'action': 'chat_send',
+      'project': pid,
+      'ref': _chatRef(cid),
+      'message': text,
+      'options': {'lightweight': true, 'waitMs': 0},
+    });
+    return (ok: env.ok, error: env.ok ? null : _failure(env));
+  }
+
+  static String _chatRef(String cid) => 'chat:${_safeRefId.hasMatch(cid) ? cid : Uri.encodeComponent(cid)}';
+
+  Future<void> interruptStream(String pid, String cid) async {
+    await _mcp.call('specrails_missions', {'action': 'chat_abort', 'project': pid, 'ref': _chatRef(cid)});
   }
 
   // ─── Needs-you inbox (decision remote) ───────────────────────────────────
-  /// The Desktop inbox across the projects this device may see, with the safe
-  /// actions each row offers. Never read through the persistent RPC cache: an
-  /// old decision list must not outlive the state it described.
+  /// The Desktop inbox across the projects this device may see, each row with
+  /// Desktop's offers. Never read through the offline cache: an old decision
+  /// list must not outlive the state it described.
   Future<InboxSnapshot> inbox() async {
-    final r = await _rpc.request('GET', '$_b/inbox');
-    _ensureOk(r, 'inbox');
-    return InboxSnapshot.fromJson(r.json);
+    final items = await _all('specrails_inbox', {'action': 'list', 'view': 'detail', 'limit': 100}, 'inbox', cached: false);
+    return InboxSnapshot.fromMcp(items);
   }
 
   /// The question a paused run waits on, or null when none is pending.
-  Future<String?> inboxQuestion(String pid, String runId) async {
-    final r = await _rpc.getJson('${_p(pid)}/inbox/runs/${Uri.encodeComponent(runId)}/question');
-    _ensureOk(r, 'question');
-    final m = r.map;
-    return m['pending'] == true && m['question'] is String ? m['question'] as String : null;
+  Future<String?> inboxQuestion(InboxItem item) async {
+    final env = await _mcp.read('specrails_inbox', {'action': 'open', 'ref': item.ref});
+    // Answered (or gone) since the list was read: nothing waits any more.
+    if (!env.ok && env.errorCode == 'not_found') return null;
+    _ensureOk(env, 'question');
+    final question = env.data['question'];
+    return question is Map && question['kind'] != 'approval' && question['text'] is String && (question['text'] as String).trim().isNotEmpty
+        ? question['text'] as String
+        : null;
   }
 
-  Future<InboxOutcome> answerQuestion(String pid, String runId, String answer) async =>
-      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/answer', {'runId': runId, 'answer': answer}));
+  Future<InboxOutcome> answerQuestion(InboxItem item, String answer) => _inboxAction(item, InboxActionId.answer, extra: {'answer': answer});
 
-  /// Resume a paused run. A run held at its per-run cap answers with
+  /// Resume a held run (or continue a failed one). Desktop may ask for a yes
+  /// first ([InboxConfirm]). A run held at its per-run cap answers with
   /// [InboxOverBudget] (`isRunCap`); resend with [ignoreCap] or [raiseTo].
-  Future<InboxOutcome> resumeRun(String pid, String runId, {bool ignoreCap = false, double? raiseTo}) async =>
-      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/resume', {
-        'runId': runId,
-        if (ignoreCap) 'runCap': 'ignore',
-        'runCapUsd': ?raiseTo,
-      }));
+  Future<InboxOutcome> resumeRun(InboxItem item, {bool ignoreCap = false, double? raiseTo}) => _inboxAction(
+        item,
+        InboxActionId.resume,
+        options: {if (ignoreCap) 'runCap': 'ignore', 'runCapUsd': ?raiseTo},
+      );
 
-  Future<InboxOutcome> retryRun(String pid, String sourceId, int railIndex) async =>
-      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/retry', {'sourceId': sourceId, 'railIndex': railIndex}));
+  /// Approve what the agent asks for (an approval card).
+  Future<InboxOutcome> approve(InboxItem item) => _inboxAction(item, InboxActionId.approve);
 
-  Future<InboxOutcome> createDraftPr(String pid, String prDeliveryId) async =>
-      _inboxOutcome(await _rpc.postJson('${_p(pid)}/inbox/create-pr', {'prDeliveryId': prDeliveryId, 'expectedDecision': 'on_review'}));
+  /// Start the failed attempt over on its rail, from the same source.
+  Future<InboxOutcome> retryRun(InboxItem item) => _inboxAction(item, InboxActionId.retry);
 
-  static const _staleCodes = {
-    'no_pending_question',
-    'relaunch_source_stale',
-    'relaunch_source_missing',
-    'relaunch_source_active',
-    'relaunch_source_busy',
-    'runtime_run_active',
-    'runtime_run_completed',
-    'stale_decision',
-  };
+  /// Push the branch and open a draft PR (Desktop always asks first).
+  Future<InboxOutcome> createDraftPr(InboxItem item) => _inboxAction(item, InboxActionId.createPr);
 
-  InboxOutcome _inboxOutcome(RpcResult r) {
-    final m = r.map;
-    if (r.ok) return InboxDone(prUrl: m['prUrl'] is String ? m['prUrl'] as String : null);
-    final error = '${m['error'] ?? ''}';
-    if (r.status == 403 && error == 'tier_disabled') return const InboxTierOff();
-    if (r.status == 409 && error == 'daily_budget_exceeded') {
-      double num0(Object? v) => v is num ? v.toDouble() : 0;
-      return InboxOverBudget(period: '${m['period'] ?? 'day'}', budgetUsd: num0(m['budgetUsd']), spentUsd: num0(m['spentUsd']));
-    }
-    if (r.status == 404 || _staleCodes.contains(error)) return const InboxStale();
-    if (r.status == 0 || r.status == 408) return const InboxFailed('offline');
-    final detail = m['detail'] ?? m['error'];
-    return InboxFailed(detail == null ? 'HTTP ${r.status}' : '$detail');
+  /// Resend an action Desktop held for the person's yes.
+  Future<InboxOutcome> confirmInboxAction(McpConfirmation confirmation) async => inboxOutcomeOf(await _mcp.confirm(confirmation));
+
+  Future<InboxOutcome> _inboxAction(InboxItem item, InboxActionId id, {Map<String, dynamic> extra = const {}, Map<String, dynamic> options = const {}}) async {
+    final offer = item.actions.where((a) => a.id == id).firstOrNull?.offer;
+    if (offer == null) return const InboxStale();
+    final call = options.isEmpty ? offer : offer.withOptions(options);
+    return inboxOutcomeOf(await _mcp.run(call, extra: extra));
   }
+
+  /// Snooze ([until]) or mark Done (no [until]) a row on Desktop. Shared with
+  /// Desktop and MCP: Desktop hides it from every surface. Done is about the
+  /// state the person saw: Desktop refuses it when the row changed since (a new
+  /// state stays in front of them). False when Desktop refused or could not
+  /// be reached.
+  Future<bool> dismissInboxItem(InboxItem item, {DateTime? until}) async {
+    final env = until != null
+        ? await _mcp.call('specrails_inbox', {'action': 'snooze', 'ref': item.ref, 'until': until.toUtc().toIso8601String()})
+        : await _mcp.call('specrails_inbox', {'action': 'done', 'ref': item.ref, if (item.version.isNotEmpty) 'options': {'version': item.version}});
+    return env.ok;
+  }
+
+  /// Bring a snoozed or done row back everywhere.
+  Future<bool> restoreInboxItem(String itemId) async =>
+      (await _mcp.call('specrails_inbox', {'action': 'done', 'ref': inboxRefOf(itemId), 'options': {'undo': true}})).ok;
 }
+
+/// A `specrails_rails(list)` item in the shape the rail screens read.
+Map<String, dynamic> railFromMcp(Map<String, dynamic> m) {
+  final run = m['run'] is String ? refId(m['run']) : null;
+  final loop = m['runKind'] == 'loop';
+  return {
+    'railIndex': (m['index'] as num?)?.toInt() ?? int.tryParse(refId(m['ref'])) ?? 0,
+    'ticketIds': [for (final s in (m['specs'] is List ? m['specs'] as List : const [])) ?refNumber(s)],
+    'mode': m['mode'],
+    'profileName': m['profile'],
+    'aiEngine': m['engine'],
+    'name': m['name'],
+    'availability': ?m['availability'],
+    if (run != null) ...{
+      'status': 'running',
+      if (loop) 'loopRunId': run else 'jobId': run,
+      'loopId': ?m['loop'],
+      'loopName': ?m['loopName'],
+      'loopProvider': ?m['provider'],
+      'loopModel': ?m['model'],
+      'iteration': ?m['iteration'],
+      'hold': ?m['hold'],
+    },
+    if (m['delivery'] is String) 'prDeliveryId': refId(m['delivery']),
+    'decision': ?m['decision'],
+  };
+}
+
+/// Launching rail [railIndex] (`specrails_runs(launch)`): an offer to run
+/// through `runMcpOffer`, which shows Desktop's cost preview and asks before
+/// it spends. [mission]: the mission the run reports to.
+McpOffer railLaunchOffer(
+  String pid,
+  int railIndex, {
+  required String label,
+  required String mode,
+  String? provider,
+  String? model,
+  String? effort,
+  String? profile,
+  String? loopId,
+  String? baseBranch,
+  int? targetPr,
+  String? mission,
+}) =>
+    McpOffer(
+      id: 'launch',
+      label: label,
+      tier: 'ai-spawn',
+      needsConfirm: true,
+      tool: 'specrails_runs',
+      args: {
+        'action': 'launch',
+        'project': pid,
+        'target': {'rail': railIndex},
+        'provider': ?provider,
+        'model': ?model,
+        'effort': ?effort,
+        'options': {
+          'mode': mode,
+          'loopId': ?loopId,
+          'profile': ?profile,
+          'baseBranch': ?baseBranch,
+          'targetPr': ?targetPr,
+          if (mission != null) 'mission': 'mission:$mission',
+        },
+      },
+    );
+
+/// Launching a mission's rail-launch card [cardId] with the person's edits
+/// (`specrails_missions(card_decide, launch)`): Desktop assigns the specs,
+/// launches and records the launch on the card's message in one call. Costly:
+/// it runs through `runMcpOffer` (cost preview and a yes first).
+McpOffer railCardLaunchOffer(
+  String mission,
+  String cardId, {
+  required String label,
+  required Object rail,
+  required List<int> specIds,
+  required String mode,
+  String? railName,
+  String? provider,
+  String? model,
+  String? effort,
+  String? profile,
+  String? loopId,
+  String? baseBranch,
+  int? targetPr,
+}) =>
+    McpOffer(
+      id: 'launch',
+      label: label,
+      tier: 'ai-spawn',
+      needsConfirm: true,
+      tool: 'specrails_missions',
+      args: {
+        'action': 'card_decide',
+        'ref': 'mission:$mission',
+        'cardId': cardId,
+        'decision': 'launch',
+        'provider': ?provider,
+        'model': ?model,
+        'effort': ?effort,
+        'options': {
+          'rail': rail,
+          'railName': ?railName,
+          'specIds': specIds,
+          'mode': mode,
+          'loopId': ?loopId,
+          'profile': ?profile,
+          'baseBranch': ?baseBranch,
+          'targetPr': ?targetPr,
+        },
+      },
+    );
+
+/// What a card launch started: its rail and its runs (ids).
+({int? railIndex, List<String> runIds}) cardLaunchOf(McpEnvelope env) => (
+      railIndex: env.data['rail'] == null ? null : refNumber(env.data['rail']),
+      runIds: [for (final r in (env.data['runs'] is List ? env.data['runs'] as List : const [])) refId(r)],
+    );
+
+/// The runs a launch started (`data.launched[].runs`) as run ids, and the
+/// delivery it opened, if any.
+({List<String> runIds, String? deliveryId}) launchedRuns(McpEnvelope env) {
+  final launched = [for (final l in (env.data['launched'] is List ? env.data['launched'] as List : const [])) if (l is Map) l];
+  return (
+    runIds: [for (final l in launched) for (final r in (l['runs'] is List ? l['runs'] as List : const [])) refId(r)],
+    deliveryId: [for (final l in launched) if (l['delivery'] is String) refId(l['delivery'])].firstOrNull,
+  );
+}
+
+/// Quick spec (`specrails_specs(create, mode:request)`): the spec agent writes
+/// the spec from [idea]. Costly, so it runs through `runMcpOffer` (preview and
+/// a yes first). The answer is `pending` with the request id the
+/// `spec_gen_done` / `spec_gen_error` frames carry.
+McpOffer specRequestOffer(
+  String pid,
+  String idea, {
+  required String label,
+  required String model,
+  required ContextScope scope,
+  String? engine,
+}) =>
+    McpOffer(
+      id: 'create',
+      label: label,
+      tier: 'ai-spawn',
+      needsConfirm: true,
+      tool: 'specrails_specs',
+      args: {
+        'action': 'create',
+        'project': pid,
+        'mode': 'request',
+        'body': idea,
+        'options': {
+          'model': model,
+          'aiEngine': ?engine,
+          'contextScope': scope.toJson(),
+          'contractRefine': scope.contractRefine,
+          'waitMs': 0,
+        },
+      },
+    );
+
+int? _toInt(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');

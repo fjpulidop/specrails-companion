@@ -32,6 +32,8 @@ dependencies:
     sdk: flutter
   flutter:
     sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -43,6 +45,7 @@ dependencies:
   mobile_scanner: ^7.2.0
   fl_chart: ^1.2.0
   flutter_markdown: ^0.7.7+1
+  markdown: ^7.3.1
   url_launcher: ^6.3.2
   intl: ^0.20.2
   go_router: ^17.3.0
@@ -54,6 +57,8 @@ dependencies:
   shared_preferences: ^2.5.5
   web: ^1.1.1
   http: ^1.6.0
+  image_picker: ^1.2.4
+  file_picker: ^13.5.0
 
 dev_dependencies:
   flutter_test:
@@ -111,10 +116,42 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
+  # The web app on iPhone/iPad cannot reach San Francisco (the engine draws
+  # text itself, and SF may not ship in a web page): Inter, its closest open
+  # face (OFL, assets/fonts/inter/OFL.txt). Native builds keep the system face.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/inter/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/inter/Inter-Bold.ttf
+          weight: 700
+    # Commands, paths and code (Apache 2.0, assets/fonts/roboto_mono/LICENSE.txt).
+    - family: RobotoMono
+      fonts:
+        - asset: assets/fonts/roboto_mono/RobotoMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/roboto_mono/RobotoMono-Medium.ttf
+          weight: 500
+
 flutter_launcher_icons:
-  image_path: "assets/icon/specrails.png"
+  # Sources are rendered from tool/brand/*.svg by tool/brand/render.sh.
+  image_path: "assets/icon/app_icon_full.png"
   ios: true
-  android: true
   remove_alpha_ios: true
-  background_color_ios: "#07070E"
+  background_color_ios: "#121212"
+  android: true
+  image_path_android: "assets/icon/app_icon_rounded.png"
+  adaptive_icon_background: "#121212"
+  adaptive_icon_foreground: "assets/icon/adaptive_foreground.png"
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: "assets/icon/adaptive_monochrome.png"
   min_sdk_android: 21
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon_full.png"
+  macos:
+    generate: true
+    image_path: "assets/icon/app_icon_macos.png"

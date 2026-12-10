@@ -1,3 +1,7 @@
+import '../../data/desktop_repository.dart';
+import '../../data/mcp_client.dart';
+import '../../data/mission_providers.dart';
+import '../deliveries/decision_flow.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,10 +11,11 @@ import '../../data/providers.dart';
 import '../../widgets/common.dart';
 import '../board/spec_detail_screen.dart';
 import 'job_detail_screen.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// Wraps a rail tile so it can become a drop target (tablet drag layer). Given
-/// the rail index, the rail map, and the built tile; returns the wrapped widget.
-typedef RailDropWrap = Widget Function(BuildContext context, int railIndex, Map<String, dynamic> rail, Widget child);
+/// the rail map and the built tile; returns the wrapped widget.
+typedef RailDropWrap = Widget Function(BuildContext context, Map<String, dynamic> rail, Widget child);
 
 /// The RAILS surface body — the live list of rails with launch/stop/engine and
 /// their assigned specs. Reused by the phone [JobsScreen] (inside a ListView +
@@ -48,25 +53,53 @@ class RailsZone extends ConsumerWidget {
                   child: EmptyState(icon: Icons.play_circle_outline, message: 'No rails yet'),
                 );
         }
+        // Every rail with specs and nothing running, launched at once (each with its own settings).
+        final ready = list.where((r) => '${r['status'] ?? r['state'] ?? 'idle'}' != 'running' && r['jobId'] == null && r['loopRunId'] == null && ((r['ticketIds'] as List?) ?? const []).isNotEmpty).length;
+        final canLaunchAll = ready >= 2 && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_runs', 'launch_all') ?? false);
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (showInlineHeader) const _RailsHeader('Rails'),
-          for (var i = 0; i < list.length; i++) _wrapRail(context, i, list[i]),
+          for (final rail in list) _wrapRail(context, rail),
+          if (canLaunchAll)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('rails-launch-all'),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  label: Text(context.trf('Launch all {n} rails', {'n': ready})),
+                  onPressed: () => _launchAll(context, ref),
+                ),
+              ),
+            ),
         ]);
       },
     );
   }
 
-  Widget _wrapRail(BuildContext context, int i, Map<String, dynamic> rail) {
-    final tile = _RailTile(projectId: projectId, index: i, rail: rail);
-    return railDropWrap == null ? tile : railDropWrap!(context, i, rail, tile);
+  /// Desktop shows what it will cost first, then launches each ready rail.
+  Future<void> _launchAll(BuildContext context, WidgetRef ref) async {
+    final env = await runMcpOffer(
+      context,
+      ref,
+      McpOffer(id: 'launch_all', label: context.tr('Launch all rails'), tool: 'specrails_runs', tier: 'ai-spawn', needsConfirm: true, args: {'action': 'launch_all', 'project': projectId}),
+    );
+    if (env != null && env.ok) ref.invalidate(railsProvider(projectId));
+  }
+
+  Widget _wrapRail(BuildContext context, Map<String, dynamic> rail) {
+    final tile = _RailTile(key: ValueKey('rail-${railIndexOf(rail)}'), projectId: projectId, rail: rail);
+    return railDropWrap == null ? tile : railDropWrap!(context, rail, tile);
   }
 }
 
 class _RailTile extends ConsumerWidget {
   final String projectId;
-  final int index;
   final Map<String, dynamic> rail;
-  const _RailTile({required this.projectId, required this.index, required this.rail});
+  const _RailTile({super.key, required this.projectId, required this.rail});
+
+  int get index => railIndexOf(rail);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = (rail['status'] ?? rail['state'] ?? 'idle').toString();
@@ -89,7 +122,7 @@ class _RailTile extends ConsumerWidget {
             Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(railLabel(rail, index), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(railLabel(rail), style: const TextStyle(fontWeight: FontWeight.w600)),
                   Text('$label · $engine${running ? ' · ${context.tr(status)}$iterationSuffix' : ''}', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
                 ]),
               ),
@@ -148,10 +181,10 @@ class _RailDetailSheet extends ConsumerWidget {
       maxChildSize: 0.9,
       builder: (ctx, scroll) => railsAsync.maybeWhen(
         data: (list) {
-          if (railIndex >= list.length) {
+          final rail = railAt(list, railIndex);
+          if (rail == null) {
             return const Padding(padding: EdgeInsets.all(24), child: AppText('This rail no longer exists.'));
           }
-          final rail = list[railIndex];
           final status = (rail['status'] ?? rail['state'] ?? 'idle').toString();
           final loopRunId = rail['loopRunId'] as String?;
           final running = status == 'running' || rail['jobId'] != null || loopRunId != null;
@@ -193,7 +226,7 @@ class _RailDetailSheet extends ConsumerWidget {
             if (demoGuard(ctx, ref)) return;
             await ref.read(repoProvider)?.setRailTickets(projectId, railIndex, ticketIds.where((x) => x != id).toList());
             ref.invalidate(railsProvider(projectId));
-            if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(context.trf('Removed #{id} from {rail}', {'id': id, 'rail': railLabel(rail, railIndex)}))));
+            if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(context.trf('Removed #{id} from {rail}', {'id': id, 'rail': railLabel(rail)}))));
           }
           Future<void> changeEngine() async {
             if (demoGuard(ctx, ref)) return;
@@ -217,7 +250,7 @@ class _RailDetailSheet extends ConsumerWidget {
             padding: const EdgeInsets.all(20),
             child: ListView(controller: scroll, children: [
               Row(children: [
-                Expanded(child: Text(railLabel(rail, railIndex), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+                Expanded(child: Text(railLabel(rail), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
                 IconButton(
                   tooltip: context.tr('Rename rail'),
                   icon: Icon(Icons.edit_outlined, size: 20, color: context.colors.textMuted),
@@ -249,7 +282,7 @@ class _RailDetailSheet extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(8),
                         onTap: ticketById[id] == null
                             ? null
-                            : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SpecDetailScreen(projectId: projectId, ticket: ticketById[id]!))),
+                            : () => Navigator.of(context).push(AppPageRoute(builder: (_) => SpecDetailScreen(projectId: projectId, ticket: ticketById[id]!))),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Row(children: [
@@ -284,7 +317,7 @@ class _RailDetailSheet extends ConsumerWidget {
                     child: FilledButton.icon(
                       icon: const Icon(Icons.article_outlined),
                       onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => JobDetailScreen(projectId: projectId, jobId: jobId)),
+                        AppPageRoute(builder: (_) => JobDetailScreen(projectId: projectId, jobId: jobId)),
                       ),
                       label: const AppText('View running job log'),
                     ),
@@ -333,13 +366,14 @@ class _RailDetailSheet extends ConsumerWidget {
 /// Built-in launch modes offered by the rail picker: `(mode, label, subtitle)`.
 /// `label` is the product mode name (not translated); `subtitle` is a
 /// translations.dart key rendered through [AppText].
-/// Values must match Desktop's rails-router `VALID_MODES` exactly
-/// (`implement` | `freestyle` | `loop`); anything else is answered with a 400.
-/// Batch Implement was removed (Implement runs every spec on the rail) and
-/// Ultracode was renamed Freestyle in Desktop.
+/// Values must match Desktop's rails-router `VALID_MODES` (`implement` |
+/// `loop`); anything else is answered with a 400. Implement is the only
+/// built-in workflow: Batch was folded into it, and Freestyle (formerly
+/// Ultracode) became a gallery loop. Desktop refuses a `freestyle` launch with
+/// `400 builtin_loop_retired`; a gallery copy added on Desktop is listed below
+/// with the other loops and launches by its `loopId`.
 const kBuiltInRailLaunchModes = <(String, String, String)>[
   ('implement', 'Implement', 'Plan, implement, review and verify every spec on the rail'),
-  ('freestyle', 'Freestyle', 'Autonomous coding agent, no pipeline — then verify and refine until green'),
 ];
 
 /// Pick a launch target (a built-in mode or a custom Loop) and launch a rail.
@@ -353,7 +387,19 @@ const kBuiltInRailLaunchModes = <(String, String, String)>[
 Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String projectId, int railIndex) async {
   if (demoGuard(context, ref)) return;
   // Load the custom loop catalog up front (empty on a pre-loops desktop / no loops).
-  final customLoops = await ref.read(repoProvider)?.loops() ?? const [];
+  // The catalog also lists the built-in (`factory:*`) loops, already offered
+  // above as modes; only the person's own and gallery loops go in this list.
+  final customLoops = [
+    for (final loop in await ref.read(repoProvider)?.loops() ?? const <Map<String, dynamic>>[])
+      if (!'${loop['id']}'.startsWith('factory:')) loop,
+  ];
+  // What runs like this one cost and took, from Desktop's history (MCP forecast).
+  String? forecast;
+  final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
+  if (caps != null && caps.canMcp('specrails_insights', 'forecast')) {
+    final env = await ref.read(mcpClientProvider)?.call('specrails_insights', {'action': 'forecast', 'project': projectId, 'options': {'loopId': 'factory:implement'}});
+    if (env != null && env.ok && env.summary.isNotEmpty) forecast = env.summary;
+  }
   if (!context.mounted) return;
   // Picked value: a bare mode, or `loop:<id>` for a custom loop.
   final picked = await showModalBottomSheet<String>(
@@ -362,6 +408,15 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     builder: (ctx) => SafeArea(
       child: ListView(shrinkWrap: true, children: [
         const Padding(padding: EdgeInsets.all(16), child: AppText('Launch', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+        if (forecast != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(children: [
+              Icon(Icons.insights_outlined, size: 16, color: ctx.colors.textMuted),
+              const SizedBox(width: 6),
+              Expanded(child: Text(forecast, key: const ValueKey('launch-forecast'), style: TextStyle(fontSize: 12, color: ctx.colors.textMuted))),
+            ]),
+          ),
         for (final (value, label, subtitle) in kBuiltInRailLaunchModes)
           ListTile(
             leading: const Icon(Icons.bolt_outlined, size: 20),
@@ -390,15 +445,13 @@ Future<void> confirmLaunchRail(BuildContext context, WidgetRef ref, String proje
     loopId = picked.substring(5);
     mode = 'implement'; // the server routes by loopId; mode is just the legacy default
   }
-  // Freestyle sends no per-launch model: Desktop validates any model against
-  // the rail's engine (Claude, Kimi, local…), so the engine's default applies.
-  final result = await ref.read(repoProvider)?.launchRail(projectId, railIndex, mode: mode, loopId: loopId);
-  final ok = result?.ok ?? false;
-  if (context.mounted) {
+  if (!context.mounted) return;
+  // Desktop's launch preview (forecast, preflight) and the person's yes come
+  // first; a refusal shows where it happened, with a way to try again.
+  final env = await runMcpOffer(context, ref, railLaunchOffer(projectId, railIndex, label: context.tr('Launch rail'), mode: mode, loopId: loopId), quiet: true);
+  if (env != null && env.ok && context.mounted) {
     final what = loopId != null ? 'loop' : mode;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? '${context.tr('Rail launched')} ($what)' : '${context.tr('Launch failed')}: ${result?.error ?? context.tr('no connection')}'),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${context.tr('Rail launched')} ($what)')));
   }
   ref.invalidate(railsProvider(projectId));
   ref.invalidate(queueProvider(projectId));

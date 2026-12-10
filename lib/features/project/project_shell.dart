@@ -1,28 +1,68 @@
 import '../../core/localization.dart';
-import 'dart:async';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../widgets/adaptive.dart';
+import '../../core/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/breakpoints.dart';
-import '../../core/notifications.dart';
-import '../../data/connection_manager.dart';
 import '../../data/providers.dart';
-import '../../widgets/common.dart';
-import '../../core/theme_preference.dart';
 import '../analytics/analytics_tab.dart';
 import 'right_panel_drawer.dart';
+import 'project_live.dart';
 import 'tablet_project_shell.dart';
 import '../missions/missions_screen.dart';
+import '../missions/header_pill.dart';
+import '../../data/mission_models.dart';
 
 /// Per-project container: subscribes the live WS link to this project's topics
 /// and invalidates the relevant data providers as events arrive, so every tab
 /// stays fresh without polling.
+/// Width from which two missions show side by side.
+const splitMissionsWidth = 1200.0;
+
 class ProjectShell extends ConsumerStatefulWidget {
   final String projectId;
   final String projectName;
+
+  /// Opens on this mission (from the cross-project Missions list).
+  final String? initialMissionId;
+
+  /// Hosted by the app shell: its menu button, and where a chosen mission opens.
+  final Widget? leading;
+  final ValueChanged<String>? onOpenMission;
+
+  /// The section it opens on (0 Missions, 1 Board, 2 Analytics); a new value
+  /// moves it there (Back to a section seen before).
+  final int initialSection;
+
+  /// The person moved to another section (the app's Back history records it).
+  final ValueChanged<int>? onSection;
+
+  /// A wide tablet's app shell lists the project's sections in its side menu,
+  /// so the project shows no tab bar of its own.
+  final bool sectionsInMenu;
+
+  /// Only the missions list, as the first column beside an open chat (wide
+  /// tablets); [current] is the mission open beside it.
+  final bool listOnly;
+  final String? current;
+
+  /// Told the project's missions each time they load (newest first).
+  final ValueChanged<List<Mission>>? onMissionsLoaded;
   const ProjectShell({
     super.key,
     required this.projectId,
     required this.projectName,
+    this.initialMissionId,
+    this.leading,
+    this.onOpenMission,
+    this.initialSection = 0,
+    this.onSection,
+    this.sectionsInMenu = false,
+    this.listOnly = false,
+    this.current,
+    this.onMissionsLoaded,
   });
 
   @override
@@ -30,125 +70,30 @@ class ProjectShell extends ConsumerStatefulWidget {
 }
 
 class _ProjectShellState extends ConsumerState<ProjectShell> {
-  StreamSubscription? _sub;
-  double _navigationDrag = 0;
-  StreamSubscription? _linkSub;
+  /// The mission open in the right-hand pane of a split view (wide tablets).
+  String? _beside;
+
+  /// Keeps the main missions pane's state when the split opens or closes.
+  final _mainMissions = GlobalKey();
+
 
   @override
   void initState() {
     super.initState();
+    // Missions is the primary workspace; legacy tab indices stay stable.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      ref
-          .read(projectTabProvider.notifier)
-          .set(
-            3,
-          ); // Missions is the primary workspace; legacy tab indices stay stable
-      _wireLiveUpdates();
+      if (mounted) ref.read(projectTabProvider.notifier).set(projectSectionTabs[widget.initialSection.clamp(0, 2)]);
     });
   }
 
   @override
-  void didUpdateWidget(ProjectShell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.projectId != widget.projectId) {
-      _sub?.cancel();
-      _linkSub?.cancel();
+  void didUpdateWidget(covariant ProjectShell old) {
+    super.didUpdateWidget(old);
+    if (old.initialSection != widget.initialSection) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ref.read(projectTabProvider.notifier).set(3);
-        _wireLiveUpdates();
+        if (mounted) ref.read(projectTabProvider.notifier).set(projectSectionTabs[widget.initialSection.clamp(0, 2)]);
       });
     }
-  }
-
-  void _wireLiveUpdates() {
-    final mgr = ref.read(connectionManagerProvider);
-    if (mgr == null) return;
-    mgr.subscribe(
-      {widget.projectId},
-      {
-        'queue',
-        'tickets',
-        'rails',
-        'phase',
-        'spending',
-        'activity',
-        'alerts',
-        'chat',
-        'missions',
-      },
-    );
-    // Re-fetch this project's snapshot on the (re)connect edge — the data
-    // fetched at mount can fail before the gateway is reachable after a restart,
-    // and the WS only delivers DELTAS, not a fresh snapshot.
-    LinkState lastLink = mgr.currentLink;
-    _linkSub = mgr.linkState.listen((s) {
-      if (s == LinkState.online && lastLink != LinkState.online) {
-        ref.invalidate(ticketsProvider(widget.projectId));
-        ref.invalidate(railsProvider(widget.projectId));
-        ref.invalidate(queueProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
-      }
-      lastLink = s;
-    });
-    _sub = mgr.messages.listen((m) {
-      final pid = m['projectId'];
-      final type = (m['type'] ?? '').toString();
-      // FROZEN: hub.* WS types — desktop gateway v1 wire contract
-      if (pid != null && pid != widget.projectId && !type.startsWith('hub.')) {
-        return;
-      }
-      if (type == 'queue') {
-        ref.invalidate(queueProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
-      } else if (type.startsWith('ticket_')) {
-        ref.invalidate(ticketsProvider(widget.projectId));
-      } else if (type.startsWith('rail.')) {
-        ref.invalidate(railsProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
-        if (type == 'rail.job_completed') {
-          final status = (m['status'] ?? '').toString();
-          final ok = status == 'completed';
-          if (!mounted) return;
-          NotificationService.instance.jobOutcome(
-            title: ok
-                ? '✅ ${context.tr('Rail finished')}'
-                : '⚠️ ${context.tr('Rail ended')}${status.isEmpty ? '' : ' · ${context.tr(status)}'}',
-            body:
-                '${widget.projectName} · ${context.tr('Job')} ${(m['jobId'] ?? '').toString()}',
-          );
-        }
-      } else if (type.startsWith('loop.run_')) {
-        // rails-as-loops: a rail running a Loop reports via loop.run_* (no jobId,
-        // mapped onto the 'rails' topic). Refresh rails/jobs the same as rail.*;
-        // notify on completion. NOTE: 'max-iterations' is a SUCCESSFUL terminal
-        // state, not a failure — treat it (and 'success') as ok.
-        ref.invalidate(railsProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
-        if (type == 'loop.run_completed') {
-          final status = (m['status'] ?? '').toString();
-          final ok = status == 'success' || status == 'max-iterations';
-          if (!mounted) return;
-          NotificationService.instance.jobOutcome(
-            title: ok
-                ? '✅ ${context.tr('Loop finished')}'
-                : '⚠️ ${context.tr('Loop ended')}${status.isEmpty ? '' : ' · ${context.tr(status)}'}',
-            body:
-                '${widget.projectName} · ${(m['loopRunId'] ?? '').toString()}',
-          );
-        }
-      } else if (type == 'spending.invalidated') {
-        ref.invalidate(spendingProvider); // whole family (all engine filters)
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _sub?.cancel();
-    _linkSub?.cancel();
-    super.dispose();
   }
 
   @override
@@ -159,15 +104,54 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         : tab == 2
         ? 2
         : 1;
-    void navigate(int value) =>
-        ref.read(projectTabProvider.notifier).set(const [3, 0, 2][value]);
+    void navigate(int value) {
+      ref.read(projectTabProvider.notifier).set(projectSectionTabs[value]);
+      widget.onSection?.call(value);
+    }
     final tablet = Breakpoints.isTablet(context);
-    final workspace = IndexedStack(
+    final workspace = widget.listOnly
+        ? MissionsScreen(
+            key: _mainMissions,
+            projectId: widget.projectId,
+            projectName: widget.projectName,
+            listOnly: true,
+            current: widget.current,
+            onOpenMission: widget.onOpenMission,
+            onLoaded: widget.onMissionsLoaded,
+          )
+        : IndexedStack(
       index: selected,
       children: [
-        MissionsScreen(
-          projectId: widget.projectId,
-          projectName: widget.projectName,
+        LayoutBuilder(
+          builder: (context, size) {
+            // Two missions side by side where there is room for both.
+            final roomForTwo = size.maxWidth >= splitMissionsWidth;
+            final main = MissionsScreen(
+              key: _mainMissions,
+              projectId: widget.projectId,
+              projectName: widget.projectName,
+              initialMissionId: widget.initialMissionId,
+              onOpenMission: widget.onOpenMission,
+              onLoaded: widget.onMissionsLoaded,
+              onOpenBeside: roomForTwo ? (id) => setState(() => _beside = id) : null,
+            );
+            final beside = _beside;
+            if (!roomForTwo || beside == null) return main;
+            return Row(children: [
+              Expanded(child: main),
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: MissionsScreen(
+                  key: ValueKey('beside-$beside'),
+                  projectId: widget.projectId,
+                  projectName: widget.projectName,
+                  initialMissionId: beside,
+                  detailOnly: true,
+                  onClose: () => setState(() => _beside = null),
+                ),
+              ),
+            ]);
+          },
         ),
         TabletProjectShell(
           projectId: widget.projectId,
@@ -177,17 +161,22 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         AnalyticsTab(projectId: widget.projectId),
       ],
     );
-    return Scaffold(
-      appBar: AppBar(
+    return ProjectLive(projectId: widget.projectId, child: Scaffold(
+      // Integrated, as a mission's: no bar of its own, the link's halo and
+      // the project's options in one floating pill.
+      appBar: AppNavBar(
+        floating: true,
         title: Text(widget.projectName),
+        previousTitle: context.tr('Projects'),
+        leading: widget.leading,
         actions: [
-          const LinkPill(),
-          const ThemeToggle(),
           Builder(
-            builder: (ctx) => IconButton(
-              tooltip: context.tr('Project options'),
-              icon: const Icon(Icons.menu_open),
-              onPressed: () => Scaffold.of(ctx).openEndDrawer(),
+            builder: (ctx) => MissionHeaderPill(
+              key: const ValueKey('project-header-pill'),
+              usage: null,
+              context: null,
+              more: () => Scaffold.of(ctx).openEndDrawer(),
+              moreLabel: 'Project options',
             ),
           ),
         ],
@@ -197,66 +186,56 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
         projectName: widget.projectName,
         isTablet: tablet,
       ),
-      body: Row(
-        children: [
-          if (tablet)
-            NavigationRail(
-              selectedIndex: selected,
-              onDestinationSelected: navigate,
-              labelType: NavigationRailLabelType.all,
-              destinations: [
-                NavigationRailDestination(
-                  icon: Icon(Icons.chat_bubble_outline),
-                  label: AppText('Missions'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.view_kanban_outlined),
-                  label: AppText('Board'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.insights_outlined),
-                  label: AppText('Analytics'),
-                ),
-              ],
-            ),
-          if (tablet) const VerticalDivider(width: 1),
-          Expanded(key: const ValueKey('workspace'), child: workspace),
-        ],
-      ),
-      bottomNavigationBar: tablet
-          ? null
-          : GestureDetector(
-              onHorizontalDragStart: (_) => _navigationDrag = 0,
-              onHorizontalDragUpdate: (d) =>
-                  _navigationDrag += d.primaryDelta ?? 0,
-              onHorizontalDragEnd: (_) {
-                if (_navigationDrag.abs() > 45) {
-                  navigate(
-                    (selected + (_navigationDrag < 0 ? 1 : -1)).clamp(0, 2),
-                  );
-                }
-              },
-              child: NavigationBar(
-                selectedIndex: selected,
-                onDestinationSelected: navigate,
-                destinations: [
-                  NavigationDestination(
-                    icon: Icon(Icons.chat_bubble_outline),
-                    selectedIcon: Icon(Icons.chat_bubble),
-                    label: context.tr('Missions'),
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.view_kanban_outlined),
-                    selectedIcon: Icon(Icons.view_kanban),
-                    label: context.tr('Board'),
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.insights_outlined),
-                    label: context.tr('Analytics'),
-                  ),
-                ],
-              ),
-            ),
+      // The project's three places as the system's bottom tab bar, under the
+      // composer of a chat as in the system's own apps: on phones and narrow
+      // tablets. A wide tablet lists them in its side menu instead, as the
+      // iPad's own apps nest a folder's places under it.
+      bottomNavigationBar: widget.sectionsInMenu || widget.listOnly ? null : ProjectSectionsBar(selected: selected, onSelect: navigate),
+      body: KeyedSubtree(key: const ValueKey('workspace'), child: workspace),
+    ));
+  }
+}
+
+/// [projectTabProvider]'s value for each section: Missions, Board, Analytics.
+const projectSectionTabs = [3, 0, 2];
+
+/// The project's three places — Missions, Board, Analytics — as the bottom
+/// tab bar of a phone, shown on the project and on its missions' chats.
+class ProjectSectionsBar extends StatelessWidget {
+  final int selected;
+  final ValueChanged<int> onSelect;
+  const ProjectSectionsBar({super.key, required this.selected, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final apple = isApple(context);
+    return AppTabBar(
+      key: const ValueKey('project-sections'),
+      index: selected,
+      onSelect: (i) {
+        if (i != selected) HapticFeedback.selectionClick();
+        onSelect(i);
+      },
+      tabs: [
+        AppTab(
+          key: const ValueKey('section-missions'),
+          icon: apple ? CupertinoIcons.chat_bubble_2 : Icons.forum_outlined,
+          activeIcon: apple ? CupertinoIcons.chat_bubble_2_fill : Icons.forum,
+          label: context.tr('Missions'),
+        ),
+        AppTab(
+          key: const ValueKey('section-board'),
+          icon: apple ? CupertinoIcons.square_grid_2x2 : Icons.view_kanban_outlined,
+          activeIcon: apple ? CupertinoIcons.square_grid_2x2_fill : Icons.view_kanban,
+          label: context.tr('Board'),
+        ),
+        AppTab(
+          key: const ValueKey('section-analytics'),
+          icon: apple ? CupertinoIcons.chart_bar : Icons.insights_outlined,
+          activeIcon: apple ? CupertinoIcons.chart_bar_fill : Icons.insights,
+          label: context.tr('Analytics'),
+        ),
+      ],
     );
   }
 }

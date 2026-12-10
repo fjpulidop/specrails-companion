@@ -48,35 +48,80 @@ class DesktopConnection {
       );
 }
 
-/// Persists the paired identity. Web uses flutter_secure_storage's
+/// Persists the paired identities. Web uses flutter_secure_storage's
 /// WebCrypto-backed localStorage; native uses the OS keychain/keystore.
+///
+/// The active Desktop keeps its original key (older builds read it); every
+/// Desktop this phone is paired with is also listed under [_listKey], so the
+/// person can switch between them without pairing again.
 class DesktopConnectionStore {
   static const _key = 'specrails-companion.desktop';
+  static const _listKey = 'specrails-companion.desktops';
 
   final FlutterSecureStorage _storage;
 
   DesktopConnectionStore([FlutterSecureStorage? storage])
       : _storage = storage ?? const FlutterSecureStorage();
 
-  Future<DesktopConnection?> load() async {
-    final raw = await _storage.read(key: _key);
-    if (raw == null) return null;
+  static DesktopConnection? _parse(Object? m) {
+    if (m is! Map) return null;
+    // A pre-WebRTC (cert-pinned) pairing carried baseUrl/wsUrl/fingerprint and
+    // has no usable transport now — treat it as not-paired so the user re-pairs
+    // over WebRTC.
+    if (m['baseUrl'] != null || m['token'] == null) return null;
     try {
-      final m = jsonDecode(raw) as Map<String, dynamic>;
-      // A pre-WebRTC (cert-pinned) pairing carried baseUrl/wsUrl/fingerprint and
-      // has no usable transport now — treat it as not-paired so the user re-pairs
-      // over WebRTC.
-      if (m['baseUrl'] != null || m['token'] == null) return null;
-      return DesktopConnection.fromJson(m);
+      return DesktopConnection.fromJson(Map<String, dynamic>.from(m));
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> save(DesktopConnection conn) async {
-    await _storage.write(key: _key, value: jsonEncode(conn.toJson()));
+  Future<DesktopConnection?> load() async {
+    final raw = await _storage.read(key: _key);
+    if (raw == null) return null;
+    try {
+      return _parse(jsonDecode(raw));
+    } catch (_) {
+      return null;
+    }
   }
 
+  /// Every paired Desktop (the active one included, even from an older build).
+  Future<List<DesktopConnection>> loadAll() async {
+    final out = <DesktopConnection>[];
+    try {
+      final raw = await _storage.read(key: _listKey);
+      if (raw != null) {
+        for (final m in (jsonDecode(raw) as List)) {
+          final conn = _parse(m);
+          if (conn != null && conn.hubInstanceId.isNotEmpty && !out.any((c) => c.hubInstanceId == conn.hubInstanceId)) out.add(conn);
+        }
+      }
+    } catch (_) {/* a corrupt list starts empty */}
+    final active = await load();
+    if (active != null && !out.any((c) => c.hubInstanceId == active.hubInstanceId)) out.insert(0, active);
+    return out;
+  }
+
+  Future<void> _writeAll(List<DesktopConnection> all) =>
+      _storage.write(key: _listKey, value: jsonEncode([for (final c in all) c.toJson()]));
+
+  /// Makes [conn] the active Desktop and remembers it (replacing an older entry for the same Desktop).
+  Future<void> save(DesktopConnection conn) async {
+    await _storage.write(key: _key, value: jsonEncode(conn.toJson()));
+    final all = await loadAll();
+    await _writeAll([conn, ...all.where((c) => c.hubInstanceId != conn.hubInstanceId)]);
+  }
+
+  /// Forgets one Desktop; when it was the active one, no Desktop stays active.
+  Future<void> remove(String hubInstanceId) async {
+    final all = await loadAll();
+    await _writeAll(all.where((c) => c.hubInstanceId != hubInstanceId).toList());
+    final active = await load();
+    if (active?.hubInstanceId == hubInstanceId) await _storage.delete(key: _key);
+  }
+
+  /// Clears the active Desktop only (the others stay remembered).
   Future<void> clear() async {
     await _storage.delete(key: _key);
   }

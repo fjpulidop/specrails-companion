@@ -3,17 +3,24 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/localization.dart';
 import 'core/site_preferences.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/device.dart';
 import 'core/theme.dart';
 import 'core/theme_preference.dart';
 import 'core/theme_store.dart';
 import 'core/notifications.dart';
 import 'data/prefs_cache.dart';
+import 'data/outcome_notifications.dart';
 import 'data/providers.dart';
 import 'data/rpc_channel.dart';
 import 'features/welcome/welcome_flow.dart';
 
 Future<void> main() async {
+  // No browser history: the app has its own navigation, and on iPhone a swipe
+  // from the left edge would otherwise go "back" in the browser (it looks like
+  // a reload) instead of opening the side menu. No-op off the web.
+  setUrlStrategy(null);
   WidgetsFlutterBinding.ensureInitialized();
   NotificationService.instance.init();
   // Read-through cache so a reload keeps the last-synced desktop data on screen
@@ -86,15 +93,17 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
   @override
   Widget build(BuildContext context) {
     ref.watch(reconnectControllerProvider);
+    ref.watch(jobOutcomeAnnouncerProvider);
     return MaterialApp(
       title: 'Specrails Companion',
       locale: Locale(ref.watch(languageProvider)),
       supportedLocales: languageNames.keys.map(Locale.new).toList(),
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(brightness: Brightness.light),
-      darkTheme: buildAppTheme(),
+      theme: buildAppTheme(brightness: Brightness.light, platform: appPlatform),
+      darkTheme: buildAppTheme(platform: appPlatform),
       themeMode: ref.watch(themeModeProvider),
+      builder: (context, child) => WebSafeArea(child: child!),
       // Splash (desktop loading animation) → Welcome (Pairing | Demo) / Home.
       home: const SplashGate(),
     );

@@ -77,7 +77,7 @@ upload. (Without `key.properties`, the build falls back to debug signing so
 
 | Asset | Spec | Source |
 |---|---|---|
-| App icon | 512×512 32-bit PNG w/ alpha | ✅ `assets/icon/specrails.png` (reuse as-is) |
+| App icon | 512×512 32-bit PNG w/ alpha | ✅ `docs/play-store/app-icon-512.png` (rendered by `tool/brand/render.sh`) |
 | Feature graphic | 1024×500 PNG/JPEG, no alpha | Create (see below) |
 | Phone screenshots | ≥2, PNG/JPEG, side 320–3840 px | Capture from **Demo mode** |
 | Short description | ≤80 chars | e.g. "Monitor and control your local AI dev pipeline from your phone." |

@@ -1,0 +1,111 @@
+# Design
+
+The Companion is a chat app for steering Specrails Desktop from a phone. It
+follows each system's own design language — iOS conventions on Apple devices
+(native and the web app on iPhone/iPad), Material 3 on Android — and carries
+the brand only through the graphite palette and the N-a1 mark.
+
+## Principles
+
+- **The conversation owns the screen.** A mission is a full-screen chat with
+  one thin navigation bar and one composer. Nothing permanent sits between
+  them; status that must stay visible is a single line.
+- **One navigation.** A side menu (round button top-left, or a swipe from the
+  left edge) moves between places: projects, recents, Inbox. Inside a project,
+  its three places (Missions · Board · Analytics) are the bottom tab bar on
+  phones — on the project and under the composer of each of its chats — so
+  they are one tap away without a second bar on top.
+- **Decisions sit where they are asked.** A card's buttons are on the card;
+  reply options appear once, under the newest reply; nothing is repeated in a
+  panel.
+- **Platform first.** Controls are the system's: action sheets, sliding
+  segmented controls, grouped lists and back chevrons on iOS; bottom sheets,
+  segmented buttons and Material lists on Android. `lib/widgets/adaptive.dart`
+  holds the shared pieces; screens never branch on platform for chrome.
+
+## Structure
+
+- `CompanionShell` (`lib/features/shell/`): main area + side menu. Main views:
+  new mission (mark, question, composer), a mission chat, a project
+  (Missions · Board · Analytics in the bottom tab bar on phones and narrow
+  tablets), Inbox, all missions. A project's missions list has a floating
+  "New mission" pill bottom right, where the thumb is.
+- Wide screens (≥ 900, an iPad in landscape) work as the iPad's Mail: the
+  menu beside the main area, with the open project's places nested under it
+  (no rail, no tab bar); a project's Missions is its list (340) beside the
+  open chat, which starts on the newest mission (a new mission there when it
+  has none), never an empty pane. The sidebar button (top left) folds the
+  menu away and brings it back; the choice is kept, and under 1280 opening a
+  mission folds it on its own.
+- Menu: title + link status + search; **Projects** (collapsible), **Recents**
+  (missions, a blue dot while working, "See all"), **More** (Inbox). Settings
+  (round, bottom-left) and New mission (filled, bottom-right) float at its foot.
+- Mission chat (`MissionsScreen` with `asPage`): nav bar = menu/back, title,
+  status line ("Working…", provider · model) and the actions menu; tapping the
+  title opens the mission's details sheet (model, repositories, apps).
+
+## Chat
+
+- Bubbles: the person's on the right in `primary` with `onPrimary` text, the
+  agent's on the left in `surfaceAlt`; 20 pt corners with the speaker-side
+  bottom corner tucked to 6 pt; max width 84 % (620 pt on wide screens).
+- Cards (Intent, spec draft, rail launch, delivery, flow offer, workspace
+  plan) render full width outside the bubbles, with their decisions as buttons.
+- Queued messages: the person's bubble at 55 % with a clock and "Queued for
+  the next turn"; a tap opens Edit / Steer now / Remove.
+- Running apps: a slim live bar under the nav bar (breathing dot, count,
+  address) and a centred system line in the chat; both open the apps sheet.
+- Long press on a bubble copies it (system action sheet).
+- Composer: round attach button, a 20-radius filled field, and one 36 pt round
+  button that sends — or, while the agent works and nothing is typed, stops it
+  (danger fill). While working with text typed, a segmented control picks
+  Queue next turn / Steer current work.
+
+## Run log
+
+- `JobDetailScreen` answers "how did it end, why, what now" before the log:
+  an outcome card (where it stopped, the run's required action or Desktop's
+  diagnosis, "Show in log" / "Why it stopped"), then only the metrics the run
+  recorded (no "—" tiles; a Core run has no turns, its model may be by role).
+- Summary | Log (remembered). Summary: one row per step (status, what the agent
+  last said or why it stopped, duration). Log: steps as folding sections,
+  the stopping step open; lines by kind — agent prose in body text (long turns
+  folded), tool/shell calls on one monospace line (tap: all of it + Copy),
+  runtime events in words with their tone, notes dimmed; long press copies.
+- Live runs follow the newest line until the person scrolls up; a pill
+  ("↓ 3 new · Live") brings them back. The status bar tap goes to the top.
+- `run_log_model.dart` groups the events by step as Desktop's loop log does.
+
+## Tokens
+
+- Palette: `AppPalette` in `lib/core/theme.dart` (graphite dark default;
+  light mirror). Colour is functional: `info` for live work, `success`,
+  `warning` (queued, held), `danger` (stop, destructive). The one other use:
+  each mission card kind has its own muted accent (`cardAccent`) on its title
+  bar — a soft gradient, the tinted icon and a fine border — so a card's kind
+  reads at a glance; a state (failed, held, integrated) replaces it.
+- Type: the system face — San Francisco on iOS/macOS native, Roboto on
+  Android. iOS body 17 pt with −0.4 tracking; Material body 16. Nav titles
+  17 pt semibold (iOS) / 20 pt (Material). Menu title 28 pt bold.
+- Bars: iOS 44 pt (52 with a status line), translucent `background` at 86 %
+  with a 20 px backdrop blur and a 0.5 px hairline; Material 56 / 64.
+- Touch targets ≥ 44 pt (iOS) / 48 dp (Android).
+
+## Motion
+
+- New messages rise in from their speaker's side (320 ms, ease-out cubic).
+- The side menu follows the finger and settles with ease-out cubic (300 ms).
+- Tab icons spring when selected; round buttons sink to 88 % under the finger.
+- The live dot breathes while an app runs.
+- Reduce Motion: no slides, springs or scaling; everything simply appears.
+
+## Web specifics
+
+`viewport-fit=cover` makes the browser report the safe-area insets;
+`WebSafeArea` (`lib/core/device.dart`) hands them to Flutter, whose web engine
+does not, so an installed web app keeps its composer and bars clear of the
+home indicator and the status bar.
+
+`web/index.html` makes the browser behave like an app: no page bounce or
+pull-to-refresh, no pinch or double-tap zoom, no tap highlight or long-press
+callout (text inputs keep native editing).

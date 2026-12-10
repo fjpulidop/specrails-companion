@@ -2,7 +2,6 @@
 // types.mjs in the desktop repo) will replace these from server/types.ts later; the
 // parsers are deliberately tolerant of camelCase/snake_case + missing fields so a
 // schema tweak never crashes the app.
-import 'dart:convert';
 
 T? _pick<T>(Map<String, dynamic> m, List<String> keys) {
   for (final k in keys) {
@@ -20,14 +19,40 @@ class Project {
   final String name;
   final List<String> providers;
   final List<String> repositoryNames;
-  Project({required this.id, required this.name, required this.providers, this.repositoryNames = const []});
+
+  /// Desktop's short project name, used in MCP refs (`mission:<id>`, `delivery:<slug>/<id>`).
+  final String? slug;
+  Project({required this.id, required this.name, required this.providers, this.repositoryNames = const [], this.slug});
   factory Project.fromJson(Map<String, dynamic> m) => Project(
         id: (m['id'] ?? '').toString(),
+        slug: m['slug'] is String ? m['slug'] as String : null,
         name: (m['name'] ?? m['slug'] ?? 'Project').toString(),
-        providers: ((m['providers'] ?? const []) as List).map((e) => e.toString()).toList(),
+        providers: companionProviders(m['providers']),
         repositoryNames: m['repositories'] is List ? (m['repositories'] as List).whereType<Map>().map((e) => '${e['name'] ?? 'Repository'}').toList() : const [],
       );
+
+  /// A `specrails_projects(list, view:'detail')` item: the same fields, the
+  /// repositories as objects with their names.
+  factory Project.fromMcp(Map<String, dynamic> m) => Project.fromJson({...m, 'id': m['id'] ?? refId(m['ref'])});
 }
+
+/// The id a v2 ref names: its last segment, percent-decoded
+/// (`spec:shop/12` → `12`, `run:shop/a%2Fb` → `a/b`, `mission:c1` → `c1`).
+/// A bare id comes back as is.
+String refId(Object? ref) {
+  final s = '${ref ?? ''}';
+  final slash = s.lastIndexOf('/');
+  final colon = s.indexOf(':');
+  final tail = slash >= 0 ? s.substring(slash + 1) : (colon >= 0 && RegExp(r'^[a-z]+:').hasMatch(s) ? s.substring(colon + 1) : s);
+  try {
+    return Uri.decodeComponent(tail);
+  } catch (_) {
+    return tail;
+  }
+}
+
+/// A spec ref's number (`spec:shop/12` → 12), or null.
+int? refNumber(Object? ref) => ref is num ? ref.toInt() : int.tryParse(refId(ref));
 
 /// Flow states (Desktop `metadata.flow.state`) in which a spec is still being
 /// built interactively in a Desktop Flow session. Any other value — delivered,
@@ -71,6 +96,20 @@ class Ticket {
         source: m['source'] is String ? m['source'] as String : null,
         flowState: _flowState(m['metadata']),
       );
+
+  /// A `specrails_specs(list)` item. The list carries no body: [description]
+  /// is empty and the screens read it with `specrails_specs(get)` when shown.
+  factory Ticket.fromMcp(Map<String, dynamic> m) => Ticket(
+        id: _toInt(m['id']) ?? refNumber(m['ref']) ?? 0,
+        title: (m['title'] ?? '').toString(),
+        description: (m['body'] ?? '').toString(),
+        status: (m['status'] ?? 'todo').toString(),
+        priority: m['priority']?.toString(),
+        labels: [for (final l in (m['labels'] is List ? m['labels'] as List : const [])) '$l'],
+        repositoryIds: [for (final r in (m['repositories'] is List ? m['repositories'] as List : const [])) if (r is String) r],
+        source: m['source'] is String ? m['source'] as String : null,
+        flowState: m['flow'] is String && (m['flow'] as String).isNotEmpty ? m['flow'] as String : null,
+      );
 }
 
 class Job {
@@ -85,6 +124,12 @@ class Job {
   final int? numTurns;
   final int? tokensIn;
   final int? tokensOut;
+
+  /// The provider that ran it (a loop's model lives on its loop run).
+  final String? provider;
+
+  /// Desktop's reading of why a failed run stopped (`kind`, `phase`, `detail`…).
+  final Map<String, dynamic>? failureDiagnosis;
   Job({
     required this.id,
     required this.command,
@@ -97,6 +142,8 @@ class Job {
     this.numTurns,
     this.tokensIn,
     this.tokensOut,
+    this.provider,
+    this.failureDiagnosis,
   });
   factory Job.fromJson(Map<String, dynamic> m) => Job(
         id: (m['id'] ?? '').toString(),
@@ -110,8 +157,44 @@ class Job {
         numTurns: _toInt(_pick(m, ['num_turns', 'numTurns'])),
         tokensIn: _toInt(_pick(m, ['tokens_in', 'tokensIn'])),
         tokensOut: _toInt(_pick(m, ['tokens_out', 'tokensOut'])),
+        provider: m['provider']?.toString(),
+        failureDiagnosis: m['failureDiagnosis'] is Map ? Map<String, dynamic>.from(m['failureDiagnosis'] as Map) : null,
       );
+
+  /// A `specrails_runs` list item or `get` answer. [status] is the raw job
+  /// status (`jobStatus`); the v2 word (`status`) only stands in when an
+  /// older Desktop leaves it out. A failure reads as the diagnosis the screens
+  /// know (`kind`, `phase`, `detail`).
+  factory Job.fromMcp(Map<String, dynamic> m) {
+    final failure = m['failure'] is Map ? Map<String, dynamic>.from(m['failure'] as Map) : null;
+    final cost = m['cost'] is Map ? m['cost'] as Map : const {};
+    final tokens = cost['tokens'] is Map ? cost['tokens'] as Map : const {};
+    return Job(
+      id: refId(m['ref']),
+      command: (m['command'] ?? m['title'] ?? '').toString(),
+      status: (m['jobStatus'] ?? _jobStatusOf(m['status'])).toString(),
+      startedAt: m['startedAt'] is String ? m['startedAt'] as String : null,
+      finishedAt: m['finishedAt'] is String ? m['finishedAt'] as String : null,
+      costUsd: _toDouble(m['costUsd']),
+      model: m['model'] is String ? m['model'] as String : null,
+      durationMs: _toInt(m['durationMs']),
+      numTurns: _toInt(m['numTurns']),
+      tokensIn: _toInt(tokens['in']),
+      tokensOut: _toInt(tokens['out']),
+      provider: m['provider'] is String ? m['provider'] as String : null,
+      failureDiagnosis: failure == null ? null : {'kind': failure['kind'], if (failure['step'] != null) 'phase': failure['step'], if (failure['detail'] != null) 'detail': failure['detail']},
+    );
+  }
 }
+
+/// The raw job status for a v2 run word, when only the word is known.
+String _jobStatusOf(Object? word) => switch (word) {
+      'succeeded' => 'completed',
+      'cancelled' => 'canceled',
+      'paused' || 'blocked' || 'needs_you' => 'running',
+      null => 'queued',
+      _ => '$word',
+    };
 
 class QueueSnapshot {
   final List<Job> jobs;
@@ -122,6 +205,16 @@ class QueueSnapshot {
         jobs: ((m['jobs'] ?? const []) as List).map((e) => Job.fromJson(e as Map<String, dynamic>)).toList(),
         activeJobId: _pick<String>(m, ['activeJobId', 'active_job_id']),
         paused: (m['paused'] ?? false) as bool,
+      );
+
+  /// `specrails_runs(queue)`: its items carry the raw status and the command as title.
+  factory QueueSnapshot.fromMcp(Map<String, dynamic> m) => QueueSnapshot(
+        jobs: [
+          for (final e in (m['items'] is List ? m['items'] as List : const []))
+            if (e is Map) Job(id: refId(e['ref']), command: '${e['title'] ?? ''}', status: '${e['status'] ?? 'queued'}'),
+        ],
+        activeJobId: m['active'] is String ? refId(m['active']) : null,
+        paused: m['paused'] == true,
       );
 }
 
@@ -195,45 +288,48 @@ class SpendingSummary {
       daily: ((m['dailyTimeline'] ?? const []) as List).map((e) => DailyPoint.fromJson(e as Map<String, dynamic>)).toList(),
     );
   }
+
+  /// `specrails_insights(spend, project, view:'detail')`.
+  factory SpendingSummary.fromMcp(Map<String, dynamic> m) {
+    List<Map> rows(Object? v) => [for (final e in (v is List ? v : const [])) if (e is Map) e];
+    final previous = m['previous'] is Map ? m['previous'] as Map : const {};
+    return SpendingSummary(
+      totalCostUsd: _toDouble(m['usd']) ?? 0,
+      totalRuns: _toInt(m['runs']) ?? 0,
+      totalTokens: _toInt(m['tokens']) ?? 0,
+      failureRate: _toDouble(m['failureRate']) ?? 0,
+      avgCostPerRun: _toDouble(m['avgCostPerRunUsd']) ?? 0,
+      deltaPct: _toDouble(previous['deltaPct']),
+      bySurface: [for (final e in rows(m['bySurface'])) SurfaceSpend(surface: '${e['surface'] ?? '—'}', count: _toInt(e['runs']) ?? 0, costUsd: _toDouble(e['usd']) ?? 0)],
+      byModel: [for (final e in rows(m['byModel'])) SurfaceSpend(surface: '${e['model'] ?? '—'}', count: _toInt(e['runs']) ?? 0, costUsd: _toDouble(e['usd']) ?? 0)],
+      daily: [for (final e in rows(m['timeline'])) DailyPoint(date: '${e['date'] ?? ''}', costUsd: _toDouble(e['usd']) ?? 0)],
+    );
+  }
 }
 
+/// Events that shape a run's log (its steps and its close): a live
+/// `job_event` of one of these kinds reloads the run.
+const structuralJobEvents = {'loop_step', 'loop_step_end', 'loop_graph', 'loop_completion'};
+
+/// One event of a run's log, as `specrails_runs(get, fields:[transcript])`
+/// gives it: what was said (the agent, its tools, the runtime, the close) or
+/// a step boundary with its payload.
 class JobEvent {
   final int seq;
   final String type;
   final String text;
-  JobEvent({required this.seq, required this.type, required this.text});
-  factory JobEvent.fromJson(Map<String, dynamic> m) {
-    final type = (m['event_type'] ?? '').toString();
-    return JobEvent(seq: _toInt(m['seq']) ?? 0, type: type, text: _extractEventText(m['payload']));
-  }
-}
 
-/// Pull a human-readable snippet out of a stream-json event payload.
-String _extractEventText(dynamic payload) {
-  if (payload == null) return '';
-  dynamic p = payload;
-  if (p is String) {
-    try {
-      p = jsonDecode(p);
-    } catch (_) {
-      return p.length > 400 ? p.substring(0, 400) : p;
-    }
-  }
-  if (p is Map) {
-    final msg = p['message'];
-    if (msg is Map && msg['content'] is List) {
-      final parts = (msg['content'] as List)
-          .whereType<Map>()
-          .where((c) => c['type'] == 'text' && c['text'] is String)
-          .map((c) => c['text'] as String);
-      final joined = parts.join(' ').trim();
-      if (joined.isNotEmpty) return joined;
-    }
-    for (final k in ['text', 'line', 'result', 'content', 'subtype']) {
-      if (p[k] is String && (p[k] as String).trim().isNotEmpty) return p[k] as String;
-    }
-  }
-  return '';
+  /// The structured payload of step boundaries and the run's close
+  /// ([structuralJobEvents]).
+  final Map<String, dynamic>? payload;
+  JobEvent({required this.seq, required this.type, required this.text, this.payload});
+
+  factory JobEvent.fromTranscript(Map m) => JobEvent(
+        seq: _toInt(m['seq']) ?? 0,
+        type: '${m['type'] ?? ''}',
+        text: m['text'] is String ? m['text'] as String : '',
+        payload: m['payload'] is Map ? Map<String, dynamic>.from(m['payload'] as Map) : null,
+      );
 }
 
 // ─── Add Spec: models, context scope, explore draft ─────────────────────────
@@ -254,7 +350,7 @@ class DefaultSpecModel {
   factory DefaultSpecModel.fromJson(Map<String, dynamic> m) => DefaultSpecModel(
         model: (m['model'] ?? '').toString(),
         allowed: ((m['allowed'] ?? const []) as List).map((e) => SpecModelOption.fromJson(e as Map<String, dynamic>)).toList(),
-        providers: ((m['providers'] ?? const []) as List).map((e) => e.toString()).toList(),
+        providers: companionProviders(m['providers']),
       );
 }
 
@@ -336,3 +432,14 @@ List<Map<String, dynamic>> extractList(dynamic json, String key) {
   }
   return const [];
 }
+
+/// The engines the Companion offers: Claude and Codex. Desktop may list more
+/// (Gemini, Kimi…); they are not chosen from the phone.
+const companionProviderIds = ['claude', 'codex'];
+
+/// [raw] (Desktop's provider list) narrowed to [companionProviderIds], in
+/// Desktop's order.
+List<String> companionProviders(Object? raw) => [
+  for (final p in (raw is List ? raw : const []))
+    if (companionProviderIds.contains('$p')) '$p',
+];

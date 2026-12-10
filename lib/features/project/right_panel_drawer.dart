@@ -1,3 +1,6 @@
+import 'project_trash_screen.dart';
+import '../../data/mission_providers.dart';
+import '../deliveries/deliveries_screen.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +9,10 @@ import '../../data/providers.dart';
 import '../../widgets/common.dart';
 import '../analytics/analytics_tab.dart';
 import '../jobs/job_history_screen.dart';
-import '../settings/settings_screen.dart';
+import 'project_settings_screen.dart';
 import '../code/code_explorer_screen.dart';
+import '../../widgets/swipe_back_route.dart';
+import '../../widgets/adaptive.dart';
 
 /// The swipe-in right panel — the companion's faithful echo of the desktop
 /// ProjectRightSidebar, mounted as a [Scaffold.endDrawer] (free right→left
@@ -33,7 +38,6 @@ class RightPanelDrawer extends ConsumerWidget {
     final paused = ref
         .watch(queueProvider(projectId))
         .maybeWhen(data: (q) => q.paused, orElse: () => false);
-    final demo = ref.watch(demoModeProvider);
     return Drawer(
       backgroundColor: context.colors.surface,
       width: MediaQuery.of(context).size.width.clamp(0, 360).toDouble(),
@@ -79,6 +83,13 @@ class RightPanelDrawer extends ConsumerWidget {
                   _close(context);
                 },
               ),
+            if (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_deliveries', 'list') ?? false)
+              _NavRow(
+                key: const ValueKey('drawer-deliveries'),
+                icon: Icons.rate_review_outlined,
+                label: 'Deliveries',
+                onTap: () => _push(context, DeliveriesScreen(projectId: projectId, projectName: projectName)),
+              ),
             _NavRow(
               icon: Icons.work_outline,
               label: 'Jobs',
@@ -100,7 +111,8 @@ class RightPanelDrawer extends ConsumerWidget {
             _NavRow(
               icon: Icons.settings_outlined,
               label: 'Settings',
-              onTap: () => _push(context, const SettingsScreen()),
+              // The project's own settings (the app's live in the menu's Settings).
+              onTap: () => _push(context, ProjectSettingsScreen(projectId: projectId, projectName: projectName)),
             ),
             _NavRow(
               icon: Icons.code,
@@ -108,6 +120,13 @@ class RightPanelDrawer extends ConsumerWidget {
               onTap: () =>
                   _push(context, CodeExplorerScreen(projectId: projectId)),
             ),
+            if (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_missions', 'trash') ?? false)
+              _NavRow(
+                key: const ValueKey('drawer-trash'),
+                icon: Icons.delete_outline,
+                label: 'Trash',
+                onTap: () => _push(context, ProjectTrashScreen(projectId: projectId)),
+              ),
             const Divider(height: 20),
             Padding(
               padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
@@ -150,15 +169,7 @@ class RightPanelDrawer extends ConsumerWidget {
                 child: AppText(paused ? 'Resume' : 'Pause'),
               ),
             ),
-            if (!demo)
-              ListTile(
-                leading: Icon(Icons.link_off, color: context.colors.danger),
-                title: AppText(
-                  'Unpair this Desktop',
-                  style: TextStyle(color: context.colors.danger),
-                ),
-                onTap: () => _unpair(context, ref),
-              ),
+            // Unpairing is app-wide: it lives in Settings, not in a project.
           ],
         ),
       ),
@@ -169,45 +180,16 @@ class RightPanelDrawer extends ConsumerWidget {
 
   void _push(BuildContext context, Widget screen) {
     Scaffold.of(context).closeEndDrawer();
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    Navigator.of(context).push(AppPageRoute(builder: (_) => screen));
   }
 
-  Future<void> _unpair(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.colors.surface,
-        title: const AppText('Unpair?'),
-        content: const AppText(
-          'This device will forget Specrails Desktop. You can pair again with a new QR.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const AppText('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: context.colors.danger,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const AppText('Unpair'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await ref.read(desktopProvider.notifier).unpair();
-      if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-    }
-  }
 }
 
 class _NavRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  const _NavRow({required this.icon, required this.label, required this.onTap});
+  const _NavRow({super.key, required this.icon, required this.label, required this.onTap});
   @override
   Widget build(BuildContext context) => ListTile(
     leading: Icon(icon, color: context.colors.textPrimary),
@@ -229,7 +211,7 @@ class _ScreenScaffold extends StatelessWidget {
   const _ScreenScaffold({required this.title, required this.child});
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: AppText(title), actions: const [LinkPill()]),
+    appBar: AppNavBar(floating: true, title: AppText(title), actions: const [LinkPill()]),
     body: child,
   );
 }

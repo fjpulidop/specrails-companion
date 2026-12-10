@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/device.dart';
 import '../core/localization.dart';
 import '../core/theme.dart';
 
@@ -19,7 +20,8 @@ class _InstallHintState extends State<InstallHint> {
   @override
   void initState() {
     super.initState();
-    if (kIsWeb) _maybeShow();
+    // Already on the Home Screen: nothing to suggest.
+    if (kIsWeb && !isInstalledWebApp) _maybeShow();
   }
 
   Future<void> _maybeShow() async {

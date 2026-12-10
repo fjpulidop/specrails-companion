@@ -11,7 +11,7 @@ paste-ready values for <https://play.google.com/console>.
 | What | File | Where it goes |
 |---|---|---|
 | Signed bundle | `build/app/outputs/bundle/release/app-release.aab` | Production → create release → upload |
-| App icon (512×512) | `assets/icon/specrails.png` | Store listing → App icon |
+| App icon (512×512) | `docs/play-store/app-icon-512.png` | Store listing → App icon |
 | Feature graphic (1024×500) | `docs/play-store/feature-graphic.png` (or `.jpg`) | Store listing → Feature graphic |
 | Phone screenshots | `docs/play-store/screenshots/*.png` | Store listing → Phone screenshots (≥2) |
 | Listing copy | `docs/play-store/listing.md` | Store listing → title / short / full |
@@ -27,7 +27,7 @@ paste-ready values for <https://play.google.com/console>.
 ## 2. Store listing (Grow → Store presence → Main store listing)
 - **App name:** `Specrails`
 - **Short description / Full description:** paste from `listing.md`.
-- **App icon:** `assets/icon/specrails.png`
+- **App icon:** `docs/play-store/app-icon-512.png`
 - **Feature graphic:** `docs/play-store/feature-graphic.png`
 - **Phone screenshots:** upload from `docs/play-store/screenshots/` (≥2; we capture up to 7).
 

@@ -27,13 +27,16 @@ Future<bool> assignTicketToRail(
 }) async {
   final repo = ref.read(repoProvider);
   if (repo == null) return false;
-  final targetIds = {...railTicketIds(rails[target]), ticketId}.toList();
+  final targetRail = railAt(rails, target);
+  if (targetRail == null) return false;
+  final targetIds = {...railTicketIds(targetRail), ticketId}.toList();
   await repo.setRailTickets(pid, target, targetIds);
-  for (var i = 0; i < rails.length; i++) {
-    if (i == target) continue;
-    final ids = railTicketIds(rails[i]);
+  for (final rail in rails) {
+    final index = railIndexOf(rail);
+    if (index == target) continue;
+    final ids = railTicketIds(rail);
     if (ids.contains(ticketId)) {
-      await repo.setRailTickets(pid, i, ids.where((x) => x != ticketId).toList());
+      await repo.setRailTickets(pid, index, ids.where((x) => x != ticketId).toList());
     }
   }
   ref.invalidate(railsProvider(pid));
@@ -56,20 +59,21 @@ Future<int?> pickRailAndAssign(
     builder: (ctx) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(16), child: AppText('Move to which rail?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-        for (var i = 0; i < rails.length; i++)
+        for (final rail in rails)
           ListTile(
             leading: Icon(Icons.alt_route, color: context.colors.primary),
-            title: Text(railLabel(rails[i], i)),
-            subtitle: Text('${rails[i]['mode'] ?? 'implement'} · ${context.trf('{n} spec(s)', {'n': railTicketCount(rails[i])})}', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
-            onTap: () => Navigator.pop(ctx, i),
+            title: Text(railLabel(rail)),
+            subtitle: Text('${rail['mode'] ?? 'implement'} · ${context.trf('{n} spec(s)', {'n': railTicketCount(rail)})}', style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+            onTap: () => Navigator.pop(ctx, railIndexOf(rail)),
           ),
       ]),
     ),
   );
   if (target == null) return null;
+  final rail = railAt(rails, target);
   final ok = await assignTicketToRail(ref, pid: pid, target: target, ticketId: ticketId, rails: rails);
-  if (ok && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('Moved to {rail}', {'rail': railLabel(rails[target], target)}))));
+  if (ok && rail != null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('Moved to {rail}', {'rail': railLabel(rail)}))));
   }
   return ok ? target : null;
 }
@@ -227,7 +231,7 @@ class SpecTicketTile extends ConsumerWidget {
                 padding: const EdgeInsets.only(top: 2),
                 child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   if (ticket.inFlow) FlowPill(inFlow: true, paused: ticket.flowPaused),
-                  if (ticket.priority != null) Text(ticket.priority!, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
+                  if (ticket.priority != null) AppText(ticket.priority!, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
                 ]),
               ),
         trailing: StatusPill(ticket.status),
@@ -253,7 +257,7 @@ class SpecTicketTile extends ConsumerWidget {
             Row(children: [
               SpecStatusControl(projectId: projectId, ticketId: ticket.id, status: ticket.status),
               const SizedBox(width: 8),
-              if (ticket.priority != null) Text(ticket.priority!, style: TextStyle(color: context.colors.textMuted)),
+              if (ticket.priority != null) AppText(ticket.priority!, style: TextStyle(color: context.colors.textMuted)),
             ]),
             if (ticket.inFlow) FlowNotice(paused: ticket.flowPaused),
             const SizedBox(height: 12),
@@ -279,7 +283,7 @@ class SpecTicketTile extends ConsumerWidget {
               ),
             ]),
             const Divider(height: 28),
-            MarkdownBody(data: ticket.description.isEmpty ? '_${context.tr('No description')}_' : ticket.description),
+            SpecBodyView(projectId: projectId, ticket: ticket),
           ]),
         ),
       ),
@@ -288,25 +292,9 @@ class SpecTicketTile extends ConsumerWidget {
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
     if (demoGuard(context, ref)) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dctx) => AlertDialog(
-        backgroundColor: context.colors.surface,
-        title: const AppText('Delete spec?'),
-        content: Text('#${ticket.id} · ${ticket.title}\n\nThis permanently removes the spec.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dctx, false), child: const AppText('Cancel')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: context.colors.danger), onPressed: () => Navigator.pop(dctx, true), child: const AppText('Delete')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final deleted = await ref.read(repoProvider)?.deleteTicket(projectId, ticket.id) ?? false;
-    ref.invalidate(ticketsProvider(projectId));
-    if (context.mounted) {
-      Navigator.pop(context); // close the detail sheet
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(deleted ? 'Spec deleted' : 'Delete failed')));
-    }
+    final trashing = trashSpec(context, ref, projectId, ticket);
+    Navigator.pop(context); // close the detail sheet
+    await trashing;
   }
 
   /// Inline edit of title + priority — both already accepted by the gateway's
@@ -365,6 +353,28 @@ class SpecTicketTile extends ConsumerWidget {
   }
 }
 
+/// A spec's text, read from Desktop when the backlog list did not carry it.
+class SpecBodyView extends ConsumerWidget {
+  final String projectId;
+  final Ticket ticket;
+  final bool softLineBreak;
+  const SpecBodyView({super.key, required this.projectId, required this.ticket, this.softLineBreak = false});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    Widget text(String body) => MarkdownBody(data: body.isEmpty ? '_${context.tr('No description')}_' : body, softLineBreak: softLineBreak);
+    if (ticket.description.isNotEmpty) return text(ticket.description);
+    return ref.watch(specBodyProvider((pid: projectId, id: ticket.id))).when(
+          data: text,
+          loading: () => const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: CircularProgressIndicator())),
+          error: (_, _) => Row(children: [
+            Expanded(child: AppText('Could not load the spec text.', style: TextStyle(color: context.colors.textMuted))),
+            TextButton(onPressed: () => ref.invalidate(specBodyProvider((pid: projectId, id: ticket.id))), child: const AppText('Try again')),
+          ]),
+        );
+  }
+}
+
 /// "Move to Rail" when the spec isn't on a rail; "Go to Rail" once it is —
 /// assigning a spec to a rail makes it executable from the Rails surface.
 class RailAssign extends ConsumerWidget {
@@ -378,17 +388,13 @@ class RailAssign extends ConsumerWidget {
     final rails = ref.watch(railsProvider(projectId));
     return rails.maybeWhen(
       data: (list) {
-        int? assigned;
-        for (var i = 0; i < list.length; i++) {
-          if (railTicketIds(list[i]).contains(ticketId)) { assigned = i; break; }
-        }
+        final assigned = list.where((r) => railTicketIds(r).contains(ticketId)).firstOrNull;
         if (assigned != null) {
-          final idx = assigned;
           return Row(children: [
             Expanded(
               child: FilledButton.icon(
                 icon: const Icon(Icons.play_circle_outline),
-                label: Text(context.trf('Go to {rail}', {'rail': railLabel(list[idx], idx)})),
+                label: Text(context.trf('Go to {rail}', {'rail': railLabel(assigned)})),
                 onPressed: () {
                   onClose();
                   ref.read(projectTabProvider.notifier).set(1); // Rails surface (phone)
@@ -403,11 +409,11 @@ class RailAssign extends ConsumerWidget {
               onPressed: () async {
                 if (demoGuard(context, ref)) return;
                 final repo = ref.read(repoProvider);
-                final ids = railTicketIds(list[idx]).where((x) => x != ticketId).toList();
-                await repo?.setRailTickets(projectId, idx, ids);
+                final ids = railTicketIds(assigned).where((x) => x != ticketId).toList();
+                await repo?.setRailTickets(projectId, railIndexOf(assigned), ids);
                 ref.invalidate(railsProvider(projectId));
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('Removed from {rail}', {'rail': railLabel(list[idx], idx)}))));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('Removed from {rail}', {'rail': railLabel(assigned)}))));
                 }
               },
             ),
@@ -425,4 +431,33 @@ class RailAssign extends ConsumerWidget {
       orElse: () => const SizedBox.shrink(),
     );
   }
+}
+
+/// Moves [ticket] to Desktop's trash and says so with Undo (no dialog: the
+/// trash keeps it and Undo restores it). True when it went.
+Future<bool> trashSpec(BuildContext context, WidgetRef ref, String projectId, Ticket ticket) async {
+  final repo = ref.read(repoProvider);
+  final messenger = ScaffoldMessenger.of(context);
+  final colors = context.colors;
+  final undo = context.tr('Undo');
+  // Everything the snackbar needs is read above: the sheet may close meanwhile.
+  final trashed = await repo?.deleteTicket(projectId, ticket.id) ?? false;
+  ref.invalidate(ticketsProvider(projectId));
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+    persist: false,
+    duration: const Duration(seconds: 6),
+    backgroundColor: trashed ? null : colors.danger,
+    content: AppText(trashed ? 'Spec moved to trash' : 'Could not move the spec to trash'),
+    action: trashed
+        ? SnackBarAction(
+            label: undo,
+            onPressed: () async {
+              await repo?.restoreTicket(projectId, ticket.id);
+              ref.invalidate(ticketsProvider(projectId));
+            },
+          )
+        : null,
+  ));
+  return trashed;
 }

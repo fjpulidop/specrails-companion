@@ -1,20 +1,23 @@
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
 
-/// Surface → accent colour (mirrors the desktop analytics palette).
+/// Surface → series colour. Graphite keeps the chrome hue-free, so the
+/// non-state surfaces step through grey levels; the remaining ones reuse the
+/// functional hues so every series stays distinguishable.
 Color _surfaceColor(BuildContext context, String s) => switch (s) {
-  'job' => context.colors.info,
-  'quick-spec' => context.colors.primary,
-  'explore-spec' => context.colors.highlight,
+  'job' => context.colors.primary,
+  'quick-spec' => context.colors.secondary,
+  'explore-spec' => context.colors.textMuted,
   'ai-edit' => context.colors.success,
   'file-summary' => context.colors.warning,
   'smash' => context.colors.danger,
-  _ => context.colors.textMuted,
+  _ => context.colors.textMuted.withValues(alpha: .55),
 };
 
 String _compact(num n) {
@@ -37,6 +40,7 @@ class AnalyticsTab extends ConsumerStatefulWidget {
 
 class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
   String? _provider; // null = all engines
+  String _period = '30d';
 
   @override
   Widget build(BuildContext context) {
@@ -44,36 +48,37 @@ class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
     final providers = ref
         .watch(projectProvidersProvider(pid))
         .maybeWhen(data: (l) => l, orElse: () => const <String>[]);
-    final key = (pid: pid, provider: _provider);
+    final key = (pid: pid, provider: _provider, period: _period);
     final spending = ref.watch(spendingProvider(key));
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: AppSegmented<String>(
+            key: const ValueKey('analytics-period'),
+            segments: {
+              for (final p in const ['7d', '30d', '90d']) p: context.trf('{days} days', {'days': p.replaceAll('d', '')}),
+            },
+            value: _period,
+            onChanged: (v) => setState(() => _period = v),
+          ),
+        ),
         if (providers.length > 1)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                for (final p in <String?>[null, ...providers])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(
-                        p == null ? context.tr('All') : _engineLabel(p),
-                      ),
-                      selected: _provider == p,
-                      onSelected: (_) => setState(() => _provider = p),
-                    ),
-                  ),
-              ],
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            // "All" is the empty string: segment keys cannot be null.
+            child: AppSegmented<String>(
+              key: const ValueKey('analytics-provider'),
+              segments: {'': context.tr('All'), for (final p in providers) p: _engineLabel(p)},
+              value: _provider ?? '',
+              onChanged: (v) => setState(() => _provider = v.isEmpty ? null : v),
             ),
           ),
         Expanded(
-          child: RefreshIndicator(
+          child: RefreshIndicator.adaptive(
             onRefresh: () async => ref.invalidate(spendingProvider(key)),
             child: spending.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: CircularProgressIndicator.adaptive()),
               error: (e, _) => ListView(
                 children: [
                   const SizedBox(height: 120),
@@ -94,14 +99,14 @@ class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 5),
-                        AppText(
-                          'Activity and AI usage · last 30 days',
+                        Text(
+                          context.trf('Activity and AI usage · last {days} days', {'days': _period.replaceAll('d', '')}),
                           style: TextStyle(color: context.colors.textMuted),
                         ),
                       ],
                     ),
                   ),
-                  _Hero(s: s),
+                  _Hero(s: s, days: _period.replaceAll('d', '')),
                   const SizedBox(height: 8),
                   _KpiRow(s: s),
                   const SizedBox(height: 16),
@@ -140,7 +145,8 @@ class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
 
 class _Hero extends StatelessWidget {
   final SpendingSummary s;
-  const _Hero({required this.s});
+  final String days;
+  const _Hero({required this.s, this.days = '30'});
   @override
   Widget build(BuildContext context) {
     final c = context.colors, d = s.deltaPct;
@@ -174,7 +180,7 @@ class _Hero extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              '\$${s.totalCostUsd.toStringAsFixed(2)}',
+              formatUsd(context, s.totalCostUsd),
               style: TextStyle(
                 color: c.textPrimary,
                 fontSize: 44,
@@ -188,8 +194,8 @@ class _Hero extends StatelessWidget {
             spacing: 8,
             runSpacing: 6,
             children: [
-              AppText(
-                'Last 30 days · USD',
+              Text(
+                context.trf('Last {days} days · USD', {'days': days}),
                 style: TextStyle(color: c.textMuted, fontSize: 12),
               ),
               if (d != null)
@@ -274,7 +280,7 @@ class _KpiRow extends StatelessWidget {
               ),
               kpi(
                 'Average per run',
-                '\$${s.avgCostPerRun.toStringAsFixed(2)}',
+                formatUsd(context, s.avgCostPerRun),
                 Icons.toll_outlined,
                 c.primary,
                 width,
@@ -313,8 +319,8 @@ class _DailyChartState extends State<_DailyChart> {
 
   @override
   Widget build(BuildContext context) {
-    final pts = widget.daily.length > 30
-        ? widget.daily.sublist(widget.daily.length - 30)
+    final pts = widget.daily.length > 90
+        ? widget.daily.sublist(widget.daily.length - 90)
         : widget.daily;
     if (pts.isEmpty) return const SizedBox.shrink();
     final maxV = pts.fold<double>(0, (m, p) => p.costUsd > m ? p.costUsd : m);
@@ -343,7 +349,7 @@ class _DailyChartState extends State<_DailyChart> {
                   child: Text(point.date, style: TextStyle(color: c.textMuted)),
                 ),
                 Text(
-                  '\$${point.costUsd.toStringAsFixed(2)}',
+                  formatUsd(context, point.costUsd),
                   style: TextStyle(
                     color: c.primary,
                     fontSize: 20,
@@ -405,7 +411,7 @@ class _DailyChartState extends State<_DailyChart> {
                 min: 0,
                 max: (pts.length - 1).toDouble(),
                 divisions: pts.length - 1,
-                label: '${point.date} · \$${point.costUsd.toStringAsFixed(2)}',
+                label: '${point.date} · ${formatUsd(context, point.costUsd)}',
                 semanticFormatterCallback: (v) =>
                     '${pts[v.round()].date}: ${pts[v.round()].costUsd.toStringAsFixed(2)} USD',
                 onChanged: (v) => setState(() => selected = v.round()),
@@ -469,7 +475,7 @@ class _Breakdown extends StatelessWidget {
                 child: Text(it.surface, style: const TextStyle(fontSize: 13)),
               ),
               Text(
-                '\$${it.costUsd.toStringAsFixed(2)} · ${(frac * 100).toStringAsFixed(0)}%',
+                '${formatUsd(context, it.costUsd)} · ${(frac * 100).toStringAsFixed(0)}%',
                 style: TextStyle(color: context.colors.textMuted, fontSize: 12),
               ),
             ],

@@ -1,14 +1,34 @@
+import '../../data/models.dart' show refId;
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/services.dart';
+import 'mission_attachments.dart';
+import 'mission_images.dart';
+import 'model_picker.dart';
+import 'mission_actions.dart';
+import 'pending_cards.dart';
+import '../deliveries/decision_flow.dart';
+import '../../data/mcp_client.dart';
+import '../../data/demo_mcp_client.dart';
+import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
 import 'mission_rail_card.dart';
+import 'tool_activity.dart';
+import 'context_ring.dart';
+import 'header_pill.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
 import '../../core/localization.dart';
 import 'dart:async';
 import 'dart:math';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/adaptive.dart';
 import 'mission_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../data/connection_manager.dart';
 import '../../data/mission_models.dart';
@@ -17,31 +37,161 @@ import '../../data/mission_repository.dart';
 import '../../data/providers.dart';
 
 /// Snapshot-driven mission workspace. Events invalidate the current view;
+
+/// The last conversation each mission showed, and the last capabilities: a
+/// mission opened again (Back, Forward, the menu) shows them at once while the
+/// fresh read comes, instead of a placeholder title and an empty screen.
+/// Kept per paired Desktop (its repository): another Desktop starts clean.
+class _Seen {
+  final shots = <String, MissionSnapshot>{};
+
+  /// Where each conversation was left, and whether it followed the latest.
+  final places = <String, ({double offset, bool following})>{};
+
+  /// Its running apps (the activity bar must not drop out and back in).
+  final processes = <String, List<MissionProcess>>{};
+  MobileCapabilities? capabilities;
+}
+
+final _seenBy = Expando<_Seen>();
+_Seen _seen(MissionRepository? repository) => repository == null ? _Seen() : (_seenBy[repository] ??= _Seen());
+String _shotKey(String projectId, String missionId) => '$projectId|$missionId';
+
+void _keepShot(_Seen seen, String projectId, String missionId, MissionSnapshot snapshot) {
+  final key = _shotKey(projectId, missionId);
+  seen.shots.remove(key);
+  seen.shots[key] = snapshot;
+  while (seen.shots.length > 12) {
+    seen.shots.remove(seen.shots.keys.first);
+  }
+}
+
 /// reconnect never reconstructs a transcript from missed token deltas.
 class MissionsScreen extends ConsumerStatefulWidget {
   final String projectId, projectName;
+
+  /// Selected once the missions load (opened from another screen).
+  final String? initialMissionId;
+
+  /// The second pane of a split view: only this mission's conversation, with
+  /// its own live state; its back button closes the pane ([onClose]).
+  final bool detailOnly;
+  final VoidCallback? onClose;
+
+  /// Offered as "Open beside" where the screen is wide enough for two missions.
+  final ValueChanged<String>? onOpenBeside;
+
+  /// The conversation as its own full screen (phones): it owns the navigation
+  /// bar, like a chat in any messaging app.
+  final bool asPage;
+
+  /// Where the app shell shows a chosen mission (instead of pushing a screen).
+  final ValueChanged<String>? onOpenMission;
+
+  /// The navigation bar's leading control when the chat is the shell's main
+  /// view (the menu button).
+  final Widget? leading;
+
+  /// Only the list (the first column of a wide tablet, the chat beside it):
+  /// it never opens a mission itself, and marks [current] as the open one.
+  final bool listOnly;
+  final String? current;
+
+  /// Told the project's missions each time they load (newest first).
+  final ValueChanged<List<Mission>>? onLoaded;
   const MissionsScreen({
     super.key,
     required this.projectId,
     required this.projectName,
+    this.initialMissionId,
+    this.detailOnly = false,
+    this.onClose,
+    this.onOpenBeside,
+    this.asPage = false,
+    this.onOpenMission,
+    this.leading,
+    this.listOnly = false,
+    this.current,
+    this.onLoaded,
   });
   @override
   ConsumerState<MissionsScreen> createState() => _MissionsScreenState();
 }
 
-class _MissionsScreenState extends ConsumerState<MissionsScreen> {
+class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTickerProviderStateMixin {
   final _draft = TextEditingController();
-  final _conversationScroll = ScrollController();
+  late final ScrollController _conversationScroll;
+  double _offset = 0;
+
+  /// What this Desktop's screens saw, held for dispose (ref is gone there).
+  _Seen? _seenHere;
   bool _followLatest = false;
+
+  /// The next follow lands at once (a mission just opened), not as a glide.
+  bool _landNext = true;
+
+  /// Keeps the latest message in view by gliding, never jumping: each frame
+  /// closes part of the gap to the end, so content that grows (a message
+  /// revealing, the agent's words arriving) scrolls in smoothly.
+  late final Ticker _glide;
+  Duration _lastGlide = Duration.zero;
+  int _settledFrames = 0;
+
+  void _onGlide(Duration elapsed) {
+    final dt = (elapsed - _lastGlide).inMicroseconds / 1e6;
+    _lastGlide = elapsed;
+    if (!mounted || !_conversationScroll.hasClients || !_followLatest) {
+      _stopGlide();
+      return;
+    }
+    final position = _conversationScroll.position;
+    final gap = position.maxScrollExtent - position.pixels;
+    if (gap > 0.5) {
+      _settledFrames = 0;
+      // Exponential ease: ~70 ms time constant, the same feel at any frame rate.
+      final k = 1 - exp(-(dt <= 0 ? 1 / 60 : dt) / 0.07);
+      position.jumpTo(position.pixels + gap * k);
+      return;
+    }
+    // Settled: stop until something grows again (a rebuild, a reveal, the
+    // live text's next words) and starts it.
+    final revealing = DateTime.now().isBefore(_revealEnd.add(const Duration(milliseconds: 600)));
+    if (!revealing && ++_settledFrames > 20) _stopGlide();
+  }
+
+  void _stopGlide() {
+    if (_glide.isActive) _glide.stop();
+    _lastGlide = Duration.zero;
+    _settledFrames = 0;
+  }
+
   void _scrollToLatest({bool force = false, int passes = 5}) {
     if (!force && !_followLatest) return;
     if (force) _followLatest = true;
+    if (!_landNext || _snapshot == null) {
+      if (!_glide.isActive) _glide.start();
+      return;
+    }
+    _landNext = false;
+    _landing = true;
+    _land(passes);
+  }
+
+  /// A conversation opening for the first time stays unseen for the frame
+  /// it takes to land on its latest message (it would show its top first).
+  bool _landing = false;
+
+  /// Lands on the latest message at once; the lazy list refines its extent
+  /// as later markdown cards mount, so a few more frames land again (jumps,
+  /// never a glide: an opening screen must not slide).
+  void _land(int passes) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_conversationScroll.hasClients || !_followLatest) return;
+      if (!mounted) return;
+      if (_landing) setState(() => _landing = false);
+      if (!_conversationScroll.hasClients || !_followLatest) return;
       _conversationScroll.jumpTo(_conversationScroll.position.maxScrollExtent);
-      // Lazy list layout refines its extent as later markdown cards mount.
       if (passes > 0) {
-        _scrollToLatest(passes: passes - 1);
+        _land(passes - 1);
         WidgetsBinding.instance.scheduleFrame();
       }
     });
@@ -52,7 +202,61 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   List<ProjectRepositoryInfo> _repositories = [];
   List<MissionProcess> _processes = [];
   MissionSnapshot? _snapshot;
+
+  /// This screen opened on a mission seen before: its pill is already there.
+  bool _shown = false;
   String? _selected, _error, _tool;
+
+  /// Desktop's cards in this mission that wait for a decision, by card id
+  /// (`<messageId>:<kind>:<index>`): their buttons show on the card itself.
+  Map<String, PendingCard> _pending = const {};
+  String? _deciding;
+
+  /// Messages already on screen: only ones arriving after the mission opened
+  /// reveal, so opening a long mission does not replay its history.
+  final _appeared = <String>{};
+
+  /// When each newly arrived message starts to reveal: several at once queue
+  /// up and come in one after another, never as a wall of text.
+  final _revealAt = <String, DateTime>{};
+  DateTime _revealEnd = DateTime(0);
+  DateTime? _liveShownAt;
+
+  /// Queues the messages of [next] the screen has not shown yet. The final
+  /// message that replaces the live (streamed) text is already on screen in
+  /// words, so it takes the live text's place without revealing again.
+  void _queueReveals(MissionSnapshot? previous, MissionSnapshot next) {
+    final hadLive = (previous?.running ?? false) && (previous!.streamingText + _liveDelta).trim().isNotEmpty;
+    final fresh = [for (final m in next.messages) if (!_appeared.contains(m.id)) m];
+    MissionMessage? handover;
+    if (hadLive && !next.running) {
+      for (final m in fresh) {
+        if (m.role == 'assistant') handover = m;
+      }
+    }
+    final now = DateTime.now();
+    for (final m in fresh) {
+      _appeared.add(m.id);
+      if (m == handover) continue;
+      // The person's own message answers their tap at once; the mission's
+      // messages queue.
+      final start = m.role == 'user' || _revealEnd.isBefore(now) ? now : _revealEnd;
+      _revealAt[m.id] = start;
+      final words = m.content.length;
+      _revealEnd = start.add(Duration(milliseconds: 380 + min(500, words ~/ 4)));
+    }
+  }
+
+  /// Scrolled up, away from the latest message: the jump-down button shows.
+  bool _showJump = false;
+  bool _seededAppear = false;
+
+  /// Live reply text received as `agent_stream` deltas since the last snapshot
+  /// (shown after the snapshot's own `streamingText`), and the deltas received
+  /// since the current snapshot request started (merged by overlap when it lands).
+  String _liveDelta = '', _sinceRequest = '';
+  bool _requesting = false;
+  Timer? _resyncTimer;
   String? _forwardMission;
   final _attempts = <String, ({String id, String text, String mode})>{};
   bool _loading = true, _acting = false;
@@ -69,6 +273,33 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   @override
   void initState() {
     super.initState();
+    _glide = createTicker(_onGlide);
+    // Seen before: the mission shows as it was at once (no placeholder title,
+    // no empty screen, no pill born again) while the fresh read comes.
+    final initial = widget.initialMissionId;
+    final seen = _seenHere = _seen(_repo);
+    final shot = initial == null ? null : seen.shots[_shotKey(widget.projectId, initial)];
+    _capabilities = seen.capabilities;
+    // Back where it was left: the first frame is the frame the person saw
+    // (no paint at the top, then a jump and a slide to the end).
+    final place = initial == null || shot == null ? null : seen.places[_shotKey(widget.projectId, initial)];
+    _conversationScroll = ScrollController(initialScrollOffset: place?.offset ?? 0)..addListener(() => _offset = _conversationScroll.offset);
+    _offset = place?.offset ?? 0;
+    if (place != null) {
+      _followLatest = place.following;
+      _landNext = false;
+      if (place.following) _land(5);
+    }
+    if (initial != null && shot != null) {
+      _selected = initial;
+      _snapshot = shot;
+      _processes = seen.processes[_shotKey(widget.projectId, initial)] ?? const [];
+      _appeared.addAll([for (final m in shot.messages) m.id]);
+      _seededAppear = true;
+      _shown = true;
+      // No spinner over a mission already on screen.
+      if (_capabilities != null) _loading = false;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _wire();
@@ -113,6 +344,22 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           mounted) {
         setState(() => _tool = event['tool'] as String);
       }
+      // Token stream: append the delta in place instead of re-reading the
+      // whole snapshot. A slow resync keeps it honest if a frame was lost.
+      final delta = event['delta'];
+      if (event['event'] == 'agent_stream' && delta is String) {
+        if (event['conversationId'] == _selected && delta.isNotEmpty && mounted) {
+          setState(() {
+            _liveDelta += delta;
+            if (_requesting) _sinceRequest += delta;
+          });
+          _resyncTimer ??= Timer(const Duration(seconds: 8), () {
+            _resyncTimer = null;
+            if (mounted) _refresh();
+          });
+        }
+        return;
+      }
       _refreshTimer ??= Timer(const Duration(milliseconds: 500), () {
         _refreshTimer = null;
         if (mounted) _refresh();
@@ -146,6 +393,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       if (!mounted || epoch != _epoch) return;
       setState(() {
         _capabilities = capabilities;
+        _seen(repository).capabilities = capabilities;
         _error = null;
         if (!capabilities.missions) {
           _snapshot = null;
@@ -161,7 +409,24 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         if (!mounted || epoch != _epoch) return;
         setState(() => _repositories = repositories);
       }
-      if (capabilities.missions) await _refresh(epoch: epoch);
+      if (capabilities.missions) {
+        final initial = widget.initialMissionId;
+        if (initial != null && !_openedInitial) {
+          _openedInitial = true;
+          if (_pushesChats) {
+            await _refresh(epoch: epoch);
+            if (mounted) unawaited(_open(initial));
+          } else if (_selected == initial && _snapshot != null) {
+            // Already showing it (seen before): refresh in place, keeping
+            // where the conversation was left.
+            await _refresh(epoch: epoch);
+          } else {
+            _select(initial);
+          }
+        } else {
+          await _refresh(epoch: epoch);
+        }
+      }
     } catch (error) {
       if (mounted && epoch == _epoch) setState(() => _error = '$error');
     } finally {
@@ -176,19 +441,38 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     final current = epoch ?? _epoch,
         version = ++_snapshotVersion,
         selected = _selected;
+    _requesting = true;
+    _sinceRequest = '';
     try {
       final missions = await repository.missions(widget.projectId);
       MissionSnapshot? snapshot;
       List<MissionProcess> processes = [];
       String? processError;
       if (selected != null) {
-        snapshot = await repository.snapshot(widget.projectId, selected);
+        try {
+          snapshot = await repository.snapshot(widget.projectId, selected);
+        } on MissionRequestException catch (error) {
+          // Gone on Desktop (trashed there, or from another device): it
+          // leaves the navigation as one trashed here does, instead of
+          // standing as an unknown conversation.
+          if (error.status != 404 || !mounted || version != _snapshotVersion) rethrow;
+          _seen(repository).shots.remove(_shotKey(widget.projectId, selected));
+          missionsGone.add(selected);
+          if (!widget.detailOnly) {
+            _select(null);
+          } else if (widget.onClose != null) {
+            widget.onClose!();
+          } else if (widget.asPage && widget.leading == null) {
+            // A pushed page (a project's list opened it): back to that list.
+            unawaited(Navigator.maybePop(context));
+          }
+          return;
+        }
         if (_capabilities?.processes == true) {
           try {
             processes = await repository.processes(widget.projectId, selected);
           } catch (error) {
-            if (error is MissionRequestException &&
-                (error.status == 401 || error.status == 403)) {
+            if (error is MissionRequestException && error.revokesAccess) {
               rethrow;
             }
             processError = '$processErrorPrefix: $error';
@@ -201,21 +485,37 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           selected != _selected) {
         return;
       }
+      widget.onLoaded?.call(missions);
       setState(() {
         _missions = missions;
+        if (!_seededAppear && snapshot != null) {
+          _appeared.addAll([for (final m in snapshot.messages) m.id]);
+          _seededAppear = true;
+        } else if (snapshot != null) {
+          _queueReveals(_snapshot, snapshot);
+        }
         _snapshot = snapshot;
+        if (snapshot != null && selected != null) _keepShot(_seen(_repo), widget.projectId, selected, snapshot);
         _processes = processes;
+        if (selected != null) _seen(_repo).processes[_shotKey(widget.projectId, selected)] = processes;
         _error = processError;
+        // Deltas that arrived while the request was out may already be in the
+        // snapshot; keep only what it does not end with.
+        _liveDelta = snapshot?.running == true
+            ? liveTextAfterSnapshot(snapshot!.streamingText, _sinceRequest)
+            : '';
         if (snapshot?.running != true) _tool = null;
       });
+      unawaited(_loadPending());
     } catch (error) {
       if (!mounted || current != _epoch || version != _snapshotVersion) return;
-      if (error is MissionRequestException &&
-          (error.status == 401 || error.status == 403)) {
+      if (error is MissionRequestException && error.revokesAccess) {
         _forgetMission('$error');
         return;
       }
       setState(() => _error = '$error');
+    } finally {
+      if (version == _snapshotVersion) _requesting = false;
     }
   }
 
@@ -237,6 +537,102 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     });
   }
 
+  bool _openedInitial = false;
+
+  /// Uploaded attachments per mission, sent with that mission's next message.
+  final Map<String, List<PendingAttachment>> _attachments = {};
+  bool _attaching = false;
+
+  Future<void> _attach() async {
+    final cid = _selected;
+    if (cid == null) return;
+    setState(() => _attaching = true);
+    try {
+      final attachment = await pickAndAttach(context, ref, cid);
+      if (attachment != null && mounted) setState(() => (_attachments[cid] ??= []).add(attachment));
+    } finally {
+      if (mounted) setState(() => _attaching = false);
+    }
+  }
+
+  /// The open Intent's state (`paused`…), and its destructive moves for the
+  /// "…" menu: both from the row of next steps above the composer.
+  String? _intentState;
+  List<McpOffer> _intentMenuOffers = const [];
+  bool get _intentPaused => _intentState == 'paused';
+
+  void _onIntent(String? state, List<McpOffer> menuOffers) {
+    if (!mounted || (state == _intentState && listEquals(menuOffers.map((o) => o.id).toList(), _intentMenuOffers.map((o) => o.id).toList()))) return;
+    setState(() {
+      _intentState = state;
+      _intentMenuOffers = menuOffers;
+    });
+  }
+
+  /// Rename, favorite, archive or trash missions (Desktop's MCP surface).
+  bool get _canOrganize => _capabilities?.canMcp('specrails_missions', 'update') ?? false;
+
+  Future<void> _organize(String id, String title) async {
+    final result = await showMissionActions(
+      context,
+      ref,
+      missionId: id,
+      title: title,
+      onOpenBeside: widget.onOpenBeside == null || id == _selected ? null : () => widget.onOpenBeside!(id),
+      onBranch: id == _selected ? () => _branch(null) : null,
+      intentOffers: id == _selected ? _intentMenuOffers : const [],
+      onUndone: () { if (mounted) _refresh(); },
+    );
+    if (!mounted || result == null) return;
+    if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _selected == id) _select(null);
+    await _refresh();
+  }
+
+  bool get _canBranch => _capabilities?.canMcp('specrails_missions', 'branch') == true && _online;
+
+  /// A new mission with this one's history up to [throughMessageId] (the
+  /// last message when null), opened at once; this one stays as it was.
+  Future<void> _branch(String? throughMessageId) async {
+    final client = ref.read(mcpClientProvider);
+    final id = _selected;
+    if (client == null || id == null) return;
+    HapticFeedback.selectionClick();
+    final env = await client.call('specrails_missions', {
+      'action': 'branch',
+      'ref': 'mission:$id',
+      'options': {'mode': 'fork', 'throughMessageId': ?throughMessageId},
+    });
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (!env.ok) {
+      messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env))));
+      return;
+    }
+    messenger.showSnackBar(SnackBar(content: AppText('Branched into a new mission')));
+    await _open(refId(env.data['ref']));
+  }
+
+  /// Phones open a mission as its own screen (one navigation bar, the whole
+  /// height for the chat); wide screens keep the list beside it.
+  bool get _pushesChats => !widget.detailOnly && MediaQuery.sizeOf(context).width < 900;
+
+  Future<void> _open(String id) async {
+    if (widget.onOpenMission case final open?) return open(id);
+    if (!_pushesChats) return _select(id);
+    await pushScreen(
+      context,
+      (_) => MissionsScreen(
+        projectId: widget.projectId,
+        projectName: widget.projectName,
+        initialMissionId: id,
+        detailOnly: true,
+        asPage: true,
+      ),
+      root: true,
+    );
+    if (mounted) await _refresh();
+  }
+
   void _select(String? id) {
     if (id == null && _selected != null) _forwardMission = _selected;
     if (id != null) _forwardMission = null;
@@ -244,35 +640,50 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     if (_selected != null) _drafts[_selected!] = _draft.text;
     _draft.text = id == null ? '' : (_drafts[id] ?? '');
     _snapshotVersion++;
+    _appeared.clear();
+    _revealAt.clear();
+    _revealEnd = DateTime(0);
+    _landNext = true;
+    final shot = id == null ? null : _seen(_repo).shots[_shotKey(widget.projectId, id)];
+    _seededAppear = shot != null;
+    if (shot != null) _appeared.addAll([for (final m in shot.messages) m.id]);
     setState(() {
       _selected = id;
-      _snapshot = null;
-      _processes = [];
+      _snapshot = shot;
+      _processes = id == null ? [] : (_seen(_repo).processes[_shotKey(widget.projectId, id)] ?? []);
       _tool = null;
       _error = null;
+      _liveDelta = '';
+      _sinceRequest = '';
     });
     _refresh();
   }
 
+  /// A failed send or action, told in the chat where it happened, with a way
+  /// to try again when that can help.
+  ({String message, VoidCallback? retry})? _inline;
+
   Future<void> _act(
-    Future<void> Function(MissionRepository repository) action,
-  ) async {
+    Future<void> Function(MissionRepository repository) action, {
+    VoidCallback? retry,
+  }) async {
     if (!_canControl || _repo == null) return;
     final epoch = _epoch;
     setState(() {
       _acting = true;
       _error = null;
+      _inline = null;
     });
     try {
       await action(_repo!);
       if (mounted && epoch == _epoch) await _refresh();
     } catch (error) {
       if (mounted && epoch == _epoch) {
-        if (error is MissionRequestException &&
-            (error.status == 401 || error.status == 403)) {
+        if (error is MissionRequestException && error.revokesAccess) {
           _forgetMission('$error');
         } else {
-          setState(() => _error = '$error');
+          final friendly = friendlyError(context, error);
+          setState(() => _inline = (message: friendly.message, retry: friendly.retryable ? retry : null));
         }
       }
     } finally {
@@ -280,8 +691,102 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     }
   }
 
-  Future<void> _send() async {
-    final cid = _selected, text = _draft.text.trim();
+  /// Stops [process] after the person confirms in Desktop's own sheet
+  /// (stopping cannot be undone; Desktop holds it until the yes).
+  void _stopProcess(MissionProcess process) {
+    final cid = _selected;
+    if (cid == null) return;
+    final title = context.tr('Stop this process');
+    _act((repository) async {
+      final held = await repository.stopProcess(widget.projectId, cid, process);
+      if (held == null || !mounted) return;
+      final yes = await showMcpConfirmSheet(context, title, held);
+      if (yes == true) await repository.confirm(held);
+    });
+  }
+
+  /// Re-reads which cards of the open mission wait for the person (Desktop's
+  /// MCP `get`, the same list an MCP client decides from).
+  Future<void> _loadPending() async {
+    final cid = _selected;
+    final client = ref.read(mcpClientProvider);
+    if (cid == null || client == null || !(_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)) {
+      if (_pending.isNotEmpty && mounted) setState(() => _pending = const {});
+      return;
+    }
+    final env = await client.call('specrails_missions', {'action': 'get', 'ref': 'mission:$cid', 'fields': ['cards', 'intent']});
+    if (!mounted || cid != _selected || !env.ok) return;
+    final raw = env.data['pendingCards'] is List ? env.data['pendingCards'] as List : const [];
+    setState(() => _pending = {
+      for (final c in raw)
+        if (PendingCard.fromJson(c) case final card? when decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty) card.id: card,
+    });
+  }
+
+  /// The buttons of the card [kind] in message [messageId], when it waits.
+  List<CardAction> _cardActions(String messageId, String kind, int index) {
+    final card = _pending['$messageId:$kind:$index'];
+    if (card == null) return const [];
+    return [
+      for (final (i, decision) in card.decisions.where((d) => d != 'dismiss').indexed)
+        CardAction(
+          context.tr(cardDecisionLabel(card.kind, decision)),
+          _canControl && _deciding == null ? () => _decideCard(card, decision) : null,
+          primary: i == 0,
+        ),
+    ];
+  }
+
+  /// Decides a card through Desktop's MCP (its policies, costs and
+  /// confirmations); the reply then arrives in the chat like any other.
+  Future<void> _decideCard(PendingCard card, String decision) async {
+    setState(() => _deciding = card.id);
+    try {
+      final env = await runMcpOffer(
+        context,
+        ref,
+        McpOffer(
+          id: 'card_decide.$decision',
+          label: context.tr(cardDecisionLabel(card.kind, decision)),
+          tool: 'specrails_missions',
+          // Do not wait for the agent's answer: it streams into the chat.
+          args: {'action': 'card_decide', 'ref': 'mission:$_selected', 'cardId': card.id, 'decision': decision, 'options': {'waitMs': 0}},
+        ),
+        quiet: true,
+      );
+      if (env?.ok == true && mounted) setState(() => _pending = {..._pending}..remove(card.id));
+      await _refresh();
+    } finally {
+      if (mounted) setState(() => _deciding = null);
+    }
+  }
+
+  /// Cards Desktop attaches to a message without a block in its text (a spec
+  /// just created, a PR whose CI failed…): their decisions under the message.
+  List<Widget> _detachedCards(MissionMessage message) {
+    final shown = parseMissionProtocol(message.content).map((p) => p.kind).toSet();
+    return [
+      for (final card in _pending.values)
+        if (card.id.startsWith('${message.id}:') && !shown.contains(card.kind))
+          MissionCard(
+            key: ValueKey('detached-${card.id}'),
+            part: MissionPart(card.kind),
+            title: cardKindTitle(card.kind),
+            actions: _cardActions(message.id, card.kind, int.tryParse(card.id.split(':').last) ?? 0),
+          ),
+    ];
+  }
+
+  /// Sends a tapped option (or reading) as the person's reply; a draft in
+  /// the composer stays untouched.
+  Future<void> _sendChoice(String choice) => _send(choice: choice);
+
+  Future<void> _send({String? choice}) async {
+    final cid = _selected;
+    final attachments = choice != null ? <PendingAttachment>[] : [...?_attachments[cid]];
+    // A message with only attachments names them (Desktop needs some text).
+    final typed = choice?.trim() ?? _draft.text.trim();
+    final text = typed.isNotEmpty ? typed : attachments.map((a) => '📎 ${a.name}').join('\n');
     if (cid == null || text.isEmpty || !_canControl) return;
     // A timeout is ambiguous. Keep the same key when retrying identical text so
     // the durable Desktop inbox can acknowledge it without a second AI turn.
@@ -306,13 +811,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         text,
         request.id,
         mode: request.mode,
+        attachmentIds: [for (final a in attachments) a.id],
       );
       _attempts.remove(cid);
+      if (choice != null) return;
+      _attachments.remove(cid);
       _drafts.remove(cid);
       if (mounted && _selected == cid && _draft.text.trim() == text) {
         _draft.clear();
       }
-    });
+    }, retry: () => _send(choice: choice));
   }
 
   Future<void> _newMission() async {
@@ -327,7 +835,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
             ?.providers ??
         ['claude', 'codex'];
     final choice =
-        await showDialog<({String provider, String? model, int tier})>(
+        await showDialog<({String provider, String? model, int tier, String? effort})>(
           context: context,
           builder: (context) => _NewMissionDialog(
             repository: _repo!,
@@ -342,8 +850,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         provider: choice.provider,
         model: choice.model,
         tier: choice.tier,
+        effort: choice.effort,
       );
-      if (mounted && widget.projectId == projectId) _select(id);
+      if (mounted && widget.projectId == projectId) unawaited(_open(id));
     });
   }
 
@@ -377,6 +886,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     _messages?.cancel();
     _link?.cancel();
     _refreshTimer?.cancel();
+    _resyncTimer?.cancel();
+    _glide.dispose();
+    _askAside.dispose();
+    final selected = _selected;
+    // The list is already gone here: its last offset was kept as it moved.
+    if (selected != null && _snapshot != null) {
+      _seenHere?.places[_shotKey(widget.projectId, selected)] = (offset: _offset, following: _followLatest);
+    }
     _conversationScroll.dispose();
     _draft.dispose();
     super.dispose();
@@ -395,15 +912,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
         _load();
       }
     });
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    return Column(
+    if (_loading) return _page(const Center(child: CircularProgressIndicator.adaptive()));
+    final strip = _error != null || !_online || (_capabilities?.reason != null && !(widget.asPage && _isDemo)) || _capabilities?.missions != true;
+    _insetTaken = strip;
+    return _page(Column(
       children: [
-        if (_error != null) _notice(_error!, error: true, action: _load),
+        if (strip) SizedBox(height: _topInset),
+        if (_error != null) _notice(friendlyError(context, _error!).message, error: true, action: _load),
         if (!_online)
           _notice(
             'Disconnected · showing the last received state. Controls resume after reconnect.',
           ),
-        if (_capabilities?.reason != null) _notice(_capabilities!.reason!),
+        if (_capabilities?.reason != null && !(widget.asPage && _isDemo)) _notice(_capabilities!.reason!),
         if (_capabilities?.missions != true)
           Expanded(
             child: Center(
@@ -435,11 +955,25 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
           )
         else
           Expanded(
-            child: LayoutBuilder(
+            // Esc leaves the open mission (or closes a split pane).
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): () {
+                  if (widget.asPage) {
+                    Navigator.maybePop(context);
+                  } else if (widget.detailOnly) {
+                    widget.onClose?.call();
+                  } else if (_selected != null) {
+                    _select(null);
+                  }
+                },
+              },
+              child: widget.detailOnly ? _detail() : widget.listOnly ? _list() : LayoutBuilder(
               builder: (context, size) {
                 final wide = size.maxWidth >= 900;
                 return EdgeNavigation(
-                  onBack: !wide && _selected != null
+                  // As a page of the app shell, Back is the shell's history.
+                  onBack: !wide && _selected != null && !widget.asPage
                       ? () => _select(null)
                       : null,
                   onForward:
@@ -463,119 +997,184 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                 );
               },
             ),
+            ),
           ),
+      ],
+    ));
+  }
+
+  /// The chat's own screen: the mission, its live status and its actions
+  /// float on the conversation (no bar of their own, as in the Claude and
+  /// Codex apps); tapping the title opens the mission's details.
+  Widget _page(Widget body) {
+    if (!widget.asPage) return body;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: _navBar(),
+      body: body,
+    );
+  }
+
+  AppNavBar _navBar() {
+    final snapshot = _snapshot;
+    // What the agent is doing shows once, in the conversation (the live line
+    // above the composer); the bar keeps the mission's place and engine.
+    final status = snapshot == null
+        ? null
+        : _intentPaused
+        // A paused Intent stays said where the eye goes first, not only on a button.
+        ? '${context.tr('Intent paused')} · ${widget.projectName}'
+        : '${widget.projectName} · ${modelChipLabel(context, ModelChoice(snapshot.mission.provider, model: snapshot.mission.model))}';
+    final usage = snapshot?.mission.context;
+    return AppNavBar(
+      floating: true,
+      title: Text(snapshot?.mission.title ?? context.tr('Mission')),
+      subtitle: status == null ? null : (_isDemo ? '${context.tr('Demo')} · $status' : status),
+      previousTitle: widget.projectName,
+      leading: widget.leading,
+      onTitleTap: snapshot == null ? null : _showInfo,
+      onSubtitleTap: snapshot == null || !_canChangeModel ? null : _changeModel,
+      actions: [
+        MissionHeaderPill(
+          born: _shown,
+          context: usage == null || _selected == null
+              ? null
+              : () => showContextSheet(context, usage: usage),
+          usage: usage,
+          working: snapshot?.running ?? false,
+          more: _canOrganize && _selected != null ? () => _organize(_selected!, snapshot?.mission.title ?? '') : null,
+        ),
       ],
     );
   }
 
-  Widget _notice(String text, {bool error = false, VoidCallback? action}) =>
-      Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        color: (error ? context.colors.danger : context.colors.info).withValues(
-          alpha: .1,
-        ),
-        child: Row(
-          children: [
-            Expanded(child: AppText(text, style: const TextStyle(fontSize: 12))),
-            if (action != null)
-              IconButton(
-                onPressed: action,
-                tooltip: context.tr('Retry'),
-                icon: const Icon(Icons.refresh),
-              ),
-          ],
-        ),
-      );
-  Widget _list() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_forwardMission != null &&
-                _missions.any((m) => m.id == _forwardMission))
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  tooltip: context.tr('Forward'),
-                  onPressed: () => _select(_forwardMission),
-                  icon: const Icon(Icons.arrow_forward),
-                ),
-              ),
-            AppText(
-              'MISSIONS',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: context.colors.primary,
-                letterSpacing: 1.8,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const AppText(
-              'What shall we work on?',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _repositories.isEmpty
-                  ? context.tr('Talk to your missions. Desktop handles the work.')
-                  : context.trf('{n} repositories · one shared backlog', {'n': _repositories.length}),
-              style: TextStyle(color: context.colors.textMuted),
-            ),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: _canControl ? _newMission : null,
-              icon: const Icon(Icons.add),
-              label: const AppText('New mission'),
-            ),
-          ],
-        ),
-      ),
-      Expanded(
-        child: RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
+  /// How far the floating header reaches down the screen: the conversation
+  /// starts under it and scrolls beneath it.
+  double get _topInset => widget.asPage ? MediaQuery.paddingOf(context).top + _navBar().preferredSize.height : 0;
+
+  /// A one-line status strip (demo, offline, an error): it never pushes the
+  /// chat down by more than a line; a tap shows the whole text.
+  Widget _notice(String text, {bool error = false, VoidCallback? action}) {
+    final c = context.colors;
+    final tone = error ? c.danger : c.info;
+    final full = context.tr(text);
+    return Material(
+      color: tone.withValues(alpha: .1),
+      child: InkWell(
+        onTap: () => ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(full))),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 6, action == null ? 16 : 4, 6),
+          child: Row(
             children: [
-              if (_missions.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: AppText(
-                    'Start a mission to discuss a spec, plan changes or follow an implementation.',
-                  ),
+              Icon(error ? (isApple(context) ? CupertinoIcons.exclamationmark_circle : Icons.error_outline) : (isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline), size: 15, color: tone),
+              const SizedBox(width: 8),
+              Expanded(child: Text(full, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textPrimary))),
+              if (action != null)
+                IconButton(
+                  onPressed: action,
+                  tooltip: context.tr('Retry'),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(isApple(context) ? CupertinoIcons.refresh : Icons.refresh, size: 18),
                 ),
-              ..._missions.map(
-                (mission) => ListTile(
-                  selected: mission.id == _selected,
-                  leading: Icon(
-                    mission.running
-                        ? Icons.motion_photos_on
-                        : Icons.chat_bubble_outline,
-                    color: mission.running
-                        ? context.colors.primary
-                        : context.colors.textMuted,
-                  ),
-                  title: Text(
-                    mission.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    '${mission.provider} · ${context.tr(mission.running ? 'Working' : 'Conversation')}',
-                  ),
-                  trailing: const Icon(Icons.chevron_right, size: 18),
-                  onTap: () => _select(mission.id),
-                ),
-              ),
             ],
           ),
         ),
       ),
-    ],
-  );
+    );
+  }
+
+  Widget _list() {
+    final apple = isApple(context);
+    final c = context.colors;
+    final list = RefreshIndicator.adaptive(
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        // Room under the last row for the floating New mission button.
+        padding: const EdgeInsets.only(bottom: 96),
+        children: [
+          if (_forwardMission != null && _missions.any((m) => m.id == _forwardMission))
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                tooltip: context.tr('Forward'),
+                onPressed: () => _open(_forwardMission!),
+                icon: Icon(apple ? CupertinoIcons.chevron_forward : Icons.arrow_forward),
+              ),
+            ),
+          if (_missions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(32, 24, 32, 0),
+              child: AppText(
+                'Start a mission to discuss a spec, plan changes or follow an implementation.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.textMuted),
+              ),
+            )
+          else
+            AppListSection(
+              // A column under the project's own bar needs no second title.
+              header: widget.listOnly ? null : context.tr('Missions'),
+              children: [
+                for (final mission in _missions)
+                  // Right-click (mouse, iPad trackpad) opens the same actions as a long-press.
+                  GestureDetector(
+                    onSecondaryTap: _canOrganize ? () => _organize(mission.id, mission.title) : null,
+                    child: AppListTile(
+                      selected: mission.id == (widget.listOnly ? widget.current : _selected),
+                      leading: Icon(
+                        apple ? (mission.running ? CupertinoIcons.chat_bubble_fill : CupertinoIcons.chat_bubble) : (mission.running ? Icons.chat_bubble : Icons.chat_bubble_outline),
+                        color: mission.running ? c.info : c.textMuted,
+                      ),
+                      title: Text(mission.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(
+                        '${providerLabel(mission.provider)} · ${context.tr(mission.running ? 'Working' : 'Conversation')}',
+                        style: TextStyle(color: mission.running ? c.info : c.textMuted),
+                      ),
+                      onTap: () => _open(mission.id),
+                      onLongPress: _canOrganize
+                          ? () {
+                              HapticFeedback.mediumImpact();
+                              _organize(mission.id, mission.title);
+                            }
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
+            child: Text(
+              _repositories.isEmpty
+                  ? context.tr('Talk to your missions. Desktop handles the work.')
+                  : _repositories.length == 1
+                  ? context.tr('One repository')
+                  : context.trf('{n} repositories · one shared backlog', {'n': _repositories.length}),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: c.textMuted),
+            ),
+          ),
+        ],
+      ),
+    );
+    // New mission sits where the thumb is, as a floating button (bottom right).
+    return Stack(
+      children: [
+        Positioned.fill(child: list),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: NewMissionButton(enabled: _canControl, onPressed: _newMission),
+        ),
+      ],
+    );
+  }
+
   Widget _detail() {
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureDock());
     if (_selected == null) {
       return const Center(
         child: AppText(
@@ -588,17 +1187,26 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     if (snapshot == null) {
       return const Center(child: CircularProgressIndicator());
     }
+    final running = _processes.where((p) => p.status == 'running').toList();
     return Column(
       children: [
+        if (!widget.asPage)
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 6, 12, 8),
           child: Row(
             children: [
-              IconButton(
-                onPressed: () => _select(null),
-                tooltip: context.tr('All missions'),
-                icon: const Icon(Icons.arrow_back),
-              ),
+              widget.detailOnly
+                  ? IconButton(
+                      key: const ValueKey('close-split'),
+                      onPressed: widget.onClose,
+                      tooltip: context.tr('Close this pane'),
+                      icon: const Icon(Icons.close),
+                    )
+                  : IconButton(
+                      onPressed: () => _select(null),
+                      tooltip: context.tr('All missions'),
+                      icon: const BackButtonIcon(),
+                    ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -610,7 +1218,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      '${snapshot.mission.provider} · ${snapshot.mission.model ?? 'Default model'} · ${context.tr(snapshot.running ? 'Working' : 'Ready for a message')}',
+                      '${providerLabel(snapshot.mission.provider)} · ${snapshot.mission.model ?? context.tr('Default model')} · ${context.tr(snapshot.running ? 'Working' : 'Ready for a message')}',
                       style: TextStyle(
                         fontSize: 11,
                         color: context.colors.textMuted,
@@ -619,82 +1227,68 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                   ],
                 ),
               ),
-              if (snapshot.running)
+              IconButton(
+                tooltip: context.tr('Mission details'),
+                onPressed: _showInfo,
+                icon: Icon(isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline),
+              ),
+              if (_canOrganize)
                 IconButton(
-                  onPressed: _canControl
-                      ? () => _act(
-                          (repository) =>
-                              repository.abort(widget.projectId, _selected!),
-                        )
-                      : null,
-                  tooltip: context.tr(
-                    'Stop mission and cancel queued messages',
-                  ),
-                  icon: Icon(
-                    Icons.stop_circle_outlined,
-                    color: context.colors.danger,
-                  ),
+                  key: const ValueKey('mission-actions'),
+                  onPressed: () => _organize(_selected!, snapshot.mission.title),
+                  tooltip: context.tr('Mission actions'),
+                  icon: Icon(moreIcon(context)),
                 ),
             ],
           ),
         ),
-        if (_repositories.isNotEmpty)
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: _repositories
-                  .map(
-                    (repository) => Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Chip(
-                        label: Text(
-                          repository.name,
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        avatar: Icon(
-                          repository.kind == 'git'
-                              ? Icons.account_tree_outlined
-                              : Icons.folder_outlined,
-                          size: 14,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
+        // Apps the mission started: a slim live bar (like a call in progress)
+        // instead of cards in the chat; it opens them in a sheet.
+        if (running.isNotEmpty && !_insetTaken) SizedBox(height: _topInset),
+        if (running.isNotEmpty) _ActivityBar(processes: running, onTap: _showProcesses),
         Expanded(
-          child: NotificationListener<ScrollNotification>(
+          child: Stack(children: [Positioned.fill(child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
               if (notification is ScrollUpdateNotification &&
                   notification.dragDetails != null) {
                 _followLatest = notification.metrics.extentAfter < 80;
               }
+              // Far from the latest message: offer the way back down.
+              final far = notification.metrics.extentAfter > 400;
+              if (far != _showJump) setState(() => _showJump = far);
               return false;
             },
-            child: ListView(
+            child: ConversationSelection(
+              controller: _askAside,
+              child: Opacity(
+              opacity: _landing ? 0 : 1,
+              child: ListView(
               key: const ValueKey('mission-conversation'),
               controller: _conversationScroll,
-              padding: const EdgeInsets.all(16),
+              // The last message clears the floating dock (next steps + composer).
+              padding: EdgeInsets.fromLTRB(16, 16 + (_insetTaken || running.isNotEmpty ? 0 : _topInset), 16, 16 + _dockHeight),
               children: [
                 if (snapshot.truncated)
                   AppText(
                     'Showing recent conversation excerpts. Open Desktop for the complete history.',
                     style: TextStyle(color: context.colors.textMuted),
                   ),
-                ...snapshot.messages.map(_message),
-                if (snapshot.running)
-                  _bubble(
-                    snapshot.streamingText.isEmpty
-                        ? (_tool == null
-                              ? context.tr('Working on the mission…')
-                              : context.trf('Using {tool}…', {'tool': _tool}))
-                        : snapshot.streamingText,
-                    live: true,
+                ..._messagesWithDays(snapshot.messages),
+                if (snapshot.running || _liveDelta.isNotEmpty)
+                  _Reveal(
+                    key: const ValueKey('reveal-live'),
+                    startAt: _liveShownAt ??= DateTime.now(),
+                    child: snapshot.streamingText.isEmpty && _liveDelta.isEmpty
+                        ? _bubble(_tool == null ? context.tr('Working on the mission…') : _activity(_tool!), live: true)
+                        // The agent's words come in as a steady flow, word by
+                        // word, whatever size the chunks arrive in.
+                        : SmoothText(
+                            text: snapshot.streamingText + _liveDelta,
+                            onGrow: _scrollToLatest,
+                            builder: (shown) => _bubble(shown, live: true),
+                          ),
                   ),
-                if (snapshot.messages.isEmpty && !snapshot.running)
+                if (snapshot.messages.isEmpty && !snapshot.running && _liveDelta.isEmpty)
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
                     child: AppText(
@@ -703,243 +1297,564 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       style: TextStyle(color: context.colors.textMuted),
                     ),
                   ),
+                // Messages waiting for the agent: the person's own bubbles,
+                // dimmed with a clock until delivered; a tap offers edit,
+                // steer now or remove.
                 ...snapshot.pending.map(
-                  (message) => Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          AppText(
-                            message.mode == 'steer'
-                                ? 'Pending steering'
-                                : 'Queued for the next turn',
-                            style: TextStyle(
-                              color: context.colors.warning,
-                              fontSize: 11,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(message.text),
-                          if (message.truncated)
-                            AppText(
-                              'Long message preview · edit the complete text on Desktop.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: context.colors.textMuted,
-                              ),
-                            ),
-                          Wrap(
-                            alignment: WrapAlignment.end,
-                            children: [
-                              TextButton(
-                                onPressed: _canControl && !message.truncated
-                                    ? () => _edit(message)
-                                    : null,
-                                child: const AppText('Edit'),
-                              ),
-                              TextButton(
-                                onPressed: _canControl
-                                    ? () => _act(
-                                        (repository) => repository.steer(
-                                          widget.projectId,
-                                          _selected!,
-                                          message.id,
-                                        ),
-                                      )
-                                    : null,
-                                child: const AppText('Steer now'),
-                              ),
-                              IconButton(
-                                onPressed: _canControl
-                                    ? () => _act(
-                                        (repository) => repository.remove(
-                                          widget.projectId,
-                                          _selected!,
-                                          message.id,
-                                        ),
-                                      )
-                                    : null,
-                                tooltip: context.tr('Remove queued message'),
-                                icon: const Icon(Icons.close),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
+                  (message) => _QueuedBubble(
+                    key: ValueKey('queued-${message.id}'),
+                    text: message.text,
+                    label: context.tr(message.mode == 'steer' ? 'Pending steering' : 'Queued for the next turn'),
+                    onTap: _canControl ? () => _queuedActions(message) : null,
+                    // A double tap steers it in now: the quickest way to the agent.
+                    onDoubleTap: _canControl && message.mode != 'steer' ? () => _steerNow(message) : null,
                   ),
                 ),
-                if (_processes.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.only(top: 16, bottom: 8),
-                    child: Text(
-                      context.tr('Apps & process history').toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: context.colors.textMuted,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
+                if (_inline case final failed?)
+                  _ErrorLine(key: const ValueKey('mission-inline-error'), message: failed.message, onRetry: failed.retry),
+                // The chat says it too, as a system line, where the work is happening.
+                for (final process in running)
+                  _SystemLine(
+                    key: ValueKey('process-line-${process.id}'),
+                    icon: isApple(context) ? CupertinoIcons.play_circle : Icons.play_circle_outline,
+                    text: '${process.command} · ${process.repositoryName ?? context.tr('Project')}',
+                    onTap: _showProcesses,
                   ),
-                ..._processes.map(
-                  (process) => Card(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ListTile(
-                          leading: Icon(
-                            Icons.terminal,
-                            color: process.status == 'running'
-                                ? context.colors.primary
-                                : context.colors.textMuted,
-                          ),
-                          title: Text(
-                            process.command,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            '${process.repositoryName ?? 'Project'} · ${process.status}${process.error == null ? '' : '\n${process.error}'}',
-                          ),
-                          onTap: () => showModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            builder: (_) => _ProcessLogs(
-                              repository: _repo!,
-                              pid: widget.projectId,
-                              cid: _selected!,
-                              process: process,
-                            ),
-                          ),
-                          trailing: process.canStop
-                              ? IconButton(
-                                  onPressed: _canControl
-                                      ? () => _act(
-                                          (repository) =>
-                                              repository.stopProcess(
-                                                widget.projectId,
-                                                _selected!,
-                                                process,
-                                              ),
-                                        )
-                                      : null,
-                                  tooltip: context.tr('Stop this process'),
-                                  icon: const Icon(Icons.stop_circle_outlined),
-                                )
-                              : const Icon(Icons.chevron_right),
-                        ),
-                        // Outside the tile so it is its own tap target and
-                        // accessibility node, not merged into "view logs".
-                        if (process.appUrl case final url?)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(68, 0, 16, 8),
-                            child: _AppLink(url: url),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
               ],
             ),
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: context.colors.surfaceAlt)),
+              ),
             ),
-            child: Column(
-              children: [
-                if (snapshot.running)
-                  Row(
-                    children: [
-                      AppText(
-                        'Follow-up',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.colors.textMuted,
-                        ),
+          )),
+          // Back to the latest message, as in any chat.
+          Positioned(
+            right: 14,
+            bottom: 12 + _dockHeight,
+            child: IgnorePointer(
+              ignoring: !_showJump,
+              child: AnimatedScale(
+                scale: _showJump ? 1 : .6,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutBack,
+                child: AnimatedOpacity(
+                  opacity: _showJump ? 1 : 0,
+                  duration: const Duration(milliseconds: 160),
+                  child: _RoundIconButton(
+                    key: const ValueKey('jump-to-latest'),
+                    tooltip: context.tr('Latest message'),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      _scrollToLatest(force: true);
+                      setState(() => _showJump = false);
+                    },
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: context.colors.surfaceAlt,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: context.colors.border, width: 0.5),
+                        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 3))],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: DropdownButton<String>(
-                          isExpanded: true,
-                          value: _mode,
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'queue',
-                              child: AppText('Queue next turn'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'steer',
-                              child: AppText('Steer current work'),
-                            ),
-                          ],
-                          onChanged: _canControl
-                              ? (value) => setState(() => _mode = value!)
-                              : null,
-                        ),
-                      ),
-                    ],
+                      child: Icon(isApple(context) ? CupertinoIcons.chevron_down : Icons.keyboard_arrow_down, size: 20, color: context.colors.textPrimary),
+                    ),
                   ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('mission-composer'),
-                        controller: _draft,
-                        enabled: _capabilities?.control == true,
-                        minLines: 1,
-                        maxLines: 5,
-                        maxLength: 40000,
-                        decoration: InputDecoration(
-                          hintText: context.tr('Message the mission…'),
-                          counterText: '',
-                          border: OutlineInputBorder(),
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filled(
-                      onPressed: _canControl && _draft.text.trim().isNotEmpty
-                          ? _send
-                          : null,
-                      tooltip: snapshot.running && _mode == 'queue'
-                          ? context.tr('Queue message')
-                          : context.tr('Send message'),
-                      icon: _acting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.arrow_upward),
-                    ),
-                  ],
                 ),
-              ],
+              ),
             ),
           ),
+          // The mission's next steps and the composer float over the end of
+          // the conversation, which fades out behind them (as in the chat apps).
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [bg.withValues(alpha: 0), bg.withValues(alpha: .94), bg],
+                  stops: const [0, .35, 1],
+                ),
+              ),
+              child: Column(
+                key: _dockKey,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 14),
+                  if (_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)
+                    PendingCardsPanel(
+                      // Card decisions sit on the cards in the chat; this keeps the mission's own next steps.
+                      showCards: false,
+                      missionId: _selected!,
+                      revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
+                      enabled: _canControl,
+                      onDecided: _refresh,
+                      onIntent: _onIntent,
+                    ),
+                  _composer(snapshot),
+                ],
+              ),
+            ),
+          ),
+          ]),
         ),
       ],
     );
   }
 
+  /// Height of the floating dock, so the conversation's end clears it.
+  /// One selection over the conversation: a passage can run across messages,
+  /// and Ask aside lights every message it touches.
+  late final _askAside = AskAsideController(
+    (quote, phase) async {
+      final cid = _selected;
+      if (cid == null) return;
+      await askAside(context, ref, missionId: cid, quote: quote, phase: phase);
+    },
+    // Only where the connection lets the phone ask (never in the demo).
+    available: () => _selected != null && (_capabilities?.canMcp('specrails_missions', 'ask') ?? false),
+  );
+
+  /// Something above the conversation (a notice) already sits under the
+  /// floating header, so the conversation needs no room for it.
+  bool _insetTaken = false;
+  final _dockKey = GlobalKey();
+  double _dockHeight = 72;
+
+  void _measureDock() {
+    final h = _dockKey.currentContext?.size?.height;
+    if (h != null && (h - _dockHeight).abs() > 0.5 && mounted) setState(() => _dockHeight = h);
+  }
+
+  /// The message bar, as in any messaging app: attach on the left, a rounded
+  /// field, and one round button that sends — or, while the agent works and
+  /// nothing is typed, stops it.
+  Widget _composer(MissionSnapshot snapshot) {
+    final c = context.colors;
+    final apple = isApple(context);
+    final hasText = _draft.text.trim().isNotEmpty || (_attachments[_selected]?.isNotEmpty ?? false);
+    final stopping = snapshot.running && !hasText;
+    final canAttach = _capabilities?.canMcp('specrails_missions', 'attach') ?? false;
+    // Part of the conversation, as in the chat apps: the chat's own
+    // background, no box or hairline around the bar.
+    return ColoredBox(
+      color: Colors.transparent,
+      child: ComposerBottomGap(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // While the agent works, a typed message either waits for the
+              // next turn or steers the current one.
+              if (snapshot.running && hasText)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: apple
+                        ? CupertinoSlidingSegmentedControl<String>(
+                            key: const ValueKey('follow-up-mode'),
+                            groupValue: _mode,
+                            onValueChanged: (v) => _canControl && v != null ? setState(() => _mode = v) : null,
+                            children: {
+                              'queue': Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: AppText('After this turn', style: const TextStyle(fontSize: 13))),
+                              'steer': Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: AppText('Add to current work', style: const TextStyle(fontSize: 13))),
+                            },
+                          )
+                        : SegmentedButton<String>(
+                            key: const ValueKey('follow-up-mode'),
+                            showSelectedIcon: false,
+                            segments: [
+                              ButtonSegment(value: 'queue', label: AppText('After this turn')),
+                              ButtonSegment(value: 'steer', label: AppText('Add to current work')),
+                            ],
+                            selected: {_mode},
+                            onSelectionChanged: _canControl ? (v) => setState(() => _mode = v.first) : null,
+                          ),
+                  ),
+                ),
+              PendingAttachmentsBar(
+                items: _attachments[_selected] ?? const [],
+                onRemove: (a) => setState(() => _attachments[_selected!]?.remove(a)),
+              ),
+              // One pill, as Claude's and ChatGPT's: attach inside on the left,
+              // the text in the middle, send (or stop) inside on the right.
+              Container(
+                key: const ValueKey('mission-composer-pill'),
+                // One 40-pt line inside a 4-pt ring: attach, the text and send
+                // share that line, so all three sit on the same centre.
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: c.border, width: 0.5),
+                ),
+                child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (canAttach)
+                    _RoundIconButton(
+                      key: const ValueKey('mission-attach'),
+                      tooltip: context.tr('Attach a photo or file'),
+                      onPressed: _canControl && !_attaching ? _attach : null,
+                      child: _attaching
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+                          : Icon(apple ? CupertinoIcons.plus : Icons.add, size: 24, color: c.textMuted),
+                    )
+                  else
+                    const SizedBox(width: 10),
+                  Expanded(
+                    // ⌘↵ / Ctrl+↵ sends from a hardware keyboard (iPad, Android tablets).
+                    child: CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
+                          if (_canControl) _send();
+                        },
+                        const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
+                          if (_canControl) _send();
+                        },
+                      },
+                      // One line: centred in the buttons' 40 pt; more lines grow
+                      // the pill and the buttons stay at its foot.
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: _composerLine),
+                        alignment: Alignment.centerLeft,
+                        child: TextField(
+                        key: const ValueKey('mission-composer'),
+                        controller: _draft,
+                        enabled: _capabilities?.control == true,
+                        minLines: 1,
+                        maxLines: 6,
+                        maxLength: 40000,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0),
+                        decoration: InputDecoration(
+                          hintText: context.tr(_intentPaused ? 'Intent paused: resume it to continue' : 'Message the mission…'),
+                          counterText: '',
+                          isDense: true,
+                          // The pill around it is the field's shape.
+                          filled: false,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    // Grows from 60 %: the incoming button takes a tap from its first frame.
+                    transitionBuilder: (child, a) => ScaleTransition(
+                      scale: Tween(begin: .6, end: 1.0).animate(a),
+                      child: FadeTransition(opacity: a, child: child),
+                    ),
+                    // The button on its way out never takes a tap: a quick
+                    // send right after typing must not stop the mission.
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.center,
+                      children: [for (final p in previous) IgnorePointer(child: p), ?current],
+                    ),
+                    child: stopping
+                        ? _SendButton(
+                            key: const ValueKey('mission-stop'),
+                            tooltip: context.tr('Stop mission and cancel queued messages'),
+                            color: c.danger,
+                            iconColor: c.onDanger,
+                            icon: apple ? CupertinoIcons.stop_fill : Icons.stop_rounded,
+                            onPressed: _canControl
+                                ? () {
+                                    HapticFeedback.mediumImpact();
+                                    _act((repository) => repository.abort(widget.projectId, _selected!));
+                                  }
+                                : null,
+                          )
+                        : _SendButton(
+                            key: const ValueKey('mission-send'),
+                            tooltip: snapshot.running && _mode == 'queue' ? context.tr('Queue message') : context.tr('Send message'),
+                            color: c.primary,
+                            iconColor: c.onPrimary,
+                            icon: apple ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded,
+                            busy: _acting,
+                            onPressed: _canControl && hasText
+                                ? () {
+                                    HapticFeedback.lightImpact();
+                                    _send();
+                                  }
+                                : null,
+                          ),
+                  ),
+                ],
+              ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A sheet in the system's style: a draggable Cupertino-like card on iOS, a
+  /// Material bottom sheet elsewhere.
+  Future<void> _sheet({required String title, required WidgetBuilder builder}) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: context.colors.background,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: .55,
+      minChildSize: .3,
+      maxChildSize: .92,
+      builder: (ctx, scroll) => ListView(
+        controller: scroll,
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+          ),
+          builder(ctx),
+        ],
+      ),
+    ),
+  );
+
+  /// The demo's own notice: in a chat it is the header's "Demo ·" instead.
+  bool get _isDemo => _capabilities?.reason == DemoMcpClient.demoNotice;
+
+  bool get _canChangeModel => _canControl && (_capabilities?.canMcp('specrails_missions', 'update') ?? false);
+
+  /// Switch the mission's provider, model or effort (Desktop's MCP update);
+  /// the next turn runs on it.
+  Future<void> _changeModel() async {
+    final snapshot = _snapshot, repo = _repo, cid = _selected;
+    if (snapshot == null || repo == null || cid == null) return;
+    final projects = ref.read(projectsProvider).asData?.value ?? const [];
+    final providers = projects.where((p) => p.id == widget.projectId).firstOrNull?.providers ?? const <String>[];
+    final current = ModelChoice(snapshot.mission.provider, model: snapshot.mission.model, effort: snapshot.mission.effort);
+    final picked = await showModelPicker(
+      context,
+      repository: repo,
+      providers: providers.isEmpty ? const ['claude', 'codex'] : providers,
+      current: current,
+    );
+    if (picked == null || picked == current || !mounted) return;
+    final client = ref.read(mcpClientProvider);
+    if (client == null) return;
+    final env = await client.call('specrails_missions', {
+      'action': 'update',
+      'ref': 'mission:$cid',
+      'provider': picked.provider,
+      // "default" puts the provider's default back.
+      'model': picked.model ?? 'default',
+      'effort': picked.effort ?? 'default',
+    });
+    if (!mounted) return;
+    if (env.ok) {
+      HapticFeedback.lightImpact();
+      await _refresh();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mcpFailureText(context, env))));
+    }
+  }
+
+  /// The mission's details (tap on its title): model, repositories, apps.
+  Future<void> _showInfo() async {
+    final snapshot = _snapshot;
+    if (snapshot == null) return;
+    final apple = isApple(context);
+    await _sheet(
+      title: snapshot.mission.title,
+      builder: (ctx) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppListSection(
+            children: [
+              AppListTile(
+                key: const ValueKey('info-model'),
+                navigates: _canChangeModel,
+                leading: Icon(apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined),
+                title: Text(providerLabel(snapshot.mission.provider)),
+                subtitle: Text(snapshot.mission.model ?? context.tr('Default model')),
+                onTap: _canChangeModel
+                    ? () {
+                        Navigator.pop(ctx);
+                        _changeModel();
+                      }
+                    : null,
+              ),
+              AppListTile(
+                navigates: false,
+                leading: Icon(apple ? CupertinoIcons.circle_fill : Icons.circle, size: 12, color: snapshot.running ? context.colors.info : context.colors.textMuted),
+                title: AppText(snapshot.running ? 'Working' : 'Ready for a message'),
+              ),
+            ],
+          ),
+          if (_repositories.isNotEmpty)
+            AppListSection(
+              header: context.tr('Repositories'),
+              children: [
+                for (final r in _repositories)
+                  AppListTile(
+                    navigates: false,
+                    leading: Icon(r.kind == 'git' ? (apple ? CupertinoIcons.arrow_branch : Icons.account_tree_outlined) : (apple ? CupertinoIcons.folder : Icons.folder_outlined)),
+                    title: Text(r.name),
+                  ),
+              ],
+            ),
+          if (_processes.isNotEmpty) _processSection(ctx),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showProcesses() => _sheet(title: context.tr('Apps & process history'), builder: _processSection);
+
+  Widget _processSection(BuildContext ctx) {
+    final apple = isApple(context);
+    return AppListSection(
+      header: context.tr('Apps & process history'),
+      children: [
+        for (final process in _processes)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppListTile(
+                leading: Icon(
+                  apple ? CupertinoIcons.chevron_left_slash_chevron_right : Icons.terminal,
+                  color: process.status == 'running' ? context.colors.info : context.colors.textMuted,
+                ),
+                title: Text(process.command, maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${process.repositoryName ?? context.tr('Project')} · ${process.status}${process.error == null ? '' : '\n${process.error}'}'),
+                onTap: () => showModalBottomSheet(
+                  context: ctx,
+                  isScrollControlled: true,
+                  builder: (_) => _ProcessLogs(repository: _repo!, pid: widget.projectId, cid: _selected!, process: process),
+                ),
+                trailing: process.canStop
+                    ? IconButton(
+                        onPressed: _canControl
+                            ? () {
+                                HapticFeedback.mediumImpact();
+                                _stopProcess(process);
+                                Navigator.maybePop(ctx);
+                              }
+                            : null,
+                        tooltip: context.tr('Stop this process'),
+                        icon: Icon(apple ? CupertinoIcons.stop_circle : Icons.stop_circle_outlined, color: context.colors.danger),
+                      )
+                    : null,
+              ),
+              if (process.appUrl case final url?)
+                Padding(padding: const EdgeInsets.fromLTRB(56, 0, 16, 10), child: _AppLink(url: url)),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// Moves a queued message into the agent's current work (Steer now).
+  Future<void> _steerNow(PendingMissionMessage message) async {
+    final cid = _selected;
+    if (cid == null) return;
+    HapticFeedback.mediumImpact();
+    await _act((r) => r.steer(widget.projectId, cid, message.id));
+  }
+
+  /// A queued message's choices, as the platform's action sheet.
+  Future<void> _queuedActions(PendingMissionMessage message) async {
+    HapticFeedback.selectionClick();
+    final edit = context.tr('Edit'), steer = context.tr('Steer now'), remove = context.tr('Remove queued message');
+    String? choice;
+    if (isApple(context)) {
+      choice = await showCupertinoModalPopup<String>(
+        context: context,
+        builder: (ctx) => CupertinoActionSheet(
+          message: Text(message.text, maxLines: 3, overflow: TextOverflow.ellipsis),
+          actions: [
+            if (!message.truncated) CupertinoActionSheetAction(onPressed: () => Navigator.pop(ctx, 'edit'), child: Text(edit)),
+            CupertinoActionSheetAction(onPressed: () => Navigator.pop(ctx, 'steer'), child: Text(steer)),
+            CupertinoActionSheetAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, 'remove'), child: Text(remove)),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+        ),
+      );
+    } else {
+      choice = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (!message.truncated) ListTile(leading: const Icon(Icons.edit_outlined), title: Text(edit), onTap: () => Navigator.pop(ctx, 'edit')),
+            ListTile(leading: const Icon(Icons.bolt_outlined), title: Text(steer), onTap: () => Navigator.pop(ctx, 'steer')),
+            ListTile(leading: Icon(Icons.delete_outline, color: context.colors.danger), title: Text(remove, style: TextStyle(color: context.colors.danger)), onTap: () => Navigator.pop(ctx, 'remove')),
+          ]),
+        ),
+      );
+    }
+    if (!mounted || choice == null || _selected == null) return;
+    final cid = _selected!;
+    switch (choice) {
+      case 'edit':
+        await _edit(message);
+      case 'steer':
+        await _steerNow(message);
+      case 'remove':
+        await _act((r) => r.remove(widget.projectId, cid, message.id));
+    }
+  }
+
+  /// Loads a message image of [cid], fixed at build time so a later mission
+  /// switch cannot point the request at another mission.
+  MissionImageLoader _imageLoader(MissionRepository repo, String cid) =>
+      (aid) => repo.attachmentImage(widget.projectId, cid, aid);
+
   Widget _message(MissionMessage message) {
     if (message.role == 'system') {
       final card = message.card;
       if (card == null) return const SizedBox.shrink();
+      if (card['kind'] == 'flow-boundary') {
+        final line = intentBoundaryLine(card);
+        if (line == null) return const SizedBox.shrink();
+        return _SystemLine(
+          key: ValueKey('intent-line-${message.id}'),
+          icon: line.icon(isApple(context)),
+          text: message.at == null ? context.tr(line.text) : '${context.tr(line.text)} · ${_clock(message.at!)}',
+        );
+      }
       return MissionRailCard(
         key: ValueKey('delivery:${widget.projectId}:$_selected:${message.id}'),
         part: MissionPart('delivery', data: card),
         projectId: widget.projectId,
         conversationId: _selected ?? '',
         enabled: _canControl,
+        onReview: _reviewOf(card),
+      );
+    }
+    // A turn Desktop wrote for the agent is not the person speaking: the
+    // Intent's opening turn is already the "Intent started" line; the others
+    // read as a quiet line that opens what the agent was told.
+    if (message.role == 'user' && message.automatic != null) {
+      if (message.automatic == 'opening') return const SizedBox.shrink();
+      return AutomaticTurnLine(
+        key: ValueKey('automatic-${message.id}'),
+        label: message.automatic == 'briefing' ? 'Run failure briefing' : 'Automatic turn · Back to Intent',
+        text: message.content,
       );
     }
     return Column(
@@ -955,10 +1870,49 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
               message.role == 'assistant' &&
               _snapshot?.messages.lastOrNull?.id == message.id,
         ),
+        if (message.attachments.isNotEmpty && _repo != null && _selected != null)
+          MissionImages(
+            cacheScope: '${widget.projectId}/$_selected',
+            attachments: message.attachments,
+            alignEnd: message.role == 'user',
+            load: _imageLoader(_repo!, _selected!),
+          ),
+        ..._detachedCards(message),
+        // Under each agent turn: copy it, and when it was said; a wider gap
+        // than between lines keeps one turn apart from the next.
+        if (message.role != 'user')
+          Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 18),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (message.content.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-${message.id}'), text: message.content),
+              // A new mission from this turn, as in the chat apps.
+              if (_canBranch)
+                Semantics(
+                  button: true,
+                  label: context.tr('Branch from here'),
+                  excludeSemantics: true,
+                  child: Pressable(
+                    key: ValueKey('branch-${message.id}'),
+                    onTap: () => _branch(message.id),
+                    child: SizedBox(width: 36, height: 32, child: Center(child: Icon(Icons.call_split, size: 17, color: context.colors.textMuted))),
+                  ),
+                ),
+              if (message.at != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+                ),
+            ]),
+          ),
         if (message.role == 'user')
           Padding(
             padding: const EdgeInsets.only(right: 8, bottom: 12),
-            child: Tooltip(
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (message.at != null) ...[
+                Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+                const SizedBox(width: 4),
+              ],
+              Tooltip(
               message:
                   message.status == 'interrupted' ||
                       message.status == 'cancelled'
@@ -980,9 +1934,54 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                     : context.colors.textMuted,
               ),
             ),
+            ]),
           ),
       ],
     );
+  }
+
+  /// The delivery a card speaks of, reviewed and decided on the phone (when
+  /// Desktop lets the phone read deliveries); back in the chat, it refreshes.
+  VoidCallback? _reviewOf(Map<String, dynamic> card) {
+    final id = card['prDeliveryId'];
+    if (id is! String || id.isEmpty || !(_capabilities?.canMcp('specrails_deliveries', 'get') ?? false)) return null;
+    return () async {
+      await pushScreen(context, (_) => DeliveryScreen(deliveryRef: id, projectId: widget.projectId));
+      if (mounted) await _refresh();
+    };
+  }
+
+  /// What the agent does now, in words ("Reading a file…"), not the tool's id.
+  String _activity(String tool) {
+    final a = toolActivity(tool);
+    return '${context.trf(a.key, a.values)}…';
+  }
+
+  /// "22:43" in the person's locale.
+  String _clock(DateTime at) => MaterialLocalizations.of(context).formatTimeOfDay(
+    TimeOfDay.fromDateTime(at),
+    alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat,
+  );
+
+  /// The conversation with a day line wherever the date changes ("Today",
+  /// "Yesterday", a date), as in any messaging app.
+  List<Widget> _messagesWithDays(List<MissionMessage> messages) {
+    final out = <Widget>[];
+    DateTime? last;
+    for (final m in messages) {
+      final at = m.at;
+      if (at != null && (last == null || !DateUtils.isSameDay(last, at))) {
+        out.add(_DayLine(key: ValueKey('day-${at.year}-${at.month}-${at.day}'), day: at));
+        last = at;
+      }
+      out.add(_Reveal(key: ValueKey('reveal-${m.id}'), startAt: _revealAt[m.id], fromRight: m.role == 'user', child: _message(m)));
+      // A branch: where the copied history ends and this mission begins.
+      final origin = _snapshot?.forkedFrom;
+      if (origin != null && origin.after == m.id) {
+        out.add(_ForkLine(key: const ValueKey('fork-origin'), title: origin.title ?? context.tr('Untitled mission'), onOpen: () => _open(origin.mission)));
+      }
+    }
+    return out;
   }
 
   Widget _bubble(
@@ -991,21 +1990,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     bool live = false,
     bool actionable = false,
     MissionMessage? message,
-  }) => Align(
-    alignment: user ? Alignment.centerRight : Alignment.centerLeft,
-    child: Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      constraints: const BoxConstraints(maxWidth: 760),
-      decoration: BoxDecoration(
-        color: user
-            ? context.colors.primary.withValues(alpha: .1)
-            : context.colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: live
-            ? Border.all(color: context.colors.primary.withValues(alpha: .35))
-            : null,
-      ),
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: KeyedSubtree(
+      key: ValueKey('bubble-${message?.id ?? (live ? 'live' : text.hashCode)}'),
       child: MissionContent(
         text: text,
         user: user,
@@ -1027,32 +2015,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
               )
             : MissionCard(
                 part: part,
-                onChoose: actionable && _canControl && !live
-                    ? (choice) {
-                        _draft.text = _draft.text.trim().isEmpty
-                            ? choice
-                            : '${_draft.text}\n$choice';
-                        _draft.selection = TextSelection.collapsed(
-                          offset: _draft.text.length,
-                        );
-                        setState(() {});
-                      }
-                    : null,
+                actions: live || message == null ? const [] : _cardActions(message.id, part.kind, 0),
+                onChoose: actionable && _canControl && !live ? _sendChoice : null,
+                onReview: part.kind == 'delivery' ? _reviewOf(part.data) : null,
               ),
-        onChoose: actionable && _canControl && !_acting
-            ? (choice) {
-                // Put the choice in the composer for review; never send or erase a draft implicitly.
-                if (_draft.text.trim().isNotEmpty) {
-                  _draft.text = '${_draft.text}\n$choice';
-                } else {
-                  _draft.text = choice;
-                }
-                _draft.selection = TextSelection.collapsed(
-                  offset: _draft.text.length,
-                );
-                setState(() {});
-              }
-            : null,
+        showOptions: actionable && !live,
+        // A quick reply, as in any chat: the choice is sent as the person's answer.
+        onChoose: actionable && _canControl && !_acting ? _sendChoice : null,
       ),
     ),
   );
@@ -1101,8 +2070,11 @@ class _NewMissionDialog extends StatefulWidget {
 class _NewMissionDialogState extends State<_NewMissionDialog> {
   late String provider = widget.providers.first;
   int tier = 3;
-  String? model, modelError;
+  String? model, modelError, effort;
   List<Map<String, dynamic>> models = [];
+
+  /// Reasoning efforts the provider offers (Desktop's model catalog).
+  List<String> efforts = [];
   bool loading = true;
   int request = 0;
   @override
@@ -1117,16 +2089,17 @@ class _NewMissionDialogState extends State<_NewMissionDialog> {
       loading = true;
       model = null;
       models = [];
+      efforts = [];
+      effort = null;
       modelError = null;
     });
     try {
       final catalog = await widget.repository.models(provider);
       if (!mounted || current != request) return;
-      setState(
-        () => models = missionRows(
-          catalog['models'],
-        ).where((row) => row['value'] is String).toList(),
-      );
+      setState(() {
+        models = missionRows(catalog['models']).where((row) => row['value'] is String).toList();
+        efforts = [for (final e in (catalog['efforts'] is List ? catalog['efforts'] as List : const [])) '$e'];
+      });
     } catch (_) {
       if (mounted && current == request) {
         setState(
@@ -1189,6 +2162,20 @@ class _NewMissionDialogState extends State<_NewMissionDialog> {
                 ? null
                 : (value) => setState(() => model = value == '' ? null : value),
           ),
+          if (efforts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('effort-$provider-$request'),
+              initialValue: effort ?? '',
+              isExpanded: true,
+              decoration: InputDecoration(labelText: context.tr('Effort')),
+              items: [
+                const DropdownMenuItem(value: '', child: AppText('Provider default')),
+                for (final e in efforts) DropdownMenuItem(value: e, child: AppText(effortLabel(e))),
+              ],
+              onChanged: (value) => setState(() => effort = value == '' ? null : value),
+            ),
+          ],
           const SizedBox(height: 12),
           DropdownButton<int>(
             isExpanded: true,
@@ -1231,6 +2218,7 @@ class _NewMissionDialogState extends State<_NewMissionDialog> {
           provider: provider,
           model: model,
           tier: tier,
+          effort: effort,
         )),
         child: const AppText('Create'),
       ),
@@ -1334,7 +2322,7 @@ class _ProcessLogsState extends State<_ProcessLogs> {
                             (row) => Text(
                               '${row['source'] ?? ''}  ${row['line'] ?? row['text'] ?? ''}',
                               style: TextStyle(
-                                fontFamily: 'monospace',
+                                fontFamily: monoFont, fontFamilyFallback: monoFallback,
                                 fontSize: 12,
                                 color: row['source'] == 'stderr'
                                     ? context.colors.warning
@@ -1410,3 +2398,652 @@ Future<void> openAppUrl(BuildContext context, String url) async {
     );
   }
 }
+
+/// Interface key for a reasoning effort.
+String effortLabel(String effort) => switch (effort) {
+  'minimal' => 'Minimal',
+  'low' => 'Low',
+  'medium' => 'Medium',
+  'high' => 'High',
+  'xhigh' => 'Very high',
+  'max' => 'Max',
+  'ultra' => 'Ultra',
+  _ => effort,
+};
+
+
+/// A new message's entrance: it rises in from its speaker's side and fades
+/// up (Reduce Motion: it simply appears).
+/// A message arriving: it grows from nothing at its place while it fades
+/// and rises in, so the conversation makes room for it instead of jumping.
+/// [startAt] null: already on screen (history). A later [startAt] waits its
+/// turn in the queue.
+class _Reveal extends StatefulWidget {
+  final DateTime? startAt;
+  final bool fromRight;
+  final Widget child;
+  const _Reveal({super.key, required this.startAt, this.fromRight = false, required this.child});
+  @override
+  State<_Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<_Reveal> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final Animation<double> _size = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+  late final Animation<double> _fade = CurvedAnimation(parent: _c, curve: const Interval(.2, 1, curve: Curves.easeOut));
+  Timer? _wait;
+
+  @override
+  void initState() {
+    super.initState();
+    final start = widget.startAt;
+    if (start == null) {
+      _c.value = 1;
+      return;
+    }
+    final delay = start.difference(DateTime.now());
+    if (delay <= Duration.zero) {
+      _c.forward();
+    } else {
+      _wait = Timer(delay, () {
+        if (mounted) _c.forward();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return widget.child;
+    return SizeTransition(
+      sizeFactor: _size,
+      alignment: Alignment.topCenter,
+      child: AnimatedBuilder(
+        animation: _fade,
+        child: widget.child,
+        builder: (context, child) => Opacity(
+          opacity: _fade.value,
+          child: Transform.translate(
+            offset: Offset((widget.fromRight ? 12 : 0) * (1 - _fade.value), 10 * (1 - _fade.value)),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shows a text that grows (the agent's live words) as a steady flow: it
+/// catches up word by word at a pace set by how far behind it is (about half
+/// a second of backlog), instead of jumping by whatever chunk arrived.
+class SmoothText extends StatefulWidget {
+  final String text;
+  final Widget Function(String shown) builder;
+
+  /// Called as more text shows (the conversation follows it down).
+  final VoidCallback? onGrow;
+  const SmoothText({super.key, required this.text, required this.builder, this.onGrow});
+  @override
+  State<SmoothText> createState() => _SmoothTextState();
+}
+
+class _SmoothTextState extends State<SmoothText> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  late int _shown = widget.text.length;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_tick);
+  }
+  double _carry = 0;
+  Duration _last = Duration.zero;
+
+  @override
+  void didUpdateWidget(covariant SmoothText old) {
+    super.didUpdateWidget(old);
+    final text = widget.text;
+    if (!text.startsWith(old.text.substring(0, min(_shown, old.text.length)))) {
+      // Replaced, not appended: start over from what still matches.
+      var i = 0;
+      final limit = min(_shown, text.length);
+      while (i < limit && text.codeUnitAt(i) == old.text.codeUnitAt(i)) {
+        i++;
+      }
+      _shown = i;
+    }
+    if (_shown < text.length && !_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    final dt = _last == Duration.zero ? 1 / 60 : (elapsed - _last).inMicroseconds / 1e6;
+    _last = elapsed;
+    final text = widget.text;
+    final behind = text.length - _shown;
+    if (behind <= 0 || MediaQuery.of(context).disableAnimations) {
+      _ticker.stop();
+      if (behind > 0) setState(() => _shown = text.length);
+      return;
+    }
+    // Clear the backlog in ~0.5 s, never slower than 45 characters a second.
+    _carry += max(45, behind / .5) * dt;
+    if (_carry < 1) return;
+    var next = min(text.length, _shown + _carry.floor());
+    _carry -= _carry.floor();
+    // End on a word boundary, so words land whole.
+    while (next < text.length && !RegExp(r'\s').hasMatch(text[next])) {
+      next++;
+    }
+    setState(() => _shown = next);
+    widget.onGrow?.call();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(widget.text.substring(0, min(_shown, widget.text.length)));
+}
+
+/// The slim live bar under the navigation bar while the mission's apps run.
+class _ActivityBar extends StatelessWidget {
+  final List<MissionProcess> processes;
+  final VoidCallback onTap;
+  const _ActivityBar({required this.processes, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final url = processes.map((p) => p.appUrl).whereType<String>().firstOrNull;
+    final label = processes.length == 1
+        ? context.tr('1 app running')
+        : context.trf('{n} apps running', {'n': processes.length});
+    return Material(
+      color: c.info.withValues(alpha: .12),
+      child: InkWell(
+        key: const ValueKey('mission-activity'),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+          child: Row(
+            children: [
+              const _Pulse(),
+              const SizedBox(width: 8),
+              Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.info)),
+              if (url != null) ...[
+                Text('  ·  ', style: TextStyle(fontSize: 13, color: c.info)),
+                Expanded(child: Text(url.replaceFirst(RegExp('^https?://'), ''), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.info))),
+              ] else
+                const Spacer(),
+              Icon(isApple(context) ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 15, color: c.info),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A breathing dot: something is live (still under Reduce Motion).
+class _Pulse extends StatefulWidget {
+  const _Pulse();
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _c.stop();
+      _c.value = 1;
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: Tween(begin: .35, end: 1.0).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
+    child: Container(width: 8, height: 8, decoration: BoxDecoration(color: context.colors.info, shape: BoxShape.circle)),
+  );
+}
+
+/// A centred system line in the chat ("npm run dev · Storefront"), like a
+/// messaging app's event row; tapping opens what it is about.
+/// A turn Desktop sent the agent on its own: a centred line like the Intent
+/// lines; tapping it shows what the agent was told.
+class AutomaticTurnLine extends StatefulWidget {
+  final String label, text;
+  const AutomaticTurnLine({super.key, required this.label, required this.text});
+  @override
+  State<AutomaticTurnLine> createState() => _AutomaticTurnLineState();
+}
+
+class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    return Column(
+      children: [
+        Semantics(
+          expanded: _open,
+          child: _SystemLine(
+            icon: apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined,
+            text: context.tr(widget.label),
+            onTap: widget.text.trim().isEmpty ? null : () => setState(() => _open = !_open),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_open
+              ? const SizedBox(width: double.infinity)
+              : Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(24, 2, 24, 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: c.surfaceAlt.withValues(alpha: .5),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: c.textMuted.withValues(alpha: .18)),
+                  ),
+                  child: MissionMarkdown(text: widget.text, muted: true),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SystemLine extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final VoidCallback? onTap;
+  const _SystemLine({super.key, required this.icon, required this.text, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Center(
+        child: Material(
+          color: c.surfaceAlt,
+          shape: const StadiumBorder(),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 14, color: c.info),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textMuted))),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A message the person sent that waits for the agent: their own bubble,
+/// dimmed, with a clock and what will happen to it.
+class _QueuedBubble extends StatelessWidget {
+  final String text, label;
+  final VoidCallback? onTap, onDoubleTap;
+  const _QueuedBubble({super.key, required this.text, required this.label, this.onTap, this.onDoubleTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final width = MediaQuery.sizeOf(context).width;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width < 700 ? width * .84 : 620),
+            child: Semantics(
+              onTapHint: onTap == null ? null : context.tr('Edit, steer or remove'),
+              customSemanticsActions: onDoubleTap == null ? null : {CustomSemanticsAction(label: context.tr('Steer now')): onDoubleTap!},
+              child: GestureDetector(
+              onTap: onTap,
+              onDoubleTap: onDoubleTap,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+                decoration: BoxDecoration(
+                  color: userBubbleColor(context).withValues(alpha: .6),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(20),
+                    topRight: Radius.circular(20),
+                    bottomLeft: Radius.circular(20),
+                    bottomRight: Radius.circular(6),
+                  ),
+                ),
+                child: Text(text, style: TextStyle(fontSize: isApple(context) ? 17 : 16, color: c.textMuted, letterSpacing: isApple(context) ? -0.4 : 0)),
+              ),
+            ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 3, right: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(isApple(context) ? CupertinoIcons.clock : Icons.schedule, size: 12, color: c.warning),
+                const SizedBox(width: 4),
+                Text(label, style: TextStyle(fontSize: 11, color: c.warning)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The composer's round send / stop button: presses down under the finger.
+/// The composer's line: one text line, the attach and send buttons.
+const double _composerLine = 40;
+
+class _SendButton extends StatelessWidget {
+  final Color color, iconColor;
+  final IconData icon;
+  final String tooltip;
+  final bool busy;
+  final VoidCallback? onPressed;
+  const _SendButton({super.key, required this.color, required this.iconColor, required this.icon, required this.tooltip, this.onPressed, this.busy = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: tooltip,
+        child: Pressable(
+          onTap: onPressed,
+          // The composer's 40-pt line, the 36-pt circle centred in it: the
+          // same 6-pt ring of pill around it on every side.
+          child: SizedBox(
+            width: _composerLine,
+            height: _composerLine,
+            child: Center(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(color: enabled ? color : context.colors.surfaceAlt, shape: BoxShape.circle),
+                child: Center(
+                  child: busy
+                      ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: iconColor))
+                      : Icon(icon, size: 19, color: enabled ? iconColor : context.colors.textMuted),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A 44-pt round icon button in the composer.
+class _RoundIconButton extends StatelessWidget {
+  final String tooltip;
+  final Widget child;
+  final VoidCallback? onPressed;
+  const _RoundIconButton({super.key, required this.tooltip, required this.child, this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Semantics(
+      button: true,
+      label: tooltip,
+      child: Pressable(
+        onTap: onPressed,
+        child: SizedBox(width: _composerLine, height: _composerLine, child: Center(child: child)),
+      ),
+    ),
+  );
+}
+
+
+/// A failure in the chat, where it happened: what went wrong in plain words,
+/// and "Try again" when that can help.
+class _ErrorLine extends StatelessWidget {
+  final String message;
+  final VoidCallback? onRetry;
+  const _ErrorLine({super.key, required this.message, this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Center(
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 520),
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          decoration: BoxDecoration(
+            color: c.danger.withValues(alpha: .1),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: c.danger.withValues(alpha: .3), width: 0.5),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(apple ? CupertinoIcons.exclamationmark_circle : Icons.error_outline, size: 18, color: c.danger),
+              const SizedBox(width: 10),
+              Flexible(child: Text(message, style: TextStyle(fontSize: 14, color: c.textPrimary, height: 1.3))),
+              if (onRetry != null) ...[
+                const SizedBox(width: 6),
+                TextButton(
+                  key: const ValueKey('mission-retry'),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    onRetry!();
+                  },
+                  child: AppText('Try again', style: TextStyle(fontWeight: FontWeight.w600, color: c.primary)),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// A centred day line in the conversation: "Today", "Yesterday" or the date.
+/// "Created from" and the original mission between the copied history and the branch's own
+/// turns, the original's title a link to it.
+class _ForkLine extends StatelessWidget {
+  final String title;
+  final VoidCallback onOpen;
+  const _ForkLine({super.key, required this.title, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final rule = Expanded(child: Divider(color: c.textMuted.withValues(alpha: .5), thickness: .8));
+    return Semantics(
+      link: true,
+      label: '${context.tr('Created from')} $title',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 22),
+        child: Row(children: [
+          rule,
+          Flexible(
+            flex: 3,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: InkWell(
+                key: const ValueKey('fork-origin-open'),
+                onTap: onOpen,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    AppText('Created from', textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: c.textMuted)),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, color: c.textMuted, decoration: TextDecoration.underline, decorationColor: c.textMuted),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+          rule,
+        ]),
+      ),
+    );
+  }
+}
+
+class _DayLine extends StatelessWidget {
+  final DateTime day;
+  const _DayLine({super.key, required this.day});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final now = DateTime.now();
+    final l = MaterialLocalizations.of(context);
+    final label = DateUtils.isSameDay(day, now)
+        ? context.tr('Today')
+        : DateUtils.isSameDay(day, now.subtract(const Duration(days: 1)))
+        ? context.tr('Yesterday')
+        : l.formatMediumDate(day);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(10)),
+          child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted)),
+        ),
+      ),
+    );
+  }
+}
+
+/// The floating "New mission" button of a project's missions list: a pill
+/// with the compose icon, in the primary colour, sinking under the finger.
+class NewMissionButton extends StatelessWidget {
+  final bool enabled;
+  final VoidCallback onPressed;
+  const NewMissionButton({super.key, required this.enabled, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    final icon = Icon(apple ? CupertinoIcons.plus : Icons.add, size: 20);
+    if (!apple) {
+      return FloatingActionButton.extended(
+        key: const ValueKey('new-mission'),
+        heroTag: null,
+        onPressed: enabled ? onPressed : null,
+        backgroundColor: enabled ? c.primary : c.surfaceAlt,
+        foregroundColor: enabled ? c.onPrimary : c.textMuted,
+        icon: icon,
+        label: AppText('New mission'),
+      );
+    }
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: Pressable(
+        key: const ValueKey('new-mission'),
+        onTap: enabled
+            ? () {
+                HapticFeedback.lightImpact();
+                onPressed();
+              }
+            : null,
+        child: Container(
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: enabled ? c.primary : c.surfaceAlt,
+            borderRadius: BorderRadius.circular(25),
+            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 16, offset: Offset(0, 6))],
+          ),
+          child: IconTheme.merge(
+            data: IconThemeData(color: enabled ? c.onPrimary : c.textMuted),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                icon,
+                const SizedBox(width: 6),
+                AppText('New mission', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: enabled ? c.onPrimary : c.textMuted)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How an Intent boundary row reads in the chat: a centred system line in
+/// plain words ("Intent paused · 13:34"). Null for Back to Intent, which its
+/// own briefing already tells.
+({String text, IconData Function(bool apple) icon})? intentBoundaryLine(Map<String, dynamic> card) {
+  final reason = '${card['reason'] ?? ''}';
+  return switch (('${card['event'] ?? ''}', reason)) {
+    ('entered', 'started') => (text: 'Intent started', icon: (a) => a ? CupertinoIcons.play_circle : Icons.play_circle_outline),
+    ('paused', _) => (text: 'Intent paused', icon: (a) => a ? CupertinoIcons.pause_circle : Icons.pause_circle_outline),
+    ('resumed', _) => (text: 'Intent resumed', icon: (a) => a ? CupertinoIcons.play_circle : Icons.play_circle_outline),
+    ('left', 'handed_off') => (text: 'Handed off to a rail', icon: (a) => a ? CupertinoIcons.arrow_right_circle : Icons.arrow_circle_right_outlined),
+    ('left', 'discarded') => (text: 'Intent discarded', icon: (a) => a ? CupertinoIcons.trash : Icons.delete_outline),
+    ('left', 'closed') => (text: 'Intent closed, branch kept', icon: (a) => a ? CupertinoIcons.checkmark_circle : Icons.check_circle_outline),
+    _ => null,
+  };
+}
+

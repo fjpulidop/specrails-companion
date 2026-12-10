@@ -1,13 +1,17 @@
+import '../deliveries/decision_flow.dart';
+import '../missions/mission_attachments.dart';
+import 'spec_notes.dart';
 import 'spec_status_control.dart';
+import 'specs_zone.dart' show SpecBodyView, trashSpec;
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/mission_providers.dart';
 import '../../widgets/common.dart';
+import '../../widgets/adaptive.dart';
 
 /// Full-screen spec/ticket detail with a back button. Reached by tapping a spec
 /// in a rail's detail (and reusable anywhere a spec needs a dedicated view).
@@ -18,39 +22,80 @@ class SpecDetailScreen extends ConsumerWidget {
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
     if (demoGuard(context, ref)) return;
-    final ok = await showDialog<bool>(
+    final navigator = Navigator.of(context);
+    if (await trashSpec(context, ref, projectId, ticket)) navigator.pop();
+  }
+
+  /// Edit the title and description through Desktop's MCP `specrails_specs(update)`.
+  Future<void> _edit(BuildContext context, WidgetRef ref) async {
+    if (demoGuard(context, ref)) return;
+    // The text as Desktop has it (the backlog list carries none).
+    final String current;
+    try {
+      current = ticket.description.isNotEmpty ? ticket.description : await ref.read(specBodyProvider((pid: projectId, id: ticket.id)).future);
+    } catch (_) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText('Could not load the spec text.')));
+      return;
+    }
+    if (!context.mounted) return;
+    final title = TextEditingController(text: ticket.title);
+    final description = TextEditingController(text: current);
+    final save = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: context.colors.surface,
-        title: const AppText('Delete spec?'),
-        content: Text('#${ticket.id} · ${ticket.title}\n\nThis permanently removes the spec.'),
+        title: const AppText('Edit spec'),
+        content: SizedBox(
+          width: 560,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(key: const ValueKey('spec-edit-title'), controller: title, decoration: InputDecoration(labelText: ctx.tr('Title'))),
+            const SizedBox(height: 12),
+            TextField(key: const ValueKey('spec-edit-description'), controller: description, minLines: 6, maxLines: 14, decoration: InputDecoration(labelText: ctx.tr('Description'), alignLabelWithHint: true)),
+          ]),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const AppText('Cancel')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: context.colors.danger), onPressed: () => Navigator.pop(ctx, true), child: const AppText('Delete')),
+          FilledButton(key: const ValueKey('spec-edit-save'), onPressed: () => Navigator.pop(ctx, true), child: const AppText('Save')),
         ],
       ),
     );
-    if (ok != true) return;
-    final deleted = await ref.read(repoProvider)?.deleteTicket(projectId, ticket.id) ?? false;
+    if (save != true || !context.mounted) return;
+    final patch = {
+      if (title.text.trim().isNotEmpty && title.text.trim() != ticket.title) 'title': title.text.trim(),
+      if (description.text != current) 'description': description.text,
+    };
+    if (patch.isEmpty) return;
+    final env = await ref.read(mcpClientProvider)?.call('specrails_specs', {'action': 'update', 'ref': '${ticket.id}', 'project': projectId, 'patch': patch});
     ref.invalidate(ticketsProvider(projectId));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(deleted ? 'Spec deleted' : 'Delete failed'), backgroundColor: deleted ? null : context.colors.danger));
-      if (deleted) Navigator.of(context).pop();
+    if (!context.mounted || env == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(env.ok ? context.tr('Spec updated') : mcpFailureText(context, env))));
+    if (env.ok) Navigator.of(context).pop();
+  }
+
+  Future<void> _attachPhoto(BuildContext context, WidgetRef ref) async {
+    if (demoGuard(context, ref)) return;
+    final attached = await pickAndAttachTo(context, ref, tool: 'specrails_specs', target: {'ref': '${ticket.id}', 'project': projectId});
+    if (attached != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.trf('{name} attached to the spec', {'name': attached.name}))));
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ticket;
+    final caps = ref.watch(mobileCapabilitiesProvider).value;
     final repositories = t.repositoryIds.isEmpty ? null : ref.watch(missionRepositoriesProvider(projectId)).asData?.value;
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppNavBar(floating: true, 
         title: Text('#${t.id}'),
         actions: [
+          if (caps?.canMcp('specrails_specs', 'attach') ?? false)
+            IconButton(key: const ValueKey('spec-attach'), icon: const Icon(Icons.add_photo_alternate_outlined), tooltip: context.tr('Attach a photo or file'), onPressed: () => _attachPhoto(context, ref)),
+          if (caps?.canMcp('specrails_specs', 'update') ?? false)
+            IconButton(key: const ValueKey('spec-edit'), icon: const Icon(Icons.edit_outlined), tooltip: context.tr('Edit spec'), onPressed: () => _edit(context, ref)),
           IconButton(icon: Icon(Icons.delete_outline, color: context.colors.danger), tooltip: context.tr('Delete spec'), onPressed: () => _delete(context, ref)),
         ],
       ),
-      body: ListView(
+      body: ReadableWidth(child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           Text(t.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
@@ -71,9 +116,10 @@ class SpecDetailScreen extends ConsumerWidget {
             Wrap(spacing: 6, runSpacing: 6, children: [for (final l in t.labels) Chip(label: Text(l), visualDensity: VisualDensity.compact)]),
           ],
           const Divider(height: 32),
-          MarkdownBody(data: t.description.isEmpty ? '_${context.tr('No description')}_' : t.description, softLineBreak: true),
+          SpecBodyView(projectId: projectId, ticket: t, softLineBreak: true),
+          SpecNotes(projectId: projectId, specId: t.id),
         ],
-      ),
+      )),
     );
   }
 }

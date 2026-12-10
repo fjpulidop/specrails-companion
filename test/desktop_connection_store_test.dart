@@ -112,7 +112,35 @@ void main() {
       final loaded = await store.load();
       expect(loaded!.toJson(), conn.toJson());
       await store.clear();
-      expect(storage.data, isEmpty);
+      expect(storage.data.containsKey(newKey), isFalse);
+      // Clearing the active Desktop keeps it remembered for switching back.
+      expect((await store.loadAll()).map((c) => c.hubInstanceId), [conn.hubInstanceId]);
+    });
+
+    DesktopConnection desk(String id) => DesktopConnection(token: 'tok-$id', hubName: 'Mac $id', hubInstanceId: id, deviceId: 'dev-$id');
+
+    test('a pairing from an older build (active key only) is listed', () async {
+      final storage = _FakeSecureStorage({newKey: jsonEncode(desk('a').toJson())});
+      expect((await DesktopConnectionStore(storage).loadAll()).map((c) => c.hubInstanceId), ['a']);
+    });
+
+    test('several Desktops: saving one makes it active and first; remove forgets only it', () async {
+      final store = DesktopConnectionStore(_FakeSecureStorage());
+      await store.save(desk('a'));
+      await store.save(desk('b'));
+      expect((await store.load())!.hubInstanceId, 'b');
+      expect((await store.loadAll()).map((c) => c.hubInstanceId), ['b', 'a']);
+      // Pairing the same Desktop again replaces its entry (a new token), never duplicates it.
+      await store.save(desk('a').copyWith(token: 'fresh'));
+      final all = await store.loadAll();
+      expect(all.map((c) => c.hubInstanceId), ['a', 'b']);
+      expect(all.first.token, 'fresh');
+      await store.remove('b');
+      expect((await store.loadAll()).map((c) => c.hubInstanceId), ['a']);
+      expect((await store.load())!.hubInstanceId, 'a');
+      await store.remove('a');
+      expect(await store.load(), isNull);
+      expect(await store.loadAll(), isEmpty);
     });
   });
 }

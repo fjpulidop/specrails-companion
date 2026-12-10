@@ -1,5 +1,7 @@
+import '../board/specs_columns_board.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/adaptive.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/breakpoints.dart';
@@ -12,6 +14,7 @@ import '../board/specs_zone.dart';
 import '../jobs/job_history_screen.dart';
 import '../jobs/rails_zone.dart';
 import 'right_panel_drawer.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// The iPad/tablet "project selected" canvas: a persistent SPECS zone and RAILS
 /// zone under one shared surface, with the desktop's right sidebar reborn as a
@@ -44,7 +47,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
       constraints.maxWidth >= Breakpoints.specsRailsSideBySide ? _wide(constraints.maxWidth) : _narrow()));
     if (widget.embedded) return canvas;
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppNavBar(floating: true, 
         title: Text(widget.projectName),
         actions: [
           const LinkPill(),
@@ -66,15 +69,35 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
   Widget _wide(double totalWidth) {
     final leftFlex = (_ratio * 1000).round();
     final rightFlex = ((1 - _ratio) * 1000).round();
+    final columnsFit = totalWidth >= specsColumnsWidth;
+    if (columnsFit && _columns) {
+      return Column(children: [_layoutToggle(), Expanded(child: SpecsColumnsBoard(projectId: _pid))]);
+    }
     // Both zones are visible → cross-zone drag is meaningful here.
-    return Row(children: [
+    final zones = Row(children: [
       Expanded(flex: leftFlex, child: _specsPane(drag: true)),
       _SplitHandle(
         onDelta: (dx) => setState(() => _ratio = (_ratio + dx / totalWidth).clamp(0.3, 0.7)),
       ),
       Expanded(flex: rightFlex, child: _railsPane(drag: true)),
     ]);
+    return columnsFit ? Column(children: [_layoutToggle(), Expanded(child: zones)]) : zones;
   }
+
+  /// Wide screens choose between specs + rails and the full status board.
+  bool _columns = false;
+  Widget _layoutToggle() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+    child: Align(
+      alignment: Alignment.centerRight,
+      child: AppSegmented<bool>(
+        key: const ValueKey('board-layout'),
+        segments: {false: context.tr('Specs and rails'), true: context.tr('Board')},
+        value: _columns,
+        onChanged: (v) => setState(() => _columns = v),
+      ),
+    ),
+  );
 
   // ── Portrait / Split View: segmented Specs|Rails over one zone ─────────────
   Widget _narrow() {
@@ -85,13 +108,11 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
         child: SizedBox(
           width: double.infinity,
-          child: SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: AppText('Specs'), icon: Icon(Icons.assignment_outlined)),
-              ButtonSegment(value: 1, label: AppText('Rails'), icon: Icon(Icons.play_circle_outline)),
-            ],
-            selected: {railsSelected ? 1 : 0},
-            onSelectionChanged: (s) => ref.read(projectTabProvider.notifier).set(s.first),
+          child: AppSegmented<int>(
+            key: const ValueKey('board-specs-rails'),
+            segments: {0: context.tr('Specs'), 1: context.tr('Rails')},
+            value: railsSelected ? 1 : 0,
+            onChanged: (v) => ref.read(projectTabProvider.notifier).set(v),
           ),
         ),
       ),
@@ -118,7 +139,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
         icon: Icon(Icons.add_circle_outline, color: context.colors.primary),
         onPressed: () {
           if (demoGuard(context, ref)) return;
-          Navigator.of(context).push(MaterialPageRoute(
+          Navigator.of(context).push(AppPageRoute(
             builder: (_) => AddSpecFlow(projectId: _pid, projectName: widget.projectName),
           ));
         },
@@ -145,7 +166,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
         tooltip: context.tr('Execution history'),
         icon: Icon(Icons.history, color: context.colors.textMuted),
         onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => JobHistoryScreen(projectId: _pid)),
+          AppPageRoute(builder: (_) => JobHistoryScreen(projectId: _pid)),
         ),
       ),
       child: RefreshIndicator(
@@ -179,12 +200,12 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
 
   /// Wrap a rail tile as a drop target. Accepts a spec unless the rail is running
   /// or already holds it; highlights primary (accept) or red (reject-on-running).
-  Widget _railDropWrap(BuildContext context, int railIndex, Map<String, dynamic> rail, Widget child) {
+  Widget _railDropWrap(BuildContext context, Map<String, dynamic> rail, Widget child) {
     final running = (rail['status'] ?? rail['state']) == 'running' || rail['jobId'] != null;
     final ids = railTicketIds(rail);
     return DragTarget<int>(
       onWillAcceptWithDetails: (d) => !running && !ids.contains(d.data),
-      onAcceptWithDetails: (d) => _dropOnRail(railIndex, d.data),
+      onAcceptWithDetails: (d) => _dropOnRail(railIndexOf(rail), d.data),
       builder: (ctx, candidate, rejected) {
         final ok = candidate.isNotEmpty;
         final bad = rejected.isNotEmpty;
@@ -206,11 +227,12 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
     if (demoGuard(context, ref)) return;
     HapticFeedback.selectionClick();
     final rails = ref.read(railsProvider(_pid)).asData?.value ?? const <Map<String, dynamic>>[];
-    if (railIndex >= rails.length) return;
+    final rail = railAt(rails, railIndex);
+    if (rail == null) return;
     final ok = await assignTicketToRail(ref, pid: _pid, target: railIndex, ticketId: ticketId, rails: rails);
     if (ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.trf('Moved #{id} to {rail}', {'id': ticketId, 'rail': railLabel(rails[railIndex], railIndex)}))),
+        SnackBar(content: Text(context.trf('Moved #{id} to {rail}', {'id': ticketId, 'rail': railLabel(rail)}))),
       );
     }
   }

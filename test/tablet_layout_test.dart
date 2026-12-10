@@ -42,9 +42,20 @@ void main() {
       tester.view.physicalSize = const Size(1366, 1024);
       await tester.pump();
       expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
-      await tester.tap(find.text('Board').first);
+      // Wide, the list keeps the chat beside it: back to it, open the mission there.
+      Navigator.of(tester.element(find.byKey(const ValueKey('mission-composer')))).pop();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.tap(find.text('Checkout across web and API'));
       await tester.pump();
-      await tester.tap(find.text('Missions').first);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+      // Standalone (pushed), the project keeps its sections in the tab bar,
+      // and the open mission survives a trip to the Board.
+      await tester.tap(find.byKey(const ValueKey('section-board')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('section-missions')));
       await tester.pump();
       expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -115,7 +126,7 @@ void main() {
 
   group('phone ProjectShell', () {
     testWidgets(
-      'keeps the bottom NavigationBar and gains the options endDrawer trigger',
+      'shows its sections in the bottom tab bar, New mission floating, and keeps the options drawer trigger',
       (tester) async {
         await _setSize(tester, const Size(390, 844)); // iPhone logical
         await tester.pumpWidget(
@@ -125,20 +136,33 @@ void main() {
         await tester
             .pump(); // postFrameCallback (tab init / WS wiring no-op in demo)
 
-        expect(find.byType(NavigationBar), findsOneWidget);
-        expect(find.byIcon(Icons.menu_open), findsOneWidget);
-        // Missions is primary; Board retains the earlier Specs/Rails workspace.
-        expect(find.text('What shall we work on?'), findsOneWidget);
-        await tester.tap(find.text('Board'));
+        expect(find.byKey(const ValueKey('project-sections')), findsOneWidget);
+        // The options sit in the integrated header's pill, as a mission's do.
+        expect(find.descendant(of: find.byKey(const ValueKey('project-header-pill')), matching: find.byKey(const ValueKey('mission-actions'))), findsOneWidget);
+        // The pill is born from the link's dot: let it grow before tapping.
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await tester.tap(find.descendant(of: find.byKey(const ValueKey('project-header-pill')), matching: find.byKey(const ValueKey('mission-actions'))));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('PROJECT CONTROLS'), findsOneWidget);
+        Navigator.of(tester.element(find.text('PROJECT CONTROLS'))).pop();
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byKey(const ValueKey('new-mission')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('section-board')));
         await tester.pump();
-        expect(find.byType(SegmentedButton<int>), findsOneWidget);
+        expect(find.byType(SegmentedButton<int>), findsOneWidget); // Specs | Rails
         expect(find.text('SPECS'), findsOneWidget);
         await tester.tap(find.text('Rails'));
         await tester.pump();
         expect(find.text('RAILS'), findsOneWidget);
-        await tester.tap(find.text('Missions'));
+        await tester.tap(find.byKey(const ValueKey('section-missions')));
         await tester.pump();
-        expect(find.text('What shall we work on?'), findsOneWidget);
+        expect(find.byKey(const ValueKey('new-mission')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

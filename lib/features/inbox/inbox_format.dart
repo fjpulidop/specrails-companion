@@ -76,6 +76,7 @@ String? inboxHeadline(BuildContext context, InboxItem item) {
 
 String inboxActionLabel(BuildContext context, InboxActionId id) => context.tr(switch (id) {
       InboxActionId.answer => 'Answer',
+      InboxActionId.approve => 'Approve',
       InboxActionId.resume => 'Resume',
       InboxActionId.retry => 'Retry',
       InboxActionId.createPr => 'Create draft PR',
@@ -83,6 +84,7 @@ String inboxActionLabel(BuildContext context, InboxActionId id) => context.tr(sw
 
 IconData inboxActionIcon(InboxActionId id) => switch (id) {
       InboxActionId.answer => Icons.reply,
+      InboxActionId.approve => Icons.check,
       InboxActionId.resume => Icons.play_arrow,
       InboxActionId.retry => Icons.refresh,
       InboxActionId.createPr => Icons.merge_type,

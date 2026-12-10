@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import '../../core/theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
+import '../../data/mcp_client.dart';
 import '../../data/providers.dart';
+import '../../widgets/swipe_back_route.dart';
+import '../../widgets/adaptive.dart';
 
+/// A `/v1` read the explorer still makes (capabilities, the repositories).
 Future<Map<String, dynamic>> codeRequest(WidgetRef ref, String path) async {
   final session = ref.read(desktopSessionProvider);
   if (!session.isOnline) throw const CodeFailure('Desktop is offline');
@@ -12,16 +17,45 @@ Future<Map<String, dynamic>> codeRequest(WidgetRef ref, String path) async {
     path,
     timeout: const Duration(seconds: 30),
   );
-  if (!response.ok) {
-    throw CodeFailure(switch (response.status) {
+  if (!response.ok) throw CodeFailure(codeFailureText(response.status));
+  return response.map;
+}
+
+/// A Code explorer read through Desktop's MCP (`specrails_integrations`
+/// code_tree / code_find / code_read). Never from the offline cache: the
+/// explorer reads the files as they are now.
+Future<McpEnvelope> codeCall(WidgetRef ref, Map<String, dynamic> args, {String tool = 'specrails_integrations'}) async {
+  final session = ref.read(desktopSessionProvider);
+  if (!session.isOnline) throw const CodeFailure('Desktop is offline');
+  final env = await McpClient(session.rpc, language: () => ref.read(languageProvider)).call(tool, args);
+  if (!env.ok) {
+    // Desktop's own route answered (a denied, changed or binary file): its status says which.
+    final status = env.httpStatus ??
+        switch (env.errorCode) {
+          'unauthorized' => 403,
+          'not_found' || 'action_not_allowed_for_companion' => 404,
+          'conflict' || 'stale' => 409,
+          _ => 0,
+        };
+    throw CodeFailure(codeFailureText(status));
+  }
+  return env;
+}
+
+String codeFailureText(int status) => switch (status) {
       403 => 'This file is not accessible',
       404 => 'Code explorer is unavailable on this Desktop',
       409 => 'The file changed. Reload to continue.',
       413 || 415 => 'This file cannot be displayed as text',
       _ => 'Could not load code',
-    });
-  }
-  return response.map;
+    };
+
+/// A tree or search row in the shape the explorer lists (repository-relative path, file or dir).
+Map<String, dynamic>? codeEntry(Object? raw) {
+  if (raw is! Map) return null;
+  final path = raw['path'];
+  if (path is! String || path.isEmpty || path.startsWith('/') || path.split('/').any((p) => p.isEmpty || p == '..' || p == '.')) return null;
+  return {'relativePath': path, 'kind': raw['kind'] == 'dir' ? 'dir' : 'file'};
 }
 
 class CodeFailure implements Exception {
@@ -44,8 +78,9 @@ class _CodeExplorerScreenState extends ConsumerState<CodeExplorerScreen> {
   bool _busy = true, _truncated = false;
   int _generation = 0;
   bool get _demo => ref.read(demoModeProvider);
-  String get _base =>
-      '/v1/projects/${Uri.encodeComponent(widget.projectId)}/repositories/${Uri.encodeComponent(_repository!)}/code';
+
+  /// Rows per load: two pages of Desktop's tree (it pages by 100).
+  static const _treePages = 2;
   @override
   void initState() {
     super.initState();
@@ -77,13 +112,11 @@ class _CodeExplorerScreenState extends ConsumerState<CodeExplorerScreen> {
           );
         }
         if (!mounted) return;
-        final data = await codeRequest(
-          ref,
-          '/v1/projects/${Uri.encodeComponent(widget.projectId)}/repositories',
-        );
-        _repositories = (data['repositories'] as List? ?? [])
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
+        final env = await codeCall(ref, {'action': 'repositories', 'project': widget.projectId}, tool: 'specrails_projects');
+        _repositories = [
+          for (final r in (env.data['items'] is List ? env.data['items'] as List : const []))
+            if (r is Map && r['id'] != null) {'id': '${r['id']}', 'name': '${r['name'] ?? r['id']}', 'isPrimary': r['primary'] == true},
+        ];
       }
       if (!mounted) return;
       if (_repositories.isEmpty) {
@@ -137,16 +170,35 @@ class _CodeExplorerScreenState extends ConsumerState<CodeExplorerScreen> {
                   )
                   .toList(),
         };
+      } else if (_query.isNotEmpty) {
+        final env = await codeCall(ref, {
+          'action': 'code_find',
+          'project': widget.projectId,
+          'repository': _repository,
+          'query': _query,
+          'limit': 50,
+        });
+        data = {
+          'entries': [for (final e in (env.data['items'] is List ? env.data['items'] as List : const [])) ?codeEntry(e)],
+          'truncated': env.data['truncated'] == true,
+        };
       } else {
-        final query = Uri(
-          queryParameters: _query.isNotEmpty
-              ? {'q': _query}
-              : {if (more && _cursor != null) 'cursor': _cursor!},
-        ).query;
-        data = await codeRequest(
-          ref,
-          '$_base/${_query.isEmpty ? 'tree' : 'find'}${query.isEmpty ? '' : '?$query'}',
-        );
+        final entries = <Map<String, dynamic>>[];
+        String? cursor = more ? _cursor : null;
+        for (var page = 0; page < _treePages; page++) {
+          final env = await codeCall(ref, {
+            'action': 'code_tree',
+            'project': widget.projectId,
+            'repository': _repository,
+            'options': {'filter': 'all'},
+            'limit': 100,
+            'cursor': ?cursor,
+          });
+          entries.addAll([for (final e in (env.data['items'] is List ? env.data['items'] as List : const [])) ?codeEntry(e)]);
+          cursor = env.cursor;
+          if (cursor == null) break;
+        }
+        data = {'entries': entries, 'nextCursor': cursor};
       }
       if (!mounted || generation != _generation) return;
       final entries = (data['entries'] as List? ?? [])
@@ -224,7 +276,7 @@ class _CodeExplorerScreenState extends ConsumerState<CodeExplorerScreen> {
         if (!didPop && _folder.isNotEmpty) _up();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: AppNavBar(floating: true, 
           title: const AppText('Code'),
           leading: BackButton(
             onPressed: () {
@@ -359,9 +411,12 @@ class _CodeExplorerScreenState extends ConsumerState<CodeExplorerScreen> {
                         } else {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  CodeFileScreen(base: _base, path: path),
+                            AppPageRoute(
+                              builder: (_) => CodeFileScreen(
+                                projectId: widget.projectId,
+                                repository: _repository!,
+                                path: path,
+                              ),
                             ),
                           );
                         }
@@ -392,8 +447,8 @@ class _CodeExplorerScreenState extends ConsumerState<CodeExplorerScreen> {
 }
 
 class CodeFileScreen extends ConsumerStatefulWidget {
-  final String base, path;
-  const CodeFileScreen({super.key, required this.base, required this.path});
+  final String projectId, repository, path;
+  const CodeFileScreen({super.key, required this.projectId, required this.repository, required this.path});
   @override
   ConsumerState<CodeFileScreen> createState() => _CodeFileScreenState();
 }
@@ -430,10 +485,17 @@ class _CodeFileScreenState extends ConsumerState<CodeFileScreen> {
               'startColumn': 1,
               'totalLines': 4,
             }
-          : await codeRequest(
-              ref,
-              '${widget.base}/file?${Uri(queryParameters: {'path': widget.path, 'startLine': '${_position.$1}', 'startColumn': '${_position.$2}', if (_page?['fileHash'] != null) 'expectedHash': _page!['fileHash'].toString()}).query}',
-            );
+          : (await codeCall(ref, {
+              'action': 'code_read',
+              'project': widget.projectId,
+              'repository': widget.repository,
+              'path': widget.path,
+              'options': {
+                'startLine': _position.$1,
+                'startColumn': _position.$2,
+                if (_page?['fileHash'] != null) 'expectedHash': _page!['fileHash'].toString(),
+              },
+            })).data;
       if (mounted) {
         setState(() {
           _page = data;
@@ -463,9 +525,9 @@ class _CodeFileScreenState extends ConsumerState<CodeFileScreen> {
   Widget build(BuildContext context) {
     final content = _page?['content'] as String? ?? '';
     final start = (_page?['startLine'] as num?)?.toInt() ?? 1;
-    const style = TextStyle(fontFamily: 'monospace', fontSize: 13, height: 1.6);
+    const style = TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFallback, fontSize: 13, height: 1.6);
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppNavBar(floating: true, 
         title: Text(widget.path.split('/').last),
         actions: [
           IconButton(

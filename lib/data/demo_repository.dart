@@ -1,5 +1,6 @@
 import 'desktop_repository.dart';
 import 'inbox_models.dart';
+import 'mcp_client.dart';
 import 'models.dart';
 
 const _demoNotice = 'Demo mode — pair with Specrails Desktop to run real actions';
@@ -15,6 +16,27 @@ class DemoRepository implements DesktopRepository {
   @override
   Future<List<Project>> listProjects() async => [
         Project(id: _pid, name: 'acme-storefront', providers: ['claude', 'codex']),
+      ];
+
+  @override
+  Future<List<String>> projectProviders(String pid) async => ['claude', 'codex'];
+
+  @override
+  Future<String> specBody(String pid, int id) async =>
+      (await tickets(pid)).where((t) => t.id == id).firstOrNull?.description ?? '';
+
+  @override
+  Future<Map<String, dynamic>> providerModels(String provider, {String? model}) async => {
+        'models': [
+          {'value': 'claude-sonnet', 'label': 'Sonnet'},
+        ],
+        'model': 'claude-sonnet',
+        'efforts': ['low', 'medium', 'high'],
+      };
+
+  @override
+  Future<List<Map<String, dynamic>>> profiles(String pid, String provider) async => [
+        {'name': 'default', 'provider': provider, 'isDefault': true},
       ];
 
   @override
@@ -149,30 +171,16 @@ class DemoRepository implements DesktopRepository {
         },
       ];
 
+  /// The published loop library (the built-in Implement included).
   @override
   Future<List<Map<String, dynamic>>> loops() async => [
-        {'id': 'loop-coverage', 'name': 'Coverage Climb', 'status': 'published'},
-        {'id': 'loop-ship', 'name': 'Ship & Green', 'status': 'published'},
+        {'id': 'factory:implement', 'name': 'Implement', 'status': 'published', 'builtin': true},
+        {'id': 'loop-coverage', 'name': 'Coverage Climb', 'status': 'published', 'builtin': false},
+        {'id': 'loop-ship', 'name': 'Ship & Green', 'status': 'published', 'builtin': false},
       ];
 
   @override
-  Future<List<Map<String, dynamic>>> factoryLoops() async => [
-        {'id': 'factory:implement', 'name': 'Implement', 'mode': 'implement'},
-        {'id': 'factory:freestyle', 'name': 'Freestyle', 'mode': 'freestyle'},
-      ];
-
-  @override
-  Future<Map<String, dynamic>?> loopRun(String pid, String id) async => {
-        'id': id,
-        'loop_id': 'loop-coverage',
-        'loop_name': 'Coverage Climb',
-        'rail_index': 2,
-        'provider': 'claude',
-        'model': 'claude-sonnet-4-6',
-        'status': 'running',
-        'iteration_count': 3,
-        'iteration_limit': 10,
-      };
+  Future<List<Map<String, dynamic>>> factoryLoops() async => [for (final l in await loops()) if (l['builtin'] == true) l];
 
   static final _jobs = [
     Job(
@@ -209,16 +217,18 @@ class DemoRepository implements DesktopRepository {
       durationMs: 31 * 60 * 1000,
       numTurns: 81,
     ),
+    // A loop run that stopped: no model or turns on the job (they live on the
+    // loop run and its close), a diagnosis, and a log grouped by step.
     Job(
       id: 'demo-job-f',
-      command: '/specrails:implement #9 --yes',
+      command: 'loop: Intent → Spec #9',
       status: 'failed',
       startedAt: DateTime.now().subtract(const Duration(days: 2)).toIso8601String(),
       finishedAt: DateTime.now().subtract(const Duration(days: 2)).toIso8601String(),
-      costUsd: 0.34,
-      model: 'claude-sonnet-4-6',
-      durationMs: 6 * 60 * 1000,
-      numTurns: 12,
+      costUsd: 0.404,
+      provider: 'codex',
+      durationMs: 124 * 1000,
+      failureDiagnosis: {'kind': 'verification_missing', 'phase': 'check', 'detail': 'No verification command is configured for this project.'},
     ),
   ];
 
@@ -229,9 +239,62 @@ class DemoRepository implements DesktopRepository {
   Future<Job?> job(String pid, String jid) async =>
       _jobs.where((j) => j.id == jid).firstOrNull;
 
+  static List<JobEvent> _loopEvents() {
+    var seq = 0;
+    JobEvent log(String text) => JobEvent(seq: ++seq, type: 'log', text: text);
+    JobEvent say(String text) => JobEvent(seq: ++seq, type: 'assistant', text: text);
+    JobEvent step(int i, String title) => JobEvent(seq: ++seq, type: 'loop_step', text: '', payload: {'index': i, 'kind': 'ai-step', 'title': title});
+    JobEvent end(int i, String status, int ms) => JobEvent(seq: ++seq, type: 'loop_step_end', text: '', payload: {'index': i, 'status': status, 'durationMs': ms});
+    return [
+      log('Role route: codex/gpt-6.2-sol — Configured base role selection'),
+      step(0, 'derive'),
+      log('[deriver] tool tasks.md'),
+      log('[deriver] tool status'),
+      log('[deriver] tool validate'),
+      say('The spec has 3 tasks and five requirements. I derived the change `simple-informational-page`.'),
+      log('[runtime] step_succeeded: derive'),
+      end(0, 'ok', 38000),
+      step(1, 'tag'),
+      log('Core loaded the pinned OpenSpec apply skill and current planning context for this turn.'),
+      say("I'm using the pinned `openspec-apply-change` skill. The spec-driven workflow has 3 of 3 implementation tasks complete. I'll check which tests can demonstrate the five requirements."),
+      log('[fixer] tool load_skill'),
+      log('[fixer] shell [path] -lc "git status --short --untracked-files=all && git log -5 --oneline --decorate && git ls-files"'),
+      log('[fixer] shell [path] -lc "git diff --name-status main...HEAD && git diff --name-status main && sed -n \'1,150p\' cart.test.ts"'),
+      log('[fixer] tool write_progress'),
+      log('[runtime] step_succeeded: tag'),
+      end(1, 'ok', 52000),
+      step(2, 'check'),
+      log('[runtime] step_blocked: check — no verification command is configured for this project and the plan proposed none, so the run cannot check any change. Add a check the run can execute (for example a "test" script in package.json, or a verification command in the project settings), then retry the run.'),
+      end(2, 'failed', 4000),
+      JobEvent(seq: ++seq, type: 'loop_completion', text: '', payload: {
+        'version': 1, 'execution': 'core', 'steps': 3, 'deciderEvaluations': 0, 'turns': null, 'costUsd': 0.404, 'costUncertain': false, 'engineVersion': 2,
+        'completion': {'ok': false, 'verified': false, 'reasons': ['No verification command is configured'], 'blocker': {'kind': 'setup', 'reason': 'verification', 'command': '', 'args': [], 'cwd': '', 'requiredAction': 'Add a test script or a verification command in the project settings, then retry the run.'}},
+        'core': null,
+      }),
+    ];
+  }
+
   @override
-  Future<({Job? job, List<JobEvent> events})> jobDetail(String pid, String jid) async {
+  Future<({Job? job, List<JobEvent> events, int earlier, RunMoves moves})> jobDetail(String pid, String jid, {int pages = 20}) async {
     final j = await job(pid, jid);
+    if (jid == 'demo-job-f') {
+      // What Desktop offers a failed run: continue (recommended), go on to review, start over.
+      McpOffer remedy(String id, String label, String choice, {String? effect}) =>
+          McpOffer(id: id, label: label, effect: effect, tier: 'ai-spawn', needsConfirm: true, tool: 'specrails_runs', args: {'action': 'remedy', 'ref': 'run:$jid', 'choice': choice});
+      return (
+        job: j,
+        events: _loopEvents(),
+        earlier: 0,
+        moves: RunMoves(
+          offers: [
+            remedy('remedy.continue', 'Continue', 'continue', effect: 'Resumes from the failed step with the same spec.'),
+            remedy('remedy.continue-to-review', 'Continue to review', 'continue_to_review'),
+            remedy('remedy.retry', 'Start over', 'start_over'),
+          ],
+          recommended: 'remedy.continue',
+        ),
+      );
+    }
     return (
       job: j,
       events: [
@@ -242,6 +305,8 @@ class DemoRepository implements DesktopRepository {
         JobEvent(seq: 5, type: 'log', text: '[exec] → exit 0 npm test -- cart-badge'),
         JobEvent(seq: 6, type: 'result', text: '✅ **Done.** Cart badge now refreshes on checkout.\n\n- `src/cart/badge.ts` — invalidate on `order.completed`\n- `src/cart/__tests__/badge.test.tsx` — regression test\n\nAll 214 tests pass.'),
       ],
+      earlier: 0,
+      moves: const RunMoves(),
     );
   }
 
@@ -249,11 +314,9 @@ class DemoRepository implements DesktopRepository {
   Future<QueueSnapshot> queue(String pid) async =>
       QueueSnapshot(jobs: _jobs, paused: false, activeJobId: 'demo-job-2');
 
-  @override
-  Future<List<Map<String, dynamic>>> activity(String pid) async => const [];
 
   @override
-  Future<SpendingSummary> spending(String pid, {String? provider}) async {
+  Future<SpendingSummary> spending(String pid, {String? provider, String period = '30d'}) async {
     final now = DateTime.now();
     final daily = List.generate(14, (i) {
       final d = now.subtract(Duration(days: 13 - i));
@@ -293,9 +356,6 @@ class DemoRepository implements DesktopRepository {
         providers: ['claude', 'codex'],
       );
 
-  @override
-  Future<SpecDraft?> specDraft(String pid, String cid) async => null;
-
   // ─── Mutations: all blocked in demo mode ─────────────────────────────────
 
   @override
@@ -305,9 +365,10 @@ class DemoRepository implements DesktopRepository {
   Future<bool> deleteTicket(String pid, int tid) async => false;
 
   @override
-  Future<({bool ok, String? error})> launchRail(String pid, int railIndex,
-          {required String mode, String? profileName, String? aiEngine, String? model, String? loopId, String? reasoningEffort}) async =>
-      (ok: false, error: _demoNotice);
+  Future<bool> restoreTicket(String pid, int tid) async => false;
+
+  @override
+  Future<int?> createRail(String pid, {String? name}) async => null;
 
   @override
   Future<bool> setRailEngine(String pid, int railIndex, String? engine) async => false;
@@ -331,22 +392,8 @@ class DemoRepository implements DesktopRepository {
   Future<bool> resumeQueue(String pid) async => false;
 
   @override
-  Future<({bool ok, String? error})> quickSpec(String pid, String prompt, {bool contractRefine = false}) async =>
-      (ok: false, error: _demoNotice);
-
-  @override
   Future<({bool ok, String? error})> rawSpec(String pid, String prompt, {String? title}) async =>
       (ok: false, error: _demoNotice);
-
-  @override
-  Future<({bool ok, String? error, String? requestId})> quickSpecScoped(
-    String pid,
-    String idea, {
-    required String model,
-    required ContextScope scope,
-    String? engine,
-  }) async =>
-      (ok: false, error: _demoNotice, requestId: null);
 
   @override
   Future<({String? id, String? error})> createConversation(String pid,
@@ -386,7 +433,7 @@ class DemoRepository implements DesktopRepository {
         at: now.subtract(const Duration(minutes: 7)),
         version: 'paused::',
         actions: const [InboxAction(InboxActionId.answer)],
-        runId: 'demo-1',
+        subject: 'run:acme-storefront/demo-1',
       ),
       InboxItem(
         id: '$_pid:review:demo-2',
@@ -397,24 +444,36 @@ class DemoRepository implements DesktopRepository {
         at: now.subtract(const Duration(hours: 2)),
         version: 'on_review::none',
         actions: const [InboxAction(InboxActionId.createPr)],
-        sourceId: 'demo-2',
-        expectedDecision: 'on_review',
+        subject: 'delivery:acme-storefront/demo-2',
+        decision: 'on_review',
       ),
     ], now);
   }
 
   @override
-  Future<String?> inboxQuestion(String pid, String runId) async => 'Should the toggle also follow the system theme by default?';
+  Future<String?> inboxQuestion(InboxItem item) async => 'Should the toggle also follow the system theme by default?';
 
   @override
-  Future<InboxOutcome> answerQuestion(String pid, String runId, String answer) async => const InboxFailed(_demoNotice);
+  Future<bool> dismissInboxItem(InboxItem item, {DateTime? until}) async => true;
 
   @override
-  Future<InboxOutcome> resumeRun(String pid, String runId, {bool ignoreCap = false, double? raiseTo}) async => const InboxFailed(_demoNotice);
+  Future<bool> restoreInboxItem(String itemId) async => true;
 
   @override
-  Future<InboxOutcome> retryRun(String pid, String sourceId, int railIndex) async => const InboxFailed(_demoNotice);
+  Future<InboxOutcome> answerQuestion(InboxItem item, String answer) async => const InboxFailed(_demoNotice);
 
   @override
-  Future<InboxOutcome> createDraftPr(String pid, String prDeliveryId) async => const InboxFailed(_demoNotice);
+  Future<InboxOutcome> resumeRun(InboxItem item, {bool ignoreCap = false, double? raiseTo}) async => const InboxFailed(_demoNotice);
+
+  @override
+  Future<InboxOutcome> approve(InboxItem item) async => const InboxFailed(_demoNotice);
+
+  @override
+  Future<InboxOutcome> retryRun(InboxItem item) async => const InboxFailed(_demoNotice);
+
+  @override
+  Future<InboxOutcome> createDraftPr(InboxItem item) async => const InboxFailed(_demoNotice);
+
+  @override
+  Future<InboxOutcome> confirmInboxAction(McpConfirmation confirmation) async => const InboxFailed(_demoNotice);
 }

@@ -1,19 +1,40 @@
 import 'package:flutter/material.dart';
+import '../../core/theme.dart';
 import '../../core/localization.dart';
 import 'mission_protocol.dart';
 import 'mission_content.dart';
 
+/// A decision a card offers right where it is shown in the chat.
+class CardAction {
+  final String label;
+  final VoidCallback? onTap;
+  final bool primary;
+  const CardAction(this.label, this.onTap, {this.primary = false});
+}
+
 class MissionCard extends StatelessWidget {
   final MissionPart part;
+
+  /// The card's own decisions (Desktop's pending card), shown as its buttons.
+  final List<CardAction> actions;
+
+  /// Heading for a card with no body of its own (an interface key).
+  final String? title;
   final bool showDesktopHint;
   final Widget? configuration;
   final ValueChanged<String>? onChoose;
+
+  /// Opens the delivery to review and decide it (delivery cards, when Desktop serves it).
+  final VoidCallback? onReview;
   const MissionCard({
     super.key,
     required this.part,
     this.showDesktopHint = true,
     this.configuration,
     this.onChoose,
+    this.onReview,
+    this.actions = const [],
+    this.title,
   });
 
   @override
@@ -21,8 +42,11 @@ class MissionCard extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     final d = part.data;
     final kind = part.kind;
-    final title = switch (kind) {
+    final title = this.title ?? switch (kind) {
       'problem-frame' => 'Framing',
+      'intent-draft' => 'Intent',
+      'flow-offer' => 'How to build it',
+      'workspace-plan' => 'Workspace plan',
       'spec-draft' => 'Spec draft',
       'rail-launch' => 'Implementation proposal',
       'delivery' => 'Implementation',
@@ -31,6 +55,9 @@ class MissionCard extends StatelessWidget {
     };
     final icon = switch (kind) {
       'problem-frame' => Icons.auto_awesome_outlined,
+      'intent-draft' => Icons.explore_outlined,
+      'flow-offer' => Icons.alt_route,
+      'workspace-plan' => Icons.folder_copy_outlined,
       'spec-draft' => Icons.description_outlined,
       'rail-launch' => Icons.rocket_launch_outlined,
       'delivery' => Icons.account_tree_outlined,
@@ -38,7 +65,17 @@ class MissionCard extends StatelessWidget {
       _ => Icons.info_outline,
     };
     final failed = '${d['decision']}'.contains('failed');
-    final tone = failed ? c.error : c.primary;
+    // A run still owned by the rail but held (paused, a question, a limit…):
+    // the card says so instead of "In progress".
+    final hold = d['decision'] == 'building' && d['hold'] is String ? d['hold'] as String : null;
+    final integrated = const {'accepted', 'merged', 'integrated', 'partially_integrated'}.contains(d['decision']);
+    final tone = failed
+        ? context.colors.danger
+        : hold != null
+        ? context.colors.warning
+        : integrated
+        ? context.colors.success
+        : context.colors.cardAccent(kind);
     Widget prose(String value) => MissionMarkdown(text: value);
     Widget label(String value) => Padding(
       padding: const EdgeInsets.only(top: 14, bottom: 8),
@@ -156,7 +193,7 @@ class MissionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: tone.withValues(alpha: .24)),
+        border: Border.all(color: tone.withValues(alpha: .32)),
         boxShadow: [
           BoxShadow(
             color: c.shadow.withValues(alpha: .04),
@@ -172,24 +209,24 @@ class MissionCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    tone.withValues(alpha: .12),
-                    tone.withValues(alpha: .025),
+                    tone.withValues(alpha: .2),
+                    tone.withValues(alpha: .04),
                   ],
                 ),
               ),
               child: Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(9),
+                    padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
                       color: c.surface,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Icon(icon, size: 20, color: tone),
+                    child: Icon(icon, size: 18, color: tone),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -284,6 +321,8 @@ class MissionCard extends StatelessWidget {
                               Icon(
                                 failed
                                     ? Icons.error_outline
+                                    : hold != null
+                                    ? Icons.pause_circle_outline
                                     : d['decision'] == 'building'
                                     ? Icons.pending_outlined
                                     : Icons.radio_button_checked,
@@ -293,7 +332,7 @@ class MissionCard extends StatelessWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: AppText(
-                                  deliveryLabel(d['decision']),
+                                  hold != null ? runHoldLabel(hold) : deliveryLabel(d['decision']),
                                   style: TextStyle(
                                     color: tone,
                                     fontWeight: FontWeight.w700,
@@ -377,10 +416,27 @@ class MissionCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      if (kind == 'delivery') ...[
+                      // Decided from the phone: the review opens from the card. A
+                      // delivery still building has nothing to review yet.
+                      if (kind == 'delivery' && onReview != null && d['decision'] != 'building' && hold == null) ...[
+                        const SizedBox(height: 14),
+                        d['decision'] == 'on_review' || d['decision'] == 'pending'
+                            ? FilledButton.icon(
+                                key: const ValueKey('delivery-card-review'),
+                                onPressed: onReview,
+                                icon: const Icon(Icons.rate_review_outlined, size: 18),
+                                label: const AppText('Review and decide'),
+                              )
+                            : OutlinedButton.icon(
+                                key: const ValueKey('delivery-card-review'),
+                                onPressed: onReview,
+                                icon: const Icon(Icons.difference_outlined, size: 18),
+                                label: const AppText('See the changes'),
+                              ),
+                      ] else if (kind == 'delivery' && onReview == null) ...[
                         const SizedBox(height: 14),
                         AppText(
-                          'Delivery state reported by Desktop. Review and integration remain on Desktop.',
+                          'Review and merge on Desktop.',
                           style: TextStyle(
                             fontSize: 12,
                             height: 1.4,
@@ -388,6 +444,127 @@ class MissionCard extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ],
+                    if (kind == 'intent-draft') ...[
+                      if (cardString(d['title']).isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Text(cardString(d['title']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, height: 1.25)),
+                      ],
+                      label('Problem'),
+                      prose(cardString(d['problem'])),
+                      label('Outcome sought'),
+                      prose(cardString(d['outcome'])),
+                      if (cardStrings(d['successSignals']).isNotEmpty) ...[
+                        label('How we will know'),
+                        bullets(cardStrings(d['successSignals'])),
+                      ],
+                      if (cardStrings(d['affects']).isNotEmpty) ...[
+                        label('Who and what it affects'),
+                        tags(cardStrings(d['affects'])),
+                      ],
+                      if (cardStrings(d['constraints']).isNotEmpty) ...[
+                        label('Constraints'),
+                        tags(cardStrings(d['constraints'])),
+                      ],
+                      if (intentQuestions(d['openQuestions']).isNotEmpty) ...[
+                        label('Open questions'),
+                        for (final q in intentQuestions(d['openQuestions']))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(q.question),
+                                if (q.answer != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 12, top: 2),
+                                    child: Text('→ ${q.answer}', style: TextStyle(color: c.onSurfaceVariant)),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                      if (d['readings'] is Map) ...[
+                        if (d['ready'] == true) ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.check_circle, size: 17, color: tone),
+                              const SizedBox(width: 8),
+                              Expanded(child: prose(cardString((d['readings'] as Map)['restated']))),
+                            ],
+                          ),
+                        ] else ...[
+                          for (final (key, heading) in const [('restated', 'What I understood'), ('alternative', 'It could also mean')])
+                            Container(
+                              margin: const EdgeInsets.only(top: 12),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: key == 'restated' ? tone.withValues(alpha: .06) : c.surface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: key == 'restated' ? tone.withValues(alpha: .25) : c.outlineVariant),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  AppText(heading, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: tone)),
+                                  const SizedBox(height: 6),
+                                  prose(cardString((d['readings'] as Map)[key])),
+                                ],
+                              ),
+                            ),
+                          label('Which is it?'),
+                          prose(cardString((d['readings'] as Map)['discriminator'])),
+                        ],
+                      ],
+                    ],
+                    if (kind == 'flow-offer') ...[
+                      const SizedBox(height: 14),
+                      prose(cardString(d['idea'])),
+                      if (cardString(d['reason']).isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(cardString(d['reason']), style: TextStyle(color: c.onSurfaceVariant)),
+                      ],
+                    ],
+                    if (kind == 'workspace-plan') ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        cardString((d['project'] as Map)['name']).isNotEmpty
+                            ? cardString((d['project'] as Map)['name'])
+                            : cardString((d['project'] as Map)['slug']),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final r in (d['repositories'] as List).whereType<Map>())
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            children: [
+                              Icon(Icons.folder_outlined, size: 17, color: c.onSurfaceVariant),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text(cardString(r['name']).isNotEmpty ? cardString(r['name']) : cardString(r['url']))),
+                            ],
+                          ),
+                        ),
+                    ],
+                    if (actions.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      for (final a in actions)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: a.primary
+                              ? FilledButton(
+                                  onPressed: a.onTap,
+                                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                                  child: AppText(a.label, textAlign: TextAlign.center),
+                                )
+                              : OutlinedButton(
+                                  onPressed: a.onTap,
+                                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                                  child: AppText(a.label, textAlign: TextAlign.center),
+                                ),
+                        ),
                     ],
                     if (kind == 'invalid') ...[
                       const SizedBox(height: 12),
@@ -410,6 +587,19 @@ class MissionCard extends StatelessWidget {
   }
 }
 
+/// Why a run that still owns its rail is not working right now (Desktop's
+/// run holds), in plain words.
+String runHoldLabel(String kind) => switch (kind) {
+  'paused' => 'Paused',
+  'question' => 'Waiting for your answer',
+  'approval' => 'Waiting for your approval',
+  'provider_limit' => 'Paused: usage limit reached',
+  'budget' => 'Paused at its budget',
+  'restart' || 'interrupted' => 'Interrupted: waiting to restart',
+  'queued' => 'Queued',
+  _ => 'Paused',
+};
+
 String deliveryLabel(dynamic status) => switch (status) {
   'building' => 'In progress',
   'on_review' => 'Ready for review',
@@ -427,3 +617,13 @@ String deliveryLabel(dynamic status) => switch (status) {
   'superseded' => 'Superseded',
   _ => 'Check delivery on Desktop',
 };
+
+/// An Intent's open questions (plain strings, or `{question, answer}` once answered).
+List<({String question, String? answer})> intentQuestions(dynamic value) => [
+  if (value is List)
+    for (final q in value)
+      if (q is String && q.trim().isNotEmpty)
+        (question: q.trim(), answer: null)
+      else if (q is Map && cardString(q['question']).trim().isNotEmpty)
+        (question: cardString(q['question']).trim(), answer: cardString(q['answer']).trim().isEmpty ? null : cardString(q['answer']).trim()),
+];

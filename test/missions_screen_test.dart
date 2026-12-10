@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/mission_repository.dart';
@@ -12,6 +13,9 @@ import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'connection_manager_test.dart' show FakeTransport;
 import 'package:specrails_companion/features/missions/missions_screen.dart';
+import 'package:specrails_companion/features/missions/mission_actions.dart' show missionsGone;
+import 'package:specrails_companion/widgets/adaptive.dart';
+import 'package:specrails_companion/features/missions/mission_protocol.dart';
 
 class _Repository extends MissionRepository {
   _Repository() : super(RpcChannel((_) {}));
@@ -25,6 +29,7 @@ class _Repository extends MissionRepository {
   final sends = <({String text, String id, String mode})>[];
   final delayed = <String, Completer<MissionSnapshot>>{};
   bool longTranscript = false;
+  final gone = <String>{};
   bool failSend = false, failEdit = false, failProcesses = false;
   List<MissionProcess> processList = const [];
   int processCalls = 0;
@@ -32,7 +37,7 @@ class _Repository extends MissionRepository {
   String? createdProvider, createdModel;
   int? createdTier;
   @override
-  Future<Map<String, dynamic>> models(String provider) async => {
+  Future<Map<String, dynamic>> models(String provider, {String? model}) async => {
     'models': [
       {'value': '$provider-custom', 'label': 'Current model'},
     ],
@@ -43,6 +48,7 @@ class _Repository extends MissionRepository {
     required String provider,
     String? model,
     int tier = 0,
+    String? effort,
   }) async {
     createdTier = tier;
     createdProvider = provider;
@@ -67,19 +73,34 @@ class _Repository extends MissionRepository {
   @override
   Future<MissionSnapshot> snapshot(String pid, String cid) async {
     snapshotCalls++;
+    // A branch of mission a: two copied turns, then its own.
+    if (cid == 'fork') {
+      return const MissionSnapshot(
+        mission: Mission(id: 'fork', title: 'Markets, part 2'),
+        forkedFrom: MissionOrigin(mission: 'a', title: 'Christmas markets', after: 'c2'),
+        messages: [
+          MissionMessage(id: 'c1', role: 'user', content: 'Which markets are open?'),
+          MissionMessage(id: 'c2', role: 'assistant', content: 'Plaza de la Reina until 21:00.'),
+          MissionMessage(id: 'n1', role: 'user', content: 'And with a toddler?'),
+        ],
+      );
+    }
     if (denied) {
       throw MissionRequestException(
         403,
         'Missions require all-projects access',
       );
     }
+    if (gone.contains(cid)) throw MissionRequestException(404, 'Unknown conversation');
     if (delayed[cid] case final pending?) return pending.future;
     return value(cid);
   }
 
+  String streamingText = '';
   MissionSnapshot value(String cid) => MissionSnapshot(
     mission: Mission(id: cid, title: 'Mission ${cid.toUpperCase()}'),
     running: true,
+    streamingText: streamingText,
     messages: [
       if (longTranscript)
         ...List.generate(
@@ -112,6 +133,7 @@ class _Repository extends MissionRepository {
     String text,
     String queueId, {
     String mode = 'queue',
+    List<String> attachmentIds = const [],
   }) async {
     sends.add((text: text, id: queueId, mode: mode));
     if (failSend) throw Exception('Response timed out');
@@ -127,9 +149,32 @@ class _Repository extends MissionRepository {
     steered = id;
   }
 
+  /// Desktop holds a stop for the person's yes (it cannot be undone).
+  String? stopAsked;
+  McpConfirmation? confirmed;
+  @override
+  Future<McpConfirmation?> stopProcess(String pid, String cid, MissionProcess process) async {
+    stopAsked = process.id;
+    return McpConfirmation(effect: 'Stops ${process.command} (pid ${process.pid}).', irreversible: true, token: 't1', tool: 'specrails_system', resendArgs: const {});
+  }
+
+  @override
+  Future<void> confirm(McpConfirmation confirmation) async => confirmed = confirmation;
+
   @override
   Future<void> remove(String pid, String cid, String id) async {
     removed = id;
+  }
+}
+
+/// Desktop branching a mission: a new one, b2.
+class _Branching extends McpClient {
+  _Branching() : super(RpcChannel((_) {}), language: () => 'en');
+  final calls = <Map<String, dynamic>>[];
+  @override
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
+    calls.add(args);
+    return McpEnvelope.fromJson({'ok': true, 'summary': 'Branched.', 'data': {'ref': 'mission:b2', 'from': 'mission:b', 'mode': 'fork'}});
   }
 }
 
@@ -155,6 +200,35 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('attach and send sit inside the message pill, as Claude\'s', (tester) async {
+    await size(tester, const Size(390, 844));
+    final repository = _Repository()
+      ..caps = const MobileCapabilities(version: 2, missions: true, control: true, repositories: true, processes: true, mcp: {
+        'specrails_missions': {'attach'},
+      });
+    await tester.pumpWidget(app(repository));
+    await settle(tester);
+    await tester.tap(find.text('Mission A'));
+    await settle(tester);
+    final pill = find.byKey(const ValueKey('mission-composer-pill'));
+    expect(find.descendant(of: pill, matching: find.byKey(const ValueKey('mission-attach'))), findsOneWidget);
+    expect(find.descendant(of: pill, matching: find.byKey(const ValueKey('mission-composer'))), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'Hi');
+    await tester.pump();
+    expect(find.descendant(of: pill, matching: find.byKey(const ValueKey('mission-send'))), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    // Attach and send share one centre line at the pill's foot, and the pill
+    // leaves the same room left of attach as right of send.
+    final box = tester.getRect(pill);
+    final attach = tester.getRect(find.byKey(const ValueKey('mission-attach')));
+    final send = tester.getRect(find.byKey(const ValueKey('mission-send')));
+    expect(send.size, attach.size);
+    expect(send.center.dy, moreOrLessEquals(attach.center.dy, epsilon: 0.5));
+    expect(box.bottom - attach.bottom, moreOrLessEquals(attach.left - box.left, epsilon: 0.5));
+    expect(box.right - send.right, moreOrLessEquals(attach.left - box.left, epsilon: 0.5));
+  });
+
   testWidgets(
     'sending follows the latest message without pulling readers down later',
     (tester) async {
@@ -173,10 +247,13 @@ void main() {
       await tester.tap(find.byTooltip('Queue message'));
       await tester.pumpAndSettle();
       expect(controller.position.extentAfter, lessThan(2));
-      await tester.drag(list, const Offset(0, 350));
+      expect(find.byKey(const ValueKey('jump-to-latest')), findsOneWidget);
+      await tester.drag(list, const Offset(0, 600));
       await tester.pumpAndSettle();
       final offset = controller.offset;
       expect(controller.position.extentAfter, greaterThan(80));
+      // Far from the latest message, the jump-down button is live.
+      expect(tester.widget<IgnorePointer>(find.ancestor(of: find.byKey(const ValueKey('jump-to-latest')), matching: find.byType(IgnorePointer)).first).ignoring, isFalse);
       await tester.enterText(find.byType(TextField).first, 'Draft');
       await settle(tester);
       expect(controller.offset, closeTo(offset, 1));
@@ -216,8 +293,17 @@ void main() {
       expect(find.text('2 repositories · one shared backlog'), findsOneWidget);
       await tester.tap(find.text('Mission A'));
       await settle(tester);
+      // Phones open the chat as its own screen; the repositories live in the
+      // mission's details (tap the title), not above the conversation.
+      expect(find.text('Storefront'), findsNothing);
+      await tester.tap(find.descendant(of: find.byType(AppNavBar), matching: find.text('Mission A')));
+      await settle(tester);
       expect(find.text('Storefront'), findsOneWidget);
       expect(find.text('Checkout API'), findsWidgets);
+      await tester.tapAt(const Offset(195, 60));
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Storefront'), findsNothing, reason: 'the details sheet closed');
       await tester.enterText(
         find.byKey(const ValueKey('mission-composer')),
         'Implement #17',
@@ -225,7 +311,9 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Queue message'));
       await settle(tester);
-      expect(find.textContaining('Response timed out'), findsOneWidget);
+      // The failure is told in plain words in the chat, with a way to try again.
+      expect(find.text('Desktop took too long to answer. Try again.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('mission-retry')), findsOneWidget);
       expect(
         tester
             .widget<TextField>(find.byKey(const ValueKey('mission-composer')))
@@ -234,7 +322,7 @@ void main() {
         'Implement #17',
       );
       repository.failSend = false;
-      await tester.tap(find.byTooltip('Queue message'));
+      await tester.tap(find.byKey(const ValueKey('mission-retry')));
       await settle(tester);
       expect(repository.sends, hasLength(2));
       expect(repository.sends[0].id, repository.sends[1].id);
@@ -274,6 +362,21 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('a double tap on a queued message steers it in now', (tester) async {
+    await size(tester, const Size(1280, 900));
+    final repository = _Repository();
+    await tester.pumpWidget(app(repository));
+    await settle(tester);
+    await tester.tap(find.text('Mission A'));
+    await settle(tester);
+    final bubble = find.descendant(of: find.byKey(const ValueKey('queued-q')), matching: find.byType(Text)).first;
+    await tester.tap(bubble);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(bubble);
+    await settle(tester);
+    expect(repository.steered, 'q');
+    expect(find.text('Steer now'), findsNothing); // no action sheet: it went straight in
+  });
   testWidgets(
     'queue edit conflict preserves the revision as a draft, then steer/remove use queue ID',
     (tester) async {
@@ -283,6 +386,12 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Mission A'));
       await settle(tester);
+      // A queued message is the person's own bubble; a tap offers its actions.
+      final queued = find.byKey(const ValueKey('queued-q'));
+      await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
+      // A single tap waits out the double-tap window (a double tap steers).
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
       await settle(tester);
       await tester.enterText(
@@ -305,10 +414,18 @@ void main() {
         find.textContaining('Already entered the provider'),
         findsOneWidget,
       );
+      await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
+      // A single tap waits out the double-tap window (a double tap steers).
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Steer now'));
       await settle(tester);
       expect(repository.steered, 'q');
-      await tester.tap(find.byTooltip('Remove queued message'));
+      await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
+      // A single tap waits out the double-tap window (a double tap steers).
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove queued message'));
       await settle(tester);
       expect(repository.removed, 'q');
       expect(tester.takeException(), isNull);
@@ -412,7 +529,9 @@ void main() {
       ];
       await tester.tap(find.text('Mission A'));
       await settle(tester);
-      expect(find.text('npm run dev -- --host'), findsOneWidget);
+      // The running app is a slim live bar and a system line, not a card in the chat.
+      expect(find.byKey(const ValueKey('mission-activity')), findsOneWidget);
+      expect(find.byKey(const ValueKey('process-line-vite')), findsOneWidget);
       expect(find.byTooltip('Open app'), findsNothing);
 
       // Another mission's process event does not refresh this one.
@@ -443,6 +562,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await settle(tester);
       expect(repository.processCalls, greaterThan(calls));
+      expect(find.textContaining('192.168.1.20:5173'), findsOneWidget, reason: 'the bar names the address');
+      await tester.tap(find.byKey(const ValueKey('mission-activity')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('npm run dev -- --host'), findsOneWidget);
       expect(find.byTooltip('Open app'), findsOneWidget);
       expect(find.text('192.168.1.20:5173'), findsOneWidget);
       // Its own tap target, not merged into the tile that opens the logs.
@@ -454,9 +578,224 @@ void main() {
         findsNothing,
       );
       expect(find.byTooltip('Stop this process'), findsOneWidget);
+      // Stopping asks first, in Desktop's own words, and only the yes stops it.
+      await tester.tap(find.byTooltip('Stop this process'));
+      await settle(tester);
+      expect(repository.stopAsked, 'vite');
+      expect(find.byKey(const ValueKey('mcp-confirm-sheet')), findsOneWidget);
+      expect(find.textContaining('Stops npm run dev -- --host'), findsOneWidget);
+      expect(repository.confirmed, isNull);
+      await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
+      await settle(tester);
+      expect(repository.confirmed?.token, 't1');
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'the reply streams in from agent_stream deltas without re-reading the snapshot, never doubled',
+    (tester) async {
+      await size(tester, const Size(1280, 900));
+      final repository = _Repository(),
+          manager = ConnectionManager(),
+          transport = FakeTransport();
+      manager.adopt(transport);
+      addTearDown(manager.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            missionRepositoryProvider.overrideWithValue(repository),
+            connectionManagerProvider.overrideWithValue(manager),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: const Scaffold(
+              body: MissionsScreen(projectId: 'p', projectName: 'Checkout'),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Mission A'));
+      await settle(tester);
+      final calls = repository.snapshotCalls;
+      Map<String, dynamic> delta(String text, {String cid = 'a'}) => {
+        'type': 'mission.updated',
+        'projectId': 'p',
+        'conversationId': cid,
+        'event': 'agent_stream',
+        'delta': text,
+      };
+      transport.emit(delta('Checking the '));
+      transport.emit(delta('cart totals'));
+      transport.emit(delta('IGNORED', cid: 'b'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('Checking the cart totals'), findsOneWidget);
+      expect(find.textContaining('IGNORED'), findsNothing);
+      expect(repository.snapshotCalls, calls, reason: 'deltas never trigger a full re-read');
+
+      // A snapshot that already holds the streamed text replaces it, once.
+      repository.streamingText = 'Checking the cart totals';
+      transport.emit({'type': 'mission.updated', 'projectId': 'p', 'conversationId': 'a', 'event': 'agent_tool', 'tool': 'Read'});
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(repository.snapshotCalls, greaterThan(calls));
+      expect(find.textContaining('cart totals cart totals'), findsNothing);
+      expect(find.textContaining('Checking the cart totals'), findsOneWidget);
+      // The slow resync timer is still armed; let it fire before teardown.
+      await tester.pump(const Duration(seconds: 9));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  test('live text after a snapshot keeps only what the snapshot lacks', () {
+    expect(liveTextAfterSnapshot('Hello wor', 'world'), 'ld');
+    expect(liveTextAfterSnapshot('Hello world', 'world'), '');
+    expect(liveTextAfterSnapshot('Hello', ' there'), ' there');
+    expect(liveTextAfterSnapshot('', 'abc'), 'abc');
+    expect(liveTextAfterSnapshot('abc', ''), '');
+  });
+  testWidgets('a split pane shows only its mission and closes itself', (tester) async {
+    await size(tester, const Size(700, 900));
+    final repository = _Repository();
+    var closed = false;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, onClose: () => closed = true),
+        ),
+      ),
+    ));
+    await settle(tester);
+    expect(find.text('Answer for b'), findsOneWidget);
+    expect(find.text('Mission A'), findsNothing, reason: 'no mission list in a split pane');
+    await tester.tap(find.byKey(const ValueKey('close-split')));
+    expect(closed, isTrue);
+  });
+  testWidgets('a mission opened again shows at once: no placeholder title, no reborn pill', (tester) async {
+    await size(tester, const Size(700, 900));
+    final repository = _Repository();
+    Widget open() => ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, asPage: true)),
+      ),
+    );
+    await tester.pumpWidget(open());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Answer for b'), findsOneWidget);
+    // Leave, then come back while Desktop is slow to answer.
+    await tester.pumpWidget(const SizedBox());
+    final slow = Completer<MissionSnapshot>();
+    repository.delayed['b'] = slow;
+    await tester.pumpWidget(open());
+    expect(find.text('Answer for b'), findsOneWidget, reason: 'the last snapshot shows on the first frame');
+    expect(find.text('Mission'), findsNothing, reason: 'no placeholder title before the real one');
+    // Another Desktop (repository) starts clean.
+    final other = _Repository()..delayed['b'] = Completer<MissionSnapshot>();
+    await tester.pumpWidget(ProviderScope(
+      key: const ValueKey('other'),
+      overrides: [missionRepositoryProvider.overrideWithValue(other)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, asPage: true)),
+      ),
+    ));
+    expect(find.text('Answer for b'), findsNothing);
+  });
+  testWidgets('a mission opened again lands where it was left, on the first frame', (tester) async {
+    await size(tester, const Size(400, 800));
+    final repository = _Repository()..longTranscript = true;
+    Widget open() => ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, asPage: true)),
+      ),
+    );
+    double offset() => tester.state<ScrollableState>(find.descendant(of: find.byKey(const ValueKey('mission-conversation')), matching: find.byType(Scrollable))).position.pixels;
+    await tester.pumpWidget(open());
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    // Read back a little: the place is the person's, not the end.
+    await tester.drag(find.byKey(const ValueKey('mission-conversation')), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    final left = offset();
+    expect(left, greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+    repository.delayed['b'] = Completer<MissionSnapshot>();
+    await tester.pumpWidget(open());
+    expect(offset(), closeTo(left, 1), reason: 'the first frame is the frame that was left');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(offset(), closeTo(left, 1), reason: 'no jump to the end, no slide');
+  });
+  testWidgets('a mission gone on Desktop leaves instead of standing as an unknown conversation', (tester) async {
+    await size(tester, const Size(700, 900));
+    final repository = _Repository()..gone.add('b');
+    final left = <String>[];
+    final sub = missionsGone.stream.listen(left.add);
+    addTearDown(sub.cancel);
+    var closed = false;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, onClose: () => closed = true)),
+      ),
+    ));
+    await settle(tester);
+    expect(left, ['b'], reason: 'the navigation lets it go');
+    expect(closed, isTrue);
+    expect(find.text('Unknown conversation'), findsNothing);
+  });
+  testWidgets('an agent turn branches into a new mission, which opens', (tester) async {
+    await size(tester, const Size(700, 900));
+    final repository = _Repository()
+      ..caps = const MobileCapabilities(version: 2, missions: true, control: true, mcp: {'specrails_missions': {'branch'}});
+    final client = _Branching();
+    final opened = <String>[];
+    await tester.pumpWidget(ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository), mcpClientProvider.overrideWithValue(client)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, onOpenMission: opened.add)),
+      ),
+    ));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('branch-m-b')));
+    await settle(tester);
+    expect(client.calls.single, allOf(containsPair('action', 'branch'), containsPair('ref', 'mission:b')));
+    expect(client.calls.single['options'], {'mode': 'fork', 'throughMessageId': 'm-b'});
+    expect(opened, ['b2'], reason: 'the branch opens as its own mission');
+  });
+
+  testWidgets('a branch says where it came from after the copied history; the title opens the original', (tester) async {
+    await size(tester, const Size(700, 900));
+    final repository = _Repository();
+    final opened = <String>[];
+    await tester.pumpWidget(ProviderScope(
+      overrides: [missionRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'fork', detailOnly: true, onOpenMission: opened.add)),
+      ),
+    ));
+    await settle(tester);
+    expect(find.text('Created from'), findsOneWidget);
+    expect(find.text('Christmas markets'), findsOneWidget);
+    // Between the last copied turn and the branch's own first one.
+    final line = tester.getTopLeft(find.byKey(const ValueKey('fork-origin'))).dy;
+    expect(line, greaterThan(tester.getTopLeft(find.text('Plaza de la Reina until 21:00.')).dy));
+    expect(line, lessThan(tester.getTopLeft(find.text('And with a toddler?')).dy));
+    await tester.tap(find.byKey(const ValueKey('fork-origin-open')));
+    await settle(tester);
+    expect(opened, ['a']);
+  });
+
   testWidgets('demo renders real phone mission view without enabling control', (
     tester,
   ) async {
@@ -465,16 +804,17 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Checkout across web and API'));
     await settle(tester);
-    expect(find.textContaining('Demo · observation only'), findsOneWidget);
+    expect(find.textContaining('Demo · observation only'), findsWidgets);
     final composer = tester.widget<TextField>(
       find.byKey(const ValueKey('mission-composer')),
     );
     expect(composer.enabled, isFalse);
     expect(find.text('read'), findsNothing);
     final list = find.byKey(const ValueKey('mission-conversation'));
-    await tester.pumpAndSettle();
+    // The running app's live dot keeps breathing: pump time, never settle.
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.drag(list, const Offset(0, 2000));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.byTooltip('Message read'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Checkout API').last,
@@ -488,5 +828,13 @@ void main() {
     expect(find.text('Ready for review'), findsOneWidget);
     expect(find.textContaining('on_review'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+  test('Desktop timestamps read as local time', () {
+    final utc = parseDesktopTime('2026-12-06 22:43:22');
+    expect(utc, isNotNull);
+    expect(utc!.toUtc(), DateTime.utc(2026, 12, 6, 22, 43, 22));
+    expect(parseDesktopTime('2026-12-06T22:43:22.000Z')!.toUtc(), DateTime.utc(2026, 12, 6, 22, 43, 22));
+    expect(parseDesktopTime(null), isNull);
+    expect(parseDesktopTime('not a date'), isNull);
   });
 }

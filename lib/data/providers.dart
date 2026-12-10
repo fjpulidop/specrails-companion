@@ -4,6 +4,7 @@ import '../core/platform.dart';
 import 'connection_manager.dart';
 import 'demo_repository.dart';
 import 'desktop_repository.dart';
+import 'mission_providers.dart' show mcpClientProvider;
 import 'models.dart';
 import 'rpc_channel.dart';
 import 'signaling_reconnect.dart';
@@ -52,12 +53,34 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
     state = conn;
   }
 
+  /// Forgets the active Desktop. Another paired Desktop, if any, becomes active.
   Future<void> unpair() async {
     ref.read(reconnectControllerProvider)?.suspend();
     ref.read(desktopSessionProvider).reset();
     await ref.read(desktopSessionProvider).rpc.clearCache();
+    final current = state;
+    if (current != null) await _store.remove(current.hubInstanceId);
     await _store.clear();
     state = null;
+    final others = await _store.loadAll();
+    ref.invalidate(pairedDesktopsProvider);
+    if (others.isNotEmpty) await switchTo(others.first);
+  }
+
+  /// Makes another paired Desktop the active one: the live link restarts and
+  /// reconnects to it (no new QR: its stored device token re-authorizes).
+  Future<void> switchTo(DesktopConnection conn) async {
+    if (state?.hubInstanceId == conn.hubInstanceId) return;
+    await setConnection(conn);
+    ref.invalidate(pairedDesktopsProvider);
+    await tryReconnect();
+  }
+
+  /// Forgets a Desktop that is not the active one.
+  Future<void> forget(DesktopConnection conn) async {
+    if (state?.hubInstanceId == conn.hubInstanceId) return unpair();
+    await _store.remove(conn.hubInstanceId);
+    ref.invalidate(pairedDesktopsProvider);
   }
 
   Future<void> _clearForIdentity(DesktopConnection conn) async {
@@ -81,6 +104,17 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
 final desktopProvider = NotifierProvider<DesktopNotifier, DesktopConnection?>(
   DesktopNotifier.new,
 );
+
+/// Every Desktop this phone is paired with (the active one first).
+final pairedDesktopsProvider = FutureProvider<List<DesktopConnection>>((ref) async {
+  ref.watch(desktopProvider);
+  final all = await DesktopConnectionStore().loadAll();
+  final active = ref.read(desktopProvider);
+  return [
+    ...all.where((c) => c.hubInstanceId == active?.hubInstanceId),
+    ...all.where((c) => c.hubInstanceId != active?.hubInstanceId),
+  ];
+});
 
 /// Rebuilt when pairing identity changes; disposal cancels the old handshake.
 final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
@@ -132,7 +166,7 @@ final repoProvider = Provider<DesktopRepository?>((ref) {
   if (ref.watch(demoModeProvider)) return DemoRepository();
   final conn = ref.watch(desktopProvider);
   if (conn == null) return null;
-  return DesktopRepository(ref.watch(desktopSessionProvider).rpc);
+  return DesktopRepository(ref.watch(desktopSessionProvider).rpc, mcp: ref.watch(mcpClientProvider));
 });
 
 /// The live manager, or null when not paired (screens skip live wiring and the
@@ -193,6 +227,15 @@ final ticketsProvider = FutureProvider.family<List<Ticket>, String>((
   return repo.tickets(pid);
 });
 
+/// A spec's full text: the backlog list carries none, so a screen that shows
+/// the body reads it here (re-read when the backlog is).
+final specBodyProvider = FutureProvider.autoDispose.family<String, ({String pid, int id})>((ref, key) async {
+  final repo = ref.watch(repoProvider);
+  if (repo == null) return '';
+  ref.watch(ticketsProvider(key.pid));
+  return repo.specBody(key.pid, key.id);
+});
+
 final queueProvider = FutureProvider.family<QueueSnapshot, String>((
   ref,
   pid,
@@ -211,13 +254,13 @@ final jobsProvider = FutureProvider.family<List<Job>, String>((ref, pid) async {
 });
 
 final spendingProvider =
-    FutureProvider.family<SpendingSummary, ({String pid, String? provider})>((
+    FutureProvider.family<SpendingSummary, ({String pid, String? provider, String period})>((
       ref,
       key,
     ) async {
       final repo = ref.watch(repoProvider);
       if (repo == null) return SpendingSummary.empty();
-      return repo.spending(key.pid, provider: key.provider);
+      return repo.spending(key.pid, provider: key.provider, period: key.period);
     });
 
 /// The installed providers for a project (for the Analytics engine filter +
@@ -229,7 +272,7 @@ final projectProvidersProvider = FutureProvider.family<List<String>, String>((
   final repo = ref.watch(repoProvider);
   if (repo == null) return const [];
   try {
-    return (await repo.defaultSpecModel(pid)).providers;
+    return await repo.projectProviders(pid);
   } catch (_) {
     return const [];
   }

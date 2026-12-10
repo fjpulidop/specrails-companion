@@ -129,15 +129,19 @@ class ConnectionManager {
     _setLink(LinkState.offline);
   }
 
+  /// Topics the app follows for every project, whatever screen is open.
+  static const appWideTopics = {'inbox', 'rails'};
+
   void subscribe(Set<String> projects, Set<String> topics) {
     _projects = projects;
     _topics = topics;
     _resubscribe();
   }
 
-  /// Keep the inbox nudge (`inbox.changed`) flowing for [projects] whatever a
-  /// project screen subscribes to: the app-level inbox spans every project, so
-  /// its subscription is merged into, never replaced by, the per-project one.
+  /// Keep the app-level topics flowing for [projects] whatever a project screen
+  /// subscribes to: the inbox nudge (`inbox.changed`) and rail/loop outcomes
+  /// (`rails`, for the finished/failed notifications) span every project, so
+  /// they are merged into, never replaced by, the per-project subscription.
   void subscribeInbox(Set<String> projects) {
     _inboxProjects = projects;
     _resubscribe();
@@ -163,7 +167,7 @@ class ConnectionManager {
     t.send({
       'type': 'subscribe',
       'projects': {..._projects, ..._inboxProjects}.toList(),
-      'topics': {..._topics, if (_inboxProjects.isNotEmpty) 'inbox'}.toList(),
+      'topics': {..._topics, if (_inboxProjects.isNotEmpty) ...appWideTopics}.toList(),
     });
     final w = _watch;
     if (w != null) {

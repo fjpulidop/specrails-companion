@@ -1,14 +1,18 @@
+import '../shell/companion_shell.dart';
 import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
+import '../../data/mission_models.dart' show MobileCapabilities;
+import '../../data/mission_providers.dart';
 import '../../data/providers.dart';
 import '../../widgets/install_hint.dart';
 import '../../widgets/splash_mark.dart';
-import '../home/home_screen.dart';
 import '../pairing/pairing_screen.dart';
+import '../../widgets/swipe_back_route.dart';
+import '../../widgets/adaptive.dart';
 
 /// Boot gate: shows the Specrails splash (the desktop app's exact loading animation)
 /// while the stored connection loads — and for at least one full animation
@@ -27,10 +31,12 @@ class _SplashGateState extends ConsumerState<SplashGate> {
   void initState() {
     super.initState();
     Future.microtask(() async {
-      // Load the stored pairing AND give the splash one full 2.4s pill cycle.
+      // Load the stored pairing, holding the splash only long enough not to
+      // flash (none when the system asks for reduced motion).
+      final reduceMotion = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
       await Future.wait([
         ref.read(desktopProvider.notifier).loadFromStore(),
-        Future.delayed(const Duration(milliseconds: 2600)),
+        if (!reduceMotion) Future.delayed(const Duration(milliseconds: 700)),
       ]);
       if (mounted) setState(() => _ready = true);
       // If we're paired, silently reconnect via the signaling mailbox — cached
@@ -46,8 +52,10 @@ class _SplashGateState extends ConsumerState<SplashGate> {
     final Widget screen;
     if (!_ready) {
       screen = const _SplashScreen(key: ValueKey('splash'));
+    } else if (conn != null && !demo && desktopTooOld(ref.watch(mobileCapabilitiesProvider).asData?.value)) {
+      screen = const UpdateDesktopScreen(key: ValueKey('update-desktop'));
     } else if (conn != null || demo) {
-      screen = const HomeScreen(key: ValueKey('home'));
+      screen = const CompanionShell(key: ValueKey('home'));
     } else {
       screen = const WelcomeScreen(key: ValueKey('welcome'));
     }
@@ -57,6 +65,53 @@ class _SplashGateState extends ConsumerState<SplashGate> {
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeOut,
       child: screen,
+    );
+  }
+}
+
+/// The Desktop speaks an older protocol than this app needs (it reaches
+/// everything through MCP v2 since protocol 3): nothing here would work.
+bool desktopTooOld(MobileCapabilities? caps) => caps != null && caps.version < kMinDesktopProtocol;
+
+/// The oldest Desktop protocol this app talks to: 3, the phone through MCP v2.
+const kMinDesktopProtocol = 3;
+
+/// A paired Desktop too old for this app: what to do, instead of screens
+/// that would fail one by one.
+class UpdateDesktopScreen extends ConsumerWidget {
+  const UpdateDesktopScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const SplashMark(width: 96),
+                const SizedBox(height: 28),
+                AppText('Update Specrails Desktop', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                AppText(
+                  'This app needs a newer Specrails Desktop. Update it on your computer (Settings ▸ Updates), then check again.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, height: 1.4, color: c.textMuted),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  key: const ValueKey('update-desktop-check'),
+                  onPressed: () => ref.invalidate(mobileCapabilitiesProvider),
+                  child: AppText('Check again'),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -108,7 +163,7 @@ class WelcomeScreen extends ConsumerWidget {
                       subtitle: 'Scan the QR shown by Specrails Desktop',
                       accent: context.colors.primary,
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const PairingScreen(canGoBack: true)),
+                        AppPageRoute(builder: (_) => const PairingScreen(canGoBack: true)),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -118,13 +173,13 @@ class WelcomeScreen extends ConsumerWidget {
                       subtitle: 'Explore the app with sample data — no desktop needed',
                       accent: context.colors.secondary,
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const DemoIntroScreen()),
+                        AppPageRoute(builder: (_) => const DemoIntroScreen()),
                       ),
                     ),
                     const Spacer(flex: 2),
                     TextButton(
                       onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+                        AppPageRoute(builder: (_) => const PrivacyPolicyScreen()),
                       ),
                       child: AppText('Privacy Policy',
                           style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
@@ -203,7 +258,7 @@ class DemoIntroScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const AppText('Before the demo')),
+      appBar: AppNavBar(floating: true, title: const AppText('Before the demo')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -331,7 +386,7 @@ Questions? Open an issue at github.com/fjpulidop or write to the address listed 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const AppText('Privacy Policy')),
+      appBar: AppNavBar(floating: true, title: const AppText('Privacy Policy')),
       body: const SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.all(20),

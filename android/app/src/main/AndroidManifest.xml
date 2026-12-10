@@ -3,6 +3,9 @@
          network access. Flutter only injects this into debug/profile manifests,
          so release builds must declare it here or networking is silently stripped. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Android 13+ (API 33) shows no notification without this runtime
+         permission; NotificationService.init asks for it, as iOS does. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="Specrails"
         android:name="${applicationName}"

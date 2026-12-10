@@ -6,6 +6,7 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../widgets/adaptive.dart';
 
 /// Explore Spec as a conversational agent — the mobile twin of the desktop app's Explore
 /// chat. Streams the assistant over WS, surfaces the live structured spec-draft,
@@ -117,7 +118,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
     ref.read(repoProvider)?.sendMessage(widget.projectId, _cid!, t).then((res) {
       if (!res.ok && mounted) {
         setState(() => _streaming = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${context.tr('Send failed')}: ${res.error}'), backgroundColor: context.colors.danger));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${context.tr('Send failed')}: ${context.tr(res.error ?? '')}'), backgroundColor: context.colors.danger));
       }
     });
   }
@@ -146,7 +147,7 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
     setState(() => _committing = false);
     final ok = res?.ok ?? false;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? context.tr('Spec created from conversation') : '${context.tr('Commit failed')}: ${res?.error ?? context.tr('unknown')}'),
+      content: Text(ok ? context.tr('Spec created from conversation') : '${context.tr('Commit failed')}: ${context.tr(res?.error ?? 'unknown')}'),
       backgroundColor: ok ? null : context.colors.danger,
     ));
     if (ok) Navigator.of(context).pop();
@@ -170,13 +171,13 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
   Widget build(BuildContext context) {
     if (_fatalError != null) {
       return Scaffold(
-        appBar: AppBar(title: const AppText('Explore')),
+        appBar: AppNavBar(floating: true, title: const AppText('Explore')),
         body: Center(child: Padding(padding: const EdgeInsets.all(24), child: AppText(_fatalError!, textAlign: TextAlign.center, style: TextStyle(color: context.colors.danger)))),
       );
     }
     final d = _draft;
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppNavBar(floating: true, 
         title: const AppText('Explore spec'),
         actions: [
           if (d != null && d.committable)
@@ -232,8 +233,8 @@ class _ExploreChatScreenState extends ConsumerState<ExploreChatScreen> {
           ),
           const SizedBox(width: 6),
           _streaming
-              ? IconButton.filled(onPressed: _interrupt, icon: const Icon(Icons.stop), style: IconButton.styleFrom(backgroundColor: context.colors.danger))
-              : IconButton.filled(onPressed: () => _send(_input.text), icon: const Icon(Icons.arrow_upward)),
+              ? IconButton.filled(tooltip: context.tr('Stop'), onPressed: _interrupt, icon: const Icon(Icons.stop), style: IconButton.styleFrom(backgroundColor: context.colors.danger))
+              : IconButton.filled(tooltip: context.tr('Send'), onPressed: () => _send(_input.text), icon: const Icon(Icons.arrow_upward)),
         ]),
       ),
     );
@@ -251,7 +252,8 @@ class _Bubble extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 7),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
+        // Relative to the conversation's own width (capped), not the whole screen.
+        constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width * 0.85).clamp(0, 620)),
         decoration: BoxDecoration(
           color: isUser ? context.colors.primary.withValues(alpha: 0.18) : context.colors.surface,
           borderRadius: BorderRadius.only(

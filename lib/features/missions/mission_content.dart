@@ -1,10 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
+import '../../widgets/edge_navigation.dart' show SwipeToNavigation;
+import 'package:flutter/rendering.dart' show SelectionStatus;
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme.dart';
 import '../../core/localization.dart';
+import '../../widgets/adaptive.dart';
+import '../../widgets/common.dart';
 import 'mission_protocol.dart';
 import 'mission_cards.dart';
 
@@ -41,76 +49,120 @@ import 'mission_cards.dart';
 class MissionContent extends StatelessWidget {
   final String text;
   final bool user, live;
+
+  /// Reply options show only on the newest reply (as Desktop's chips): older
+  /// ones were answered or superseded.
+  final bool showOptions;
   final ValueChanged<String>? onChoose;
   final Widget Function(MissionPart)? cardBuilder;
+
+  /// "Ask aside" in the selection menu: a question about the selected text
+  /// that is not added to the mission. Null: not offered.
+  final AskAside? onAskAside;
   const MissionContent({
     super.key,
     required this.text,
     this.user = false,
     this.live = false,
+    this.showOptions = true,
     this.onChoose,
     this.cardBuilder,
+    this.onAskAside,
   });
+  // A live (streaming) message stays out of the selection: its words move.
+  Widget _selectable({required bool enabled, required BorderRadius radius, required Widget child}) =>
+      enabled ? SelectableBubble(onAskAside: onAskAside, radius: radius, child: child) : SelectionContainer.disabled(child: child);
+
+  /// A chat bubble: the person's on the right in the primary colour, the
+  /// agent's on the left in a grey bubble, each with its speaker-side corner
+  /// tucked in (as in any messaging app).
+  Widget _bubble(BuildContext context, Widget child, String body) {
+    final c = context.colors;
+    const round = Radius.circular(20);
+    const tucked = Radius.circular(6);
+    final width = MediaQuery.sizeOf(context).width;
+    return Align(
+      alignment: user ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width < 700 ? width * .84 : 620),
+        // Text selects as anywhere on the platform: a long press picks a
+        // word with handles, the magnifier and the system's Copy / Select All.
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: _selectable(
+          enabled: !live && body.trim().isNotEmpty,
+          radius: BorderRadius.only(
+            topLeft: round,
+            topRight: round,
+            bottomLeft: user ? round : tucked,
+            bottomRight: user ? tucked : round,
+          ),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+            decoration: BoxDecoration(
+              color: user ? userBubbleColor(context) : c.surfaceAlt,
+              borderRadius: BorderRadius.only(
+                topLeft: round,
+                topRight: round,
+                bottomLeft: user ? round : tucked,
+                bottomRight: user ? tucked : round,
+              ),
+            ),
+            child: child,
+          ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final parsed = user
         ? (body: text, options: <String>[])
         : parseMissionOptions(text);
+    final c = context.colors;
+    final parts = user
+        ? [MissionPart('markdown', text: parsed.body)]
+        : parseMissionProtocol(parsed.body, live: live);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: user ? CrossAxisAlignment.end : CrossAxisAlignment.stretch,
       children: [
-        for (final part
-            in user
-                ? [MissionPart('markdown', text: parsed.body)]
-                : parseMissionProtocol(parsed.body, live: live))
+        for (final part in parts)
           if (part.kind == 'markdown')
-            MissionMarkdown(text: part.text)
+            _bubble(
+              context,
+              MissionMarkdown(
+                text: part.text,
+                muted: live && part.text.trim().isNotEmpty && parts.length == 1 && text.endsWith('…'),
+              ),
+              part.text,
+            )
           else
-            (cardBuilder?.call(part) ??
-                MissionCard(part: part, onChoose: live ? null : onChoose)),
-        if (parsed.options.isNotEmpty) ...[
-          const SizedBox(height: 14),
+            // Cards are the conversation's documents: full width, outside the bubble.
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: cardBuilder?.call(part) ?? MissionCard(part: part, onChoose: live ? null : onChoose),
+            ),
+        if (showOptions && parsed.options.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          // Quick replies: one tap answers, as the chat's own keyboard buttons.
           for (final option in parsed.options)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 6),
               child: OutlinedButton(
-                onPressed: !live && onChoose != null
-                    ? () => onChoose!(option)
-                    : null,
+                onPressed: !live && onChoose != null ? () => onChoose!(option) : null,
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  alignment: Alignment.centerLeft,
+                  minimumSize: const Size.fromHeight(44),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  shape: const StadiumBorder(),
+                  side: BorderSide(color: c.primary.withValues(alpha: .35)),
+                  foregroundColor: c.primary,
                 ),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(option)),
-                    const SizedBox(width: 10),
-                    const Icon(Icons.arrow_forward, size: 18),
-                  ],
-                ),
+                child: Text(option, textAlign: TextAlign.center),
               ),
             ),
         ],
-        if (!live && text.isNotEmpty)
-          Align(
-            alignment: Alignment.centerRight,
-            child: IconButton(
-              tooltip: context.tr('Copy message'),
-              icon: const Icon(Icons.copy_outlined, size: 18),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: parsed.body));
-                if (context.mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: AppText('Copied')));
-                }
-              },
-            ),
-          ),
       ],
     );
   }
@@ -118,29 +170,46 @@ class MissionContent extends StatelessWidget {
 
 class MissionMarkdown extends StatelessWidget {
   final String text;
-  const MissionMarkdown({super.key, required this.text});
+
+  /// Text colour inside a coloured bubble (the person's).
+  final Color? color;
+
+  /// A status line ("Working…"), not content.
+  final bool muted;
+  const MissionMarkdown({super.key, required this.text, this.color, this.muted = false});
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return MarkdownBody(
       data: text,
-      selectable: true,
+      // Inside a bubble, a long press opens the copy menu instead.
+      selectable: false,
       styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
         p: TextStyle(
-          fontSize: 15,
-          height: 1.5,
-          color: Theme.of(context).colorScheme.onSurface,
+          fontSize: isApple(context) ? 17 : 16,
+          height: 1.35,
+          letterSpacing: isApple(context) ? -0.4 : 0,
+          color: muted ? colors.textMuted : (color ?? Theme.of(context).colorScheme.onSurface),
+          fontStyle: muted ? FontStyle.italic : null,
         ),
+        listBullet: TextStyle(color: color ?? Theme.of(context).colorScheme.onSurface),
+        // Room between paragraphs and list items: a long turn reads in steps.
+        blockSpacing: 12,
+        listIndent: 22,
+        strong: TextStyle(fontWeight: FontWeight.w700, color: color),
         a: TextStyle(
-          color: colors.primary,
+          color: color ?? colors.primary,
           decoration: TextDecoration.underline,
         ),
+        // Inline `code`: the text's own colour on a faint tint, a touch
+        // smaller than the prose so a file name doesn't shout.
         code: TextStyle(
-          fontFamily: 'monospace',
-          fontSize: 13,
-          color: colors.primary,
+          fontFamily: monoFont, fontFamilyFallback: monoFallback,
+          fontSize: isApple(context) ? 14 : 13.5,
+          color: color ?? Theme.of(context).colorScheme.onSurface,
+          backgroundColor: (color ?? colors.textMuted).withValues(alpha: .16),
         ),
-        codeblockPadding: const EdgeInsets.all(14),
+        codeblockPadding: EdgeInsets.zero,
         codeblockDecoration: BoxDecoration(
           color: colors.background,
           borderRadius: BorderRadius.circular(12),
@@ -155,6 +224,7 @@ class MissionMarkdown extends StatelessWidget {
         ),
         tableCellsPadding: const EdgeInsets.all(8),
       ),
+      builders: {'pre': _CodeBlockBuilder()},
       onTapLink: (_, href, _) async {
         final uri = Uri.tryParse(href ?? '');
         if (uri == null || !['https', 'http', 'mailto'].contains(uri.scheme)) {
@@ -170,6 +240,348 @@ class MissionMarkdown extends StatelessWidget {
           );
         }
       },
+    );
+  }
+}
+
+/// Copies a text (an agent turn, a code block): the icon turns into a check
+/// for a moment (no toast), with a light tap of haptics, as the chat apps do.
+class CopyTurnButton extends StatefulWidget {
+  final String text;
+  const CopyTurnButton({super.key, required this.text});
+  @override
+  State<CopyTurnButton> createState() => _CopyTurnButtonState();
+}
+
+class _CopyTurnButtonState extends State<CopyTurnButton> {
+  bool _copied = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.text));
+    HapticFeedback.lightImpact();
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final apple = isApple(context);
+    return Semantics(
+      button: true,
+      label: context.tr(_copied ? 'Copied' : 'Copy'),
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: _copy,
+        child: SizedBox(
+          width: 36,
+          height: 32,
+          child: Center(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              child: Icon(
+                _copied ? (apple ? CupertinoIcons.checkmark_alt : Icons.check) : (apple ? CupertinoIcons.doc_on_doc : Icons.copy_outlined),
+                key: ValueKey(_copied),
+                size: 17,
+                color: _copied ? c.success : c.textMuted,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A fenced block: the whole width of the turn, its language and a copy
+/// button on top, the code below in mono, scrolling sideways instead of
+/// wrapping (a command stays one line you can read and copy as it is).
+class _CodeBlockBuilder extends MarkdownElementBuilder {
+  @override
+  Widget? visitElementAfterWithContext(BuildContext context, md.Element element, TextStyle? preferredStyle, TextStyle? parentStyle) {
+    final code = element.children?.whereType<md.Element>().where((e) => e.tag == 'code').firstOrNull;
+    final language = (code?.attributes['class'] ?? '').replaceFirst('language-', '').trim();
+    final text = element.textContent.replaceFirst(RegExp(r'\n+$'), '');
+    return MissionCodeBlock(code: text, language: language);
+  }
+}
+
+class MissionCodeBlock extends StatelessWidget {
+  final String code;
+  final String language;
+  const MissionCodeBlock({super.key, required this.code, this.language = ''});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final label = switch (language.toLowerCase()) {
+      'sh' || 'bash' || 'zsh' || 'shell' || 'console' => context.tr('Command'),
+      '' => context.tr('Code'),
+      _ => language,
+    };
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 14, right: 4, top: 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.textMuted),
+                  ),
+                ),
+                CopyTurnButton(text: code),
+              ],
+            ),
+          ),
+          Divider(height: 1, thickness: 1, color: c.textMuted.withValues(alpha: .14)),
+          // The right edge fades: a long line reads as "slide for more".
+          ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => LinearGradient(
+              colors: const [Colors.white, Colors.white, Colors.transparent],
+              stops: [0, rect.width <= 28 ? 0 : 1 - 28 / rect.width, 1],
+            ).createShader(rect),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(14, 12, 28, 14),
+              child: Text(
+                code,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: monoFont,
+                  fontFamilyFallback: monoFallback,
+                  fontSize: 13,
+                  height: 1.5,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The person's bubble: a lifted neutral grey with the normal text colour,
+/// as chat apps do — not the accent (near-white in dark mode, which read as a
+/// selected message).
+Color userBubbleColor(BuildContext context) {
+  final c = context.colors;
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return Color.alphaBlend(Theme.of(context).colorScheme.onSurface.withValues(alpha: dark ? .10 : .07), c.surfaceAlt);
+}
+
+/// Text that selects as anywhere on the platform (Copy, Select All), plus
+/// "Ask aside" with the selection when the mission offers it.
+/// Where an Ask aside about a message stands: the question is out (the
+/// message's halo breathes), its answer is open (the halo holds), or done.
+enum AskPhase { idle, asking, answered }
+
+/// Asks aside about [quote], moving [phase] along as the question goes out,
+/// the answer opens, and it closes.
+typedef AskAside = Future<void> Function(String quote, ValueNotifier<AskPhase> phase);
+
+/// The selection menu (Copy, Select All…) with Ask aside right after Copy,
+/// so a phone shows it on the menu's first page, not behind iOS's "›".
+Widget _askMenu(BuildContext context, SelectableRegionState region, String text, void Function(String text)? ask) {
+  final items = [...region.contextMenuButtonItems];
+  if (ask != null && text.trim().isNotEmpty) {
+    final copy = items.indexWhere((i) => i.type == ContextMenuButtonType.copy);
+    items.insert(
+      copy + 1,
+      ContextMenuButtonItem(
+        label: context.tr('Ask aside'),
+        onPressed: () {
+          region.hideToolbar();
+          ask(text.trim());
+        },
+      ),
+    );
+  }
+  return AdaptiveTextSelectionToolbar.buttonItems(anchors: region.contextMenuAnchors, buttonItems: items);
+}
+
+/// One selection over a whole conversation, so a passage can run across
+/// several messages. Ask aside lights every message the selection touches.
+class AskAsideController {
+  final AskAside? onAsk;
+
+  /// Whether Ask aside is on offer now (the connection may not allow it).
+  final bool Function() available;
+  AskAsideController(this.onAsk, {bool Function()? available}) : available = available ?? _always;
+  static bool _always() => true;
+
+  final _bubbles = <Object, SelectionListenerNotifier>{};
+
+  /// The messages a question is about, and where it stands.
+  final state = ValueNotifier<({Set<Object> ids, AskPhase phase})>((ids: const {}, phase: AskPhase.idle));
+
+  void register(Object id, SelectionListenerNotifier notifier) => _bubbles[id] = notifier;
+  void unregister(Object id) => _bubbles.remove(id);
+
+  Set<Object> get _selected => {
+    for (final e in _bubbles.entries)
+      if (e.value.registered && e.value.selection.status == SelectionStatus.uncollapsed) e.key,
+  };
+
+  void ask(String text) {
+    final onAsk = this.onAsk;
+    if (onAsk == null) return;
+    final ids = _selected;
+    final phase = ValueNotifier(AskPhase.idle);
+    void sync() => state.value = (ids: ids, phase: phase.value);
+    phase.addListener(sync);
+    onAsk(text, phase).whenComplete(() {
+      phase.removeListener(sync);
+      phase.dispose();
+      // Idle with the same messages: their halos fade out.
+      state.value = (ids: ids, phase: AskPhase.idle);
+    });
+  }
+
+  void dispose() => state.dispose();
+}
+
+class _AskAsideScope extends InheritedWidget {
+  final AskAsideController controller;
+  const _AskAsideScope({required this.controller, required super.child});
+  @override
+  bool updateShouldNotify(_AskAsideScope old) => old.controller != controller;
+}
+
+/// Makes [child] (a conversation) one selectable region with Ask aside.
+class ConversationSelection extends StatefulWidget {
+  final AskAsideController controller;
+  final Widget child;
+  const ConversationSelection({super.key, required this.controller, required this.child});
+  @override
+  State<ConversationSelection> createState() => _ConversationSelectionState();
+}
+
+class _ConversationSelectionState extends State<ConversationSelection> {
+  String _selected = '';
+
+  @override
+  void dispose() {
+    if (_selected.isNotEmpty) textSelectionActive.value = false;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _AskAsideScope(
+    controller: widget.controller,
+    child: SelectionArea(
+      onSelectionChanged: (content) {
+        _selected = content?.plainText ?? '';
+        textSelectionActive.value = _selected.isNotEmpty;
+      },
+      contextMenuBuilder: (menuContext, region) =>
+          _askMenu(context, region, _selected, widget.controller.onAsk == null || !widget.controller.available() ? null : widget.controller.ask),
+      // Under the selection area: a swipe over the conversation still goes
+      // Back (or opens the menu) while nothing is selected.
+      child: SwipeToNavigation(child: widget.child),
+    ),
+  );
+}
+
+/// A message's text that selects as anywhere on the platform. Inside a
+/// [ConversationSelection] it joins the conversation's selection and wears
+/// the Ask aside halo when a question is about it; alone, it is its own
+/// selectable region with its own Ask aside.
+class SelectableBubble extends StatefulWidget {
+  final Widget child;
+  final AskAside? onAskAside;
+
+  /// The bubble's corners (its halo follows them).
+  final BorderRadius radius;
+  const SelectableBubble({super.key, required this.child, this.onAskAside, this.radius = const BorderRadius.all(Radius.circular(20))});
+  @override
+  State<SelectableBubble> createState() => _SelectableBubbleState();
+}
+
+class _SelectableBubbleState extends State<SelectableBubble> {
+  String _selected = '';
+  final _listener = SelectionListenerNotifier();
+  AskAsideController? _scope;
+
+  /// Standalone: a question asked aside about this message alone.
+  final _ask = ValueNotifier(AskPhase.idle);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = context.dependOnInheritedWidgetOfExactType<_AskAsideScope>()?.controller;
+    if (scope != _scope) {
+      _scope?.unregister(this);
+      _scope = scope;
+      _scope?.register(this, _listener);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scope?.unregister(this);
+    if (_scope == null && _selected.isNotEmpty) textSelectionActive.value = false;
+    _listener.dispose();
+    _ask.dispose();
+    super.dispose();
+  }
+
+  Widget _halo(AskPhase phase, Widget child) => BreathingHalo(
+    color: context.colors.aside,
+    visible: phase != AskPhase.idle,
+    breathing: phase == AskPhase.asking,
+    radius: widget.radius,
+    child: child,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = _scope;
+    if (scope != null) {
+      return SelectionListener(
+        selectionNotifier: _listener,
+        child: ValueListenableBuilder(
+          valueListenable: scope.state,
+          child: widget.child,
+          builder: (context, s, child) => _halo(s.ids.contains(this) ? s.phase : AskPhase.idle, child!),
+        ),
+      );
+    }
+    final ask = widget.onAskAside;
+    return SelectionArea(
+      onSelectionChanged: (content) {
+        _selected = content?.plainText ?? '';
+        textSelectionActive.value = _selected.isNotEmpty;
+      },
+      contextMenuBuilder: (menuContext, region) => _askMenu(
+        context,
+        region,
+        _selected,
+        ask == null
+            ? null
+            : (text) => ask(text, _ask).whenComplete(() {
+                if (mounted) _ask.value = AskPhase.idle;
+              }),
+      ),
+      child: ValueListenableBuilder<AskPhase>(valueListenable: _ask, child: widget.child, builder: (context, phase, child) => _halo(phase, child!)),
     );
   }
 }

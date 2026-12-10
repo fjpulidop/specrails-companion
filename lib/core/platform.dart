@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'dart:ui' show PlatformDispatcher;
 
 /// Web-safe platform helpers. Avoids `dart:io` (`Platform`) so the app compiles
 /// and runs on Flutter web as well as native.
@@ -27,9 +28,9 @@ String deviceLabel() {
   if (kIsWeb) return 'Web browser';
   switch (defaultTargetPlatform) {
     case TargetPlatform.iOS:
-      return 'iPhone';
+      return _isTabletScreen() ? 'iPad' : 'iPhone';
     case TargetPlatform.android:
-      return 'Android device';
+      return _isTabletScreen() ? 'Android tablet' : 'Android device';
     case TargetPlatform.macOS:
       return 'Mac';
     default:
@@ -41,3 +42,13 @@ String deviceLabel() {
 /// the browser camera). Elsewhere the UI falls back to manual paste.
 bool get cameraScanSupported =>
     kIsWeb || defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
+
+/// Tablet by the same rule as the layout (shortest side ≥ 600 logical px),
+/// read without a BuildContext from the first view.
+bool _isTabletScreen() {
+  final views = PlatformDispatcher.instance.views;
+  if (views.isEmpty) return false;
+  final view = views.first;
+  final size = view.physicalSize / view.devicePixelRatio;
+  return size.shortestSide >= 600;
+}

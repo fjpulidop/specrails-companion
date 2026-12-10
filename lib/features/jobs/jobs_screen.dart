@@ -4,6 +4,7 @@ import '../../core/localization.dart';
 import '../../data/providers.dart';
 import 'job_history_screen.dart';
 import 'rails_zone.dart';
+import '../../widgets/swipe_back_route.dart';
 
 /// Phone RAILS surface: the reusable [RailsZone] under a pull-to-refresh
 /// ListView with the "Execution history" button. The tablet shell embeds
@@ -33,7 +34,7 @@ class JobsScreen extends ConsumerWidget {
               label: const AppText('Execution history'),
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => JobHistoryScreen(projectId: projectId)),
+                AppPageRoute(builder: (_) => JobHistoryScreen(projectId: projectId)),
               ),
             ),
           ),

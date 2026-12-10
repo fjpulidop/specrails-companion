@@ -16,7 +16,9 @@
 		</dict>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan the pairing QR shown by Specrails Desktop.</string>
+	<string>Scan the pairing QR shown by Specrails Desktop, and take photos to attach to a mission.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Attach photos and screenshots to a mission on Specrails Desktop.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to Specrails Desktop running on this Wi-Fi network.</string>
 	<!-- FROZEN: mDNS service type — desktop pairing wire contract, do not rename -->

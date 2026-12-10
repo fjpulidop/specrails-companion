@@ -1,15 +1,30 @@
+import 'package:intl/intl.dart';
 import '../core/localization.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
 import '../data/connection_manager.dart';
 import '../data/providers.dart';
 
+/// A rail's identity on Desktop. It is NOT its position in the list: Desktop
+/// keeps every other rail's index when one is deleted, so the list has gaps.
+/// Everything sent back to Desktop (launch, stop, rename, assign…) uses this.
+int railIndexOf(Map<String, dynamic> rail) => (rail['railIndex'] as num).toInt();
+
+/// The rail with that Desktop index, or null once it is gone.
+Map<String, dynamic>? railAt(List<Map<String, dynamic>> rails, int railIndex) {
+  for (final rail in rails) {
+    if (railIndexOf(rail) == railIndex) return rail;
+  }
+  return null;
+}
+
 /// Display label for a rail: the user-given name (synced with Specrails Desktop)
 /// rendered as "Rail {name}", or the default "Rail N" when unnamed.
-String railLabel(Map<String, dynamic> rail, int index) {
+String railLabel(Map<String, dynamic> rail) {
   final name = (rail['name'] as String?)?.trim();
-  return (name != null && name.isNotEmpty) ? 'Rail $name' : 'Rail ${index + 1}';
+  return (name != null && name.isNotEmpty) ? 'Rail $name' : 'Rail ${railIndexOf(rail) + 1}';
 }
 
 /// Demo-mode action guard. Call at the top of every mutating action handler:
@@ -42,12 +57,28 @@ class StatusPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: AppText(
-        status,
+        statusLabel(status),
         style: TextStyle(color: c, fontSize: 11, fontWeight: FontWeight.w600),
       ),
     );
   }
 }
+
+/// A run or spec state in words ("In progress", not "in_progress"); an
+/// unknown state keeps Desktop's word, with underscores as spaces.
+String statusLabel(String status) => switch (status) {
+  'todo' || 'to_do' || 'open' => 'To Do',
+  'in_progress' || 'in-progress' => 'In progress',
+  'done' || 'completed' || 'closed' => 'Done',
+  'running' => 'Running',
+  'queued' || 'pending' => 'Queued',
+  'failed' || 'error' => 'Failed',
+  'canceled' || 'cancelled' => 'Cancelled',
+  'blocked' => 'Blocked',
+  'review' || 'in_review' || 'on_review' => 'In review',
+  'paused' => 'Paused',
+  _ => status.replaceAll('_', ' '),
+};
 
 /// «In Flow» chip for a spec a Desktop Flow session is building interactively.
 /// Read-only: renders nothing unless `metadata.flow.state` is active or paused.
@@ -147,45 +178,81 @@ class LinkPill extends ConsumerWidget {
       initialData: mgr.currentLink,
       builder: (context, snap) {
         final s = snap.data ?? LinkState.connecting;
-        final (color, label) = switch (s) {
-          LinkState.online => (context.colors.success, 'Live'),
-          LinkState.connecting => (context.colors.warning, 'Connecting'),
-          LinkState.reconnecting => (context.colors.warning, 'Reconnecting'),
-          LinkState.offline => (context.colors.danger, 'Offline'),
-          LinkState.revoked => (context.colors.danger, 'Revoked'),
-        };
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (s == LinkState.offline || s == LinkState.connecting)
-              IconButton(
-                tooltip: context.tr('Reconnect'),
-                icon: const Icon(Icons.refresh),
-                onPressed: () => ref
-                    .read(reconnectControllerProvider)
-                    ?.retryNow(verify: true),
-              ),
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  AppText(label, style: TextStyle(color: color, fontSize: 12)),
-                ],
-              ),
-            ),
-          ],
+        return LinkIndicator(
+          state: s,
+          onRetry: () => ref.read(reconnectControllerProvider)?.retryNow(verify: true),
         );
       },
+    );
+  }
+}
+
+/// The link to Desktop as a traffic light, no words: a green dot when live,
+/// a spinner while it connects, a red dot when it is down (tap to retry).
+/// The words stay for VoiceOver and a long press.
+class LinkIndicator extends StatelessWidget {
+  final LinkState state;
+  final VoidCallback? onRetry;
+  const LinkIndicator({super.key, required this.state, this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final (label, color) = switch (state) {
+      LinkState.online => ('Live', c.success),
+      LinkState.connecting => ('Connecting', c.warning),
+      LinkState.reconnecting => ('Reconnecting', c.warning),
+      LinkState.offline => ('Offline · tap to reconnect', c.danger),
+      LinkState.revoked => ('Revoked', c.danger),
+    };
+    final busy = state == LinkState.connecting || state == LinkState.reconnecting;
+    final retry = state == LinkState.offline ? onRetry : null;
+    final Widget mark = busy
+        ? SizedBox(
+            key: const ValueKey('link-spinner'),
+            width: 14,
+            height: 14,
+            child: isApple(context)
+                ? CupertinoActivityIndicator(radius: 7, color: color)
+                : CircularProgressIndicator(strokeWidth: 2, color: color),
+          )
+        : Container(
+            key: ValueKey('link-dot-${state.name}'),
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              // A soft halo, so the light reads as lit, not as a stain.
+              boxShadow: [BoxShadow(color: color.withValues(alpha: .45), blurRadius: 6)],
+            ),
+          );
+    return Semantics(
+      label: context.tr(label),
+      button: retry != null,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: context.tr(label),
+        triggerMode: retry == null ? TooltipTriggerMode.tap : TooltipTriggerMode.longPress,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: retry,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(scale: Tween(begin: .6, end: 1.0).animate(animation), child: child),
+                ),
+                child: mark,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -250,3 +317,274 @@ class AsyncList<T> extends StatelessWidget {
 
 String shortCost(double? usd) =>
     usd == null ? '—' : '\$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';
+
+
+/// Keeps reading content at a comfortable width on tablets (centred, top-aligned).
+class ReadableWidth extends StatelessWidget {
+  final Widget child;
+  final double maxWidth;
+  const ReadableWidth({super.key, required this.child, this.maxWidth = 760});
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
+      );
+}
+
+
+/// US dollars in the app language's number format (\$4.50, 4,50 US\$…).
+String formatUsd(BuildContext context, num value) =>
+    NumberFormat.simpleCurrency(name: 'USD', locale: Localizations.localeOf(context).languageCode).format(value);
+
+/// The link to Desktop as a halo around a capsule (the mission header's
+/// pill): green when live, red when down, and while it connects an amber
+/// light runs round the edge like a spinner. A change of state sends one
+/// pulse out from the edge, so the eye catches it. [state] null: no halo.
+class LinkHalo extends StatefulWidget {
+  final LinkState? state;
+
+  /// The agent is at work: a live halo breathes (its light swells and fades),
+  /// so the pill reads as busy, not just connected.
+  final bool working;
+  final Widget child;
+  const LinkHalo({super.key, required this.state, this.working = false, required this.child});
+  @override
+  State<LinkHalo> createState() => _LinkHaloState();
+}
+
+class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
+  late final AnimationController _spin;
+  late final AnimationController _pulse;
+  late final AnimationController _breathe;
+
+  bool get _busy => widget.state == LinkState.connecting || widget.state == LinkState.reconnecting;
+
+  @override
+  void initState() {
+    super.initState();
+    _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+    _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+    _breathe = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant LinkHalo old) {
+    super.didUpdateWidget(old);
+    if (old.state != widget.state) _sync();
+    if (old.working != widget.working) _syncBreath();
+  }
+
+  bool get _breathing => widget.working && widget.state == LinkState.online;
+
+  void _syncBreath() {
+    if (_breathing) {
+      if (!_breathe.isAnimating) _breathe.repeat(reverse: true);
+    } else {
+      _breathe.stop();
+      _breathe.value = 0;
+    }
+  }
+
+  void _sync() {
+    if (_busy) {
+      if (!_spin.isAnimating) _spin.repeat();
+    } else {
+      _spin.stop();
+    }
+    // On arrival too: the status dot of the screen before grows into the halo.
+    if (widget.state != null) _pulse.forward(from: 0);
+    _syncBreath();
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    _pulse.dispose();
+    _breathe.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    if (state == null) return widget.child;
+    final c = context.colors;
+    final color = switch (state) {
+      LinkState.online => c.success,
+      LinkState.connecting || LinkState.reconnecting => c.warning,
+      LinkState.offline || LinkState.revoked => c.danger,
+    };
+    final label = switch (state) {
+      LinkState.online => widget.working ? 'Live · the agent is working' : 'Live',
+      LinkState.connecting => 'Connecting',
+      LinkState.reconnecting => 'Reconnecting',
+      LinkState.offline => 'Offline',
+      LinkState.revoked => 'Revoked',
+    };
+    final reduce = MediaQuery.of(context).disableAnimations;
+    return Semantics(
+      label: context.tr(label),
+      child: Tooltip(
+        message: context.tr(label),
+        triggerMode: TooltipTriggerMode.manual,
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_spin, _pulse, _breathe]),
+          child: widget.child,
+          builder: (context, child) => CustomPaint(
+            foregroundPainter: _HaloPainter(
+              color: color,
+              spin: _busy && !reduce ? _spin.value : null,
+              pulse: reduce ? 0 : _pulse.value,
+              breath: _breathing && !reduce ? Curves.easeInOut.transform(_breathe.value) : null,
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HaloPainter extends CustomPainter {
+  final Color color;
+
+  /// 0…1 while connecting (where the running light is); null when steady.
+  final double? spin;
+  final double pulse;
+
+  /// 0…1 while the agent works (how swollen the light is); null when still.
+  final double? breath;
+
+  /// The outline's corners; null: a capsule.
+  final BorderRadius? radius;
+
+  /// The whole halo's opacity (it fades in and out).
+  final double opacity;
+  _HaloPainter({required this.color, required this.spin, required this.pulse, this.breath, this.radius, this.opacity = 1});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (opacity <= 0) return;
+    final rect = (Offset.zero & size).deflate(.75);
+    final shape = radius == null ? RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)) : radius!.toRRect(rect);
+    Paint stroke(double width, {double alpha = 1, Shader? shader, double blur = 0}) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..color = color.withValues(alpha: alpha * opacity)
+      ..shader = shader
+      ..maskFilter = blur > 0 ? MaskFilter.blur(BlurStyle.normal, blur) : null;
+    if (spin == null && breath != null) {
+      // Working: the light brightens and fades back, like a breath. It stays
+      // within ~6 px of the pill, inside the room the header leaves round it
+      // (the screen's edge, the bar under it), so nothing cuts it.
+      final b = breath!;
+      canvas.drawRRect(shape, stroke(3 + b, alpha: .12 + .26 * b, blur: 1.8 + .8 * b));
+      canvas.drawRRect(shape, stroke(1.2 + .3 * b, alpha: .5 + .25 * b));
+    } else if (spin == null) {
+      canvas.drawRRect(shape, stroke(3, alpha: .16, blur: 2)); // a soft glow
+      canvas.drawRRect(shape, stroke(1.2, alpha: .6));
+    } else {
+      // A faint track, and a light running round it.
+      canvas.drawRRect(shape, stroke(1.2, alpha: .18));
+      final runner = SweepGradient(
+        colors: [color.withValues(alpha: 0), color, color.withValues(alpha: 0)],
+        stops: const [0, .5, 1],
+        transform: GradientRotation(spin! * 2 * 3.141592653589793),
+      ).createShader(rect);
+      canvas.drawRRect(shape, stroke(3, alpha: .5, shader: runner, blur: 2));
+      canvas.drawRRect(shape, stroke(1.4, shader: runner));
+    }
+    if (pulse > 0 && pulse < 1) {
+      final grown = shape.inflate(6 * pulse);
+      canvas.drawRRect(grown, stroke(1.2, alpha: (1 - pulse) * .45));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HaloPainter old) =>
+      old.color != color || old.spin != spin || old.pulse != pulse || old.breath != breath || old.radius != radius || old.opacity != opacity;
+}
+
+/// A halo round any shape, in one colour: it fades in, breathes while
+/// [breathing] (the same breath as the link's halo while the agent works),
+/// holds still when it stops, and fades out when [visible] turns false.
+class BreathingHalo extends StatefulWidget {
+  final Color color;
+  final bool visible, breathing;
+  final BorderRadius radius;
+  final Widget child;
+  const BreathingHalo({super.key, required this.color, required this.visible, required this.breathing, required this.radius, required this.child});
+  @override
+  State<BreathingHalo> createState() => _BreathingHaloState();
+}
+
+class _BreathingHaloState extends State<BreathingHalo> with TickerProviderStateMixin {
+  late final AnimationController _breathe;
+  late final AnimationController _fade;
+
+  @override
+  void initState() {
+    super.initState();
+    _breathe = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+    _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 380), value: widget.visible ? 1 : 0);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant BreathingHalo old) {
+    super.didUpdateWidget(old);
+    if (old.visible != widget.visible || old.breathing != widget.breathing) _sync();
+  }
+
+  void _sync() {
+    if (widget.visible) {
+      _fade.forward();
+    } else {
+      _fade.reverse();
+    }
+    if (widget.visible && widget.breathing) {
+      if (!_breathe.isAnimating) _breathe.repeat(reverse: true);
+    } else {
+      // Settle to the steady light rather than stopping mid-breath.
+      _breathe.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
+  }
+
+  @override
+  void dispose() {
+    _breathe.dispose();
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.of(context).disableAnimations;
+    return AnimatedBuilder(
+      animation: Listenable.merge([_breathe, _fade]),
+      child: widget.child,
+      builder: (context, child) => CustomPaint(
+        foregroundPainter: _HaloPainter(
+          color: widget.color,
+          spin: null,
+          pulse: 0,
+          breath: reduce ? 0 : Curves.easeInOut.transform(_breathe.value),
+          radius: widget.radius,
+          opacity: Curves.easeOut.transform(_fade.value),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Whether the person has text selected somewhere (a message, a passage
+/// across messages). While it holds, horizontal swipes (the side menu, Back)
+/// stay still, so dragging a selection never breaks it.
+final textSelectionActive = ValueNotifier<bool>(false);
+
+/// A navigation swipe in progress, for the buttons that show where it goes:
+/// toward 1 it is Back (the menu button folds into a back chevron), toward −1
+/// Forward (the header pill's "…" folds into a forward one); 0 at rest.
+final navigationMorph = ValueNotifier<double>(0);
