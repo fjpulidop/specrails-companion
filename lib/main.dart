@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'core/build_info.dart';
 import 'core/localization.dart';
 import 'core/site_preferences.dart';
 import 'package:flutter/material.dart';
@@ -103,7 +104,10 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
       theme: buildAppTheme(brightness: Brightness.light, platform: appPlatform),
       darkTheme: buildAppTheme(platform: appPlatform),
       themeMode: ref.watch(themeModeProvider),
-      builder: (context, child) => WebSafeArea(child: child!),
+      // The staging build looks like the real app, so it says what it is.
+      builder: (context, child) => BuildInfo.isStaging
+          ? Banner(message: 'STAGING', location: BannerLocation.topEnd, child: WebSafeArea(child: child!))
+          : WebSafeArea(child: child!),
       // Splash (desktop loading animation) → Welcome (Pairing | Demo) / Home.
       home: const SplashGate(),
     );
