@@ -32,7 +32,7 @@ node scripts/smoke-web.mjs
 
 ## Conventions
 
-- **Languages.** Every text people read is in all eight languages (`lib/core/translations.dart`). A test fails when one is missing.
+- **Languages.** Every text people read is in all eight languages (`lib/core/translations.dart`). A test fails when a text there lacks a language; it cannot see one you forgot to add.
 - **What the phone can do** goes through Desktop's MCP server (`POST /v1/mcp/:tool`), so the phone, Desktop and other clients share the same rules. A new action starts in [specrails-desktop](https://github.com/fjpulidop/specrails-desktop).
 - **Design** follows each system's own conventions; [DESIGN.md](DESIGN.md) has the rules and `lib/widgets/adaptive.dart` the shared pieces.
 - **Formatting.** Keep the style of the file you edit; do not reformat whole files.
@@ -41,7 +41,7 @@ node scripts/smoke-web.mjs
 
 1. Fork the repository and branch from `staging`.
 2. Keep the pull request to one concern, with tests for behavior changes and a screenshot for visual ones.
-3. Use [Conventional Commits](https://www.conventionalcommits.org/): they decide the next version and write the changelog (`feat:` is a minor version, `fix:` a patch, `feat!:` a major one).
+3. Title it as a [Conventional Commit](https://www.conventionalcommits.org/). It is squashed into one commit, which decides the next version and writes the changelog (`feat:` is a minor version, `fix:` a patch, `feat!:` a major one).
 4. Open the pull request against **`staging`**. **CI passed** must be green.
 
 `staging` is tried on its own app before it goes to `main`, and a release publishes `main`: see [docs/releases.md](docs/releases.md).

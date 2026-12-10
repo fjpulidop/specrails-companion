@@ -107,6 +107,20 @@ export function promotionPr({ repository = process.env.GITHUB_REPOSITORY ?? '' }
   }
 }
 
+/**
+ * The message of the merge that brings main back. release-please reads main
+ * newest first and stops at the last release, so it would never see what
+ * staging already held when that release was made. This merge is newer than the
+ * release: it repeats those commits, in the form release-please parses.
+ */
+function syncMessage() {
+  const subject = 'chore: bring main back into staging'
+  const release = git(['log', '-1', '--first-parent', '--format=%H', 'origin/main', '--', '.release-please-manifest.json'])
+  if (!release || gitOk(['merge-base', '--is-ancestor', release, 'origin/staging'])) return subject
+  const pending = parseCommits(git(['log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1e', 'origin/main..origin/staging']))
+  return [subject, ...pending.map(commit => `BEGIN_NESTED_COMMIT\n${[commit.subject, commit.body].filter(Boolean).join('\n\n')}\nEND_NESTED_COMMIT`)].join('\n\n')
+}
+
 export function syncStaging() {
   if (!gitOk(['ls-remote', '--exit-code', '--heads', 'origin', 'staging'])) {
     console.log('No staging branch; nothing to sync.')
@@ -125,7 +139,7 @@ export function syncStaging() {
     return
   }
   git(['switch', '--quiet', '-C', 'staging', 'origin/staging'])
-  const merged = spawnSync('git', ['merge', '--no-ff', '--no-edit', '-m', 'chore: bring main back into staging', 'origin/main'], { stdio: 'inherit' })
+  const merged = spawnSync('git', ['merge', '--no-ff', '--no-edit', '-m', syncMessage(), 'origin/main'], { stdio: 'inherit' })
   if (merged.status === 0) {
     git(['push', 'origin', 'HEAD:refs/heads/staging'])
     console.log('Merged main into staging.')
@@ -138,7 +152,7 @@ export function syncStaging() {
     return
   }
   const url = gh(['pr', 'create', '--base', 'staging', '--head', 'main', '--title', 'chore: bring main back into staging', '--body-file', '-'],
-    'main has changes that conflict with `staging`, so they could not be merged back automatically. Resolve the conflicts here (merge commit), or merge `main` into `staging` locally.')
+    'main has changes that conflict with `staging`, so they could not be merged back automatically. Merge `main` into a branch from `staging`, resolve the conflicts there and open it against `staging`. Do not commit the resolution to `main` from this page: that would put all of `staging` on it.')
   console.log(`main conflicts with staging; opened ${url} to resolve it.`)
 }
 

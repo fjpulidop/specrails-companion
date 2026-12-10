@@ -108,10 +108,11 @@ export function verifyPackage(dir, { channel, basePath }) {
   check(fs.existsSync(at(`build-${hash}`, 'assets', 'AssetManifest.bin.json')), 'the versioned assets are missing')
   check(fs.existsSync(at('.htaccess')), '.htaccess is missing')
   check(JSON.parse(read('manifest.json')).name.includes('(staging)') === (channel === 'staging'), 'the app name does not match the channel')
-  // Flutter bundles licences on its own rules (a root NOTICES hides LICENSE):
-  // check the result, not the intention.
+  // Flutter bundles the root NOTICES instead of LICENSE, so NOTICES repeats it:
+  // this fails when the two drift apart.
   const bundled = read('assets/NOTICES')
-  for (const text of ['Functional Source License', 'SIL OPEN FONT LICENSE']) check(bundled.includes(text), `assets/NOTICES lacks "${text}"`)
+  check(bundled.includes(read('LICENSE.txt').trim()), "assets/NOTICES lacks the app's own licence: copy LICENSE into NOTICES")
+  check(bundled.includes('SIL OPEN FONT LICENSE'), 'assets/NOTICES lacks the font licences')
   if (problems.length) throw new Error(`The web package is wrong:\n- ${problems.join('\n- ')}`)
   return info
 }

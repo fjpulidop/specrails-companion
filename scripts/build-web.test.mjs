@@ -19,7 +19,7 @@ function flutterBuild(basePath) {
   write('main.dart.js', 'console.log("app")\n')
   write('manifest.json', JSON.stringify({ name: 'Specrails Companion', short_name: 'Specrails' }))
   write('assets/AssetManifest.bin.json', '""')
-  write('assets/NOTICES', 'Functional Source License\nSIL OPEN FONT LICENSE\n')
+  write('assets/NOTICES', 'FSL\nSIL OPEN FONT LICENSE\n')
   write('canvaskit/canvaskit.js.symbols', 'x')
   write('.last_build_id', 'x')
   return dir
@@ -64,7 +64,7 @@ test('verification names what is wrong', () => {
   fs.appendFileSync(path.join(dir, 'main.dart.js'), '// tampered\n')
   fs.writeFileSync(path.join(dir, 'assets/NOTICES'), 'MIT License\n')
   assert.throws(() => verifyPackage(dir, { channel: 'staging', basePath: '/other/' }), error => {
-    for (const part of [/does not describe main\.dart\.js/, /says production, not staging/, /not based on \/other\//, /lacks "Functional Source License"/]) assert.match(error.message, part)
+    for (const part of [/does not describe main\.dart\.js/, /says production, not staging/, /not based on \/other\//, /lacks the app's own licence/]) assert.match(error.message, part)
     return true
   })
 })

@@ -13,7 +13,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: staging-promotion
+  group: staging-promotion-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -24,6 +24,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
+          # GitHub starts no workflow for what GITHUB_TOKEN pushes: with the
+          # optional RELEASE_PAT, CI also runs on main's return to staging.
+          token: ${{ secrets.RELEASE_PAT || github.token }}
       - name: Identify the bot for merge commits
         run: |
           git config user.name "github-actions[bot]"

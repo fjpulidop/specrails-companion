@@ -28,4 +28,5 @@ Please give us reasonable time to fix it before you publish it, and do not touch
 - Traffic goes through an encrypted WebRTC data channel, directly between the two devices.
 - The mailbox at specrails.dev relays connection details when the app reconnects and deletes them after 60 seconds. Reconnecting relies on that mailbox and on the device's random identifier; it does not yet verify Desktop's identity cryptographically.
 - On the web, the token is in the browser's storage for the site, and offline reads are kept unencrypted there. Anyone with your unlocked device can open them.
+- The web app runs code from third-party servers: Flutter's engine from Google (gstatic.com) and, to scan a QR code, a reader from unpkg.com. Neither is sent project data.
 - A paired device can do what Desktop's **Settings ▸ MCP** allows. Pair only devices you trust.

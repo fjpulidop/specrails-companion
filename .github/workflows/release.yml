@@ -13,8 +13,9 @@ on:
 permissions:
   contents: read
 
+# A fork's run (its jobs all skip) must not take the place of a waiting release.
 concurrency:
-  group: release-main
+  group: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && 'release-main' || format('ignored-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -60,7 +61,8 @@ jobs:
   web:
     name: Build the web app
     needs: release-please
-    if: needs.release-please.outputs.created == 'true'
+    # Also when that job failed after tagging: a tag must never stay without its app.
+    if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -98,7 +100,7 @@ jobs:
   android:
     name: Build the Android app
     needs: release-please
-    if: needs.release-please.outputs.created == 'true'
+    if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -154,6 +156,7 @@ jobs:
   publish:
     name: Publish the web app
     needs: [release-please, web]
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
     uses: ./.github/workflows/publish-web.yml
     permissions:
       contents: read

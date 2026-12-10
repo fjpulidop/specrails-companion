@@ -106,12 +106,15 @@ test('sync: fast-forwards staging after a promotion, merges a release commit in,
 
     // Meanwhile staging moves on, and release-please commits the release on main.
     f.commitOn('staging', 'c.txt', 'fix: after the promotion')
-    f.commitOn('main', 'CHANGELOG.md', 'chore(main): release 1.1.0')
+    f.commitOn('main', '.release-please-manifest.json', 'chore(main): release 1.1.0')
     result = f.run('sync')
     assert.equal(result.status, 0, result.stderr)
     assert.match(result.stdout, /Merged main into staging/)
     assert.equal(git(f.origin, 'merge-base', '--is-ancestor', 'main', 'staging'), '')
     assert.equal(git(f.origin, 'log', '-1', '--format=%s', 'staging'), 'chore: bring main back into staging')
+    // release-please will stop at the release, below this merge: the merge
+    // carries what staging already had, so the next changelog does not miss it.
+    assert.equal(git(f.origin, 'log', '-1', '--format=%b', 'staging'), 'BEGIN_NESTED_COMMIT\nfix: after the promotion\nEND_NESTED_COMMIT')
 
     result = f.run('sync')
     assert.match(result.stdout, /already contains main/)
@@ -120,6 +123,17 @@ test('sync: fast-forwards staging after a promotion, merges a release commit in,
     result = f.run('pr')
     assert.match(f.body(), /1 commit not released yet/)
     assert.match(f.body(), /fix: after the promotion/)
+  } finally { f.cleanup() }
+})
+
+test('sync: main without a release repeats nothing in the changelog', posixOnly, () => {
+  const f = fixture()
+  try {
+    f.commitOn('staging', 'b.txt', 'feat: staged work')
+    f.commitOn('main', 'c.txt', 'fix: hotfix on main')
+    const result = f.run('sync')
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(git(f.origin, 'log', '-1', '--format=%B', 'staging').trim(), 'chore: bring main back into staging')
   } finally { f.cleanup() }
 })
 

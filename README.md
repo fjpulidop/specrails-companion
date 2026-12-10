@@ -64,6 +64,6 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md). [DESIGN.md](DESIGN.md) and [PRODU
 
 ## License
 
-Specrails Companion is source-available under the [Functional Source License, Version 1.1, MIT Future License](LICENSE) (FSL-1.1-MIT). You can use, modify and redistribute it for any purpose other than a competing commercial product or service, and each version becomes available under the MIT license two years after its release. Versions up to and including 1.0.1 were released under the MIT license and remain available under it.
+Specrails Companion is source-available under the [Functional Source License, Version 1.1, MIT Future License](LICENSE) (FSL-1.1-MIT). You can use, modify and redistribute it for any purpose other than a competing commercial product or service, and each version becomes available under the MIT license two years after its release. Everything up to commit `232d64d` was released under the MIT license and remains available under it.
 
 Third-party components keep their own licenses, listed in [NOTICES](NOTICES) and, in the app, under **Settings ▸ About ▸ Licenses**.
