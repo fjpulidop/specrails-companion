@@ -47,7 +47,7 @@
       let preference;
       try { preference = localStorage.getItem('sr-theme'); } catch (_) {}
       const dark = preference === 'dark' || (preference !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-      const background = dark ? '#1A1A1A' : '#FCFCFD';
+      const background = dark ? '#1A1A1A' : '#FCFCFC';
       document.documentElement.style.setProperty('--companion-background', background);
       document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
       document.querySelector('meta[name="theme-color"]').content = background;
