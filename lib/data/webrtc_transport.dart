@@ -69,8 +69,9 @@ abstract class PeerTransport {
 
 /// Companion-side WebRTC peer — the *answerer*. Given the desktop's offer SDP it
 /// produces an answer SDP (for the second QR), then surfaces the established
-/// DataChannel as a JSON message stream. No signaling server: every SDP travels
-/// by QR. On the same LAN, host ICE candidates connect directly — no STUN/TURN.
+/// DataChannel as a JSON message stream. When pairing, the SDPs travel by QR;
+/// when reconnecting, through the specrails.dev mailbox (signaling_reconnect.dart).
+/// On the same LAN, host ICE candidates connect directly — no STUN/TURN.
 class WebRtcTransport implements PeerTransport {
   RTCPeerConnection? _pc;
   RTCDataChannel? _dc;

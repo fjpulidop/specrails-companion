@@ -11,7 +11,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/mission_models.dart';
 
-import '../../core/breakpoints.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/connection_manager.dart';
@@ -97,7 +96,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
 
   /// Wide screens: whether the side menu shows beside the main area. The
   /// person's choice is kept; opening a mission where the room is short
-  /// folds it away, as the iPad's Mail does, and its button brings it back.
+  /// folds it away, and its button brings it back.
   bool _sidebar = true;
   static const _sidebarKey = 'shell.sidebar';
 
@@ -1083,7 +1082,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
     );
   }
 
-  /// The results, grouped as Claude's: projects, missions, specs, runs and
+  /// The results, grouped by kind: projects, missions, specs, runs and
   /// files, each row saying where it lives.
   List<Widget> _searchResults(
     BuildContext context,
@@ -1375,7 +1374,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                   ],
                 ],
               ),
-            // Settings, Search and New mission on one line, as Claude's: their
+            // Settings, Search and New mission on one line: their
             // centres on the new-mission composer's beside the menu. With the
             // keyboard up (searching) the line rides on it.
             Positioned(
@@ -1638,7 +1637,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    // Attach inside the pill, as Claude's and ChatGPT's.
+                    // Attach inside the pill.
                     if (canAttach)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 3),

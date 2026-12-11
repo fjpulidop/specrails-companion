@@ -28,14 +28,14 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
   /// Tapping the title (iOS convention for "details", as in Messages).
   final VoidCallback? onTitleTap;
 
-  /// Tapping the status line under the title (a chat's model, as in the
-  /// Claude app): it then shows a small chevron.
+  /// Tapping the status line under the title (a chat's model): it
+  /// then shows a small chevron.
   final VoidCallback? onSubtitleTap;
   final Widget? leading;
   final PreferredSizeWidget? bottom;
 
   /// No bar of its own: the title and buttons float on the content, which
-  /// fades out under them (a chat, as in the Claude and Codex apps). The
+  /// fades out under them (a chat). The
   /// screen's body runs under it (`extendBodyBehindAppBar`).
   final bool floating;
 
@@ -249,7 +249,7 @@ class AppTabBar extends StatelessWidget {
     // middle, no labels (each is spoken by VoiceOver/TalkBack and shown on a
     // long press), the current one sitting in a soft pill that glides between
     // them. With a home indicator the bar keeps clear of it (a thumb aiming
-    // for an icon must not catch the system's swipe-up bar), as Claude's does.
+    // for an icon must not catch the system's swipe-up bar).
     final indicator = MediaQuery.viewPaddingOf(context).bottom > 0;
     // It stays put while the screen above it is swiped, as the header does.
     return SwipeFixed(

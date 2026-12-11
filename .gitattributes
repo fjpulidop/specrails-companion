@@ -1,0 +1,7 @@
+* text=auto
+*.png binary
+*.jpg binary
+*.ttf binary
+pubspec.lock linguist-generated
+lib/data/contract/gateway.schema.json text eol=lf linguist-generated
+macos/Flutter/GeneratedPluginRegistrant.swift linguist-generated

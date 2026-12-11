@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/fjpulidop/specrails-companion/security/advisories/new
+    about: Report it in private, never in a public issue.
+  - name: Specrails Desktop
+    url: https://github.com/fjpulidop/specrails-desktop/issues
+    about: Problems with missions, runs, pairing settings or anything on the computer.

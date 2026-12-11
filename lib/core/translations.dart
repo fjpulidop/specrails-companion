@@ -596,6 +596,8 @@ const translations = <String, Map<String, String>>{
     "Explore the app with sample data — no desktop needed":
         "Explore the app with sample data — no desktop needed",
     "Privacy Policy": "Privacy Policy",
+    "Licenses": "Licenses",
+    "Version": "Version",
     "Before the demo": "Before the demo",
     "How Specrails really works": "How Specrails really works",
     "Continue to the demo": "Continue to the demo",
@@ -1576,6 +1578,8 @@ const translations = <String, Map<String, String>>{
     "Explore the app with sample data — no desktop needed":
         "Explora la app con datos de ejemplo, sin Desktop",
     "Privacy Policy": "Política de privacidad",
+    "Licenses": "Licencias",
+    "Version": "Versión",
     "Before the demo": "Antes de la demo",
     "How Specrails really works": "Cómo funciona Specrails",
     "Continue to the demo": "Continuar a la demo",
@@ -2556,6 +2560,8 @@ const translations = <String, Map<String, String>>{
     "Explore the app with sample data — no desktop needed":
         "Explorez avec des exemples, sans Desktop",
     "Privacy Policy": "Politique de confidentialité",
+    "Licenses": "Licences",
+    "Version": "Version",
     "Before the demo": "Avant la démo",
     "How Specrails really works": "Comment fonctionne Specrails",
     "Continue to the demo": "Continuer vers la démo",
@@ -3536,6 +3542,8 @@ const translations = <String, Map<String, String>>{
     "Explore the app with sample data — no desktop needed":
         "Mit Beispieldaten erkunden, ohne Desktop",
     "Privacy Policy": "Datenschutzerklärung",
+    "Licenses": "Lizenzen",
+    "Version": "Version",
     "Before the demo": "Vor der Demo",
     "How Specrails really works": "So funktioniert Specrails",
     "Continue to the demo": "Weiter zur Demo",
@@ -4517,6 +4525,8 @@ const translations = <String, Map<String, String>>{
     "Explore the app with sample data — no desktop needed":
         "Explora com dados de exemplo, sem Desktop",
     "Privacy Policy": "Política de privacidade",
+    "Licenses": "Licenças",
+    "Version": "Versão",
     "Before the demo": "Antes da demo",
     "How Specrails really works": "Como funciona o Specrails",
     "Continue to the demo": "Continuar para a demo",
@@ -5496,6 +5506,8 @@ const translations = <String, Map<String, String>>{
     "Explore the app with sample data — no desktop needed":
         "Esplora con dati di esempio, senza Desktop",
     "Privacy Policy": "Informativa sulla privacy",
+    "Licenses": "Licenze",
+    "Version": "Versione",
     "Before the demo": "Prima della demo",
     "How Specrails really works": "Come funziona Specrails",
     "Continue to the demo": "Continua alla demo",
@@ -6471,6 +6483,8 @@ const translations = <String, Map<String, String>>{
     "Explore the app with sample data — no desktop needed":
         "使用示例数据体验，无需 Desktop",
     "Privacy Policy": "隐私政策",
+    "Licenses": "许可证",
+    "Version": "版本",
     "Before the demo": "演示开始前",
     "How Specrails really works": "Specrails 如何工作",
     "Continue to the demo": "进入演示",
@@ -7438,6 +7452,8 @@ const translations = <String, Map<String, String>>{
     "Explore the app with sample data — no desktop needed":
         "サンプルデータで体験。Desktop は不要",
     "Privacy Policy": "プライバシーポリシー",
+    "Licenses": "ライセンス",
+    "Version": "バージョン",
     "Before the demo": "デモの前に",
     "How Specrails really works": "Specrails の仕組み",
     "Continue to the demo": "デモに進む",

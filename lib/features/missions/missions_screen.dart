@@ -1380,8 +1380,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   }
 
   /// The chat's own screen: the mission, its live status and its actions
-  /// float on the conversation (no bar of their own, as in the Claude and
-  /// Codex apps); tapping the title opens the mission's details.
+  /// float on the conversation (no bar of their own);
+  /// tapping the title opens the mission's details.
   Widget _page(Widget body) {
     if (!widget.asPage) return body;
     return Scaffold(
@@ -1945,7 +1945,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 items: _attachments[_selected] ?? const [],
                 onRemove: (a) => setState(() => _attachments[_selected!]?.remove(a)),
               ),
-              // One pill, as Claude's and ChatGPT's: attach inside on the left,
+              // One pill: attach inside on the left,
               // the text in the middle, send (or stop) inside on the right.
               ComposerHalo(
                 active: _working,
