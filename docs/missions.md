@@ -8,12 +8,14 @@ Missions is the default project workspace on phone, tablet and desktop browsers.
 - Send text, including references such as `#17`. While a turn runs, choose **Queue next turn** or **Steer current work**. Delivery is still governed by Desktop/provider capabilities; pending does not mean applied.
 - Edit pending inputs, steer them now or remove them. If Desktop has already claimed an input, an edit conflict preserves the revision as a new draft. Retrying a timed-out send preserves its queue ID.
 - Read sent/received/read receipts from Desktop. These are delivery receipts, not implementation success.
-- Stop the current mission and its queued messages. Observe delivery cards; approve/integrate deliveries in Desktop.
+- Stop the current mission and its queued messages.
+- See what the agent is doing: the composer glows while it works, and a row of pills above it names its current step, its plan (with each step's state), its sub-agents (what each was asked to do) and the work in flight (a run building, a delivery to decide, a launch proposed). Each opens its detail.
+- Decide every card Desktop writes, as it appears: a spec draft, assigning it to a rail, the launch, a PR's CI, a usage limit, a run that failed (start over, continue, change the model) and the delivery itself (merge, publish, request changes, discard). Desktop says which moves are legal and confirms each one.
 - See the project's repository names, and repository scope on specs. The shared spec/backlog and Desktop execution manifest determine write targets; a repository chip does not change scope.
 - Read running and historical application/process output. Stop controls include project, mission, execution UUID and OS PID; interrupted history cannot be adopted or stopped as a live process.
 - Open a running app in the phone's own browser. When a mission launches a dev server exposed on the local network (the agent asks first), Desktop reports its LAN/VPN address as `appUrls.network`; **Open app** launches it externally. It works when the phone is on the same Wi-Fi (or VPN, such as Tailscale) as Desktop. A server that only listens on localhost shows no Open app action.
 
-Structured `@`/`#` chips, attachment upload, editing repository membership and local delivery integration are not exposed on mobile in this version. Use Desktop for these operations.
+Structured `@`/`#` chips and editing repository membership are not exposed on mobile in this version. Use Desktop for these operations.
 
 ## Access and compatibility
 
@@ -25,7 +27,7 @@ Mission reads, writes and live events require an all-projects device grant becau
 
 Events invalidate the visible mission and trigger a throttled authoritative snapshot. Reconnect refreshes capabilities and the selected conversation instead of replaying missed token fragments. The last received state may remain visible offline, with controls disabled; it is cleared on revocation or Desktop identity changes. Mission snapshots do not enter the persistent RPC read cache.
 
-Snapshots have a shared 480,000-byte UTF-8 text budget, at most 200 recent transcript rows and 50 queued input previews. Long queue previews are marked and can be steered/removed, but their complete text must be edited on Desktop. Logs request the latest 1,000 retained lines. Full history and delivery integration remain on Desktop. A running process is not a readiness or health guarantee.
+Snapshots have a shared 480,000-byte UTF-8 text budget, at most 200 recent transcript rows and 50 queued input previews. Long queue previews are marked and can be steered/removed, but their complete text must be edited on Desktop. Logs request the latest 1,000 retained lines. Full history remains on Desktop. A running process is not a readiness or health guarantee.
 
 The populated demo uses the same widgets as a paired session and rejects every mutation. No real agent or project is invoked.
 
@@ -39,7 +41,9 @@ Companion uses the same surface, text, cyan/violet and semantic color roles as s
 
 ## Reconnection
 
-While Companion is active, a lost Desktop connection retries automatically after 1, 2, 4, 8, 15 and then 30 seconds between attempts. The Offline indicator also provides Reconnect. Returning to the foreground verifies the existing channel with an uncached read; a 15-second foreground health check detects channels that appear open but no longer answer. No messages or other mutations are replayed by reconnection. Retries pause while hidden, and revoked credentials require pairing again. Unpairing or changing Desktop cancels the previous identity's handshake.
+A short drop is mended without showing it: a link the browser reports as interrupted gets 6 seconds to come back, and a new one is opened beside it before the old one is dropped, so reads in flight carry on over the new link. The app says Offline only after 4 seconds without one. Health checks (a `ping` frame, answered ahead of large answers) run only when nothing has been heard for a while. If the link is really gone, retries start at 100 ms and back off; the Offline indicator also provides Reconnect, and the browser's own `online` event retries at once. Returning to the foreground verifies the existing channel.
+
+A message sent while offline waits in the conversation and goes out once the link is back, with the same queue ID, so Desktop takes it once. No other mutation is replayed by reconnection. Retries pause while hidden, and revoked credentials require pairing again. Unpairing or changing Desktop cancels the previous identity's handshake.
 
 ## Website continuity and touch controls
 
@@ -80,11 +84,10 @@ run IDs. Configure an existing/new rail, its specs, mode/loop, provider, model,
 reasoning effort, profile, base branch and target PR before pressing Launch.
 Desktop validates the request; launch errors remain visible. Run IDs open the
 existing live/historical log viewer. Stop targets the actual execution ID, so an
-old card cannot stop a new run which reused its rail. Local PR review/integration
-still happens on Desktop.
+old card cannot stop a new run which reused its rail.
 
 Opening a mission and sending a message follow the end of the conversation.
-Dragging upward disengages follow mode. Swipe inward from the left edge to leave
+Scrolling upward (a drag, a flick or a wheel) disengages follow mode. Swipe inward from the left edge to leave
 a mission; from the right edge to revisit it (also available through Forward).
 Swipe the bottom navigation bar to switch sections. Existing route-back gestures
 and pull-to-refresh remain available; chart gestures and text selection retain

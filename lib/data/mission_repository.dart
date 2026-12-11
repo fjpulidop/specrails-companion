@@ -16,6 +16,10 @@ class MissionRequestException implements Exception {
   /// The device lost access to missions (revoked, or no longer granted every
   /// project). A tier refusal is not that: the mission stays open.
   bool get revokesAccess => status == 401 || (status == 403 && !tierDisabled);
+
+  /// No answer came: the link dropped, or Desktop took too long. Whether it
+  /// got the call is unknown.
+  bool get unreachable => status == 0 || status == 408;
   @override
   String toString() => message;
 }
@@ -92,14 +96,21 @@ class MissionRepository {
     }))['items'],
   ).map(Mission.fromJson).toList();
 
-  /// The conversation screen: re-read on every live hint, so one light call.
-  Future<MissionSnapshot> snapshot(String pid, String cid) async =>
-      MissionSnapshot.fromJson(await _call('specrails_missions', {
-        'action': 'get',
-        'ref': _ref(cid),
-        'project': pid,
-        'options': {'view': 'mobile'},
-      }));
+  /// The conversation screen in one call: the transcript, its cards, what the
+  /// agent is doing and the next steps. [known] is the one on screen: a
+  /// Desktop that remembers sending it answers with only what changed since
+  /// (it is re-read on every live hint, and a long mission is large).
+  Future<MissionSnapshot> snapshot(String pid, String cid, {MissionSnapshot? known}) async {
+    final base = known?.id;
+    final env = await _envelope('specrails_missions', {
+      'action': 'get',
+      'ref': _ref(cid),
+      'project': pid,
+      'options': {'view': 'mobile', 'cards': 'all', 'base': ?base},
+    });
+    if (env.data['base'] == null) return MissionSnapshot.fromJson(env.data, offers: env.offers);
+    return known!.updatedBy(env.data, offers: env.offers) ?? await snapshot(pid, cid);
+  }
 
   /// The bytes of an image a mission message carries (its own route: base64
   /// is not text, and the MCP envelope's redaction would change it).
@@ -309,8 +320,9 @@ class DemoMissionRepository extends MissionRepository {
   @override
   Future<MissionSnapshot> snapshot(
     String pid,
-    String cid,
-  ) async => cid == 'demo-review' ? const MissionSnapshot(
+    String cid, {
+    MissionSnapshot? known,
+  }) async => cid == 'demo-review' ? const MissionSnapshot(
     mission: Mission(id: 'demo-review', title: 'Review the accessibility spec', provider: 'codex'),
     messages: [MissionMessage(id: 'review-reply', role: 'assistant', content: 'The accessibility spec is ready for discussion. Start with keyboard navigation, focus visibility and form error announcements.')],
   ) : MissionSnapshot(
@@ -351,6 +363,17 @@ class DemoMissionRepository extends MissionRepository {
       ),
     ],
     streamingText: 'Checking the checkout interaction and error states…',
+    live: const MissionLive(tool: 'Bash'),
+    plan: const MissionPlan(title: 'Checkout across web and API', steps: [
+      MissionPlanStep('Read the payment flow in both repositories', 'completed'),
+      MissionPlanStep('Update the Checkout API handler', 'completed'),
+      MissionPlanStep('Check the checkout interaction and error states', 'in_progress'),
+      MissionPlanStep('Propose the delivery', 'pending'),
+    ]),
+    subagents: [
+      MissionSubagent(id: 'demo-agent', description: 'Review the payment error states', phase: 'running', type: 'Explore', startedAt: DateTime.now().subtract(const Duration(seconds: 74))),
+      MissionSubagent(id: 'demo-agent-2', description: 'List the API contracts the checkout uses', phase: 'idle', type: 'Explore', startedAt: DateTime.now().subtract(const Duration(minutes: 4)), endedAt: DateTime.now().subtract(const Duration(minutes: 2))),
+    ],
   );
   @override
   Future<List<MissionProcess>> processes(String pid, String cid) async =>

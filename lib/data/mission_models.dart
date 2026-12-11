@@ -1,3 +1,5 @@
+import 'mcp_client.dart' show McpOffer;
+
 /// Additive mobile protocol v2. Unknown/missing fields stay unavailable rather
 /// than implying control or success on an older Desktop.
 class MobileCapabilities {
@@ -229,6 +231,109 @@ class MissionOrigin {
   }
 }
 
+/// A card of the mission as Desktop stands by it: whether it waits for the
+/// person, the decisions it takes and the facts to draw it from.
+class MissionCardState {
+  /// `<messageId>:<kind>:<index>` (what a decision names).
+  final String id;
+  final String kind, messageId;
+  final bool pending;
+  final List<String> decisions;
+
+  /// What was decided (`created`, `launched`, `dismissed`…); null while open.
+  final String? decided;
+  final Map<String, dynamic> data;
+  const MissionCardState({required this.id, required this.kind, required this.messageId, this.pending = false, this.decisions = const [], this.decided, this.data = const {}});
+
+  static MissionCardState? fromJson(Map<String, dynamic> json) {
+    if (json['id'] is! String || json['kind'] is! String) return null;
+    final id = json['id'] as String, kind = json['kind'] as String;
+    return MissionCardState(
+      id: id,
+      kind: kind,
+      messageId: json['messageId'] is String ? json['messageId'] as String : id.split(':$kind:').first,
+      pending: json['pending'] == true,
+      decisions: [for (final d in (json['decisions'] is List ? json['decisions'] as List : const [])) '$d'],
+      decided: json['decided']?.toString(),
+      data: json['data'] is Map ? Map<String, dynamic>.from(json['data'] as Map) : const {},
+    );
+  }
+
+  /// Which of its message's cards of this kind it is.
+  int get index => int.tryParse(id.split(':').last) ?? 0;
+}
+
+/// One step of the agent's plan of work.
+class MissionPlanStep {
+  final String text;
+
+  /// `pending`, `in_progress` or `completed`.
+  final String status;
+  const MissionPlanStep(this.text, this.status);
+  bool get done => status == 'completed';
+  bool get now => status == 'in_progress';
+}
+
+/// The agent's plan of work, as Desktop's Plan pill shows it.
+class MissionPlan {
+  final String? title;
+  final List<MissionPlanStep> steps;
+  const MissionPlan({this.title, required this.steps});
+
+  static MissionPlan? fromJson(Object? raw) {
+    if (raw is! Map || raw['steps'] is! List) return null;
+    final steps = [
+      for (final s in raw['steps'] as List)
+        if (s is Map && s['content'] is String) MissionPlanStep(s['content'] as String, '${s['status'] ?? 'pending'}'),
+    ];
+    return steps.isEmpty ? null : MissionPlan(title: raw['title'] is String ? raw['title'] as String : null, steps: steps);
+  }
+
+  int get done => steps.where((s) => s.done).length;
+  bool get finished => done == steps.length;
+  MissionPlanStep? get current => steps.where((s) => s.now).firstOrNull;
+}
+
+/// A sub-agent of the mission: what it was asked and how it is going.
+class MissionSubagent {
+  final String id, description;
+
+  /// `running`, `idle` (finished), `failed`, `stopped`, `killed` or `interrupted`.
+  final String phase;
+  final String? parentId, type, reason, provider, model;
+  final DateTime? startedAt, endedAt;
+  const MissionSubagent({required this.id, required this.description, required this.phase, this.parentId, this.type, this.reason, this.provider, this.model, this.startedAt, this.endedAt});
+
+  static MissionSubagent? fromJson(Map<String, dynamic> json) {
+    if (json['id'] is! String) return null;
+    return MissionSubagent(
+      id: json['id'] as String,
+      description: '${json['description'] ?? ''}',
+      phase: '${json['phase'] ?? 'idle'}',
+      parentId: json['parentId']?.toString(),
+      type: json['type']?.toString(),
+      reason: json['reason']?.toString(),
+      provider: json['provider']?.toString(),
+      model: json['model']?.toString(),
+      startedAt: parseDesktopTime(json['startedAt']),
+      endedAt: parseDesktopTime(json['endedAt']),
+    );
+  }
+
+  bool get running => phase == 'running';
+}
+
+/// What the agent is doing as the snapshot was read.
+class MissionLive {
+  /// The tool the running turn called last (the provider's own name).
+  final String? tool;
+
+  /// A turn the agent started on its own (its sub-agents finished): its words
+  /// so far; null when none runs.
+  final String? background;
+  const MissionLive({this.tool, this.background});
+}
+
 class MissionSnapshot {
   final Mission mission;
 
@@ -238,6 +343,23 @@ class MissionSnapshot {
   final List<PendingMissionMessage> pending;
   final bool running, truncated;
   final String streamingText;
+
+  /// This read's identity, when Desktop sent one: the next read asks only
+  /// for what changed since. Such a Desktop also sends everything below.
+  final String? id;
+  final List<MissionCardState> cards;
+  final MissionPlan? plan;
+  final List<MissionSubagent> subagents;
+  final MissionLive live;
+
+  /// The open Intent's state (`active`, `paused`…); null without one.
+  final String? intent;
+
+  /// Desktop's own next steps for the mission, in the app language.
+  final List<McpOffer> offers;
+
+  /// The answer it came from, to apply the next difference to.
+  final Map<String, dynamic> source;
   const MissionSnapshot({
     required this.mission,
     this.messages = const [],
@@ -246,14 +368,29 @@ class MissionSnapshot {
     this.truncated = false,
     this.streamingText = '',
     this.forkedFrom,
+    this.id,
+    this.cards = const [],
+    this.plan,
+    this.subagents = const [],
+    this.live = const MissionLive(),
+    this.intent,
+    this.offers = const [],
+    this.source = const {},
   });
-  factory MissionSnapshot.fromJson(Map<String, dynamic> json) {
+
+  /// Whether this Desktop draws the whole screen in one read (cards, next
+  /// steps, plan…); an older one is asked for its cards apart.
+  bool get whole => id != null;
+
+  factory MissionSnapshot.fromJson(Map<String, dynamic> json, {List<McpOffer> offers = const []}) {
     final live = json['live'] is Map ? json['live'] as Map : const {};
+    final background = live['background'] is Map ? live['background'] as Map : null;
     final unique = <String, MissionMessage>{};
     for (final row in missionRows(json['messages'])) {
       final message = MissionMessage.fromJson(row);
       if (message.id.isNotEmpty) unique[message.id] = message;
     }
+    final running = live['isStreaming'] == true;
     return MissionSnapshot(
       mission: Mission.fromJson(
         Map<String, dynamic>.from(
@@ -264,12 +401,47 @@ class MissionSnapshot {
       pending: missionRows(
         json['pendingMessages'],
       ).map(PendingMissionMessage.fromJson).toList(),
-      running: live['isStreaming'] == true,
+      running: running,
       streamingText: '${live['streamingText'] ?? ''}',
       truncated: json['truncated'] == true,
       forkedFrom: MissionOrigin.fromJson(json['forkedFrom']),
+      id: json['snapshotId'] is String ? json['snapshotId'] as String : null,
+      cards: [for (final c in missionRows(json['cards'])) ?MissionCardState.fromJson(c)],
+      plan: MissionPlan.fromJson(json['plan']),
+      subagents: [for (final a in missionRows(json['subagents'])) ?MissionSubagent.fromJson(a)],
+      live: MissionLive(
+        tool: (running ? live['tool'] : background?['tool'])?.toString(),
+        background: background == null ? null : '${background['text'] ?? ''}',
+      ),
+      intent: json['intent'] is Map ? (json['intent'] as Map)['state']?.toString() : null,
+      offers: offers,
+      source: json['snapshotId'] is String ? json : const {},
     );
   }
+
+  /// This snapshot brought up to date by [json], a difference from it
+  /// (`base` names it, `drop` messages left its front); null when it is not
+  /// one that fits, and the whole must be read again.
+  MissionSnapshot? updatedBy(Map<String, dynamic> json, {List<McpOffer> offers = const []}) {
+    if (id == null || json['base'] != id) return null;
+    final before = missionRows(source['messages']);
+    final drop = json['drop'] is num ? (json['drop'] as num).toInt() : 0;
+    if (drop < 0 || drop > before.length) return null;
+    final changed = {for (final m in missionRows(json['messages'])) '${m['id']}': m};
+    final messages = [
+      for (final m in before.skip(drop)) changed.remove('${m['id']}') ?? m,
+      ...changed.values,
+    ];
+    return MissionSnapshot.fromJson({
+      ...source,
+      ...json,
+      'messages': messages,
+    }, offers: offers);
+  }
+
+  /// The card [kind] number [index] of message [messageId], as Desktop stands by it.
+  MissionCardState? card(String messageId, String kind, [int index = 0]) =>
+      cards.where((c) => c.messageId == messageId && c.kind == kind && c.index == index).firstOrNull;
 }
 
 class MissionProcess {

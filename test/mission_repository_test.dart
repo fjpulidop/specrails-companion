@@ -233,7 +233,7 @@ void main() {
     });
     final repository = MissionRepository(rpc);
     final snapshot = await repository.snapshot('p1', 'c1');
-    expect(sent.last['body'], {'action': 'get', 'ref': 'mission:c1', 'project': 'p1', 'options': {'view': 'mobile'}, 'lang': 'en'});
+    expect(sent.last['body'], {'action': 'get', 'ref': 'mission:c1', 'project': 'p1', 'options': {'view': 'mobile', 'cards': 'all'}, 'lang': 'en'});
     expect(snapshot.mission.tier, 2);
     expect(snapshot.mission.context?.percent, 10);
     expect(snapshot.messages.single.receipt, 'read');

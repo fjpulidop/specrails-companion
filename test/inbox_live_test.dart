@@ -24,6 +24,8 @@ class _Transport implements PeerTransport {
   @override
   bool get isOpen => true;
   @override
+  DateTime? get lastHeard => null;
+  @override
   void send(Map<String, dynamic> msg) => sent.add(msg);
   @override
   Future<void> dispose() async {}

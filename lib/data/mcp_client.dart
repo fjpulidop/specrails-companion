@@ -150,6 +150,9 @@ class McpEnvelope {
   /// The delivery or card changed since the phone read it: re-read and decide again.
   bool get stale => errorCode == 'stale';
 
+  /// Desktop's own reason for a refusal (`intent_incomplete`…), when it gives one.
+  String? get backendCode => error['backendCode'] is String ? error['backendCode'] as String : null;
+
   /// The HTTP status Desktop's own route answered with, when the failure came from one.
   int? get httpStatus {
     final http = error['http'];
@@ -165,7 +168,9 @@ class McpEnvelope {
     final error = raw['error'] is Map ? raw['error'] as Map : null;
     final page = raw['page'] is Map ? raw['page'] as Map : const {};
     McpConfirmation? confirmation;
-    if (error != null && error['code'] == 'confirmation_required' && error['confirmToken'] is String) {
+    // `stale`: what was confirmed changed meanwhile. Desktop shows what it
+    // would do now and asks again.
+    if (error != null && const {'confirmation_required', 'stale'}.contains(error['code']) && error['confirmToken'] is String) {
       final preview = error['preview'] is Map ? error['preview'] as Map : const {};
       final resend = error['resend'] is Map ? error['resend'] as Map : const {};
       final cost = preview['cost'] is Map ? preview['cost'] as Map : const {};
@@ -202,6 +207,32 @@ class McpEnvelope {
   }
 }
 
+/// How long an action may take on Desktop before the phone stops waiting: as
+/// long as Desktop itself allows. Merging, publishing or opening a PR pushes
+/// and runs the project's hooks; a workspace plan clones its repositories.
+Duration actionTimeout(Map<String, dynamic> args) => switch (('${args['action']}', '${args['decision']}')) {
+  ('card_decide', 'approve') => const Duration(minutes: 20),
+  ('decide', _) => const Duration(minutes: 10),
+  _ => const Duration(seconds: 90),
+};
+
+/// Whether an MCP call only reads: it may be asked again on a new connection,
+/// and it never holds back a check of the current one.
+bool isMcpRead(Map<String, dynamic> args) {
+  if (args.containsKey('confirm')) return false;
+  final options = args['options'] is Map ? args['options'] as Map : const {};
+  final op = args['op'] ?? options['op'];
+  return switch ('${args['action']}') {
+    // These read by default and change things with an `op`.
+    'queue' || 'background' || 'continuity' => op == null || op == 'list' || op == 'logs',
+    'list' || 'get' || 'search' || 'trash' || 'attachments' || 'subagents' || 'diagnose' => true,
+    'intent_list' || 'intent_get' || 'intent_diff' || 'intent_cost' || 'chain_get' => true,
+    'app' || 'live' || 'spend' || 'usage' || 'quota' || 'forecast' || 'preflight' || 'budget_get' => true,
+    'models' || 'profiles_list' || 'loops_list' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' => true,
+    _ => false,
+  };
+}
+
 /// Calls Desktop's MCP v2 tools through the gateway (`POST /v1/mcp/:tool`).
 /// Desktop runs the same pipeline an MCP client gets: offers, version guards,
 /// permission tiers, confirmations and text in [language].
@@ -218,6 +249,7 @@ class McpClient {
       '/v1/mcp/${Uri.encodeComponent(tool)}',
       body: {...args, 'lang': language()},
       timeout: timeout,
+      mutation: !isMcpRead(args),
     );
     return _envelope(r, tool);
   }
@@ -240,11 +272,11 @@ class McpClient {
 
   /// Runs [offer] as Desktop proposed it, with [extra] arguments (a note).
   Future<McpEnvelope> run(McpOffer offer, {Map<String, dynamic> extra = const {}}) =>
-      call(offer.tool, {...offer.args, ...extra});
+      call(offer.tool, {...offer.args, ...extra}, timeout: actionTimeout(offer.args));
 
   /// Resends a held call after the person said yes.
   Future<McpEnvelope> confirm(McpConfirmation confirmation) =>
-      call(confirmation.tool, {...confirmation.resendArgs, 'confirm': confirmation.token});
+      call(confirmation.tool, {...confirmation.resendArgs, 'confirm': confirmation.token}, timeout: actionTimeout(confirmation.resendArgs));
 }
 
 /// What a run lets the person do now, as Desktop offers it (`state.offers` of
