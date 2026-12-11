@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/build_info.dart';
 import 'core/localization.dart';
+import 'core/network_events.dart';
 import 'core/site_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -59,7 +60,7 @@ class CompanionApp extends ConsumerStatefulWidget {
 
 class _CompanionAppState extends ConsumerState<CompanionApp> {
   late final AppLifecycleListener _lifecycle;
-  StreamSubscription<void>? _preferences;
+  StreamSubscription<void>? _preferences, _network;
   Future<void> _syncPreferences() async {
     try {
       final theme = await readThemePreference();
@@ -74,6 +75,8 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
   void initState() {
     super.initState();
     _preferences = sitePreferenceChanges().listen((_) => _syncPreferences());
+    // A network just back: no need to wait for the next try.
+    _network = networkBack().listen((_) => ref.read(reconnectControllerProvider)?.retryNow(verify: true, waking: true));
     // Pause retries while hidden; verify the live channel on foreground return.
     _lifecycle = AppLifecycleListener(
       // On resume (e.g. back from background), silently re-establish the live
@@ -87,6 +90,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
   @override
   void dispose() {
     _preferences?.cancel();
+    _network?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }

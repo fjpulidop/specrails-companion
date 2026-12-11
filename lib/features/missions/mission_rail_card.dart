@@ -64,6 +64,21 @@ class MissionRailCard extends ConsumerStatefulWidget {
 
   /// Opens the delivery's review (changes, checks, decisions) on the phone.
   final VoidCallback? onReview;
+
+  /// Sets the launch aside (Dismiss); null: not offered.
+  final VoidCallback? onDismiss;
+
+  /// What became of the launch ("Launched", "Dismissed"); null while open.
+  final String? outcome;
+
+  /// The delivery's own moves (merge, publish, discard…).
+  final Widget? decisions;
+
+  /// What a run that waits (paused, at a limit, asking) can do now.
+  final Widget Function(String runId, String hold)? onHeld;
+
+  /// Told when the launch went through.
+  final VoidCallback? onLaunched;
   const MissionRailCard({
     super.key,
     required this.part,
@@ -74,6 +89,11 @@ class MissionRailCard extends ConsumerStatefulWidget {
     this.messageId,
     this.intent,
     this.onReview,
+    this.onDismiss,
+    this.outcome,
+    this.decisions,
+    this.onHeld,
+    this.onLaunched,
   });
   @override
   ConsumerState<MissionRailCard> createState() => _MissionRailCardState();
@@ -93,11 +113,33 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
     ...cardStrings(_launch?['runIds']),
     ...cardStrings(widget.intent?['runIds']),
   }.toList();
+
+  /// Whether its run may be going: only then is its rail worth following. A
+  /// long mission holds many finished cards, and each used to ask Desktop
+  /// about its rail every five seconds for as long as the chat was open.
+  bool get _live => widget.part.kind == 'delivery' ? widget.part.data['decision'] == 'building' : _launch != null;
+
   @override
   void initState() {
     super.initState();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(MissionRailCard old) {
+    super.didUpdateWidget(old);
+    if (old.part.data['decision'] != widget.part.data['decision']) _follow();
+  }
+
+  void _follow() {
+    if (!_live) {
+      _timer?.cancel();
+      _timer = null;
+      _active = null;
+      return;
+    }
     _refresh();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    _timer ??= Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
   }
 
   @override
@@ -183,22 +225,44 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
 
   @override
   Widget build(BuildContext context) {
-    final running = _visibleRuns.any(
-      (id) => id == _active?['jobId'] || id == _active?['loopRunId'],
-    );
+    final current = _visibleRuns.where((id) => id == _active?['jobId'] || id == _active?['loopRunId']).firstOrNull;
+    final running = current != null;
+    final hold = running && _active?['hold'] is String ? _active!['hold'] as String : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         MissionCard(
           onReview: widget.onReview,
           // Desktop's live hold of the run (paused, a question…) tells its state.
-          part: running && _active?['hold'] is String
-              ? MissionPart(widget.part.kind, text: widget.part.text, proposalIndex: widget.part.proposalIndex, data: {...widget.part.data, 'hold': _active!['hold']})
+          part: hold != null
+              ? MissionPart(widget.part.kind, text: widget.part.text, proposalIndex: widget.part.proposalIndex, data: {...widget.part.data, 'hold': hold})
               : widget.part,
           showDesktopHint: false,
+          outcome: widget.outcome,
+          decisions: widget.decisions ?? (hold == null ? null : widget.onHeld?.call(current!, hold)),
+          actions: [
+            for (var i = 0; i < _visibleRuns.length; i++)
+              CardAction(
+                '${context.tr('View log')}${_visibleRuns.length > 1 ? ' · ${i + 1}' : ''}',
+                widget.enabled
+                    ? () => Navigator.of(context).push(
+                        AppPageRoute(
+                          builder: (_) => JobDetailScreen(
+                            projectId: widget.projectId,
+                            jobId: _visibleRuns[i],
+                          ),
+                        ),
+                      )
+                    : null,
+                icon: Icons.terminal,
+              ),
+            if (running) CardAction('Stop', widget.enabled && !_busy ? _stop : null, icon: Icons.stop_circle_outlined),
+            if (widget.onDismiss != null && _launch == null) CardAction('Dismiss', widget.enabled ? widget.onDismiss : null, quiet: true),
+          ],
           configuration:
               widget.part.kind == 'rail-launch' &&
                   _launch == null &&
+                  widget.outcome == null &&
                   widget.intent == null
               ? MissionRailEditor(
                   projectId: widget.projectId,
@@ -210,37 +274,12 @@ class _MissionRailCardState extends ConsumerState<MissionRailCard> {
                   enabled: widget.enabled && widget.canLaunch,
                   onLaunched: (result) {
                     setState(() => _launch = result);
-                    _refresh();
+                    _follow();
+                    widget.onLaunched?.call();
                   },
                 )
               : null,
         ),
-        for (var i = 0; i < _visibleRuns.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: OutlinedButton.icon(
-              onPressed: widget.enabled
-                  ? () => Navigator.of(context).push(
-                      AppPageRoute(
-                        builder: (_) => JobDetailScreen(
-                          projectId: widget.projectId,
-                          jobId: _visibleRuns[i],
-                        ),
-                      ),
-                    )
-                  : null,
-              icon: const Icon(Icons.terminal),
-              label: Text(
-                '${context.tr('View log')}${_visibleRuns.length > 1 ? ' · ${i + 1}' : ''}',
-              ),
-            ),
-          ),
-        if (running)
-          OutlinedButton.icon(
-            onPressed: widget.enabled && !_busy ? _stop : null,
-            icon: const Icon(Icons.stop_circle_outlined),
-            label: const AppText('Stop'),
-          ),
         if (_error != null)
           Text(
             context.tr(_error!.replaceFirst('Exception: ', '')),
@@ -619,13 +658,7 @@ class _MissionRailEditorState extends ConsumerState<MissionRailEditor> {
             _select(
               'Mode',
               _mode,
-              {
-                for (final m in [
-                  'implement',
-                  'loop',
-                ])
-                  m: m,
-              },
+              {'implement': context.tr('Implement'), 'loop': context.tr('Loop')},
               (v) {
                 _mode = v;
                 _loop = '';

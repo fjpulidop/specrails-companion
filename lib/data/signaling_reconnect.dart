@@ -7,7 +7,11 @@ import 'reconnect_controller.dart';
 
 /// The public signaling mailbox (companion-signal.php on specrails.dev). It only
 /// relays the ~5s WebRTC handshake; it never sees app data.
-const kSignalBase = 'https://specrails.dev/companion-signal.php';
+const kSignalBase = String.fromEnvironment('SPECRAILS_SIGNAL_URL', defaultValue: 'https://specrails.dev/companion-signal.php');
+
+/// This running copy of the app, so Desktop can retire the connection it
+/// replaces without touching another copy on the same pairing (a second tab).
+final appInstance = List.generate(12, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 
 /// Re-establishes the WebRTC link to a paired desktop after a reload / cold
 /// start, WITHOUT re-scanning a QR. Drops a "reconnect request" in the mailbox,
@@ -70,6 +74,7 @@ class SignalingReconnect {
 
     Map<String, dynamic>? offer;
     final deadline = DateTime.now().add(timeout);
+    final soon = DateTime.now().add(const Duration(seconds: 8));
     while (!_closed && DateTime.now().isBefore(deadline)) {
       final body = await _get('offer');
       if (body != null) {
@@ -85,7 +90,9 @@ class SignalingReconnect {
           /* malformed — keep polling */
         }
       }
-      await Future<void>.delayed(const Duration(milliseconds: 1000));
+      // Desktop answers within a couple of seconds when it is there: look often
+      // at first, then ease off.
+      await Future<void>.delayed(Duration(milliseconds: DateTime.now().isBefore(soon) ? 400 : 1000));
     }
     if (_closed || offer == null) {
       return null; // desktop didn't answer → stay offline (cached)
@@ -136,6 +143,7 @@ class SignalingReconnect {
             token, // re-auth: re-use the existing device, don't create a new one
         'deviceName': deviceName,
         'platform': platform,
+        'instance': appInstance,
       });
     }
 

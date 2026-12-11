@@ -173,16 +173,9 @@ class LinkPill extends ConsumerWidget {
     }
     final mgr = ref.watch(connectionManagerProvider);
     if (mgr == null) return const SizedBox.shrink();
-    return StreamBuilder<LinkState>(
-      stream: mgr.linkState,
-      initialData: mgr.currentLink,
-      builder: (context, snap) {
-        final s = snap.data ?? LinkState.connecting;
-        return LinkIndicator(
-          state: s,
-          onRetry: () => ref.read(reconnectControllerProvider)?.retryNow(verify: true),
-        );
-      },
+    return LinkIndicator(
+      state: ref.watch(steadyLinkProvider).asData?.value ?? mgr.currentLink,
+      onRetry: () => ref.read(reconnectControllerProvider)?.retryNow(verify: true),
     );
   }
 }

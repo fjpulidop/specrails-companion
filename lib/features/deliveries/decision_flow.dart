@@ -17,6 +17,8 @@ String mcpFailureText(BuildContext context, McpEnvelope env) {
   if (env.stale) return context.tr('This changed on Desktop. Review it again.');
   if (env.errorCode == 'offline') return friendlyError(context, 'offline').message;
   if (env.errorCode == 'demo') return context.tr(DemoMcpClient.demoNotice);
+  // Its message tells the agent what to write; this tells the person what to do.
+  if (env.backendCode == 'intent_incomplete') return context.tr('The Intent is incomplete. Answer the Intent before creating the spec.');
   if (env.errorCode == 'action_not_allowed_for_companion') return context.tr('Decide this on Desktop.');
   final text = mcpPersonText(env.summary.isNotEmpty ? env.summary : (env.errorMessage ?? ''));
   return friendlyError(context, text.isEmpty ? (env.errorCode ?? '') : text).message;
@@ -47,9 +49,11 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
     extra = {'note': note};
   }
   var env = await client.run(offer, extra: extra);
-  if (env.needsConfirmation) {
+  // Asked again when what was confirmed changed on Desktop meanwhile: the
+  // sheet then shows what it would do now.
+  for (var asked = 0; env.needsConfirmation && asked < 3; asked++) {
     if (!context.mounted) return null;
-    final yes = await showMcpConfirmSheet(context, offer.label, env.confirmation!);
+    final yes = await showMcpConfirmSheet(context, offer.label, env.confirmation!, changed: env.stale);
     if (yes != true || !context.mounted) return null;
     HapticFeedback.mediumImpact();
     env = await client.confirm(env.confirmation!);
@@ -121,7 +125,8 @@ Future<String?> showMcpNoteSheet(BuildContext context, McpOffer offer) {
 
 /// Desktop's preview of a held call: what it will do, what it costs, whether
 /// it can be undone. Returns true on the person's yes.
-Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirmation confirmation) {
+/// [changed]: it changed since the person last said yes.
+Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirmation confirmation, {bool changed = false}) {
   return showModalBottomSheet<bool>(
     context: context,
     backgroundColor: context.colors.surface,
@@ -137,6 +142,10 @@ Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirm
             children: [
               Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
+              if (changed) ...[
+                AppText('This changed on Desktop. Review it again.', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.warning)),
+                const SizedBox(height: 8),
+              ],
               Text(confirmation.effect, style: const TextStyle(fontSize: 15, height: 1.4)),
               if (confirmation.forecastUsd != null) ...[
                 const SizedBox(height: 10),

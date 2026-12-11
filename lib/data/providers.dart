@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/desktop_connection.dart';
 import '../core/platform.dart';
@@ -185,6 +186,51 @@ final linkStateProvider = StreamProvider<LinkState>((ref) {
   final mgr = ref.watch(connectionManagerProvider);
   if (mgr == null) return const Stream<LinkState>.empty();
   return mgr.linkState;
+});
+
+/// How long the link may be down before the app says so: most drops are over
+/// sooner, and a light that blinks for each one only worries.
+const linkShownAfter = Duration(seconds: 4);
+
+/// [states] as the person sees them: the link coming up (or the device being
+/// revoked) shows at once, a drop only once it lasts [after]. [now]: the state
+/// as the stream starts.
+Stream<LinkState> steadyLink(Stream<LinkState> states, LinkState now, {Duration after = linkShownAfter}) {
+  late StreamController<LinkState> out;
+  StreamSubscription<LinkState>? sub;
+  Timer? wait;
+  var shown = now, latest = now;
+  void show(LinkState s) {
+    wait?.cancel();
+    wait = null;
+    if (s == shown || out.isClosed) return;
+    shown = s;
+    out.add(s);
+  }
+
+  out = StreamController<LinkState>(
+    onListen: () {
+      out.add(now);
+      sub = states.listen((s) {
+        latest = s;
+        if (s == LinkState.online || s == LinkState.revoked || shown != LinkState.online) return show(s);
+        wait ??= Timer(after, () => show(latest));
+      });
+    },
+    onCancel: () {
+      wait?.cancel();
+      sub?.cancel();
+    },
+  );
+  return out.stream;
+}
+
+/// The link as shown on screen (lights, notices). What must react to every
+/// reconnection listens to [linkStateProvider].
+final steadyLinkProvider = StreamProvider<LinkState>((ref) {
+  final mgr = ref.watch(connectionManagerProvider);
+  if (mgr == null) return const Stream<LinkState>.empty();
+  return steadyLink(mgr.linkState, mgr.currentLink);
 });
 
 /// The project the user is currently viewing.

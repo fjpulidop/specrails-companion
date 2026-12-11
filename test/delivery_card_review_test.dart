@@ -16,12 +16,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('delivery-card-review')));
     expect(opened, 1);
     expect(find.text('Review and decide'), findsOneWidget);
-    expect(find.text('Review and merge on Desktop.'), findsNothing);
+    expect(find.text('Update Specrails Desktop to decide it here.'), findsNothing);
 
     await tester.pumpWidget(_card({'decision': 'building', 'prDeliveryId': 'd1'}, onReview: () {}));
     expect(find.byKey(const ValueKey('delivery-card-review')), findsNothing, reason: 'nothing to review while it builds');
 
     await tester.pumpWidget(_card({'decision': 'on_review', 'prDeliveryId': 'd1'}));
-    expect(find.text('Review and merge on Desktop.'), findsOneWidget);
+    expect(find.text('Update Specrails Desktop to decide it here.'), findsOneWidget);
   });
 }

@@ -32,11 +32,15 @@ final mobileCapabilitiesProvider = FutureProvider<MobileCapabilities?>((ref) asy
   // opened (app start, a reconnect) fails, and must not hide features for good.
   ref.watch(linkStateProvider);
   try {
-    return await repository.capabilities();
+    return _lastCapabilities[repository] = await repository.capabilities();
   } catch (_) {
-    return null;
+    // Out of reach for now is not "cannot": what this Desktop last said holds.
+    return _lastCapabilities[repository];
   }
 });
+
+/// What each paired Desktop (its repository) last said it serves.
+final _lastCapabilities = Expando<MobileCapabilities>();
 
 /// Desktop's MCP v2 tools through the gateway, answering in the app language.
 final mcpClientProvider = Provider<McpClient?>((ref) {

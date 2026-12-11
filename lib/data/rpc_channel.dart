@@ -65,6 +65,9 @@ class RpcChannel {
   Future<void> clearCache() async { _cacheEpoch++; await _cache?.clear(); }
   final _pending = <String, Completer<RpcResult>>{};
 
+  /// The reads in flight, as sent: a new connection asks them again.
+  final _reads = <String, Map<String, dynamic>>{};
+
   Future<RpcResult> request(
     String method,
     String path, {
@@ -80,24 +83,31 @@ class RpcChannel {
     final id = 'r${_seq++}';
     final c = Completer<RpcResult>();
     _pending[id] = c;
+    final frame = <String, dynamic>{
+      'type': 'rpc',
+      'id': id,
+      'method': method,
+      'path': path,
+      'body': ?body,
+    };
     // [mutation]: a read sent as POST (an MCP read) is not one.
-    if (mutation ?? (method != 'GET' && method != 'HEAD')) _pendingMutations.add(id);
+    if (mutation ?? (method != 'GET' && method != 'HEAD')) {
+      _pendingMutations.add(id);
+    } else {
+      _reads[id] = frame;
+    }
     try {
-      _send({
-        'type': 'rpc',
-        'id': id,
-        'method': method,
-        'path': path,
-        'body': ?body,
-      });
+      _send(frame);
     } catch (_) {
       _pending.remove(id);
       _pendingMutations.remove(id);
+      _reads.remove(id);
       return Future.value(RpcResult(0, {'error': 'disconnected'}));
     }
     return c.future.timeout(timeout, onTimeout: () {
       _pending.remove(id);
       _pendingMutations.remove(id);
+      _reads.remove(id);
       return RpcResult(408, {'error': 'timeout'});
     });
   }
@@ -107,6 +117,7 @@ class RpcChannel {
     final id = frame['id'] as String?;
     if (id == null) return;
     _pendingMutations.remove(id);
+    _reads.remove(id);
     final c = _pending.remove(id);
     if (c == null || c.isCompleted) return;
     c.complete(RpcResult((frame['status'] ?? 0) as int, frame['json']));
@@ -120,6 +131,24 @@ class RpcChannel {
     }
     _pending.clear();
     _pendingMutations.clear();
+    _reads.clear();
+  }
+
+  /// The connection was replaced by a new one: what the old one was still
+  /// asked for is asked again on the new one, so a screen mid-read never sees
+  /// the change. A write is never repeated: whether Desktop got it is unknown.
+  void migrate() {
+    for (final id in [..._pending.keys]) {
+      if (_reads.containsKey(id)) continue;
+      final c = _pending.remove(id)!;
+      _pendingMutations.remove(id);
+      if (!c.isCompleted) c.complete(RpcResult(0, {'error': 'disconnected'}));
+    }
+    for (final frame in [..._reads.values]) {
+      try {
+        _send(frame);
+      } catch (_) {/* the new connection is gone too: its own timeout answers */}
+    }
   }
 
   // ── PinnedHttp-compatible verb helpers ─────────────────────────────────────

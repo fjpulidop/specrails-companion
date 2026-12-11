@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
-enum PeerState { connecting, connected, closed, failed }
+/// [interrupted]: the path to Desktop stopped answering for a moment (a Wi-Fi
+/// hiccup, a phone waking up). WebRTC keeps trying on its own and usually gets
+/// it back, so it is not the end of the connection.
+enum PeerState { connecting, connected, interrupted, closed, failed }
 
 // A WebRTC DataChannel caps per-message size (oversized sends throw / are
 // dropped). A large rpc_result — e.g. a JIRA-backed project's full ticket list —
@@ -56,6 +59,10 @@ abstract class PeerTransport {
   Stream<Map<String, dynamic>> get messages;
   Stream<PeerState> get state;
   bool get isOpen;
+
+  /// When Desktop was last heard from, part of a large answer included; null
+  /// before the first time.
+  DateTime? get lastHeard;
   void send(Map<String, dynamic> msg);
   Future<void> dispose();
 }
@@ -86,6 +93,9 @@ class WebRtcTransport implements PeerTransport {
   PeerState get currentState => _current;
   @override
   bool get isOpen => _open;
+  DateTime? _lastHeard;
+  @override
+  DateTime? get lastHeard => _lastHeard;
 
   void _setState(PeerState s) {
     if (_current == s || _state.isClosed) return;
@@ -112,8 +122,12 @@ class WebRtcTransport implements PeerTransport {
         case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
           _setState(PeerState.failed);
         case RTCPeerConnectionState.RTCPeerConnectionStateClosed:
-        case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
           _setState(PeerState.closed);
+        // Transient by definition: it comes back as Connected, or ends as Failed.
+        case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+          if (_open) _setState(PeerState.interrupted);
+        case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+          if (_open) _setState(PeerState.connected);
         default:
           break;
       }
@@ -145,6 +159,7 @@ class WebRtcTransport implements PeerTransport {
     };
     channel.onMessage = (msg) {
       if (msg.isBinary || _messages.isClosed) return;
+      _lastHeard = DateTime.now();
       final full = _reasm.push(msg.text);
       if (full == null) return; // chunk buffered; await the rest
       try {
