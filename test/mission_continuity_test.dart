@@ -213,6 +213,38 @@ void main() {
     await tester.pump(const Duration(seconds: 31)); // the rail editor's reads, unanswered here
   });
 
+  testWidgets('from draft to rail on an older Desktop, which tells its cards apart from the conversation', (tester) async {
+    final desktop = _Desktop();
+    desktop.json = {...desktop.json}..remove('cards')..remove('snapshotId');
+    Map<String, dynamic> card(String kind, {List<String>? decisions, String? decided, Map<String, dynamic> data = const {}}) =>
+        {'id': 'a1:$kind:0', 'kind': kind, 'decisions': ?decisions, 'decided': ?decided, 'data': data};
+    var cards = [card('spec-draft', decisions: ['create'])];
+    final tools = _Tools((tool, args) {
+      if (tool == 'specrails_missions' && args['action'] == 'card_decide') {
+        final draft = card('spec-draft', decided: 'created', data: {'specId': 12});
+        cards = args['decision'] == 'create'
+            ? [draft, card('spec-created', decisions: ['assign', 'dismiss'], data: {'specId': 12})]
+            : [draft, card('spec-created', decided: 'assigned', data: {'specId': 12}), card('rail-launch', decisions: ['launch', 'dismiss'], data: {'ticketIds': [12], 'mode': 'implement'})];
+      }
+      // As 3.9 answers: what waits by id, and every card with what it holds.
+      if (tool == 'specrails_missions' && args['action'] == 'get') {
+        return _ok({'pendingCards': [for (final c in cards) if (c['decisions'] != null) {...c}..remove('data')], 'cards': cards});
+      }
+      return _ok({'items': []});
+    });
+    await _open(tester, desktop, tools: tools);
+    await tester.tap(find.text('Create the spec'));
+    await _rest(tester);
+    expect(find.text('Assign spec #12 to a rail?'), findsOneWidget);
+    await tester.tap(find.text('Assign to a rail'));
+    await _rest(tester);
+    expect(find.text('Implementation proposal'), findsOneWidget, reason: 'the launch card, with nothing to write for it');
+    expect(find.text('#12'), findsWidgets);
+    expect(find.text('Assign spec #12 to a rail?'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 31));
+  });
+
   testWidgets('a decision of another kind on the same message does not close a launch', (tester) async {
     final desktop = _Desktop();
     desktop.json = {

@@ -270,6 +270,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// Desktop's cards in this mission that wait for a decision, by card id
   /// (`<messageId>:<kind>:<index>`): their buttons show on the card itself.
   Map<String, PendingCard> _pending = const {};
+
+  /// The cards an older Desktop (3.9 and before) tells apart from the
+  /// conversation, with what each holds; empty when the snapshot has them.
+  List<MissionCardState> _olderCards = const [];
+
+  /// The mission's cards, wherever this Desktop puts them.
+  List<MissionCardState> get _cards => _snapshot?.whole == true ? _snapshot!.cards : _olderCards;
+
+  MissionCardState? _card(String messageId, String kind, int index) =>
+      _cards.where((c) => c.messageId == messageId && c.kind == kind && c.index == index).firstOrNull;
   String? _deciding;
 
   /// Messages already on screen: only ones arriving after the mission opened
@@ -678,7 +688,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         } else {
           _tool ??= snapshot.live.tool;
         }
-        if (snapshot != null && snapshot.whole) _pending = const {};
+        if (snapshot != null && snapshot.whole) {
+          _pending = const {};
+          _olderCards = const [];
+        }
       });
       if (snapshot != null && snapshot.whole) _onIntent(snapshot.intent, [for (final o in snapshot.offers) if (o.weighty && !_decidedOnCards(o)) o]);
       // An older Desktop tells its cards apart.
@@ -907,18 +920,26 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final env = await client.call('specrails_missions', {'action': 'get', 'ref': 'mission:$cid', 'fields': ['cards', 'intent']});
     if (!mounted || cid != _selected || !env.ok) return;
     final raw = env.data['pendingCards'] is List ? env.data['pendingCards'] as List : const [];
-    setState(() => _pending = {
-      for (final c in raw)
-        if (PendingCard.fromJson(c) case final card? when decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty) card.id: card,
+    final waiting = {for (final c in raw) if (c is Map) c['id']};
+    setState(() {
+      _pending = {
+        for (final c in raw)
+          if (PendingCard.fromJson(c) case final card? when decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty) card.id: card,
+      };
+      _olderCards = [
+        for (final c in env.data['cards'] is List ? env.data['cards'] as List : const [])
+          if (c is Map) ?MissionCardState.fromJson({...c.cast<String, dynamic>(), 'pending': waiting.contains(c['id'])}),
+      ];
     });
+    // They land after the conversation: whoever follows it sees them too.
+    _scrollToLatest();
   }
 
   /// The card [kind] of message [messageId] while it waits for the person.
   PendingCard? _waiting(String messageId, String kind, int index) {
-    final snapshot = _snapshot;
-    if (snapshot == null || !snapshot.whole) return _pending['$messageId:$kind:$index'];
-    final card = snapshot.card(messageId, kind, index);
-    return card != null && card.pending && card.decisions.isNotEmpty ? PendingCard(card.id, card.kind, card.decisions) : null;
+    final card = _card(messageId, kind, index);
+    if (card == null) return _snapshot?.whole == true ? null : _pending['$messageId:$kind:$index'];
+    return card.pending && card.decisions.isNotEmpty ? PendingCard(card.id, card.kind, card.decisions) : null;
   }
 
   /// The buttons of the card [kind] in message [messageId], when it waits.
@@ -938,7 +959,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   /// What became of a card that no longer waits, in a few words.
   String? _cardOutcome(String messageId, String kind, int index) {
-    final card = _snapshot?.card(messageId, kind, index);
+    final card = _card(messageId, kind, index);
     if (card == null || card.pending || card.decided == null) return null;
     return switch ((kind, card.decided)) {
       ('spec-draft', 'created') => context.trf('Spec #{id} created', {'id': card.data['specId'] ?? ''}),
@@ -977,7 +998,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           if (mounted) setState(() => _inline = (message: message, retry: retry == null ? null : () => _decideCard(card, decision)));
         },
       );
-      if (env?.ok == true && mounted) setState(() => _pending = {..._pending}..remove(card.id));
+      if (env?.ok == true && mounted) {
+        setState(() {
+          _pending = {..._pending}..remove(card.id);
+          _olderCards = [for (final c in _olderCards) if (c.id != card.id) c];
+        });
+      }
       await _refresh();
       // The next step of the same card (the spec just created, its launch) is there now: show it.
       if (env?.ok == true && mounted) _scrollToLatest();
@@ -990,8 +1016,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// spec made from its draft, and the launch that spec was assigned to.
   List<Widget> _detachedCards(MissionMessage message) {
     final shown = parseMissionProtocol(message.content);
-    final snapshot = _snapshot;
-    if (snapshot == null || !snapshot.whole) {
+    if (_snapshot?.whole != true && _olderCards.isEmpty) {
       final kinds = shown.map((p) => p.kind).toSet();
       return [
         for (final card in _pending.values)
@@ -1006,7 +1031,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
     final blocks = {for (final p in shown) '${p.kind}:${p.kind == 'rail-launch' ? p.proposalIndex : 0}'};
     return [
-      for (final card in snapshot.cards)
+      for (final card in _cards)
         if (card.messageId == message.id && !blocks.contains('${card.kind}:${card.index}'))
           if (card.kind == 'rail-launch')
             _railCard(message, MissionPart('rail-launch', data: card.data, proposalIndex: card.index), live: false)
@@ -1043,7 +1068,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   /// A launch proposal: the rail's editor while it waits, what became of it after.
   Widget _railCard(MissionMessage? message, MissionPart part, {required bool live}) {
-    final state = message == null ? null : _snapshot?.card(message.id, 'rail-launch', part.proposalIndex);
+    final state = message == null ? null : _card(message.id, 'rail-launch', part.proposalIndex);
     final whole = _snapshot?.whole ?? false;
     final intent = message?.intents.where((i) => i['proposalIndex'] == part.proposalIndex && (i['kind'] == null || i['kind'] == 'rail-launch')).firstOrNull;
     final waiting = message == null ? null : _waiting(message.id, 'rail-launch', part.proposalIndex);
@@ -1053,7 +1078,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       conversationId: _selected ?? '',
       enabled: _canControl && !live,
       // Open as long as Desktop says it waits, however old its message.
-      canLaunch: whole ? (state?.pending ?? false) : message != null && message.id == _lastSpoken?.id,
+      canLaunch: whole || state != null ? (state?.pending ?? false) : message != null && message.id == _lastSpoken?.id,
       key: ValueKey('proposal:$_selected:${message?.id}:${part.proposalIndex}'),
       messageId: message?.id,
       intent: intent,
