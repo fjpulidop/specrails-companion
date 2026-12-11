@@ -7,6 +7,7 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../widgets/adaptive.dart';
 import '../../data/mcp_client.dart';
+import '../../data/mission_models.dart' show MobileCapabilities;
 import '../../data/mission_providers.dart';
 import '../deliveries/decision_flow.dart';
 
@@ -71,7 +72,11 @@ class PendingCardsPanel extends ConsumerStatefulWidget {
   /// The open Intent's state (`paused`…, null without one) and its destructive
   /// moves (discard…), which belong in the chat's "…" menu, not in this row.
   final void Function(String? intentState, List<McpOffer> menuOffers)? onIntent;
-  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true, this.onIntent});
+
+  /// The next steps, when the conversation's own read brought them: nothing
+  /// is asked of Desktop then. Null: the panel reads them itself.
+  final List<McpOffer>? offers;
+  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true, this.onIntent, this.offers});
   @override
   ConsumerState<PendingCardsPanel> createState() => _PendingCardsPanelState();
 }
@@ -121,10 +126,34 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
   @override
   void didUpdateWidget(PendingCardsPanel old) {
     super.didUpdateWidget(old);
-    if (old.revision != widget.revision || old.missionId != widget.missionId) _load();
+    if (widget.offers != null) {
+      if (!identical(old.offers, widget.offers)) _take();
+    } else if (old.revision != widget.revision || old.missionId != widget.missionId || old.offers != null) {
+      _load();
+    }
+  }
+
+  /// An offer this phone can run, that no other control already makes.
+  bool _runnable(McpOffer o, MobileCapabilities? caps) => o.needs.isEmpty && !_offersElsewhere.contains(o.id) && (caps?.canMcp(o.tool, '${o.args['action'] ?? ''}') ?? false);
+
+  /// The next steps the conversation's read brought (the capabilities may
+  /// still be on their way: then they show when those arrive).
+  void _take() {
+    final caps = ref.read(mobileCapabilitiesProvider).value;
+    final seen = <String>{};
+    final offers = [
+      for (final o in widget.offers!)
+        if (_runnable(o, caps) && !o.weighty && !o.id.startsWith('option.') && seen.add('${o.tool}:${o.args['action']}')) o,
+    ];
+    _cards = const [];
+    _offers = offers;
   }
 
   Future<void> _load() async {
+    if (widget.offers != null) {
+      if (mounted) setState(_take);
+      return;
+    }
     final client = ref.read(mcpClientProvider);
     if (client == null) return;
     final missionId = widget.missionId;
@@ -133,7 +162,7 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
     final raw = env.data['pendingCards'] is List ? env.data['pendingCards'] as List : const [];
     final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
     if (!mounted || missionId != widget.missionId) return;
-    bool runnable(McpOffer o) => o.needs.isEmpty && !_offersElsewhere.contains(o.id) && (caps?.canMcp(o.tool, '${o.args['action'] ?? ''}') ?? false);
+    bool runnable(McpOffer o) => _runnable(o, caps);
     // With the `intent` section, an open Intent's own moves (pause, hand off,
     // discard…) come in the same answer: each shows once.
     final seen = <String>{};

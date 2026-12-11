@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'rpc_channel.dart';
 import 'webrtc_transport.dart';
 
@@ -34,6 +35,7 @@ class ConnectionManager {
 
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
   final _link = StreamController<LinkState>.broadcast();
+  final _interruptions = StreamController<bool>.broadcast();
   LinkState _current = LinkState.offline;
 
   Set<String> _projects = {};
@@ -41,10 +43,41 @@ class ConnectionManager {
   Set<String> _inboxProjects = {};
   Map<String, String>? _watch;
 
+  /// The missions on screen, per screen showing one (two in a split view).
+  final _missions = <Object, String>{};
+  bool _interrupted = false;
+
   Stream<Map<String, dynamic>> get messages => _messages.stream;
   Stream<LinkState> get linkState => _link.stream;
   LinkState get currentLink => _current;
   bool get isOnline => _current == LinkState.online;
+
+  /// Completes true once the link is up (at once when it is), false when it
+  /// is not within [timeout].
+  Future<bool> waitOnline(Duration timeout) async {
+    if (isOnline) return true;
+    if (_disposed || _current == LinkState.revoked) return false;
+    try {
+      final state = await linkState.firstWhere((s) => s == LinkState.online || s == LinkState.revoked).timeout(timeout);
+      return state == LinkState.online;
+    } catch (_) {
+      return false; // timed out, or the session ended
+    }
+  }
+
+  /// The link is up but its path stopped answering for now. Nothing is torn
+  /// down: what is sent meanwhile goes out when the path is back.
+  bool get interrupted => _interrupted;
+  Stream<bool> get interruptions => _interruptions.stream;
+
+  /// When Desktop was last heard from on the current link.
+  DateTime? get lastHeard => _transport?.lastHeard;
+
+  void _setInterrupted(bool value) {
+    if (_disposed || _interrupted == value) return;
+    _interrupted = value;
+    if (!_interruptions.isClosed) _interruptions.add(value);
+  }
 
   void _setLink(LinkState s) {
     if (_disposed || _current == s) return;
@@ -54,22 +87,30 @@ class ConnectionManager {
 
   /// Adopt a freshly-established transport. Wires its frame + state streams,
   /// flips online when the channel is open, and (re)sends active subscriptions.
+  /// Over a link that is still up (it was failing its health checks), the new
+  /// one takes its place without the app ever going offline.
   void adopt(PeerTransport transport) {
     if (_disposed) {
       transport.dispose();
       return;
     }
-    _detach();
+    final replacing = _transport != null && isOnline && transport.isOpen;
+    _detach(keepReads: replacing);
     _transport = transport;
     _setLink(transport.isOpen ? LinkState.online : LinkState.connecting);
     _msgSub = transport.messages.listen(_onFrame);
     _stateSub = transport.state.listen((s) {
       switch (s) {
         case PeerState.connected:
+          _setInterrupted(false);
+          if (isOnline) return; // the path came back: nothing was lost
           _setLink(LinkState.online);
           _resubscribe();
+        case PeerState.interrupted:
+          _setInterrupted(true);
         case PeerState.failed:
         case PeerState.closed:
+          _setInterrupted(false);
           _rpc.failAll();
           _setLink(LinkState.offline);
         case PeerState.connecting:
@@ -77,6 +118,7 @@ class ConnectionManager {
       }
     });
     if (transport.isOpen) _resubscribe();
+    if (replacing) _rpc.migrate();
   }
 
   void _onFrame(Map<String, dynamic> m) {
@@ -99,12 +141,13 @@ class ConnectionManager {
     _setLink(LinkState.revoked);
   }
 
-  void _detach() {
+  void _detach({bool keepReads = false}) {
     _msgSub?.cancel();
     _msgSub = null;
     _stateSub?.cancel();
     _stateSub = null;
-    _rpc.failAll();
+    _setInterrupted(false);
+    if (!keepReads) _rpc.failAll();
     final t = _transport;
     _transport = null;
     t?.dispose();
@@ -161,14 +204,39 @@ class ConnectionManager {
     _transport?.send({'type': 'unwatch_job'});
   }
 
+  /// Follow [missionId]'s reply word by word while [screen] shows it (null:
+  /// it shows none). Every other mission still announces that it changed,
+  /// without sending its words to a phone that does not show them.
+  void watchMission(Object screen, String? missionId) {
+    if (missionId == null ? _missions.remove(screen) == null : _missions[screen] == missionId) return;
+    if (missionId != null) _missions[screen] = missionId;
+    _sendWatchedMissions();
+  }
+
+  void _sendWatchedMissions() {
+    final t = _transport;
+    if (t == null || !t.isOpen) return;
+    t.send({'type': 'watch_missions', 'conversationIds': _missions.values.toSet().toList()});
+  }
+
+  Map<String, dynamic>? _lastSubscription;
+  PeerTransport? _subscribedOn;
+
   void _resubscribe() {
     final t = _transport;
     if (t == null || !t.isOpen) return;
-    t.send({
+    final subscription = {
       'type': 'subscribe',
-      'projects': {..._projects, ..._inboxProjects}.toList(),
-      'topics': {..._topics, if (_inboxProjects.isNotEmpty) ...appWideTopics}.toList(),
-    });
+      'projects': {..._projects, ..._inboxProjects}.toList()..sort(),
+      'topics': {..._topics, if (_inboxProjects.isNotEmpty) ...appWideTopics}.toList()..sort(),
+    };
+    // Screens subscribe as they open; only a change is worth a frame.
+    if (!identical(_subscribedOn, t) || jsonEncode(subscription) != jsonEncode(_lastSubscription)) {
+      _subscribedOn = t;
+      _lastSubscription = subscription;
+      t.send(subscription);
+    }
+    if (_missions.isNotEmpty) _sendWatchedMissions();
     final w = _watch;
     if (w != null) {
       t.send({
@@ -184,5 +252,6 @@ class ConnectionManager {
     _detach();
     if (!_messages.isClosed) _messages.close();
     if (!_link.isClosed) _link.close();
+    if (!_interruptions.isClosed) _interruptions.close();
   }
 }

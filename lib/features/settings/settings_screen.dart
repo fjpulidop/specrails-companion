@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/build_info.dart';
 import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
 import '../../data/providers.dart';
@@ -121,6 +122,25 @@ class SettingsScreen extends ConsumerWidget {
                 title: const AppText('Privacy Policy'),
                 onTap: () => pushScreen(context, (_) => const PrivacyPolicyScreen()),
               ),
+              AppListTile(
+                key: const ValueKey('licenses'),
+                leading: Icon(apple ? CupertinoIcons.doc_text : Icons.description_outlined, color: c.textMuted),
+                title: const AppText('Licenses'),
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: 'Specrails Companion',
+                  applicationVersion: BuildInfo.label,
+                  applicationLegalese: '© 2026 Javier Pulido · FSL-1.1-MIT',
+                ),
+              ),
+              if (BuildInfo.label.isNotEmpty)
+                AppListTile(
+                  key: const ValueKey('version'),
+                  navigates: false,
+                  leading: Icon(apple ? CupertinoIcons.info : Icons.info_outline, color: c.textMuted),
+                  title: const AppText('Version'),
+                  subtitle: Text(BuildInfo.label),
+                ),
             ],
           ),
         ],

@@ -71,7 +71,7 @@ class _Repository extends MissionRepository {
     ProjectRepositoryInfo(id: 'api', name: 'Checkout API'),
   ];
   @override
-  Future<MissionSnapshot> snapshot(String pid, String cid) async {
+  Future<MissionSnapshot> snapshot(String pid, String cid, {MissionSnapshot? known}) async {
     snapshotCalls++;
     // A branch of mission a: two copied turns, then its own.
     if (cid == 'fork') {
@@ -199,8 +199,16 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 100));
 }
 
+/// Lets everything that ends come to its end. Not pumpAndSettle: while the
+/// agent works its halo and its live dot never stand still.
+Future<void> rest(WidgetTester tester) async {
+  for (var i = 0; i < 40; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 void main() {
-  testWidgets('attach and send sit inside the message pill, as Claude\'s', (tester) async {
+  testWidgets('attach and send sit inside the message pill', (tester) async {
     await size(tester, const Size(390, 844));
     final repository = _Repository()
       ..caps = const MobileCapabilities(version: 2, missions: true, control: true, repositories: true, processes: true, mcp: {
@@ -217,7 +225,7 @@ void main() {
     await tester.pump();
     expect(find.descendant(of: pill, matching: find.byKey(const ValueKey('mission-send'))), findsOneWidget);
 
-    await tester.pumpAndSettle();
+    await rest(tester);
     // Attach and send share one centre line at the pill's foot, and the pill
     // leaves the same room left of attach as right of send.
     final box = tester.getRect(pill);
@@ -240,16 +248,16 @@ void main() {
       await settle(tester);
       final list = find.byKey(const ValueKey('mission-conversation'));
       final controller = tester.widget<ListView>(list).controller!;
-      await tester.pumpAndSettle();
+      await rest(tester);
       expect(controller.position.extentAfter, lessThan(2));
       await tester.enterText(find.byType(TextField).first, 'Next step');
       await tester.pump();
       await tester.tap(find.byTooltip('Queue message'));
-      await tester.pumpAndSettle();
+      await rest(tester);
       expect(controller.position.extentAfter, lessThan(2));
       expect(find.byKey(const ValueKey('jump-to-latest')), findsOneWidget);
       await tester.drag(list, const Offset(0, 600));
-      await tester.pumpAndSettle();
+      await rest(tester);
       final offset = controller.offset;
       expect(controller.position.extentAfter, greaterThan(80));
       // Far from the latest message, the jump-down button is live.
@@ -269,13 +277,13 @@ void main() {
     await tester.pumpWidget(app(repository));
     await settle(tester);
     await tester.tap(find.text('New mission'));
-    await tester.pumpAndSettle();
+    await rest(tester);
     await tester.tap(find.text('Provider default'));
-    await tester.pumpAndSettle();
+    await rest(tester);
     await tester.tap(find.text('Current model').last);
-    await tester.pumpAndSettle();
+    await rest(tester);
     await tester.tap(find.text('Create'));
-    await tester.pumpAndSettle();
+    await rest(tester);
     expect(repository.createdProvider, 'claude');
     expect(repository.createdModel, 'claude-custom');
     expect(repository.createdTier, 3);
@@ -391,7 +399,7 @@ void main() {
       await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
       // A single tap waits out the double-tap window (a double tap steers).
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.pumpAndSettle();
+      await rest(tester);
       await tester.tap(find.text('Edit'));
       await settle(tester);
       await tester.enterText(
@@ -402,7 +410,7 @@ void main() {
         'Preserve this revision',
       );
       await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
+      await rest(tester);
       expect(
         tester
             .widget<TextField>(find.byKey(const ValueKey('mission-composer')))
@@ -417,14 +425,14 @@ void main() {
       await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
       // A single tap waits out the double-tap window (a double tap steers).
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.pumpAndSettle();
+      await rest(tester);
       await tester.tap(find.text('Steer now'));
       await settle(tester);
       expect(repository.steered, 'q');
       await tester.tap(find.descendant(of: queued, matching: find.byType(Text)).first);
       // A single tap waits out the double-tap window (a double tap steers).
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.pumpAndSettle();
+      await rest(tester);
       await tester.tap(find.text('Remove queued message'));
       await settle(tester);
       expect(repository.removed, 'q');
@@ -474,6 +482,10 @@ void main() {
       await settle(tester);
       final before = repository.snapshotCalls;
       transport.emitState(PeerState.closed);
+      await settle(tester);
+      // A drop that is soon over is not worth a word; one that lasts is.
+      expect(find.textContaining('Disconnected'), findsNothing);
+      await tester.pump(linkShownAfter);
       await settle(tester);
       expect(find.textContaining('Disconnected'), findsOneWidget);
       transport.emitState(PeerState.connected);
@@ -637,7 +649,11 @@ void main() {
       // A snapshot that already holds the streamed text replaces it, once.
       repository.streamingText = 'Checking the cart totals';
       transport.emit({'type': 'mission.updated', 'projectId': 'p', 'conversationId': 'a', 'event': 'agent_tool', 'tool': 'Read'});
-      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      // The pill says the tool at once; the conversation is read a little later.
+      expect(find.text('Reading'), findsOneWidget);
+      expect(repository.snapshotCalls, calls);
+      await tester.pump(const Duration(milliseconds: 2600));
       await settle(tester);
       expect(repository.snapshotCalls, greaterThan(calls));
       expect(find.textContaining('cart totals cart totals'), findsNothing);
@@ -723,7 +739,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     // Read back a little: the place is the person's, not the end.
     await tester.drag(find.byKey(const ValueKey('mission-conversation')), const Offset(0, 300));
-    await tester.pumpAndSettle();
+    await rest(tester);
     final left = offset();
     expect(left, greaterThan(0));
     await tester.pumpWidget(const SizedBox());

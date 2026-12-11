@@ -10,8 +10,6 @@ import 'package:archive/archive.dart';
 ///    encoded on the desktop decodes here and our answer decodes there.
 ///  - `G` = gzip (accepted on decode for resilience if the desktop falls back).
 ///  - `R` = raw UTF-8 (used when DEFLATE would grow a tiny payload).
-///
-/// Mirrors `webrtc-prototype/doubleqr.html`.
 class SignalCodec {
   static String encode(String text) {
     final raw = utf8.encode(text);

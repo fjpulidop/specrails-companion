@@ -1,11 +1,10 @@
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// A paired Specrails Desktop identity. With the serverless WebRTC transport
-/// there is no host/URL/cert to remember — pairing re-establishes a peer
-/// connection by QR. We persist only the durable identity, the device bearer
-/// token (the desktop's revocation handle), and the pairing secret (reused to
-/// re-authorize a future reconnect).
+/// A paired Specrails Desktop identity. There is no host, URL or certificate to
+/// remember: we keep the identity and the device token, which authorizes each
+/// reconnect and which Desktop can revoke. [secret] is the one-time value from
+/// pairing; nothing reads it afterwards.
 class DesktopConnection {
   final String token;
   final String hubName;

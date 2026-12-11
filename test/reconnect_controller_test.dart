@@ -18,6 +18,7 @@ void main() {
       final controller = ReconnectController(
         session: session,
         cancel: () {},
+        firstDelay: const Duration(milliseconds: 10),
         delays: const [Duration(milliseconds: 10), Duration(milliseconds: 20)],
         connect: () async {
           attempts++;
@@ -198,6 +199,90 @@ void main() {
     await tester.pump();
     expect((await launch).status, 200);
     expect(session.rpc.hasPendingMutations, isFalse);
+    controller.dispose();
+    session.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('an interrupted link that heals by itself is left alone', (tester) async {
+    final session = ConnectionManager();
+    final transport = FakeTransport();
+    session.adopt(transport);
+    var probes = 0, reconnects = 0;
+    final controller = ReconnectController(
+      session: session,
+      cancel: () {},
+      grace: const Duration(seconds: 6),
+      checkHealth: () async {
+        probes++;
+        return false;
+      },
+      connect: () async {
+        reconnects++;
+        return FakeTransport();
+      },
+    );
+    transport.emitState(PeerState.interrupted);
+    await tester.pump(const Duration(seconds: 5));
+    transport.emitState(PeerState.connected);
+    await tester.pump(const Duration(seconds: 5));
+    expect((probes, reconnects), (0, 0));
+    expect(transport.disposed, isFalse);
+    controller.dispose();
+    session.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('an interrupted link that does not come back is replaced without going offline', (tester) async {
+    final session = ConnectionManager();
+    final transport = FakeTransport();
+    session.adopt(transport);
+    final states = <LinkState>[];
+    session.linkState.listen(states.add);
+    final replacement = FakeTransport();
+    final controller = ReconnectController(session: session, cancel: () {}, checkHealth: () async => false, connect: () async => replacement);
+    transport.emitState(PeerState.interrupted);
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pump();
+    expect(session.isOnline, isTrue);
+    expect(transport.disposed, isTrue);
+    expect(replacement.disposed, isFalse);
+    expect(states, isEmpty);
+    controller.dispose();
+    session.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('a link that speaks while its replacement is made is kept', (tester) async {
+    final session = ConnectionManager();
+    final transport = FakeTransport();
+    session.adopt(transport);
+    final pending = Completer<PeerTransport?>();
+    final controller = ReconnectController(session: session, cancel: () {}, checkHealth: () async => false, connect: () => pending.future);
+    final checking = controller.retryNow(verify: true);
+    await tester.pump();
+    transport.lastHeard = DateTime.now().add(const Duration(seconds: 1));
+    final spare = FakeTransport();
+    pending.complete(spare);
+    await checking;
+    expect(transport.disposed, isFalse);
+    expect(spare.disposed, isTrue);
+    controller.dispose();
+    session.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('a busy link is not asked whether it is alive', (tester) async {
+    final session = ConnectionManager();
+    final transport = FakeTransport()..lastHeard = DateTime.now().add(const Duration(minutes: 5));
+    session.adopt(transport);
+    var probes = 0;
+    final controller = ReconnectController(session: session, cancel: () {}, checkHealth: () async {
+      probes++;
+      return true;
+    }, connect: () async => null);
+    await tester.pump(const Duration(minutes: 1));
+    expect(probes, 0);
     controller.dispose();
     session.dispose();
     await tester.pump();

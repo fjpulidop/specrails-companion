@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'dart:ui' show PlatformDispatcher;
 
+import 'build_info.dart';
+
 /// Web-safe platform helpers. Avoids `dart:io` (`Platform`) so the app compiles
 /// and runs on Flutter web as well as native.
 
@@ -25,7 +27,7 @@ String platformName() {
 
 /// Human-readable device label shown in the desktop's paired-devices list.
 String deviceLabel() {
-  if (kIsWeb) return 'Web browser';
+  if (kIsWeb) return BuildInfo.isStaging ? 'Web browser (staging)' : 'Web browser';
   switch (defaultTargetPlatform) {
     case TargetPlatform.iOS:
       return _isTabletScreen() ? 'iPad' : 'iPhone';

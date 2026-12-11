@@ -1,0 +1,211 @@
+# Every change is checked once: pull requests to `staging` on their own commits,
+# then `staging` and `main` on push. A push whose files already passed here (the
+# promotion of `staging` to `main`) reuses that result. A push to `staging` that
+# passes is published to the staging app. See docs/releases.md.
+name: CI
+
+on:
+  push:
+    branches: [staging, main, "hotfix/**", "release-please--**"]
+  pull_request:
+    branches: [staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The same files (git tree) with a green push run of this workflow are not
+  # checked again. Any doubt, a failed lookup included, checks everything.
+  reuse:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      green: ${{ steps.lookup.outputs.green }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TREE=$(git rev-parse 'HEAD^{tree}')
+          export TREE
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.head_commit.tree_id == env.TREE and .head_repository.full_name == env.GITHUB_REPOSITORY)][0].html_url // ""') || run=""
+          if [ -n "$run" ]; then
+            echo "These files already passed: $run" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "green=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "green=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  hygiene:
+    name: Workflows and secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate workflow syntax, expressions and action inputs
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+      - name: Scan the whole history for secrets
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" detect --source . --redact --exit-code 1
+      - name: Test the release scripts
+        run: node --test scripts/*.test.mjs
+
+  test:
+    name: Analyze and test
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.green != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - run: flutter analyze --no-pub
+      # The seed is printed, so an order-dependent failure can be repeated.
+      - run: flutter test --no-pub --coverage --test-randomize-ordering-seed=random
+      - name: Keep line coverage above the floor
+        run: node scripts/coverage-floor.mjs coverage/lcov.info 70
+
+  web:
+    name: Build the web app
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.green != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - run: node scripts/build-web.mjs --channel production
+      - name: Start it in a browser
+        run: node scripts/smoke-web.mjs
+
+  # The native apps are not released yet; this keeps them compiling. Not on pull
+  # requests: they are slow and a web change rarely breaks them.
+  android:
+    name: Compile for Android
+    needs: reuse
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.reuse.outputs.green != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: ./.github/actions/flutter
+      - name: Fit Gradle in the runner's memory
+        run: mkdir -p ~/.gradle && echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> ~/.gradle/gradle.properties
+      # Without --no-pub: Flutter must rewrite its plugin list for a release build.
+      - run: flutter build apk --release
+
+  # macOS minutes cost ten times more on a private repository.
+  ios:
+    name: Compile for iOS
+    needs: reuse
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.reuse.outputs.green != 'true' && !github.event.repository.private }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - run: flutter build ios --debug --simulator
+
+  # The one check to require in branch protection.
+  ci:
+    name: CI passed
+    if: always()
+    needs: [reuse, hygiene, test, web, android, ios]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to succeed, or to be skipped for a known reason
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          node -e '
+            const { NEEDS, EVENT, PRIVATE } = process.env;
+            const needs = JSON.parse(NEEDS);
+            const reused = needs.reuse.outputs.green === "true";
+            const slow = ["test", "web", "android", "ios"];
+            const maySkip = job => (job === "reuse" && EVENT !== "push")
+              || (reused && slow.includes(job))
+              || (EVENT === "pull_request" && ["android", "ios"].includes(job))
+              || (job === "ios" && PRIVATE === "true");
+            const bad = Object.entries(needs).filter(([job, { result }]) => result !== "success" && !(result === "skipped" && maySkip(job)));
+            for (const [job, { result }] of bad) console.error(job + ": " + result);
+            process.exit(bad.length ? 1 : 0);
+          '
+
+  # GitHub Pages needs a public repository, and is a different origin from
+  # specrails.dev on purpose: the browser keeps its pairing apart from the real
+  # app's. Never from a pull request: a paired page can control a Desktop.
+  staging-app:
+    name: Publish the staging app
+    needs: ci
+    if: >-
+      ${{ !cancelled() && needs.ci.result == 'success' && github.ref == 'refs/heads/staging' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: staging-app
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - run: node scripts/build-web.mjs --channel staging --base-path "/${GITHUB_REPOSITORY#*/}/"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: build/companion-web
+          # One name per attempt: a re-run would otherwise find two and fail.
+          name: github-pages-${{ github.run_attempt }}
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

@@ -30,7 +30,7 @@ the brand only through the graphite palette and the N-a1 mark.
   (Missions · Board · Analytics in the bottom tab bar on phones and narrow
   tablets), Inbox, all missions. A project's missions list has a floating
   "New mission" pill bottom right, where the thumb is.
-- Wide screens (≥ 900, an iPad in landscape) work as the iPad's Mail: the
+- Wide screens (≥ 900, an iPad in landscape) put the
   menu beside the main area, with the open project's places nested under it
   (no rail, no tab bar); a project's Missions is its list (340) beside the
   open chat, which starts on the newest mission (a new mission there when it

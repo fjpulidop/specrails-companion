@@ -68,6 +68,10 @@ class AppPalette {
     _ => textMuted,
   };
 
+  /// The halo's second light (the desktop's `accent-highlight`): the gold the
+  /// comet round the message box turns into while the agent works.
+  Color get glow => light ? const Color(0xFF896406) : const Color(0xFFF1D255);
+
   /// Text on a danger fill: white on the deep light-theme red, graphite on the
   /// soft dark-theme red (white there falls under 3:1).
   Color get onDanger => light ? Colors.white : const Color(0xFF1A1A1A);

@@ -21,6 +21,8 @@ class FakeTransport implements PeerTransport {
   @override
   bool get isOpen => open;
   @override
+  DateTime? lastHeard;
+  @override
   void send(Map<String, dynamic> msg) => sent.add(msg);
   @override
   Future<void> dispose() async {
@@ -29,7 +31,10 @@ class FakeTransport implements PeerTransport {
     await _state.close();
   }
 
-  void emit(Map<String, dynamic> m) => _msg.add(m);
+  void emit(Map<String, dynamic> m) {
+    lastHeard = DateTime.now();
+    _msg.add(m);
+  }
   void emitState(PeerState s) => _state.add(s);
 }
 
@@ -100,6 +105,84 @@ void main() {
     await _pump();
     expect(mgr.currentLink, LinkState.offline);
     expect((await fut).status, 0);
+    mgr.dispose();
+  });
+
+  test('a momentary interruption keeps the link, its calls and its subscription', () async {
+    final mgr = ConnectionManager();
+    final t = FakeTransport(open: true);
+    mgr.subscribe({'p1'}, {'missions'});
+    mgr.adopt(t);
+    final states = <LinkState>[];
+    mgr.linkState.listen(states.add);
+    final fut = mgr.rpc.getJson('/v1/projects');
+    t.emitState(PeerState.interrupted);
+    await _pump();
+    expect(mgr.interrupted, isTrue);
+    expect(mgr.isOnline, isTrue);
+    t.emitState(PeerState.connected);
+    await _pump();
+    expect(mgr.interrupted, isFalse);
+    t.emit({'type': 'rpc_result', 'id': t.sent.firstWhere((m) => m['type'] == 'rpc')['id'], 'status': 200, 'json': {}});
+    expect((await fut).ok, isTrue);
+    expect(states, isEmpty); // the app never heard of it
+    expect(t.sent.where((m) => m['type'] == 'subscribe'), hasLength(1));
+    mgr.dispose();
+  });
+
+  test('a new link takes over a live one: reads are asked again, writes are not repeated', () async {
+    final mgr = ConnectionManager();
+    final old = FakeTransport(open: true), fresh = FakeTransport(open: true);
+    mgr.adopt(old);
+    final states = <LinkState>[];
+    mgr.linkState.listen(states.add);
+    final read = mgr.rpc.getJson('/v1/projects');
+    final write = mgr.rpc.postJson('/v1/mcp/x', {'action': 'send'});
+    mgr.adopt(fresh);
+    expect((await write).status, 0);
+    final again = fresh.sent.where((m) => m['type'] == 'rpc').toList();
+    expect(again.single['path'], '/v1/projects');
+    fresh.emit({'type': 'rpc_result', 'id': again.single['id'], 'status': 200, 'json': {}});
+    expect((await read).ok, isTrue);
+    expect(states, isEmpty);
+    expect(old.disposed, isTrue);
+    mgr.dispose();
+  });
+
+  test('follows only the missions on screen, again on every new link', () {
+    final mgr = ConnectionManager();
+    final t = FakeTransport(open: true);
+    mgr.adopt(t);
+    final left = Object(), right = Object();
+    mgr.watchMission(left, 'a');
+    mgr.watchMission(left, 'a'); // unchanged: no frame
+    mgr.watchMission(right, 'b');
+    mgr.watchMission(left, null);
+    List<Object?> watched(FakeTransport t) => [for (final m in t.sent) if (m['type'] == 'watch_missions') m['conversationIds']];
+    expect(watched(t), [['a'], ['a', 'b'], ['b']]);
+    final next = FakeTransport(open: true);
+    mgr.adopt(next);
+    expect(watched(next), [['b']]);
+    mgr.dispose();
+  });
+
+  test('a screen that subscribes to the same things sends nothing', () {
+    final mgr = ConnectionManager();
+    final t = FakeTransport(open: true);
+    mgr.adopt(t);
+    t.sent.clear();
+    mgr.subscribe({'p1'}, {'queue'});
+    mgr.subscribe({'p1'}, {'queue'});
+    expect(t.sent.where((m) => m['type'] == 'subscribe'), hasLength(1));
+    mgr.dispose();
+  });
+
+  test('waitOnline answers when the link is back, or that it is not', () async {
+    final mgr = ConnectionManager();
+    expect(await mgr.waitOnline(const Duration(milliseconds: 5)), isFalse);
+    final waiting = mgr.waitOnline(const Duration(seconds: 5));
+    mgr.adopt(FakeTransport(open: true));
+    expect(await waiting, isTrue);
     mgr.dispose();
   });
 

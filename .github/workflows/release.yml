@@ -1,0 +1,165 @@
+# A green `main` opens, or refreshes, the release pull request. Merging that pull
+# request is the release: it tags the version, builds the app, attaches it to the
+# GitHub release and publishes the web app to specrails.dev/companion-app/.
+# Nothing is committed to, or deployed from, specrails-web. See docs/releases.md.
+name: Release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A fork's run (its jobs all skip) must not take the place of a waiting release.
+concurrency:
+  group: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && 'release-main' || format('ignored-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release pull request and tag
+    # workflow_run carries write credentials: only a push to this repository's
+    # main may get here, never a fork.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - name: Leave a superseded result to the newer one
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [ "$current" = "$TESTED" ] && latest=true || latest=false
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7  # v5.0.0
+        id: release
+        if: steps.main.outputs.latest == 'true'
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: main
+          # With the optional RELEASE_PAT, CI also runs on the release pull
+          # request; GitHub starts no workflow for one opened with GITHUB_TOKEN.
+          token: ${{ secrets.RELEASE_PAT || github.token }}
+
+  web:
+    name: Build the web app
+    needs: release-please
+    # Also when that job failed after tagging: a tag must never stay without its app.
+    if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - run: node scripts/build-web.mjs --channel production
+      - name: Start it in a browser
+        run: node scripts/smoke-web.mjs
+      - name: Pack it
+        run: |
+          mkdir release
+          tar -czf release/specrails-companion-web.tar.gz -C build/companion-web .
+          cd release && sha256sum specrails-companion-web.tar.gz > specrails-companion-web.tar.gz.sha256
+      - name: Sign where it was built
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: release/specrails-companion-web.tar.gz
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  # Runs once the upload key is stored in the repository's secrets; without it
+  # Gradle would sign with the public debug key, which must never be released.
+  android:
+    name: Build the Android app
+    needs: release-please
+    if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - name: Say why there is no Android app
+        if: env.HAS_KEY != 'true'
+        run: |
+          echo "No Android app in this release: the ANDROID_KEYSTORE_BASE64 secret is not set (docs/releases.md)." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: env.HAS_KEY == 'true'
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        if: env.HAS_KEY == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: ./.github/actions/flutter
+        if: env.HAS_KEY == 'true'
+      - name: Build and attach the signed app
+        if: env.HAS_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.gradle && echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> ~/.gradle/gradle.properties
+          trap 'rm -f android/key.properties "$RUNNER_TEMP/upload.jks"' EXIT
+          base64 --decode <<< "$KEYSTORE" > "$RUNNER_TEMP/upload.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/upload.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyPassword=${KEY_PASSWORD:-$STORE_PASSWORD}"
+            echo "keyAlias=${KEY_ALIAS:-upload}"
+          } > android/key.properties
+          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
+          defines=(--dart-define=COMPANION_CHANNEL=production "--dart-define=COMPANION_VERSION=$version")
+          flutter build appbundle --release "${defines[@]}"
+          flutter build apk --release "${defines[@]}"
+          mkdir release
+          cp build/app/outputs/bundle/release/app-release.aab release/specrails-companion-android.aab
+          cp build/app/outputs/flutter-apk/app-release.apk release/specrails-companion-android.apk
+          gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  publish:
+    name: Publish the web app
+    needs: [release-please, web]
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
+    uses: ./.github/workflows/publish-web.yml
+    permissions:
+      contents: read
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+    secrets: inherit

@@ -11,8 +11,8 @@ import '../../widgets/common.dart';
 import 'context_ring.dart';
 import '../../widgets/menu_back_icon.dart';
 
-/// The header's actions in one pill holding the context ring and "…", as in
-/// the Claude app, wearing the link to Desktop as a halo.
+/// The header's actions in one pill holding the context ring and "…",
+/// wearing the link to Desktop as a halo.
 ///
 /// It is born from the status dot other screens show in the same corner: the
 /// dot grows into a ringed circle, the circle stretches left into the pill,
@@ -64,7 +64,7 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
     // The link's state, as a halo round the pill (the status dot of the
     // screens without one); none in the demo.
     final manager = ref.watch(connectionManagerProvider);
-    final link = ref.watch(demoModeProvider) || manager == null ? null : (ref.watch(linkStateProvider).asData?.value ?? manager.currentLink);
+    final link = ref.watch(demoModeProvider) || manager == null ? null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink);
     final c = ctx.colors;
     final apple = isApple(ctx);
     final usage = widget.usage;
