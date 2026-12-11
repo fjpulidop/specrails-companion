@@ -11,6 +11,23 @@ import 'connection_manager_test.dart' show FakeTransport;
 
 class CodeTransport extends FakeTransport {
   bool changed = false;
+
+  /// Lists folder by folder, as a current Desktop: 'src' holds 150 files.
+  bool byFolder = false;
+  bool expired = false;
+  Map<String, dynamic> _folder(Map<String, dynamic> body) {
+    final dir = (body['options'] as Map)['dir'] == '.' ? '' : (body['options'] as Map)['dir'] as String;
+    final all = dir == ''
+        ? [{'path': 'src', 'kind': 'dir'}, {'path': 'README.md', 'kind': 'file'}]
+        : [for (var i = 0; i < 150; i++) {'path': 'src/file-${'$i'.padLeft(3, '0')}.dart', 'kind': 'file'}];
+    if (expired && body['cursor'] != null) {
+      expired = false;
+      return {'v': 2, 'ok': false, 'summary': 'expired', 'error': {'code': 'conflict', 'message': 'expired', 'http': {'status': 409}}};
+    }
+    final from = body['cursor'] == null ? 0 : int.parse(body['cursor'] as String), to = from + 100 < all.length ? from + 100 : all.length;
+    return {'v': 2, 'ok': true, 'summary': 'tree', 'data': {'items': all.sublist(from, to), 'dir': dir, 'total': all.length}, 'page': {'cursor': to < all.length ? '$to' : null}};
+  }
+
   @override
   void send(Map<String, dynamic> frame) {
     super.send(frame);
@@ -42,6 +59,10 @@ class CodeTransport extends FakeTransport {
       final options = body['options'] is Map ? body['options'] as Map : const {};
       switch (body['action']) {
         case 'code_tree':
+          if (byFolder) {
+            data = _folder(body);
+            break;
+          }
           final second = body['cursor'] == 'c2';
           data = {
             'v': 2,
@@ -127,33 +148,26 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // Two pages of Desktop's tree make one load (200 rows, as before).
-      final trees = transport.sent.where((f) => f['type'] == 'rpc' && f['body'] is Map && (f['body'] as Map)['action'] == 'code_tree').map((f) => f['body'] as Map).toList();
-      expect(trees.map((t) => t['cursor']), [null, 'c2']);
-      expect(trees.first['options'], {'filter': 'all'});
-      expect(find.text('Load more'), findsNothing);
+      // An older Desktop lists the whole tree as one: it is read to its end, and every folder laid out from it.
+      List<Map> calls(String action) => [for (final f in transport.sent) if (f['type'] == 'rpc' && f['body'] is Map && (f['body'] as Map)['action'] == action) f['body'] as Map];
+      expect(calls('code_tree').map((t) => t['cursor']), [null, 'c2']);
+      expect(calls('code_tree').first['options'], {'filter': 'all', 'dir': '.'});
       await tester.tap(find.text('src'));
       await tester.pumpAndSettle();
       expect(find.text('util.dart'), findsOneWidget);
-      await tester.pumpAndSettle();
+      expect(calls('code_tree'), hasLength(2), reason: 'a folder already laid out is not read again');
       await tester.tap(find.text('main.dart'));
       await tester.pumpAndSettle();
+      // The file reads on by itself, from the version it started with.
       expect(find.text('const path = "/api/projects/list";'), findsOneWidget);
-      await tester.tap(find.byTooltip('Next'));
-      await tester.pumpAndSettle();
       expect(find.text('second page'), findsOneWidget);
-      final reads = transport.sent
-          .where((f) => f['type'] == 'rpc' && f['body'] is Map && (f['body'] as Map)['action'] == 'code_read')
-          .map((f) => f['body'] as Map)
-          .toList();
+      final reads = calls('code_read');
+      expect(reads, hasLength(2));
       expect(reads.first['options'], {'startLine': 1, 'startColumn': 1});
       expect(reads.last['options'], {'startLine': 201, 'startColumn': 1, 'expectedHash': 'a' * 64});
       expect([reads.last['project'], reads.last['repository'], reads.last['path']], ['p1', 'r1', 'src/main.dart']);
-      await tester.tap(find.byTooltip('Previous'));
-      await tester.pumpAndSettle();
-      expect(find.text('const path = "/api/projects/list";'), findsOneWidget);
       transport.changed = true;
-      await tester.tap(find.byTooltip('Next'));
+      await tester.tap(find.byTooltip('Refresh'));
       await tester.pumpAndSettle();
       expect(
         find.text('The file changed. Reload to continue.'),
@@ -164,11 +178,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
+      // Searches as you type.
       await tester.enterText(find.byType(TextField), 'main');
-      await tester.tap(find.byTooltip('Search'));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      expect(find.text('src/main.dart'), findsOneWidget);
-      expect(find.text('/etc/passwd'), findsNothing, reason: 'only repository-relative paths are listed');
+      expect(find.byKey(const ValueKey('code-src/main.dart')), findsOneWidget);
+      expect(find.text('passwd'), findsNothing, reason: 'only repository-relative paths are listed');
       // Reads only: the explorer never calls anything but the repositories and the code reads.
       expect(
         transport.sent
@@ -179,6 +194,43 @@ void main() {
       );
     });
   }
+  testWidgets('each folder is read on its own, and reads on as it is scrolled', (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final transport = CodeTransport()..byFolder = true;
+    final session = ConnectionManager()..adopt(transport);
+    addTearDown(session.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [desktopSessionProvider.overrideWithValue(session)],
+      child: MaterialApp(theme: buildAppTheme(), home: const CodeExplorerScreen(projectId: 'p1')),
+    ));
+    await tester.pumpAndSettle();
+    List<Object?> trees() => [for (final f in transport.sent) if (f['body'] is Map && (f['body'] as Map)['action'] == 'code_tree') ((f['body'] as Map)['options'] as Map)['dir']];
+    expect(trees(), ['.']);
+    // Folders first, then files.
+    expect(tester.getTopLeft(find.text('src')).dy, lessThan(tester.getTopLeft(find.text('README.md')).dy));
+    await tester.tap(find.text('src'));
+    await tester.pumpAndSettle();
+    expect(find.text('file-000.dart'), findsOneWidget);
+    expect(trees(), ['.', 'src'], reason: 'only what is on screen is read');
+    // Desktop forgets a listing after a while: scrolling on starts it over, with nothing to see.
+    transport.expired = true;
+    await tester.dragUntilVisible(find.text('file-149.dart'), find.byType(ListView).last, const Offset(0, -900), maxIteration: 60);
+    await tester.pumpAndSettle();
+    expect(find.text('file-149.dart'), findsOneWidget);
+    expect(find.text('The file changed. Reload to continue.'), findsNothing);
+    final read = trees().length;
+    // Back up by the path, then down again: nothing is read twice.
+    await tester.tap(find.byKey(const ValueKey('crumb-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('README.md'), findsOneWidget);
+    await tester.tap(find.text('src'));
+    await tester.pumpAndSettle();
+    expect(trees(), hasLength(read));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'sidebar offers code without unavailable Agents and Integrations rows',
     (tester) async {

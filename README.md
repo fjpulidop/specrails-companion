@@ -40,8 +40,8 @@ Missions is the default workspace. Switch to **Board** for the Specs/Rails inter
 | Capability | What you can do |
 |---|---|
 | **Appearance** | Light, dark and system themes aligned with specrails.dev, with a saved preference |
-| **Inbox** | See what needs you across projects (agent questions, reviews, failed or paused runs) and decide from the phone: Answer, Resume (with the run-cap Continue / Raise choice), Retry and Create draft PR. Merge, discard and settings stay on Desktop. Snooze is local; a badge counts what waits |
-| **Missions** | Create a mission, follow its conversation, send or queue messages, steer current work and stop a turn |
+| **Inbox** | See what needs you across projects (agent questions, reviews, failed or paused runs) and decide from the phone: Answer, Resume (with the run-cap Continue / Raise choice), Retry, and review a delivery to merge, publish, request changes or discard. Snooze is local; a badge counts what waits |
+| **Missions** | Create a mission, follow its conversation, send or queue messages (also offline), steer current work and stop a turn. See what the agent is doing, its plan and its sub-agents, and decide every card where it appears |
 | **Repositories & apps** | Read shared-project repository context, delivery summaries, process history and bounded logs |
 | **Specs board** | Browse specs, inspect details, create specs, and update ticket status. Specs a Desktop Flow session is building interactively show a read-only «In Flow» label (or «In Flow · paused») |
 | **Rails control** | Launch and stop rails, pause or resume the queue, and cancel jobs |

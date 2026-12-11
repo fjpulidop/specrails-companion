@@ -64,7 +64,7 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
     // The link's state, as a halo round the pill (the status dot of the
     // screens without one); none in the demo.
     final manager = ref.watch(connectionManagerProvider);
-    final link = ref.watch(demoModeProvider) || manager == null ? null : (ref.watch(linkStateProvider).asData?.value ?? manager.currentLink);
+    final link = ref.watch(demoModeProvider) || manager == null ? null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink);
     final c = ctx.colors;
     final apple = isApple(ctx);
     final usage = widget.usage;

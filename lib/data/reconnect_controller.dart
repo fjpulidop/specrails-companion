@@ -4,16 +4,34 @@ import 'webrtc_transport.dart';
 
 class ReconnectDenied implements Exception {}
 
-/// One foreground reconnect loop per paired identity. Never replays mutations.
+/// Keeps one paired Desktop connected while the app is on screen. Never
+/// replays mutations.
+///
+/// A link in trouble is not dropped: a new one is set up beside it and takes
+/// its place when it is ready, so a hiccup costs the person nothing. Only a
+/// link that ended, or that stays silent while no new one can be made, puts
+/// the app offline.
 class ReconnectController {
   final ConnectionManager session;
   final Future<PeerTransport?> Function() connect;
   final void Function() cancel;
+
+  /// Wait before the first try after a link ends, and between failed tries.
+  final Duration firstDelay;
   final List<Duration> delays;
   final Duration healthInterval;
+
+  /// How long an interrupted link has to come back by itself.
+  final Duration grace;
+
+  /// How long Desktop may take to answer a health check; [wakeTimeout] when
+  /// the app just came back on screen, where a dead link is likely and the
+  /// person is looking.
+  final Duration probeTimeout, wakeTimeout;
   final Future<bool> Function()? checkHealth;
   StreamSubscription<LinkState>? _subscription;
-  Timer? _retry, _health;
+  StreamSubscription<bool>? _interruptions;
+  Timer? _retry, _health, _grace;
   bool _active = true, _disposed = false, _busy = false;
   int _epoch = 0, _failures = 0;
 
@@ -21,6 +39,7 @@ class ReconnectController {
     required this.session,
     required this.connect,
     required this.cancel,
+    this.firstDelay = const Duration(milliseconds: 100),
     this.delays = const [
       Duration(seconds: 1),
       Duration(seconds: 2),
@@ -30,6 +49,9 @@ class ReconnectController {
       Duration(seconds: 30),
     ],
     this.healthInterval = const Duration(seconds: 15),
+    this.grace = const Duration(seconds: 6),
+    this.probeTimeout = const Duration(seconds: 5),
+    this.wakeTimeout = const Duration(milliseconds: 2500),
     this.checkHealth,
   }) {
     _subscription = session.linkState.listen((state) {
@@ -41,7 +63,14 @@ class ReconnectController {
         _failures = 0;
         _retry?.cancel();
       }
-      if (state == LinkState.offline) _schedule();
+      if (state == LinkState.offline) {
+        _grace?.cancel();
+        _schedule();
+      }
+    });
+    _interruptions = session.interruptions.listen((on) {
+      _grace?.cancel();
+      _grace = on && _active ? Timer(grace, () => retryNow(verify: true)) : null;
     });
     _startHealth();
     if (!session.isOnline) _schedule(immediate: true);
@@ -50,9 +79,13 @@ class ReconnectController {
   void _startHealth() {
     _health?.cancel();
     _health = Timer.periodic(healthInterval, (_) {
-      if (session.isOnline) retryNow(verify: true);
+      // An interrupted link has its own clock; one just heard from is alive,
+      // however busy it is (a long answer holds the checks behind it back).
+      if (session.isOnline && !session.interrupted && !_heardSince(DateTime.now().subtract(healthInterval))) retryNow(verify: true);
     });
   }
+
+  bool _heardSince(DateTime when) => session.lastHeard?.isAfter(when) ?? false;
 
   void _schedule({bool immediate = false}) {
     if (!_active ||
@@ -65,6 +98,8 @@ class ReconnectController {
     }
     final delay = immediate
         ? Duration.zero
+        : _failures == 0
+        ? firstDelay
         : delays[(_failures - 1).clamp(0, delays.length - 1)];
     _retry = Timer(delay, () {
       _retry = null;
@@ -72,7 +107,10 @@ class ReconnectController {
     });
   }
 
-  Future<void> retryNow({bool verify = false}) async {
+  /// Connects when the link is down; with [verify], also checks one that looks
+  /// up and replaces it if it does not answer. [waking]: the app just came
+  /// back on screen.
+  Future<void> retryNow({bool verify = false, bool waking = false}) async {
     if (!_active ||
         _disposed ||
         _busy ||
@@ -81,29 +119,34 @@ class ReconnectController {
     }
     _retry?.cancel();
     _retry = null;
-    if (session.isOnline && (!verify || session.rpc.hasPendingMutations)) {
+    // A write in flight waits for its answer: replacing the link would lose
+    // it. Not on waking: a link that slept with the phone answers nobody.
+    if (session.isOnline && (!verify || (!waking && session.rpc.hasPendingMutations))) {
       return;
     }
     final epoch = _epoch;
+    bool stale() => _disposed || !_active || epoch != _epoch;
     _busy = true;
+    final started = DateTime.now();
     try {
-      if (session.isOnline) {
-        final healthy = await (checkHealth?.call() ?? _probe());
-        if (_disposed || !_active || epoch != _epoch) return;
-        if (healthy || session.rpc.hasPendingMutations) return;
-        // A rail startup can delay an RPC without breaking WebRTC. Confirm
-        // silence before disposing the channel and failing in-flight launches.
-        final confirmedHealthy = await (checkHealth?.call() ?? _probe());
-        if (_disposed || !_active || epoch != _epoch) return;
-        if (confirmedHealthy || session.rpc.hasPendingMutations) return;
-        session.reset();
+      final replacing = session.isOnline;
+      if (replacing) {
+        // One slow answer is not a dead link (a rail starting up holds one
+        // back): ask twice, unless the person is waiting on a waking app.
+        for (var ask = 0; ask < (waking ? 1 : 2); ask++) {
+          if (await _healthy(waking ? wakeTimeout : probeTimeout)) return;
+          if (stale() || (!waking && session.rpc.hasPendingMutations) || _heardSince(started)) return;
+        }
+      } else {
+        session.markReconnecting();
       }
-      session.markReconnecting();
       final transport = await connect();
-      if (_disposed ||
-          !_active ||
-          epoch != _epoch ||
-          session.currentLink == LinkState.revoked) {
+      if (stale() || session.currentLink == LinkState.revoked) {
+        await transport?.dispose();
+        return;
+      }
+      // The old link came back while the new one was being made: keep it.
+      if (replacing && session.isOnline && !session.interrupted && _heardSince(started)) {
         await transport?.dispose();
         return;
       }
@@ -111,16 +154,12 @@ class ReconnectController {
         session.adopt(transport);
         _failures = 0;
       } else {
-        session.markOffline();
-        _failures++;
+        _gaveUp(started);
       }
     } on ReconnectDenied {
       if (!_disposed && epoch == _epoch) session.markRevoked();
     } catch (_) {
-      if (!_disposed && epoch == _epoch) {
-        session.markOffline();
-        _failures++;
-      }
+      if (!_disposed && epoch == _epoch) _gaveUp(started);
     } finally {
       if (epoch == _epoch) {
         _busy = false;
@@ -129,12 +168,26 @@ class ReconnectController {
     }
   }
 
-  Future<bool> _probe() async {
+  /// No new link could be made. One that is still up goes only if it stayed
+  /// silent all along: the mailbox being out of reach says nothing about it.
+  void _gaveUp(DateTime started) {
+    if (session.isOnline) {
+      if (_heardSince(started)) return;
+      session.reset();
+    } else {
+      session.markOffline();
+    }
+    _failures++;
+  }
+
+  Future<bool> _healthy(Duration timeout) => checkHealth?.call() ?? _probe(timeout);
+
+  Future<bool> _probe(Duration timeout) async {
     // request bypasses the offline read cache: cached data isn't proof of life.
     final result = await session.rpc.request(
       'GET',
       '/v1/capabilities',
-      timeout: const Duration(seconds: 5),
+      timeout: timeout,
     );
     if (result.status == 401) throw ReconnectDenied();
     return result.status != 0 && result.status != 408 && result.status != 502;
@@ -147,6 +200,7 @@ class ReconnectController {
     _retry?.cancel();
     _retry = null;
     _health?.cancel();
+    _grace?.cancel();
     cancel();
     if (session.currentLink == LinkState.reconnecting) session.markOffline();
   }
@@ -155,12 +209,13 @@ class ReconnectController {
     if (_disposed || session.currentLink == LinkState.revoked) return;
     _active = true;
     _startHealth();
-    retryNow(verify: true);
+    retryNow(verify: true, waking: true);
   }
 
   void dispose() {
     suspend();
     _disposed = true;
     _subscription?.cancel();
+    _interruptions?.cancel();
   }
 }

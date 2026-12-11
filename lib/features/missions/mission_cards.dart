@@ -9,7 +9,11 @@ class CardAction {
   final String label;
   final VoidCallback? onTap;
   final bool primary;
-  const CardAction(this.label, this.onTap, {this.primary = false});
+
+  /// Leaves the card be (Not now, Dismiss): a plain text button.
+  final bool quiet;
+  final IconData? icon;
+  const CardAction(this.label, this.onTap, {this.primary = false, this.quiet = false, this.icon});
 }
 
 class MissionCard extends StatelessWidget {
@@ -24,6 +28,12 @@ class MissionCard extends StatelessWidget {
   final Widget? configuration;
   final ValueChanged<String>? onChoose;
 
+  /// What became of the card (a spec created, a draft superseded…), under its body.
+  final String? outcome;
+
+  /// The delivery's own moves (merge, publish, discard…), where Desktop offers them.
+  final Widget? decisions;
+
   /// Opens the delivery to review and decide it (delivery cards, when Desktop serves it).
   final VoidCallback? onReview;
   const MissionCard({
@@ -35,6 +45,8 @@ class MissionCard extends StatelessWidget {
     this.onReview,
     this.actions = const [],
     this.title,
+    this.outcome,
+    this.decisions,
   });
 
   @override
@@ -50,6 +62,7 @@ class MissionCard extends StatelessWidget {
       'spec-draft' => 'Spec draft',
       'rail-launch' => 'Implementation proposal',
       'delivery' => 'Implementation',
+      'spec-created' => 'Spec created',
       'pending' => 'Preparing card…',
       _ => 'Card unavailable',
     };
@@ -61,6 +74,7 @@ class MissionCard extends StatelessWidget {
       'spec-draft' => Icons.description_outlined,
       'rail-launch' => Icons.rocket_launch_outlined,
       'delivery' => Icons.account_tree_outlined,
+      'spec-created' => Icons.task_outlined,
       'pending' => Icons.more_horiz,
       _ => Icons.info_outline,
     };
@@ -187,73 +201,12 @@ class MissionCard extends StatelessWidget {
         ? tickets.map((v) => '#${'$v'.replaceFirst('#', '')}').toList()
         : <String>[];
     final repositories = d['repositoryDeliveries'];
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: tone.withValues(alpha: .32)),
-        boxShadow: [
-          BoxShadow(
-            color: c.shadow.withValues(alpha: .04),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    tone.withValues(alpha: .2),
-                    tone.withValues(alpha: .04),
-                  ],
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(7),
-                    decoration: BoxDecoration(
-                      color: c.surface,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(icon, size: 18, color: tone),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: AppText(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-                  if (kind == 'pending')
-                    SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: tone,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (kind != 'pending')
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Column(
+    return MissionCardFrame(
+      icon: icon,
+      title: title,
+      tone: tone,
+      busy: kind == 'pending',
+      child: kind == 'pending' ? null : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (kind == 'problem-frame') ...[
@@ -332,7 +285,11 @@ class MissionCard extends StatelessWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: AppText(
-                                  hold != null ? runHoldLabel(hold) : deliveryLabel(d['decision']),
+                                  hold != null
+                                      ? runHoldLabel(hold)
+                                      : const {'implementation_failed', 'pr_failed'}.contains(d['decision'])
+                                      ? runFailureLabel(cardString(d['statusCode']).isEmpty ? cardString(d['decision']) : cardString(d['statusCode']))
+                                      : deliveryLabel(d['decision']),
                                   style: TextStyle(
                                     color: tone,
                                     fontWeight: FontWeight.w700,
@@ -362,6 +319,37 @@ class MissionCard extends StatelessWidget {
                           cardString(d['statusDetail']).isNotEmpty) ...[
                         const SizedBox(height: 12),
                         prose(cardString(d['statusDetail'])),
+                      ],
+                      if (kind == 'delivery' && d['failure'] is Map && cardString((d['failure'] as Map)['detail']).isNotEmpty && cardString((d['failure'] as Map)['detail']) != cardString(d['statusDetail'])) ...[
+                        label('Why it stopped'),
+                        prose(cardString((d['failure'] as Map)['detail'])),
+                      ],
+                      if (kind == 'delivery' && d['review'] is Map) ...[
+                        label('What the reviewer asked for'),
+                        if (cardString((d['review'] as Map)['summary']).isNotEmpty) prose(cardString((d['review'] as Map)['summary'])),
+                        if (cardStrings((d['review'] as Map)['issues']).isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          bullets(cardStrings((d['review'] as Map)['issues'])),
+                        ],
+                      ],
+                      if (kind == 'delivery' && d['risk'] is Map && (d['risk'] as Map)['top'] is Map && cardString(((d['risk'] as Map)['top'] as Map)['whatToLookAt']).isNotEmpty) ...[
+                        label('What to look at'),
+                        prose(cardString(((d['risk'] as Map)['top'] as Map)['whatToLookAt'])),
+                      ],
+                      if (kind == 'delivery' && cardString(d['branch']).isNotEmpty && d['decision'] != 'building') ...[
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          Icon(Icons.call_split, size: 15, color: c.onSurfaceVariant),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '${d['branch']}${cardString(d['baseBranch']).isEmpty ? '' : ' → ${d['baseBranch']}'}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, fontFamily: monoFont, fontFamilyFallback: monoFallback, color: c.onSurfaceVariant),
+                            ),
+                          ),
+                        ]),
                       ],
                       if (cardString(d['rationale']).isNotEmpty) ...[
                         const SizedBox(height: 12),
@@ -418,9 +406,14 @@ class MissionCard extends StatelessWidget {
                         ),
                       // Decided from the phone: the review opens from the card. A
                       // delivery still building has nothing to review yet.
-                      if (kind == 'delivery' && onReview != null && d['decision'] != 'building' && hold == null) ...[
+                      if (kind == 'delivery' && decisions != null) ...[
                         const SizedBox(height: 14),
-                        d['decision'] == 'on_review' || d['decision'] == 'pending'
+                        decisions!,
+                      ],
+                      if (kind == 'delivery' && onReview != null && d['decision'] != 'building' && hold == null) ...[
+                        SizedBox(height: decisions == null ? 14 : 8),
+                        // With the moves on the card, the review is one of them, not the only way in.
+                        decisions == null && (d['decision'] == 'on_review' || d['decision'] == 'pending')
                             ? FilledButton.icon(
                                 key: const ValueKey('delivery-card-review'),
                                 onPressed: onReview,
@@ -433,10 +426,10 @@ class MissionCard extends StatelessWidget {
                                 icon: const Icon(Icons.difference_outlined, size: 18),
                                 label: const AppText('See the changes'),
                               ),
-                      ] else if (kind == 'delivery' && onReview == null) ...[
+                      ] else if (kind == 'delivery' && onReview == null && d['hasDelivery'] != false && d['decision'] != 'building') ...[
                         const SizedBox(height: 14),
                         AppText(
-                          'Review and merge on Desktop.',
+                          'Update Specrails Desktop to decide it here.',
                           style: TextStyle(
                             fontSize: 12,
                             height: 1.4,
@@ -548,21 +541,40 @@ class MissionCard extends StatelessWidget {
                           ),
                         ),
                     ],
+                    if (kind == 'spec-created') ...[
+                      const SizedBox(height: 14),
+                      prose(context.trf('Assign spec #{id} to a rail?', {'id': d['specId'] ?? ''})),
+                    ],
+                    if (outcome != null) ...[
+                      const SizedBox(height: 14),
+                      Row(children: [
+                        Icon(Icons.check_circle_outline, size: 17, color: c.onSurfaceVariant),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(outcome!, key: const ValueKey('card-outcome'), style: TextStyle(fontSize: 14, color: c.onSurfaceVariant))),
+                      ]),
+                    ],
                     if (actions.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       for (final a in actions)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: a.primary
+                          child: a.quiet
+                              ? TextButton(
+                                  onPressed: a.onTap,
+                                  style: TextButton.styleFrom(minimumSize: const Size.fromHeight(40), foregroundColor: c.onSurfaceVariant),
+                                  child: AppText(a.label, textAlign: TextAlign.center),
+                                )
+                              : a.primary
                               ? FilledButton(
                                   onPressed: a.onTap,
                                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
                                   child: AppText(a.label, textAlign: TextAlign.center),
                                 )
-                              : OutlinedButton(
+                              : OutlinedButton.icon(
                                   onPressed: a.onTap,
                                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
-                                  child: AppText(a.label, textAlign: TextAlign.center),
+                                  icon: a.icon == null ? null : Icon(a.icon, size: 18),
+                                  label: AppText(a.label, textAlign: TextAlign.center),
                                 ),
                         ),
                     ],
@@ -579,7 +591,67 @@ class MissionCard extends StatelessWidget {
                     ],
                   ],
                 ),
+    );
+  }
+}
+
+/// The box every mission card shares: its icon and title on a wash of its
+/// colour, its content under them.
+class MissionCardFrame extends StatelessWidget {
+  final IconData icon;
+
+  /// An interface key.
+  final String title;
+  final Color tone;
+  final bool busy;
+  final Widget? child;
+  const MissionCardFrame({super.key, required this.icon, required this.title, required this.tone, this.busy = false, this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: tone.withValues(alpha: .32)),
+        boxShadow: [
+          BoxShadow(
+            color: c.shadow.withValues(alpha: .04),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [tone.withValues(alpha: .2), tone.withValues(alpha: .04)],
+                ),
               ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(10)),
+                    child: Icon(icon, size: 18, color: tone),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: AppText(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+                  if (busy) SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: tone)),
+                ],
+              ),
+            ),
+            if (child != null) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), child: child),
           ],
         ),
       ),
@@ -598,6 +670,21 @@ String runHoldLabel(String kind) => switch (kind) {
   'restart' || 'interrupted' => 'Interrupted: waiting to restart',
   'queued' => 'Queued',
   _ => 'Paused',
+};
+
+/// Interface key: why a run stopped, from Desktop's failure code.
+String runFailureLabel(String code) => switch (code) {
+  'implementation_failed' => 'The implementation failed',
+  'stalled' => 'The run stalled',
+  'stuck' => 'The run got stuck',
+  'provider_limit' => 'The provider usage limit stopped it',
+  'launch_failed' => 'The run could not start',
+  'delivery_failed' => 'The result could not be delivered',
+  'push_failed' => 'The branch could not be pushed',
+  'pr_failed' => 'The PR could not be created',
+  'run_stopped' || 'cancelled' => 'Run stopped',
+  'review_changes_requested' => 'The reviewer asked for changes',
+  _ => 'It stopped with an error',
 };
 
 String deliveryLabel(dynamic status) => switch (status) {

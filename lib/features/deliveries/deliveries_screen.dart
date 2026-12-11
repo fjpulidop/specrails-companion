@@ -11,6 +11,7 @@ import '../../data/delivery_models.dart';
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import 'decision_flow.dart';
+import 'delivery_decisions.dart';
 import '../../widgets/swipe_back_route.dart';
 
 const _tool = 'specrails_deliveries';
@@ -275,42 +276,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
 
   /// The rest of the decisions, in the system's sheet; destructive ones in red.
   Future<void> _more(List<McpOffer> offers) async {
-    final apple = isApple(context);
-    final c = context.colors;
-    McpOffer? picked;
-    if (apple) {
-      picked = await showCupertinoModalPopup<McpOffer>(
-        context: context,
-        builder: (ctx) => CupertinoActionSheet(
-          actions: [
-            for (final o in offers)
-              CupertinoActionSheetAction(
-                key: ValueKey('more-${o.id}'),
-                isDestructiveAction: o.weighty && (o.decision == 'discard' || o.decision.contains('discard')),
-                onPressed: () => Navigator.pop(ctx, o),
-                child: Text(o.label),
-              ),
-          ],
-          cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(ctx), child: Text(context.tr('Cancel'))),
-        ),
-      );
-    } else {
-      picked = await showModalBottomSheet<McpOffer>(
-        context: context,
-        backgroundColor: c.surface,
-        builder: (ctx) => SafeArea(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final o in offers)
-              ListTile(
-                key: ValueKey('more-${o.id}'),
-                title: Text(o.label, style: TextStyle(color: o.decision.contains('discard') ? c.danger : null)),
-                subtitle: o.effect == null ? null : Text(o.effect!),
-                onTap: () => Navigator.pop(ctx, o),
-              ),
-          ]),
-        ),
-      );
-    }
+    final picked = await pickMcpOffer(context, offers);
     if (picked != null && mounted) await _decide(picked);
   }
 
