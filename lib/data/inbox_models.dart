@@ -6,7 +6,9 @@
 import 'mcp_client.dart';
 
 /// What a row is about. Order is the lamp's urgency order in the UI.
-enum InboxKind { question, review, blocked, failed, budget, jira, other }
+/// `connection`: a mission whose provider could not be reached stopped waiting
+/// for the network and needs the person (Desktop's `network-wait` mission card).
+enum InboxKind { question, review, blocked, connection, failed, budget, jira, other }
 
 InboxKind _kind(Object? v) => switch (v) {
       'question' => InboxKind.question,
@@ -68,6 +70,9 @@ InboxAction? primaryInboxAction(InboxKind kind, String? subject, String? decisio
     if (remedy?.id == 'remedy.continue' && (subject ?? '').startsWith('run:')) return of(InboxActionId.resume, remedy!);
     if (remedy?.id == 'remedy.retry') return of(InboxActionId.retry, remedy!);
   }
+  // A mission that stopped waiting for its provider's network: one tap continues it.
+  final network = find((o) => o.id == 'network.resume' && o.tool == 'specrails_missions');
+  if (network != null) return of(InboxActionId.retry, network);
   if (kind == InboxKind.review && decision == 'on_review') {
     final pr = find((o) => o.id == 'decide.create_pr');
     if (pr != null) return of(InboxActionId.createPr, pr);
@@ -168,7 +173,8 @@ class InboxItem {
     String? str(Object? v) => v is String && v.isNotEmpty ? v : null;
     final state = raw['state'] is Map ? raw['state'] as Map : const {};
     final offers = [for (final o in (state['offers'] is List ? state['offers'] as List : const [])) ?McpOffer.fromJson(o)];
-    final kind = _kind(raw['kind']);
+    // Desktop lists it as a mission card; its moves say it is a lost connection.
+    final kind = offers.any((o) => o.id == 'network.resume' && o.tool == 'specrails_missions') ? InboxKind.connection : _kind(raw['kind']);
     final subject = str(raw['subject']);
     final decision = str(raw['decision']);
     final projectId = str(raw['projectId']) ?? id.split(':').first;

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/data/inbox_models.dart';
+import 'package:specrails_companion/data/inbox_providers.dart' show inboxAnnouncementBody;
 
 import 'inbox_test_support.dart';
 
@@ -80,6 +81,22 @@ void main() {
       expect(primary('review', [pr], subject: 'delivery:s/d', decision: 'pr_draft'), isNull);
       // Chains, mission cards and caps: nothing one-tap.
       expect(primary('chain', [offer('chain.resume', 'specrails_blueprint', {'action': 'chain_resume'})]), isNull);
+    });
+
+    test('a mission that lost its provider\'s network is a lost connection, retried in one tap', () {
+      final resume = {'id': 'network.resume', 'label': 'Continue now', 'call': {'tool': 'specrails_missions', 'args': {'action': 'network_wait', 'ref': 'mission:m', 'options': {'op': 'resume'}}}};
+      final item = InboxItem.fromMcp({
+        'ref': 'inbox:p1:mission:network:m:1:network-wait:0', 'kind': 'mission', 'title': 'Overnight importer', 'detail': "API Error: Can't reach the API server",
+        'state': {'version': 'v1', 'offers': [resume, {'id': 'network.cancel', 'label': 'Stop waiting', 'call': {'tool': 'specrails_missions', 'args': {'action': 'network_wait', 'ref': 'mission:m', 'options': {'op': 'cancel'}}}}]},
+      })!;
+      expect(item.kind, InboxKind.connection);
+      expect(item.primary!.id, InboxActionId.retry);
+      expect(item.primary!.offer!.args['options'], {'op': 'resume'});
+      // Its notification says why the mission needs the person, in their language.
+      expect(inboxAnnouncementBody(item, 'es'), 'Conexión perdida · Overnight importer');
+      expect(inboxAnnouncementBody(item, 'xx'), 'Connection lost · Overnight importer');
+      // Any other mission card stays a plain "needs you" row.
+      expect(InboxItem.fromMcp({'ref': 'inbox:p1:mission:m:rail-launch:0', 'kind': 'mission', 'state': {'offers': []}})!.kind, InboxKind.other);
     });
 
     test('is tolerant: unknown kinds, missing fields and junk never throw', () {

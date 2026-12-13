@@ -1772,7 +1772,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       missionId: _selected!,
                       revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
                       // A Desktop that says them with the conversation is not asked again.
-                      offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && !o.id.startsWith('limit.')) o] : null,
+                      offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
                       enabled: _canControl,
                       onDecided: _refresh,
                       onIntent: _onIntent,
@@ -2309,6 +2309,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (card['kind'] == 'session-summary') {
         return AutomaticTurnLine(key: ValueKey('summary-${message.id}'), label: 'Session renewed · summary', text: cardString(card['summary']));
       }
+      // The mission waits for its provider's network now: this outage's card, live, with its actions,
+      // on its last "lost" row (a resume that failed the same way leaves another after its turn).
+      final wait = _snapshot?.networkWait;
+      if (card['kind'] == 'mission-network-wait' && card['status'] == 'lost' && wait != null && wait.key == card['key'] && _lastLostRow(wait.key) == message.id) {
+        return _eventCard(message, {...card, 'live': {'mode': wait.mode, 'paused': wait.paused, 'nextProbeAt': wait.nextProbeAt?.toUtc().toIso8601String(), 'queued': wait.queued}});
+      }
       if (missionEventLine(context, card) case final line?) {
         final run = cardString(card['runId']);
         return _SystemLine(
@@ -2330,7 +2336,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (message.automatic == 'opening') return const SizedBox.shrink();
       return AutomaticTurnLine(
         key: ValueKey('automatic-${message.id}'),
-        label: message.automatic == 'briefing' ? 'Run failure briefing' : 'Automatic turn · Back to Intent',
+        label: switch (message.automatic) {
+          'briefing' => 'Run failure briefing',
+          'network' => 'Automatic turn · Resumes after the outage',
+          'continued' => 'Automatic turn · Continued on its own',
+          _ => 'Automatic turn · Back to Intent',
+        },
         text: message.content,
       );
     }
@@ -2456,6 +2467,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   }
 
   /// A card Desktop wrote into the mission on its own, with its decisions.
+  /// The id of the last "lost" row of the outage [key]: the one its live card sits on.
+  String? _lastLostRow(String key) {
+    for (final message in (_snapshot?.messages ?? const <MissionMessage>[]).reversed) {
+      final card = message.card;
+      if (message.role == 'system' && card?['kind'] == 'mission-network-wait' && card?['status'] == 'lost' && card?['key'] == key) return message.id;
+    }
+    return null;
+  }
+
   Widget _eventCard(MissionMessage message, Map<String, dynamic> card) {
     final kind = '${card['kind']}';
     final latest = _snapshot?.messages.where((m) => m.card?['kind'] == kind).lastOrNull?.id == message.id;
@@ -2467,6 +2487,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         if (ci != null) ...[
           CardAction(context.tr('Start'), _canControl && _deciding == null ? () => _decideCard(ci, 'start') : null, primary: true),
           CardAction(context.tr('Not now'), _canControl && _deciding == null ? () => _decideCard(ci, 'dismiss') : null, quiet: true),
+        ],
+        // Waiting for the network: continue now, pause or wait again, stop waiting (Desktop's own moves).
+        if (kind == 'mission-network-wait') ...[
+          for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('network.')))
+            CardAction(
+              offer.label,
+              _canControl ? () => _runOffer(offer) : null,
+              primary: offer.id == 'network.resume' && (_snapshot?.networkWait?.asksPerson ?? false),
+              quiet: offer.id == 'network.cancel' || offer.id == 'network.pause',
+            ),
         ],
         // Only the newest limit can still be acted on.
         if (kind == 'usage-limit' && latest) ...[
