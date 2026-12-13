@@ -40,7 +40,7 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
 
   /// Complete a pairing: adopt the live WebRTC transport into the app session,
   /// persist the identity, and flip the app to paired.
-  Future<void> pair(DesktopConnection conn, WebRtcTransport transport) async {
+  Future<void> pair(DesktopConnection conn, PeerTransport transport) async {
     ref.read(reconnectControllerProvider)?.suspend();
     await _clearForIdentity(conn);
     ref.read(desktopSessionProvider).adopt(transport);
