@@ -132,6 +132,14 @@ final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
         deviceName: deviceLabel(),
         platform: platformName(),
         token: conn.token,
+        requireProof: conn.verifies || verifiedDesktops.contains(conn.hubInstanceId),
+        onVerifies: () {
+          // Remembered without touching the active connection: changing it
+          // would restart this very reconnect.
+          if (verifiedDesktops.add(conn.hubInstanceId) && !conn.verifies) {
+            DesktopConnectionStore().remember(conn.copyWith(verifies: true)).ignore();
+          }
+        },
       );
       pending = attempt;
       try {

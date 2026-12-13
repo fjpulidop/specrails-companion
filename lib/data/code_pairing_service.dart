@@ -171,6 +171,7 @@ class CodePairingSession {
         hubInstanceId: (result['hubInstanceId'] ?? hubInstanceId).toString(),
         deviceId: deviceId,
         secret: '',
+        verifies: result['features'] is List && (result['features'] as List).contains('auth'),
       );
     } finally {
       await msgSub.cancel();
