@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { normalizeBasePath, packageWeb, pubspecVersion, verifyPackage } from './build-web.mjs'
+import { STAGING_ICONS, normalizeBasePath, packageWeb, pubspecVersion, stagingIconFiles, verifyPackage } from './build-web.mjs'
 
 const COMMIT = 'a'.repeat(40)
+const PRODUCTION_ICON = Buffer.from('the-production-icon')
 
 /** What `flutter build web --base-href <basePath>` leaves, reduced to what packaging touches. */
 function flutterBuild(basePath) {
@@ -14,7 +15,9 @@ function flutterBuild(basePath) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
     fs.writeFileSync(path.join(dir, file), text)
   }
-  write('index.html', `<base href="${basePath}">\n<meta name="apple-mobile-web-app-title" content="Specrails">\n<title>Specrails Companion</title>\n<script src="flutter_bootstrap.js" async></script>\n`)
+  write('index.html', `<base href="${basePath}">\n<meta name="apple-mobile-web-app-title" content="Specrails">\n<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,${PRODUCTION_ICON.toString('base64')}"/>\n<title>Specrails Companion</title>\n<script src="flutter_bootstrap.js" async></script>\n`)
+  // The app's own icons, as Flutter copies them from web/.
+  for (const icon of stagingIconFiles()) write(icon, PRODUCTION_ICON)
   write('flutter_bootstrap.js', '_flutter.buildConfig = {"builds":[{"mainJsPath":"main.dart.js"}]};\n_flutter.loader.load({\n  serviceWorkerSettings: {}\n});\n')
   write('main.dart.js', 'console.log("app")\n')
   write('manifest.json', JSON.stringify({ name: 'Specrails Companion', short_name: 'Specrails' }))
@@ -49,6 +52,13 @@ test('staging: another name, no indexing and its own path', () => {
   verifyPackage(dir, { channel: 'staging', basePath: '/specrails-companion/' })
   assert.equal(JSON.parse(read(dir, 'manifest.json')).short_name, 'Specrails staging')
   assert.match(read(dir, 'index.html'), /Specrails Companion \(staging\)/)
+  // Every icon says STAGING: the tab's, the manifest's and the Home Screen one iOS reads inline.
+  assert.deepEqual(stagingIconFiles(), ['apple-touch-icon-precomposed.png', 'apple-touch-icon.png', 'favicon.png', 'icons/Icon-192.png', 'icons/Icon-512.png', 'icons/Icon-maskable-192.png', 'icons/Icon-maskable-512.png'])
+  for (const icon of stagingIconFiles()) {
+    assert.deepEqual(fs.readFileSync(path.join(dir, icon)), fs.readFileSync(path.join(STAGING_ICONS, icon)), icon)
+  }
+  const inline = /rel="apple-touch-icon"[^>]*href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/.exec(read(dir, 'index.html'))[1]
+  assert.deepEqual(Buffer.from(inline, 'base64'), fs.readFileSync(path.join(STAGING_ICONS, 'apple-touch-icon.png')))
   assert.match(read(dir, 'index.html'), /noindex/)
 })
 
@@ -77,4 +87,34 @@ test('versions and base paths', () => {
   assert.equal(normalizeBasePath('/'), '/')
   assert.throws(() => normalizeBasePath('/../x/'), /Invalid/)
   assert.throws(() => normalizeBasePath('/a"b/'), /Invalid/)
+})
+
+test('production keeps the app\'s own icons; a package with the other channel\'s icons is refused', () => {
+  const production = flutterBuild('/companion-app/')
+  packageWeb(production, options('production', '/companion-app/'))
+  for (const icon of stagingIconFiles()) assert.deepEqual(fs.readFileSync(path.join(production, icon)), PRODUCTION_ICON, icon)
+  assert.match(read(production, 'index.html'), new RegExp(PRODUCTION_ICON.toString('base64')))
+  // A staging icon slipped into production.
+  fs.copyFileSync(path.join(STAGING_ICONS, 'favicon.png'), path.join(production, 'favicon.png'))
+  assert.throws(() => verifyPackage(production, { channel: 'production', basePath: '/companion-app/' }), /favicon\.png does not match the channel/)
+
+  // A staging build that lost one.
+  const staging = flutterBuild('/')
+  packageWeb(staging, options('staging', '/'))
+  fs.writeFileSync(path.join(staging, 'icons/Icon-512.png'), PRODUCTION_ICON)
+  assert.throws(() => verifyPackage(staging, { channel: 'staging', basePath: '/' }), /icons\/Icon-512\.png does not match the channel/)
+})
+
+test('a staging build fails loudly when Flutter stops shipping an icon it replaces', () => {
+  const dir = flutterBuild('/')
+  fs.rmSync(path.join(dir, 'favicon.png'))
+  assert.throws(() => packageWeb(dir, options('staging', '/')), /favicon\.png not found/)
+})
+
+test('the staging icons are the size of the icons they replace', () => {
+  const size = file => { const png = fs.readFileSync(file); return [png.readUInt32BE(16), png.readUInt32BE(20)] }
+  for (const icon of stagingIconFiles()) {
+    assert.deepEqual(size(path.join(STAGING_ICONS, icon)), size(path.join('web', icon)), icon)
+    assert.notDeepEqual(fs.readFileSync(path.join(STAGING_ICONS, icon)), fs.readFileSync(path.join('web', icon)), icon)
+  }
 })

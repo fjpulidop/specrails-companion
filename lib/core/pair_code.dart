@@ -64,3 +64,42 @@ String inHalves(String digits) {
   final half = (digits.length / 2).ceil();
   return '${digits.substring(0, half)} ${digits.substring(half)}';
 }
+
+// ── Reconnecting: Desktop proves who it is before we send our token ─────────
+//
+// A reconnect goes through the public mailbox, and the token is what
+// authorizes it. Whoever controls the mailbox could hand us an offer of their
+// own to collect that token. So we first ask the other side to prove it holds
+// the pairing's key over this very connection (see Desktop's
+// `mobile-pair-code.ts`): an HMAC, keyed with the hash of our token, of the
+// connection's two DTLS fingerprints and a nonce from each side.
+
+/// The proof Desktop must send. FROZEN: Desktop computes the same.
+String reconnectProof({
+  required String token,
+  required String offerFingerprint,
+  required String answerFingerprint,
+  required String phoneNonce,
+  required String desktopNonce,
+}) {
+  // Desktop keeps only the hash of the token: that hash (as hex text) is the key.
+  final key = utf8.encode(sha256.convert(utf8.encode(token)).toString());
+  return Hmac(sha256, key)
+      .convert(utf8.encode('specrails-reconnect-v1\n$offerFingerprint\n$answerFingerprint\n$phoneNonce\n$desktopNonce'))
+      .toString();
+}
+
+/// Whether [proof] is Desktop's proof for this connection. Compared in
+/// constant time.
+bool isReconnectProof(Object? proof, {required String token, required String offerSdp, required String answerSdp, required String phoneNonce, required Object? desktopNonce}) {
+  final offerFingerprint = sdpFingerprint(offerSdp);
+  final answerFingerprint = sdpFingerprint(answerSdp);
+  if (proof is! String || desktopNonce is! String || desktopNonce.isEmpty || offerFingerprint == null || answerFingerprint == null) return false;
+  final expected = reconnectProof(token: token, offerFingerprint: offerFingerprint, answerFingerprint: answerFingerprint, phoneNonce: phoneNonce, desktopNonce: desktopNonce);
+  if (proof.length != expected.length) return false;
+  var diff = 0;
+  for (var i = 0; i < expected.length; i++) {
+    diff |= proof.codeUnitAt(i) ^ expected.codeUnitAt(i);
+  }
+  return diff == 0;
+}
