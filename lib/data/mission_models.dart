@@ -141,7 +141,9 @@ class MissionMessage {
   final List<MissionAttachment> attachments;
 
   /// A user turn Desktop wrote, not the person: `opening` (the Intent's first
-  /// turn), `automatic` (Back to Intent) or `briefing` (a run failed).
+  /// turn), `automatic` (Back to Intent), `network` (it continued once its
+  /// provider could be reached again), `continued` (it continued on its own
+  /// after a limit) or `briefing` (a run failed).
   final String? automatic;
 
   /// When it was written (local time); null when Desktop did not say.
@@ -263,35 +265,113 @@ class MissionCardState {
   int get index => int.tryParse(id.split(':').last) ?? 0;
 }
 
+/// Who works on a plan step for the agent: a sub-agent or a delegated step.
+class MissionPlanHelper {
+  /// `subagent` or `step`.
+  final String kind;
+  final String label;
+
+  /// `running`, `done`, `failed`, `blocked` or `cancelled`.
+  final String state;
+  const MissionPlanHelper(this.kind, this.label, this.state);
+  bool get running => state == 'running';
+  bool get stuck => state == 'failed' || state == 'blocked';
+
+  static MissionPlanHelper? fromJson(Object? raw) {
+    if (raw is! Map || raw['label'] is! String || (raw['label'] as String).isEmpty) return null;
+    return MissionPlanHelper('${raw['kind'] ?? 'subagent'}', raw['label'] as String, '${raw['state'] ?? 'running'}');
+  }
+}
+
 /// One step of the agent's plan of work.
 class MissionPlanStep {
   final String text;
 
-  /// `pending`, `in_progress` or `completed`.
+  /// `pending`, `in_progress` (several may run at once), `review` (its helpers
+  /// finished, the agent has not verified it yet), `blocked` or `completed`.
+  /// An older Desktop sends only pending, in progress and completed.
   final String status;
-  const MissionPlanStep(this.text, this.status);
+
+  /// The agent's own status, when Specrails sees the step differently.
+  final String? agentStatus;
+  final List<MissionPlanHelper> helpers;
+  const MissionPlanStep(this.text, this.status, {this.agentStatus, this.helpers = const []});
   bool get done => status == 'completed';
   bool get now => status == 'in_progress';
+  bool get review => status == 'review';
+  bool get blocked => status == 'blocked';
 }
 
 /// The agent's plan of work, as Desktop's Plan pill shows it.
 class MissionPlan {
   final String? title;
   final List<MissionPlanStep> steps;
-  const MissionPlan({this.title, required this.steps});
+
+  /// The plan stopped following the work (Desktop reminds the agent).
+  final bool stale;
+  const MissionPlan({this.title, required this.steps, this.stale = false});
 
   static MissionPlan? fromJson(Object? raw) {
     if (raw is! Map || raw['steps'] is! List) return null;
     final steps = [
       for (final s in raw['steps'] as List)
-        if (s is Map && s['content'] is String) MissionPlanStep(s['content'] as String, '${s['status'] ?? 'pending'}'),
+        if (s is Map && s['content'] is String)
+          MissionPlanStep(
+            s['content'] as String,
+            '${s['status'] ?? 'pending'}',
+            agentStatus: s['agentStatus'] is String ? s['agentStatus'] as String : null,
+            helpers: [for (final h in (s['helpers'] is List ? s['helpers'] as List : const [])) ?MissionPlanHelper.fromJson(h)],
+          ),
     ];
-    return steps.isEmpty ? null : MissionPlan(title: raw['title'] is String ? raw['title'] as String : null, steps: steps);
+    return steps.isEmpty ? null : MissionPlan(title: raw['title'] is String ? raw['title'] as String : null, steps: steps, stale: raw['stale'] == true);
   }
 
   int get done => steps.where((s) => s.done).length;
   bool get finished => done == steps.length;
   MissionPlanStep? get current => steps.where((s) => s.now).firstOrNull;
+
+  /// Steps under way at the same time.
+  int get running => steps.where((s) => s.now).length;
+  int get blocked => steps.where((s) => s.blocked).length;
+  int get inReview => steps.where((s) => s.review).length;
+}
+
+/// The mission waits for its provider's network: its turn could not reach the
+/// provider's API, so Desktop probes it and continues when it answers
+/// (Desktop's mission-network-wait). Null when the mission does not wait.
+class MissionNetworkWait {
+  /// One outage: its `mission-network-wait` card in the conversation has the same key.
+  final String key;
+  final String provider, reason;
+
+  /// `auto` (continues by itself), `retry_once` (retries once when the
+  /// network is back) or `manual` (stopped waiting: the person decides).
+  final String mode;
+  final bool paused;
+  final DateTime? since, deadline, nextProbeAt;
+
+  /// The person's messages held until it continues.
+  final int queued;
+  const MissionNetworkWait({required this.key, this.provider = '', this.reason = '', this.mode = 'manual', this.paused = false, this.since, this.deadline, this.nextProbeAt, this.queued = 0});
+
+  /// Nothing continues until the person acts.
+  bool get asksPerson => mode == 'manual' || paused;
+
+  static MissionNetworkWait? fromJson(Object? raw) {
+    if (raw is! Map || raw['key'] is! String) return null;
+    DateTime? time(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
+    return MissionNetworkWait(
+      key: raw['key'] as String,
+      provider: '${raw['provider'] ?? ''}',
+      reason: '${raw['reason'] ?? ''}',
+      mode: raw['mode'] == 'auto' || raw['mode'] == 'retry_once' ? raw['mode'] as String : 'manual',
+      paused: raw['paused'] == true,
+      since: time(raw['since']),
+      deadline: time(raw['deadline']),
+      nextProbeAt: time(raw['nextProbeAt']),
+      queued: raw['queued'] is num ? (raw['queued'] as num).toInt() : 0,
+    );
+  }
 }
 
 /// A sub-agent of the mission: what it was asked and how it is going.
@@ -349,6 +429,9 @@ class MissionSnapshot {
   final String? id;
   final List<MissionCardState> cards;
   final MissionPlan? plan;
+
+  /// The mission waits for its provider's network (null: it does not).
+  final MissionNetworkWait? networkWait;
   final List<MissionSubagent> subagents;
   final MissionLive live;
 
@@ -371,6 +454,7 @@ class MissionSnapshot {
     this.id,
     this.cards = const [],
     this.plan,
+    this.networkWait,
     this.subagents = const [],
     this.live = const MissionLive(),
     this.intent,
@@ -408,6 +492,7 @@ class MissionSnapshot {
       id: json['snapshotId'] is String ? json['snapshotId'] as String : null,
       cards: [for (final c in missionRows(json['cards'])) ?MissionCardState.fromJson(c)],
       plan: MissionPlan.fromJson(json['plan']),
+      networkWait: MissionNetworkWait.fromJson(json['networkWait']),
       subagents: [for (final a in missionRows(json['subagents'])) ?MissionSubagent.fromJson(a)],
       live: MissionLive(
         tool: (running ? live['tool'] : background?['tool'])?.toString(),

@@ -29,7 +29,7 @@ class MissionEventCard extends StatelessWidget {
   const MissionEventCard({super.key, required this.card, this.actions = const [], this.onReview, this.onOpenSpec});
 
   /// The kinds this draws as a card (the others are lines, or nothing).
-  static const kinds = {'pr-ci-offer', 'usage-limit', 'flow-delivered', 'flow-return-briefing', 'mobile-tests', 'mobile-test-offer'};
+  static const kinds = {'pr-ci-offer', 'usage-limit', 'flow-delivered', 'flow-return-briefing', 'mobile-tests', 'mobile-test-offer', 'mission-network-wait'};
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +114,24 @@ class MissionEventCard extends StatelessWidget {
         prose(at == null
             ? context.trf('{provider} refuses requests until its limit resets.', {'provider': provider})
             : context.trf('{provider} refuses requests until {time}.', {'provider': provider, 'time': cardTime(context, at)}));
+      case 'mission-network-wait':
+        // The mission waits for its provider's network: `live` is the wait as it stands now.
+        icon = Icons.wifi_off_rounded;
+        tone = c.warning;
+        final provider = providerLabel('${d['provider'] ?? ''}');
+        title = context.trf('Connection to {provider} lost', {'provider': provider});
+        final live = d['live'] is Map ? d['live'] as Map : const {};
+        final next = parseDesktopTime(live['nextProbeAt']);
+        final mode = '${live['mode'] ?? 'manual'}';
+        prose(mode == 'manual'
+            ? context.tr('Waiting ended. Retry when the network is back.')
+            : live['paused'] == true
+            ? context.tr('Waiting is paused: nothing continues until you retry or wait again.')
+            : mode == 'auto'
+            ? (next == null ? context.tr('The mission continues by itself when the network is back.') : context.trf('The mission continues by itself when the network is back. Next check {time}.', {'time': cardTime(context, next)}))
+            : (next == null ? context.tr('It retries once when the network is back.') : context.trf('It retries once when the network is back. Next check {time}.', {'time': cardTime(context, next)})));
+        final held = live['queued'] is num ? (live['queued'] as num).toInt() : 0;
+        if (held > 0) muted(context.trf(held == 1 ? '{n} message held until it continues' : '{n} messages held until it continues', {'n': held}));
       case 'flow-delivered':
         icon = Icons.celebration_outlined;
         tone = c.success;
@@ -262,6 +280,38 @@ String cardTime(BuildContext context, DateTime at) {
   'policy-denied' => (
     text: '${card['tool'] ?? ''} · ${context.tr('Blocked by a rule')}${cardString(card['reason']).isEmpty ? '' : ': ${card['reason']}'}',
     icon: (a) => a ? CupertinoIcons.shield : Icons.shield_outlined,
+    alert: false,
+  ),
+  // Waiting for the provider's network (its live card is drawn apart): how it went.
+  'mission-network-wait' => (
+    text: switch (card['status']) {
+      'resumed' => context.tr(card['by'] == 'person' ? 'Continued after the connection was lost' : 'Connection back · continued'),
+      'expired' => context.trf('Stopped waiting for the network after {n} min', {'n': card['minutes'] is num ? (card['minutes'] as num).toInt() : 30}),
+      'cancelled' => context.tr(card['by'] == 'stop' ? 'Stopped while waiting for the network' : 'Stopped waiting for the network'),
+      _ => context.trf('Connection to {provider} lost', {'provider': providerLabel('${card['provider'] ?? ''}')}),
+    },
+    icon: (a) => card['status'] == 'resumed' ? Icons.wifi_rounded : card['status'] == 'cancelled' ? Icons.block : Icons.wifi_off_rounded,
+    alert: card['status'] == 'expired',
+  ),
+  // An autonomous mission went on by itself after a limit, or reached its daily cap.
+  'mission-auto-continue' => (
+    text: card['status'] == 'capped'
+        ? context.trf('Paused: {n} automatic continuations reached today', {'n': card['max'] is num ? (card['max'] as num).toInt() : 0})
+        : card['attempt'] is num && card['max'] is num
+        ? context.trf('Continued on its own ({attempt} of {max} today)', {'attempt': (card['attempt'] as num).toInt(), 'max': (card['max'] as num).toInt()})
+        : context.tr('Continued on its own'),
+    icon: (a) => card['status'] == 'capped' ? Icons.pause_circle_outline : Icons.replay_rounded,
+    alert: false,
+  ),
+  // Specrails healed message delivery (a message that waited behind background work, a turn that looked stuck).
+  'mission-healed' => (
+    text: context.tr(switch (card['action']) {
+      'settled-turn' => 'Mission un-stuck',
+      'released-stranded' => 'Released a stuck message',
+      'delivered-queue' => 'Delivered waiting messages',
+      _ => 'Delivered your message',
+    }),
+    icon: (a) => Icons.build_outlined,
     alert: false,
   ),
   'mcp-action' => (
