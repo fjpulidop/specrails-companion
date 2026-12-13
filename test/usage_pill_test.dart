@@ -145,7 +145,7 @@ void main() {
     expect(find.text('Not itemized'), findsOneWidget);
     expect(find.byKey(const ValueKey('usage-agent-memory-bg')), findsOneWidget);
     expect(find.byKey(const ValueKey('usage-agent-memory-main')), findsNothing);
-    expect(find.textContaining('on codex'), findsOneWidget);
+    expect(find.textContaining('on Codex'), findsOneWidget);
     expect(find.textContaining('does not itemize each sub-agent'), findsOneWidget);
     expect(find.text('Turns from before this view have no per-agent total.'), findsOneWidget);
     expect(find.byKey(const ValueKey('usage-main-memory')), findsOneWidget);
@@ -165,5 +165,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Desktop does not list the agents yet'), findsOneWidget);
     expect(find.byKey(const ValueKey('usage-main-memory')), findsOneWidget);
+  });
+
+  testWidgets('names each provider\'s row when an agent worked on several, and a sub-agent\'s provider when its model is unknown', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    // What Desktop sends after a mission's Intent moved from Claude to Codex (mission ce702085, 2026-12-13).
+    final detail = MissionUsageDetail.fromJson({
+      'headline': 'tokens',
+      'totals': {'processedTokens': 12416000, 'tokens': {}, 'costUsd': 797.93},
+      'billing': [{'provider': 'claude', 'billing': 'plan', 'plan': 'Ultra'}, {'provider': 'codex', 'billing': 'plan', 'plan': 'Plus'}],
+      'agents': [
+        {'id': 'main', 'role': 'main', 'state': 'idle', 'provider': 'claude', 'model': 'claude-opus-5-5', 'processedTokens': 345728, 'itemized': 'full', 'usd': 4.83},
+        {'id': 'intent:f1', 'role': 'intent', 'state': 'running', 'intent': 'intent:zorrito/f1', 'provider': 'codex', 'model': 'gpt-6.3-astra', 'processedTokens': 62762, 'itemized': 'full'},
+        {'id': 'intent:f1:claude', 'role': 'intent', 'state': 'idle', 'intent': 'intent:zorrito/f1', 'provider': 'claude', 'model': 'claude-opus-5-5', 'processedTokens': 12007368, 'itemized': 'full', 'usd': 271.0, 'estimated': true},
+        {'id': 'rhino', 'role': 'subagent', 'state': 'done', 'description': 'Rhino boss Don Cornelio', 'provider': 'claude', 'itemized': 'none', 'usd': 38.43, 'estimated': true},
+        {'id': 'sound', 'role': 'delegated', 'state': 'done', 'description': 'Sound design', 'provider': 'codex', 'model': 'gpt-6.1-sol', 'processedTokens': 3800, 'itemized': 'full', 'usd': 0.42},
+        {'id': 'unitemized', 'role': 'unitemized', 'state': 'done', 'processedTokens': 851, 'itemized': 'full'},
+      ],
+      'counts': {'subagents': 2, 'running': 0, 'listed': 2},
+      'coverage': {'tokens': 'complete'},
+    });
+    expect(detail.agents[1].intent, 'intent:zorrito/f1');
+    await tester.pumpWidget(_app(Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showUsageSheet(context, usage: detail.summary, load: () async => detail),
+        child: const Text('open'),
+      ),
+    )));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    // One agent on one provider keeps its plain name; an Intent that spans two names each part.
+    expect(find.text('Main agent'), findsOneWidget);
+    expect(find.text('Intent agent · Codex'), findsOneWidget);
+    expect(find.text('Intent agent · Claude'), findsOneWidget);
+    expect(find.textContaining('gpt-6.3-astra'), findsOneWidget);
+    // A sub-agent whose model was not reported shows its provider; a delegated one where it ran.
+    expect(find.text('Claude · ≈ \$38.43'), findsOneWidget);
+    expect(find.textContaining('on Codex'), findsOneWidget);
+    expect(find.textContaining('null'), findsNothing);
+  });
+
+  test('provider names read as people say them, any future provider capitalised', () {
+    expect([providerName('claude'), providerName('codex'), providerName('gemini'), providerName('mistral')], ['Claude', 'Codex', 'Gemini', 'Mistral']);
   });
 }

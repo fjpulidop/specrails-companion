@@ -166,6 +166,9 @@ class MissionUsageSummary {
 class AgentUsage {
   final String id, role, state;
   final String? description, provider, model, step;
+
+  /// The Intent it belongs to (`intent:<project>/<id>`); null for the mission's own agents.
+  final String? intent;
   final int? processedTokens, input, cacheRead, cacheWrite, output, count;
   final String itemized;
   final double? usd;
@@ -179,6 +182,7 @@ class AgentUsage {
     this.provider,
     this.model,
     this.step,
+    this.intent,
     this.processedTokens,
     this.input,
     this.cacheRead,
@@ -201,6 +205,7 @@ class AgentUsage {
       provider: json['provider']?.toString(),
       model: json['model']?.toString(),
       step: json['step']?.toString(),
+      intent: json['intent']?.toString(),
       processedTokens: n(json['processedTokens']),
       input: n(tokens['input']),
       cacheRead: n(tokens['cacheRead']),
