@@ -20,6 +20,22 @@ Color usageRoleColor(BuildContext context, String role) {
   };
 }
 
+/// A provider id as people read it: `claude` → Claude, `codex` → Codex; any
+/// other provider by its own id, capitalised.
+String providerName(String provider) => switch (provider) {
+  'claude' => 'Claude',
+  'codex' => 'Codex',
+  'gemini' => 'Gemini',
+  'kimi' => 'Kimi',
+  _ => provider.isEmpty ? provider : provider[0].toUpperCase() + provider.substring(1),
+};
+
+/// The same agent worked on several providers (a mission moved from Claude to
+/// Codex): Desktop sends one row per provider, and each names its provider.
+bool sharesAgent(AgentUsage agent, List<AgentUsage> all) =>
+    (agent.role == 'main' || agent.role == 'intent') &&
+    all.any((other) => !identical(other, agent) && other.role == agent.role && other.intent == agent.intent);
+
 /// The order kinds of agent are drawn in, left to right.
 const _roleOrder = [
   'main',
@@ -255,7 +271,7 @@ class _UsageSheetBody extends StatelessWidget {
               UsageShareBar(shares: summary.shares, height: 6),
               const SizedBox(height: 14),
               if (detail != null) ...[
-                for (final agent in detail.agents) _AgentRow(agent: agent),
+                for (final agent in detail.agents) _AgentRow(agent: agent, all: detail.agents),
                 if (detail.agents.any((a) => a.itemized == 'prompt-only'))
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -316,12 +332,13 @@ class _UsageSheetBody extends StatelessWidget {
 
 class _AgentRow extends StatelessWidget {
   final AgentUsage agent;
-  const _AgentRow({required this.agent});
+  final List<AgentUsage> all;
+  const _AgentRow({required this.agent, this.all = const []});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final name = switch (agent.role) {
+    final baseName = switch (agent.role) {
       'main' => context.tr('Main agent'),
       'intent' => context.tr('Intent agent'),
       'others' => context.trf('{n} more sub-agents', {'n': agent.count ?? 0}),
@@ -331,10 +348,13 @@ class _AgentRow extends StatelessWidget {
             ? agent.description!.trim()
             : context.tr('Sub-agent'),
     };
+    final name = sharesAgent(agent, all) && agent.provider != null ? '$baseName · ${providerName(agent.provider!)}' : baseName;
     final details = [
-      ?agent.model,
+      // The model names the provider; without one, the provider itself.
+      ?(agent.model ??
+          (agent.provider != null && agent.role != 'unitemized' && agent.role != 'others' ? providerName(agent.provider!) : null)),
       if (agent.role == 'delegated' && agent.provider != null)
-        context.trf('on {provider}', {'provider': agent.provider}),
+        context.trf('on {provider}', {'provider': providerName(agent.provider!)}),
       if (agent.usd != null)
         '${agent.estimated ? '≈ ' : ''}${formatUsd(context, agent.usd!)}',
     ].join(' · ');
