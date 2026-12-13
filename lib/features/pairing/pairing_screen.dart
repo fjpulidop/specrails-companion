@@ -19,7 +19,7 @@ import '../../widgets/adaptive.dart';
 
 /// The pairing flow has three steps, driven by the serverless double-QR
 /// handshake: scan the desktop's offer, show our answer back, then connect.
-/// With a 6-digit code ([_Phase.code]) there is nothing to scan: the code is
+/// With a short code ([_Phase.code]) there is nothing to scan: the code is
 /// typed, and the person confirms on Desktop the number this screen shows.
 enum _Phase { scan, answer, code, connecting }
 
@@ -131,7 +131,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     }
   }
 
-  /// Pairs with the Desktop showing [code] (six digits).
+  /// Pairs with the Desktop showing [code].
   Future<void> _startCode(String code) async {
     if (_session != null || _codeSession != null) return;
     final session = CodePairingSession(code: code, deviceName: deviceLabel(), platform: platformName());
@@ -209,7 +209,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppText(
-              'Type the 6-digit code Specrails Desktop shows.',
+              'Type the code Specrails Desktop shows.',
               style: TextStyle(color: context.colors.textMuted, fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -218,13 +218,17 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
               autofocus: true,
               minLines: 1,
               maxLines: 4,
-              keyboardType: TextInputType.number,
+              keyboardType: TextInputType.visiblePassword,
+              textCapitalization: TextCapitalization.characters,
+              // Codes are capitals: show them so, however they are typed. (The long
+              // code an older Desktop copies is case-sensitive and is left as pasted.)
+              inputFormatters: [pairCodeInput],
               textInputAction: TextInputAction.done,
               autocorrect: false,
               enableSuggestions: false,
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 22, letterSpacing: 2, fontFeatures: [FontFeature.tabularFigures()]),
-              decoration: const InputDecoration(hintText: '000 000'),
+              decoration: const InputDecoration(hintText: 'XXXX XXXX'),
               onSubmitted: (value) => Navigator.pop(ctx, value),
             ),
             const SizedBox(height: 8),
@@ -253,7 +257,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     // The long code an older Desktop copies ("Copy code") still pairs.
     final offer = OfferPayload.tryParse(raw);
     if (offer == null) {
-      setState(() => _error = 'That is not a pairing code. Type the 6 digits Specrails Desktop shows.');
+      setState(() => _error = 'That is not a pairing code. Type the 8 characters Specrails Desktop shows.');
       return;
     }
     _start(offer);
@@ -281,7 +285,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           child: Column(
             children: [
               AppText(
-                'On Specrails Desktop: Settings → Mobile companion → Pair device. Type the code it shows, or scan its QR.',
+                'On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows. No camera? Pair with a code.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.colors.textMuted, fontSize: 13),
               ),
@@ -290,9 +294,9 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                 AppText(_error!, textAlign: TextAlign.center, style: TextStyle(color: context.colors.danger, fontSize: 13)),
               ],
               const SizedBox(height: 12),
-              FilledButton.icon(
+              TextButton.icon(
                 onPressed: _manualEntry,
-                icon: const Icon(Icons.pin_outlined),
+                icon: const Icon(Icons.keyboard),
                 label: const AppText('Pair with a code'),
               ),
             ],
@@ -601,3 +605,11 @@ String codePairingMessage(Object error) {
     CodePairingFailure.unconfirmed => 'Nobody confirmed on the desktop in time. Get a new code there and try again.',
   };
 }
+
+/// Shows what is typed in the code field in capitals while it can still be a
+/// short code; anything longer (a pasted long code) is left untouched.
+final pairCodeInput = TextInputFormatter.withFunction((before, after) {
+  final compact = after.text.replaceAll(RegExp(r'[\s\-.·]'), '');
+  if (compact.length > pairCodeLength) return after;
+  return after.copyWith(text: after.text.toUpperCase());
+});

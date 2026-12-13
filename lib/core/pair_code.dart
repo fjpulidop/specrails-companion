@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
 
-// Pairing with a 6-digit code, the phone's side of what Desktop computes in
+// Pairing with a short code (8 letters and digits), the phone's side of what Desktop computes in
 // `server/mobile/mobile-pair-code.ts`. FROZEN: both sides must derive the same
 // room, commitment and check number (pinned by the same vectors in both tests).
 //
@@ -14,10 +14,16 @@ import 'package:crypto/crypto.dart';
 
 List<int> _sha256(String text) => sha256.convert(utf8.encode(text)).bytes;
 
-/// `483 921`, `483-921` → `483921`; null when it is not six digits.
+/// The symbols of a code: digits and capital letters, without the ones people
+/// confuse (0/O, 1/I/L). FROZEN: Desktop makes its codes from the same.
+const pairCodeAlphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const pairCodeLength = 8;
+
+/// `k7m2 9qxa`, `K7M2-9QXA` → `K7M29QXA`; null when it is not a code (eight
+/// symbols of the alphabet, typed in either case and however spaced).
 String? normalizePairCode(String raw) {
-  final digits = raw.replaceAll(RegExp(r'[\s\-.·]'), '');
-  return RegExp(r'^\d{6}$').hasMatch(digits) ? digits : null;
+  final code = raw.replaceAll(RegExp(r'[\s\-.·]'), '').toUpperCase();
+  return RegExp('^[$pairCodeAlphabet]{$pairCodeLength}\$').hasMatch(code) ? code : null;
 }
 
 /// The mailbox room of a code.
@@ -53,7 +59,7 @@ String pairCheck({
   return (n % 10000).toString().padLeft(4, '0');
 }
 
-/// `483921` → `483 921`, `4821` → `48 21`.
+/// `K7M29QXA` → `K7M2 9QXA`, `4821` → `48 21`.
 String inHalves(String digits) {
   final half = (digits.length / 2).ceil();
   return '${digits.substring(0, half)} ${digits.substring(half)}';

@@ -30,7 +30,7 @@ class CodePairingException extends PairingException {
   CodePairingException(this.failure) : super(failure.name);
 }
 
-/// Pairs with the Desktop showing a 6-digit code: takes Desktop's offer from the
+/// Pairs with the Desktop showing a short code: takes Desktop's offer from the
 /// code's mailbox room, answers it, derives the check number with Desktop over
 /// the new channel and waits for the person to confirm it there.
 class CodePairingSession {

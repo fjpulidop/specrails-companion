@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -68,7 +69,7 @@ class Desktop {
   }
 }
 
-CodePairingSession session(Mailbox mailbox, Desktop desktop, {String code = '483921', Duration offerWait = const Duration(milliseconds: 60), Duration confirmWait = const Duration(seconds: 5), Future<String> Function(String)? accept}) =>
+CodePairingSession session(Mailbox mailbox, Desktop desktop, {String code = 'K7M29QXA', Duration offerWait = const Duration(milliseconds: 60), Duration confirmWait = const Duration(seconds: 5), Future<String> Function(String)? accept}) =>
     CodePairingSession.over(
       desktop.transport,
       accept ?? (_) async => sdpWith(fpB),
@@ -88,20 +89,35 @@ void main() {
   group('what both sides derive', () {
     // FROZEN vectors: Desktop's test (mobile-pair-code.test.ts) pins the same values.
     test('room, commitment and check match the values Desktop computes', () {
-      expect(pairRoom('483921'), 'pair-pZ6AIuN0fsyk5UypNhScRonTfJ6UNEhw');
+      expect(pairRoom('K7M29QXA'), 'pair-0Wb-fSm4gR3wZvyG_l_Thn_BpTkxIFUv');
       expect(pairCommit('cGhvbmUtbm9uY2UtMDAwMQ'), '1d207f71f4190a6d8ab7eaf55a642638e1b082ec067bd9796bbaeeafcc6f87d9');
       expect(pairCheck(offerFingerprint: fpA, answerFingerprint: fpB, desktopNonce: 'ZGVza3RvcC1ub25jZS0wMQ', phoneNonce: 'cGhvbmUtbm9uY2UtMDAwMQ'), '0109');
     });
 
-    test('a typed code is six digits, however it was spaced', () {
-      expect(normalizePairCode('483921'), '483921');
-      expect(normalizePairCode(' 483 921 '), '483921');
-      expect(normalizePairCode('483-921'), '483921');
-      expect(normalizePairCode('004821'), '004821');
-      expect(normalizePairCode('48392'), isNull);
-      expect(normalizePairCode('4839210'), isNull);
-      expect(normalizePairCode('48392a'), isNull);
-      expect(normalizePairCode('RAbc123'), isNull);
+    test('a typed code is eight letters and digits, in either case and however spaced', () {
+      expect(normalizePairCode('K7M29QXA'), 'K7M29QXA');
+      expect(normalizePairCode(' k7m2 9qxa '), 'K7M29QXA');
+      expect(normalizePairCode('K7M2-9QXA'), 'K7M29QXA');
+      // Too short, too long, or with a symbol no code has (0, O, 1, I, L).
+      expect(normalizePairCode('K7M29QX'), isNull);
+      expect(normalizePairCode('K7M29QXAB'), isNull);
+      expect(normalizePairCode('K7M29QX0'), isNull);
+      expect(normalizePairCode('K7M29QXO'), isNull);
+      expect(normalizePairCode('K7M29QX1'), isNull);
+      expect(normalizePairCode('K7M29QXI'), isNull);
+      expect(normalizePairCode('K7M29QXL'), isNull);
+      // Six digits, as an earlier build showed, are not a code any more.
+      expect(normalizePairCode('483' '921'), isNull);
+      // The long code an older Desktop copies is not one.
+      expect(normalizePairCode('RAbc123def456ghi789'), isNull);
+      expect(pairCodeAlphabet.length, 31);
+    });
+
+    test('the code field shows capitals as typed, and leaves a pasted long code alone', () {
+      TextEditingValue typed(String text) => pairCodeInput.formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length)));
+      expect(typed('k7m2 9qxa').text, 'K7M2 9QXA');
+      expect(typed('k7m2 9qxa').selection.baseOffset, 9);
+      expect(typed('RAbc123def456ghi789').text, 'RAbc123def456ghi789');
     });
 
     test('nonces are fresh, and fit what Desktop accepts', () {
@@ -118,7 +134,7 @@ void main() {
     });
 
     test('shows numbers in two halves', () {
-      expect(inHalves('483921'), '483 921');
+      expect(inHalves('K7M29QXA'), 'K7M2 9QXA');
       expect(inHalves('4821'), '48 21');
     });
   });
@@ -126,7 +142,7 @@ void main() {
   group('pairing with a code', () {
     test('takes the offer of the code, answers it, shows the number Desktop derives and pairs when Desktop welcomes', () async {
       final mailbox = Mailbox();
-      final room = pairRoom('483921');
+      final room = pairRoom('K7M29QXA');
       mailbox.store['$room:offer'] = jsonEncode({'v': 1, 'sdp': sdpWith(fpA), 'hub': 'hub-1', 'name': 'MacBook de Javi'});
       final desktop = Desktop(outcome: (_) => {'type': 'welcome', 'deviceId': 'dev-9', 'token': 'tok-9', 'hubName': 'MacBook de Javi', 'hubInstanceId': 'hub-1'})..serve();
       String? shown;
@@ -153,13 +169,13 @@ void main() {
       // The number is the one Desktop derives from the same fingerprints and nonces.
       expect(shown, pairCheck(offerFingerprint: fpA, answerFingerprint: fpB, desktopNonce: desktop.nonce, phoneNonce: hello['pairNonce'] as String));
       // The code never leaves the phone.
-      expect(mailbox.posts.toString().contains('483921'), isFalse);
+      expect(mailbox.posts.toString().contains('K7M29QXA'), isFalse);
       // It answered Desktop's "still there?" before the welcome.
       expect(desktop.transport.sent.where((f) => f['type'] == 'pair_ack').length, 1);
     });
 
     test('cancelling while Desktop asks tells Desktop first, then closes', () async {
-      final mailbox = Mailbox()..store['${pairRoom('483921')}:offer'] = jsonEncode({'sdp': sdpWith(fpA)});
+      final mailbox = Mailbox()..store['${pairRoom('K7M29QXA')}:offer'] = jsonEncode({'sdp': sdpWith(fpA)});
       final desktop = Desktop()..serve();
       final pairing = session(mailbox, desktop);
       final shown = Completer<void>();
@@ -181,7 +197,7 @@ void main() {
     test('waits a little for the offer Desktop leaves again', () async {
       final mailbox = Mailbox();
       final desktop = Desktop(outcome: (_) => {'type': 'welcome', 'deviceId': 'd', 'token': 't'})..serve();
-      Timer(const Duration(milliseconds: 500), () => mailbox.store['${pairRoom('483921')}:offer'] = jsonEncode({'sdp': sdpWith(fpA)}));
+      Timer(const Duration(milliseconds: 500), () => mailbox.store['${pairRoom('K7M29QXA')}:offer'] = jsonEncode({'sdp': sdpWith(fpA)}));
       final conn = await session(mailbox, desktop, offerWait: const Duration(seconds: 5)).run(onCheck: (_, _) {});
       expect(conn.deviceId, 'd');
     });
@@ -197,7 +213,7 @@ void main() {
     });
 
     test('a Desktop that declines, or closes the connection, is "declined"; one that never answers the hello is "unconfirmed"', () async {
-      Mailbox withOffer() => Mailbox()..store['${pairRoom('483921')}:offer'] = jsonEncode({'sdp': sdpWith(fpA)});
+      Mailbox withOffer() => Mailbox()..store['${pairRoom('K7M29QXA')}:offer'] = jsonEncode({'sdp': sdpWith(fpA)});
       await expectLater(session(withOffer(), Desktop(outcome: (_) => {'type': 'pair_denied'})..serve()).run(onCheck: (_, _) {}), failsWith(CodePairingFailure.declined));
 
       final closing = Desktop()..serve();
@@ -210,7 +226,7 @@ void main() {
     });
 
     test('never shows a number it cannot bind to the connection', () async {
-      Mailbox withOffer(String sdp) => Mailbox()..store['${pairRoom('483921')}:offer'] = jsonEncode({'sdp': sdp});
+      Mailbox withOffer(String sdp) => Mailbox()..store['${pairRoom('K7M29QXA')}:offer'] = jsonEncode({'sdp': sdp});
       var shown = 0;
       // An offer or an answer without a fingerprint.
       await expectLater(session(withOffer('v=0'), Desktop()..serve()).run(onCheck: (_, _) => shown++), failsWith(CodePairingFailure.noCheck));
@@ -231,11 +247,11 @@ void main() {
     });
 
     test('a connection that cannot be made is "could not connect"', () async {
-      final mailbox = Mailbox()..store['${pairRoom('483921')}:offer'] = jsonEncode({'sdp': sdpWith(fpA)});
+      final mailbox = Mailbox()..store['${pairRoom('K7M29QXA')}:offer'] = jsonEncode({'sdp': sdpWith(fpA)});
       await expectLater(session(mailbox, Desktop(), accept: (_) async => throw StateError('no webrtc')).run(onCheck: (_, _) {}), failsWith(CodePairingFailure.noConnection));
       final never = Desktop();
       never.transport.open = false;
-      final mailbox2 = Mailbox()..store['${pairRoom('483921')}:offer'] = jsonEncode({'sdp': sdpWith(fpA)});
+      final mailbox2 = Mailbox()..store['${pairRoom('K7M29QXA')}:offer'] = jsonEncode({'sdp': sdpWith(fpA)});
       await expectLater(session(mailbox2, never).run(onCheck: (_, _) {}), failsWith(CodePairingFailure.noConnection));
     });
 
