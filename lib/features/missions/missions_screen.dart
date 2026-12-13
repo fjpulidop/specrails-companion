@@ -23,6 +23,7 @@ import '../board/spec_detail_screen.dart';
 import '../deliveries/delivery_decisions.dart';
 import '../jobs/job_detail_screen.dart';
 import 'context_ring.dart';
+import 'usage_pill.dart';
 import 'header_pill.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
@@ -408,7 +409,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   /// Mission news that only adds to what is on screen (the pill already says
   /// which tool): worth a fresh read, but not one each.
-  static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_input_receipt'};
+  static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_usage', 'agent_input_receipt'};
 
   void _wire() {
     final manager = _manager = ref.read(connectionManagerProvider);
@@ -1402,6 +1403,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ? '${context.tr('Intent paused')} · ${widget.projectName}'
         : '${widget.projectName} · ${modelChipLabel(context, ModelChoice(snapshot.mission.provider, model: snapshot.mission.model))}';
     final usage = snapshot?.mission.context;
+    final consumption = snapshot?.usage;
     return AppNavBar(
       floating: true,
       title: Text(snapshot?.mission.title ?? context.tr('Mission')),
@@ -1413,10 +1415,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       actions: [
         MissionHeaderPill(
           born: _shown,
-          context: usage == null || _selected == null
+          context: _selected == null
+              ? null
+              : consumption != null && consumption.shown
+              ? () => showUsageSheet(context, usage: consumption, load: () => _repo?.usage(widget.projectId, _selected!) ?? Future.error(StateError('Desktop is not connected')))
+              : usage == null
               ? null
               : () => showContextSheet(context, usage: usage),
           usage: usage,
+          consumption: consumption,
           working: snapshot != null && _working,
           more: _canOrganize && _selected != null ? () => _organize(_selected!, snapshot?.mission.title ?? '') : null,
         ),

@@ -84,6 +84,186 @@ class ContextUsage {
   bool get known => used != null && window != null && percent != null;
 }
 
+/// A window's fill as the usage view reports it: the main agent's, or a
+/// running sub-agent's own. `level` is Desktop's: normal, warning (75%),
+/// danger (90%) or unknown.
+class UsageContext {
+  final int? used, window;
+  final double? percent;
+  final String level;
+  final bool compacted;
+  const UsageContext({this.used, this.window, this.percent, this.level = 'unknown', this.compacted = false});
+  static UsageContext? fromJson(Object? json) {
+    if (json is! Map) return null;
+    int? n(Object? v) => v is num ? v.round() : null;
+    return UsageContext(
+      used: n(json['usedTokens']),
+      window: n(json['windowTokens']),
+      percent: json['percent'] is num ? (json['percent'] as num).toDouble() : null,
+      level: json['level'] is String ? json['level'] as String : 'unknown',
+      compacted: json['compacted'] == true,
+    );
+  }
+
+  bool get known => used != null && window != null && percent != null;
+  bool get high => level == 'warning' || level == 'danger';
+}
+
+/// The header's usage pill, as Desktop sends it with the mission (`usage`):
+/// what the agents processed or cost, who did it, and the main agent's memory.
+class MissionUsageSummary {
+  /// `cost` when a provider bills per token, else `tokens`.
+  final String headline;
+  final int? processedTokens;
+  final double? costUsd;
+  final bool costEstimated;
+
+  /// Every provider that worked runs on a plan (its name when known).
+  final bool onPlan;
+  final String? plan;
+
+  /// Share of the work per kind of agent (`main`, `subagent`, `unitemized`…).
+  final Map<String, double> shares;
+  final UsageContext? context;
+  final int subagents, running;
+  const MissionUsageSummary({
+    this.headline = 'tokens',
+    this.processedTokens,
+    this.costUsd,
+    this.costEstimated = false,
+    this.onPlan = false,
+    this.plan,
+    this.shares = const {},
+    this.context,
+    this.subagents = 0,
+    this.running = 0,
+  });
+  static MissionUsageSummary? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final counts = json['counts'] is Map ? json['counts'] as Map : const {};
+    final shares = json['shares'] is Map ? json['shares'] as Map : const {};
+    return MissionUsageSummary(
+      headline: json['headline'] == 'cost' ? 'cost' : 'tokens',
+      processedTokens: json['processedTokens'] is num ? (json['processedTokens'] as num).round() : null,
+      costUsd: json['costUsd'] is num ? (json['costUsd'] as num).toDouble() : null,
+      costEstimated: json['costEstimated'] == true,
+      onPlan: json.containsKey('plan'),
+      plan: json['plan'] is String ? json['plan'] as String : null,
+      shares: {for (final e in shares.entries) if (e.value is num && (e.value as num) > 0) '${e.key}': (e.value as num).toDouble()},
+      context: UsageContext.fromJson(json['context']),
+      subagents: counts['subagents'] is num ? (counts['subagents'] as num).toInt() : 0,
+      running: counts['running'] is num ? (counts['running'] as num).toInt() : 0,
+    );
+  }
+
+  /// Something to show: work done, or the main agent's window.
+  bool get shown => (processedTokens ?? 0) > 0 || (costUsd ?? 0) > 0 || context != null;
+}
+
+/// One agent of the usage sheet (`specrails_missions(usage)`): the main agent,
+/// an Intent's, a sub-agent (native or delegated), the folded others or what
+/// the provider never itemized.
+class AgentUsage {
+  final String id, role, state;
+  final String? description, provider, model, step;
+  final int? processedTokens, input, cacheRead, cacheWrite, output, count;
+  final String itemized;
+  final double? usd;
+  final bool estimated;
+  final UsageContext? context;
+  const AgentUsage({
+    required this.id,
+    required this.role,
+    this.state = 'done',
+    this.description,
+    this.provider,
+    this.model,
+    this.step,
+    this.processedTokens,
+    this.input,
+    this.cacheRead,
+    this.cacheWrite,
+    this.output,
+    this.count,
+    this.itemized = 'none',
+    this.usd,
+    this.estimated = false,
+    this.context,
+  });
+  factory AgentUsage.fromJson(Map<String, dynamic> json) {
+    final tokens = json['tokens'] is Map ? json['tokens'] as Map : const {};
+    int? n(Object? v) => v is num ? v.round() : null;
+    return AgentUsage(
+      id: '${json['id'] ?? ''}',
+      role: '${json['role'] ?? 'subagent'}',
+      state: '${json['state'] ?? 'done'}',
+      description: json['description']?.toString(),
+      provider: json['provider']?.toString(),
+      model: json['model']?.toString(),
+      step: json['step']?.toString(),
+      processedTokens: n(json['processedTokens']),
+      input: n(tokens['input']),
+      cacheRead: n(tokens['cacheRead']),
+      cacheWrite: n(tokens['cacheWrite']),
+      output: n(tokens['output']),
+      count: n(json['count']),
+      itemized: '${json['itemized'] ?? 'none'}',
+      usd: json['usd'] is num ? (json['usd'] as num).toDouble() : null,
+      estimated: json['estimated'] == true,
+      context: UsageContext.fromJson(json['context']),
+    );
+  }
+
+  bool get live => state == 'running' || state == 'background';
+}
+
+/// The usage sheet: totals, every agent listed and what the view could not cover.
+class MissionUsageDetail {
+  final MissionUsageSummary summary;
+  final int? allTokens, input, cacheRead, cacheWrite, output;
+  final List<AgentUsage> agents;
+  final List<String> notes;
+  const MissionUsageDetail({required this.summary, this.allTokens, this.input, this.cacheRead, this.cacheWrite, this.output, this.agents = const [], this.notes = const []});
+  factory MissionUsageDetail.fromJson(Map<String, dynamic> json) {
+    final totals = json['totals'] is Map ? json['totals'] as Map : const {};
+    final tokens = totals['tokens'] is Map ? totals['tokens'] as Map : const {};
+    final billing = missionRows(json['billing']);
+    final onPlan = billing.isNotEmpty && billing.every((b) => b['billing'] == 'plan');
+    int? n(Object? v) => v is num ? v.round() : null;
+    final agents = missionRows(json['agents']).map(AgentUsage.fromJson).toList();
+    final processed = n(totals['processedTokens']) ?? 0;
+    final shares = <String, double>{};
+    if (processed > 0) {
+      for (final a in agents) {
+        if ((a.processedTokens ?? 0) > 0) shares[a.role] = (shares[a.role] ?? 0) + a.processedTokens! / processed;
+      }
+    }
+    final counts = json['counts'] is Map ? json['counts'] as Map : const {};
+    final coverage = json['coverage'] is Map ? json['coverage'] as Map : const {};
+    return MissionUsageDetail(
+      summary: MissionUsageSummary(
+        headline: json['headline'] == 'cost' ? 'cost' : 'tokens',
+        processedTokens: n(totals['processedTokens']),
+        costUsd: totals['costUsd'] is num ? (totals['costUsd'] as num).toDouble() : null,
+        costEstimated: totals['costEstimated'] == true,
+        onPlan: onPlan,
+        plan: onPlan ? billing.map((b) => b['plan']).whereType<String>().firstOrNull : null,
+        shares: shares,
+        context: UsageContext.fromJson(json['mainContext']),
+        subagents: counts['subagents'] is num ? (counts['subagents'] as num).toInt() : 0,
+        running: counts['running'] is num ? (counts['running'] as num).toInt() : 0,
+      ),
+      allTokens: n(totals['allTokens']),
+      input: n(tokens['input']),
+      cacheRead: n(tokens['cacheRead']),
+      cacheWrite: n(tokens['cacheWrite']),
+      output: n(tokens['output']),
+      agents: agents,
+      notes: [for (final note in (coverage['notes'] is List ? coverage['notes'] as List : const [])) '$note'],
+    );
+  }
+}
+
 class Mission {
   final String id, title, provider;
   /// Model and reasoning effort; null = the provider's default.
@@ -441,6 +621,9 @@ class MissionSnapshot {
   /// Desktop's own next steps for the mission, in the app language.
   final List<McpOffer> offers;
 
+  /// The header's usage pill (a Desktop with consumption by agent); null otherwise.
+  final MissionUsageSummary? usage;
+
   /// The answer it came from, to apply the next difference to.
   final Map<String, dynamic> source;
   const MissionSnapshot({
@@ -459,6 +642,7 @@ class MissionSnapshot {
     this.live = const MissionLive(),
     this.intent,
     this.offers = const [],
+    this.usage,
     this.source = const {},
   });
 
@@ -500,6 +684,7 @@ class MissionSnapshot {
       ),
       intent: json['intent'] is Map ? (json['intent'] as Map)['state']?.toString() : null,
       offers: offers,
+      usage: MissionUsageSummary.fromJson(json['usage']),
       source: json['snapshotId'] is String ? json : const {},
     );
   }
