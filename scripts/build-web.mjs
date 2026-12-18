@@ -12,7 +12,8 @@
 // - build-info.json (version, commit, bundle hash), which the release reads back
 //   from the live site to prove what is being served;
 // - the licence texts;
-// - for staging, its own name and no indexing: it installs as a separate app.
+// - for staging, its own name, icons that say STAGING and no indexing: it
+//   installs as a separate app, told apart on the Home Screen and in a tab.
 //
 // Pure helpers are exported for scripts/build-web.test.mjs.
 import { execFileSync } from 'node:child_process'
@@ -25,6 +26,11 @@ import { parseArgs } from 'node:util'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 export const CHANNELS = ['production', 'staging']
+
+/** The app's web icons with a STAGING band (made by tool/brand/staging-icons.py), laid out as in web/. */
+export const STAGING_ICONS = path.join(root, 'tool', 'brand', 'staging-web')
+/** The Home Screen icon iOS uses: inline in index.html, because iOS fetches a linked one apart from the page. */
+const INLINE_TOUCH_ICON = /(<link rel="apple-touch-icon"[^>]*href="data:image\/png;base64,)[A-Za-z0-9+/=]+(")/
 
 /** Every file a browser must revalidate: their names do not change between releases. */
 const HTACCESS = `<IfModule mod_headers.c>
@@ -55,8 +61,16 @@ export function replaceOrThrow(text, from, to, what) {
   return typeof from === 'string' ? text.replaceAll(from, to) : text.replace(from, to)
 }
 
+/** The icons a staging build replaces, as paths inside the web folder. */
+export function stagingIconFiles(from = STAGING_ICONS) {
+  return fs.readdirSync(from, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.png'))
+    .map(entry => path.relative(from, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .sort()
+}
+
 /** Turns a `flutter build web` output in `dir` into the folder to host. */
-export function packageWeb(dir, { channel, basePath, version, commit, licence, notices }) {
+export function packageWeb(dir, { channel, basePath, version, commit, licence, notices, stagingIcons = STAGING_ICONS }) {
   const at = (...parts) => path.join(dir, ...parts)
   const edit = (file, change) => fs.writeFileSync(at(file), change(fs.readFileSync(at(file), 'utf8')))
 
@@ -80,6 +94,13 @@ export function packageWeb(dir, { channel, basePath, version, commit, licence, n
       return replaceOrThrow(named, '<meta name="apple-mobile-web-app-title" content="Specrails">', '<meta name="apple-mobile-web-app-title" content="Specrails staging">', 'the iOS title in index.html')
     })
     edit('manifest.json', text => JSON.stringify({ ...JSON.parse(text), name: 'Specrails Companion (staging)', short_name: 'Specrails staging' }, null, 4) + '\n')
+    // Its icons say what it is: beside the real app on a Home Screen the two looked the same.
+    for (const icon of stagingIconFiles(stagingIcons)) {
+      if (!fs.existsSync(at(icon))) throw new Error(`Flutter's build changed: ${icon} not found`)
+      fs.copyFileSync(path.join(stagingIcons, icon), at(icon))
+    }
+    const touchIcon = fs.readFileSync(path.join(stagingIcons, 'apple-touch-icon.png')).toString('base64')
+    edit('index.html', text => replaceOrThrow(text, INLINE_TOUCH_ICON, `$1${touchIcon}$2`, 'the inline Home Screen icon in index.html'))
   }
 
   fs.writeFileSync(at('LICENSE.txt'), licence)
@@ -91,7 +112,7 @@ export function packageWeb(dir, { channel, basePath, version, commit, licence, n
 }
 
 /** Everything the packaged folder must be, read back from disk. */
-export function verifyPackage(dir, { channel, basePath }) {
+export function verifyPackage(dir, { channel, basePath, stagingIcons = STAGING_ICONS }) {
   const at = (...parts) => path.join(dir, ...parts)
   const read = file => fs.readFileSync(at(file), 'utf8')
   const problems = []
@@ -108,6 +129,13 @@ export function verifyPackage(dir, { channel, basePath }) {
   check(fs.existsSync(at(`build-${hash}`, 'assets', 'AssetManifest.bin.json')), 'the versioned assets are missing')
   check(fs.existsSync(at('.htaccess')), '.htaccess is missing')
   check(JSON.parse(read('manifest.json')).name.includes('(staging)') === (channel === 'staging'), 'the app name does not match the channel')
+  // Staging icons on every icon of a staging build, and on none of a production one.
+  const touchIcon = fs.readFileSync(path.join(stagingIcons, 'apple-touch-icon.png')).toString('base64')
+  check(read('index.html').includes(touchIcon) === (channel === 'staging'), 'the inline Home Screen icon does not match the channel')
+  for (const icon of stagingIconFiles(stagingIcons)) {
+    const staged = fs.existsSync(at(icon)) && fs.readFileSync(at(icon)).equals(fs.readFileSync(path.join(stagingIcons, icon)))
+    check(staged === (channel === 'staging'), `${icon} does not match the channel`)
+  }
   // Flutter bundles the root NOTICES instead of LICENSE, so NOTICES repeats it:
   // this fails when the two drift apart.
   const bundled = read('assets/NOTICES')

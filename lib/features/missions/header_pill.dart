@@ -9,6 +9,7 @@ import '../../data/mission_models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
 import 'context_ring.dart';
+import 'usage_pill.dart';
 import '../../widgets/menu_back_icon.dart';
 
 /// The header's actions in one pill holding the context ring and "…",
@@ -20,6 +21,10 @@ import '../../widgets/menu_back_icon.dart';
 /// make room and the ring scales in.
 class MissionHeaderPill extends ConsumerStatefulWidget {
   final ContextUsage? usage;
+
+  /// What the agents processed or cost (a Desktop with consumption by agent):
+  /// replaces the context ring with the figure and a bar of who did the work.
+  final MissionUsageSummary? consumption;
   final VoidCallback? context, more;
 
   /// What the "…" opens, as spoken (a mission's actions; a project's options).
@@ -30,7 +35,7 @@ class MissionHeaderPill extends ConsumerStatefulWidget {
 
   /// The agent is at work: the green halo breathes.
   final bool working;
-  const MissionHeaderPill({super.key, required this.usage, required this.context, required this.more, this.working = false, this.moreLabel = 'Mission actions', this.born = false});
+  const MissionHeaderPill({super.key, required this.usage, this.consumption, required this.context, required this.more, this.working = false, this.moreLabel = 'Mission actions', this.born = false});
   @override
   ConsumerState<MissionHeaderPill> createState() => _HeaderPillState();
 }
@@ -56,6 +61,15 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
     super.dispose();
   }
 
+  /// What the usage slot says aloud: the figure, and the main agent's memory when it fills.
+  String _usageLabel(BuildContext ctx, MissionUsageSummary usage) {
+    final figure = usageFigure(ctx, usage) ?? '—';
+    final memory = usage.context;
+    return memory != null && memory.high && memory.percent != null
+        ? ctx.trf('Usage: {value}. The main agent\'s memory is {percent}% full', {'value': figure, 'percent': memory.percent!.round()})
+        : ctx.trf('Usage: {value}', {'value': figure});
+  }
+
   double _lerp(double a, double b, double t) => a + (b - a) * t;
   double _phase(double t, double from, double to) => ((t - from) / (to - from)).clamp(0.0, 1.0);
 
@@ -68,7 +82,21 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
     final c = ctx.colors;
     final apple = isApple(ctx);
     final usage = widget.usage;
-    final ring = usage == null
+    final consumption = widget.consumption != null && widget.consumption!.shown ? widget.consumption : null;
+    final ring = consumption != null
+        ? Semantics(
+            key: const ValueKey('ring-slot'),
+            button: true,
+            label: _usageLabel(ctx, consumption),
+            excludeSemantics: true,
+            child: InkResponse(
+              key: const ValueKey('usage-slot'),
+              onTap: widget.context,
+              radius: 20,
+              child: SizedBox(width: _item, height: _item, child: Center(child: UsageSlot(usage: consumption))),
+            ),
+          )
+        : usage == null
         ? null
         : Semantics(
             key: const ValueKey('ring-slot'),

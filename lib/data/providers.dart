@@ -40,7 +40,7 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
 
   /// Complete a pairing: adopt the live WebRTC transport into the app session,
   /// persist the identity, and flip the app to paired.
-  Future<void> pair(DesktopConnection conn, WebRtcTransport transport) async {
+  Future<void> pair(DesktopConnection conn, PeerTransport transport) async {
     ref.read(reconnectControllerProvider)?.suspend();
     await _clearForIdentity(conn);
     ref.read(desktopSessionProvider).adopt(transport);
@@ -132,6 +132,14 @@ final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
         deviceName: deviceLabel(),
         platform: platformName(),
         token: conn.token,
+        requireProof: conn.verifies || verifiedDesktops.contains(conn.hubInstanceId),
+        onVerifies: () {
+          // Remembered without touching the active connection: changing it
+          // would restart this very reconnect.
+          if (verifiedDesktops.add(conn.hubInstanceId) && !conn.verifies) {
+            DesktopConnectionStore().remember(conn.copyWith(verifies: true)).ignore();
+          }
+        },
       );
       pending = attempt;
       try {

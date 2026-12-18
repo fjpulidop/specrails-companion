@@ -160,7 +160,7 @@ class WelcomeScreen extends ConsumerWidget {
                     _BigChoice(
                       icon: Icons.qr_code_scanner,
                       title: 'Connect to Desktop',
-                      subtitle: 'Scan the QR shown by Specrails Desktop',
+                      subtitle: 'Scan the QR Specrails Desktop shows, or type its code',
                       accent: context.colors.primary,
                       onTap: () => Navigator.of(context).push(
                         AppPageRoute(builder: (_) => const PairingScreen(canGoBack: true)),

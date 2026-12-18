@@ -8,16 +8,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/device.dart';
+import '../../core/pair_code.dart';
 import '../../core/platform.dart';
 import '../../core/signaling.dart';
 import '../../core/theme.dart';
+import '../../data/code_pairing_service.dart';
 import '../../data/pairing_service.dart';
 import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
 
 /// The pairing flow has three steps, driven by the serverless double-QR
 /// handshake: scan the desktop's offer, show our answer back, then connect.
-enum _Phase { scan, answer, connecting }
+/// With a short code ([_Phase.code]) there is nothing to scan: the code is
+/// typed, and the person confirms on Desktop the number this screen shows.
+enum _Phase { scan, answer, code, connecting }
 
 /// First-run screen: scan Specrails Desktop's offer QR, show the answer QR back
 /// (the desktop scans it with its webcam), and the WebRTC DataChannel opens —
@@ -38,6 +42,10 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   String? _answerToken;
   bool _handled = false;
   PairingSession? _session;
+  CodePairingSession? _codeSession;
+  /// The number to compare with Desktop's, once the connection derived it.
+  String? _codeCheck;
+  String? _codeHub;
   final _appLinks = AppLinks();
   StreamSubscription<Uri>? _linkSub;
 
@@ -71,6 +79,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   void dispose() {
     _linkSub?.cancel();
     _session?.abort();
+    _codeSession?.abort();
     super.dispose();
   }
 
@@ -122,6 +131,49 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     }
   }
 
+  /// Pairs with the Desktop showing [code].
+  Future<void> _startCode(String code) async {
+    if (_session != null || _codeSession != null) return;
+    final session = CodePairingSession(code: code, deviceName: deviceLabel(), platform: platformName());
+    _codeSession = session;
+    setState(() {
+      _phase = _Phase.code;
+      _error = null;
+      _statusText = null;
+      _codeCheck = null;
+      _codeHub = null;
+    });
+    try {
+      final conn = await session.run(
+        onCheck: (check, hubName) {
+          if (mounted && identical(_codeSession, session)) setState(() { _codeCheck = check; _codeHub = hubName; });
+        },
+      );
+      if (!mounted || !identical(_codeSession, session)) return;
+      setState(() {
+        _phase = _Phase.connecting;
+        _statusText = context.trf('Connecting to {name}…', {'name': conn.hubName});
+      });
+      // Ownership of the live transport moves to the app session here.
+      await ref.read(desktopProvider.notifier).pair(conn, session.transport);
+      _codeSession = null;
+      if (mounted && widget.canGoBack) {
+        Navigator.of(context).popUntil((r) => r.isFirst);
+      }
+    } catch (e) {
+      if (!identical(_codeSession, session)) return; // the person cancelled
+      await session.abort();
+      _codeSession = null;
+      if (mounted) {
+        setState(() {
+          _phase = _Phase.scan;
+          _error = codePairingMessage(e);
+          _handled = false;
+        });
+      }
+    }
+  }
+
   void _onDetect(BarcodeCapture capture) {
     if (_handled || _phase != _Phase.scan) return;
     for (final b in capture.barcodes) {
@@ -151,15 +203,33 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: context.colors.surface,
-        title: const AppText('Paste pairing code'),
+        title: const AppText('Enter pairing code'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            AppText(
+              'Type the code Specrails Desktop shows.',
+              style: TextStyle(color: context.colors.textMuted, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: controller,
+              autofocus: true,
+              minLines: 1,
               maxLines: 4,
-              decoration: InputDecoration(hintText: context.tr('paste the code from Specrails Desktop')),
+              keyboardType: TextInputType.visiblePassword,
+              textCapitalization: TextCapitalization.characters,
+              // Codes are capitals: show them so, however they are typed. (The long
+              // code an older Desktop copies is case-sensitive and is left as pasted.)
+              inputFormatters: [pairCodeInput],
+              textInputAction: TextInputAction.done,
+              autocorrect: false,
+              enableSuggestions: false,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 22, letterSpacing: 2, fontFeatures: [FontFeature.tabularFigures()]),
+              decoration: const InputDecoration(hintText: 'XXXX XXXX'),
+              onSubmitted: (value) => Navigator.pop(ctx, value),
             ),
             const SizedBox(height: 8),
             TextButton.icon(
@@ -179,9 +249,15 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       ),
     );
     if (raw == null || raw.trim().isEmpty) return;
+    final code = normalizePairCode(raw);
+    if (code != null) {
+      _startCode(code);
+      return;
+    }
+    // The long code an older Desktop copies ("Copy code") still pairs.
     final offer = OfferPayload.tryParse(raw);
     if (offer == null) {
-      setState(() => _error = 'That does not look like a Specrails pairing code.');
+      setState(() => _error = 'That is not a pairing code. Type the 8 characters Specrails Desktop shows.');
       return;
     }
     _start(offer);
@@ -194,6 +270,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       body: switch (_phase) {
         _Phase.scan => _buildScan(),
         _Phase.answer => _buildAnswer(),
+        _Phase.code => _buildCode(),
         _Phase.connecting => _buildConnecting(),
       },
     );
@@ -208,7 +285,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           child: Column(
             children: [
               AppText(
-                'On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.',
+                'On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows. No camera? Pair with a code.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.colors.textMuted, fontSize: 13),
               ),
@@ -220,7 +297,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
               TextButton.icon(
                 onPressed: _manualEntry,
                 icon: const Icon(Icons.keyboard),
-                label: const AppText('Enter code manually'),
+                label: const AppText('Pair with a code'),
               ),
             ],
           ),
@@ -280,6 +357,65 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                 await _session?.abort();
                 _session = null;
                 if (mounted) setState(() => _phase = _Phase.scan);
+              },
+              child: const AppText('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCode() {
+    final check = _codeCheck;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (check == null) ...[
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              AppText('Looking for Specrails Desktop…', style: TextStyle(color: context.colors.textMuted)),
+            ] else ...[
+              Text(
+                context.trf('Confirm on {name}', {'name': _codeHub ?? 'Specrails Desktop'}),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              AppText(
+                'Check that Specrails Desktop shows this number, then choose Pair there.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: context.colors.textMuted, fontSize: 13),
+              ),
+              const SizedBox(height: 24),
+              Semantics(
+                label: context.trf('Check number: {digits}', {'digits': check.split('').join(' ')}),
+                excludeSemantics: true,
+                child: Text(
+                  inHalves(check),
+                  style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w600, letterSpacing: 6, fontFeatures: [FontFeature.tabularFigures()]),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                  const SizedBox(width: 10),
+                  AppText('Waiting for you to confirm on the desktop…', style: TextStyle(color: context.colors.textMuted)),
+                ],
+              ),
+            ],
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: () async {
+                final session = _codeSession;
+                _codeSession = null;
+                await session?.abort();
+                if (mounted) setState(() { _phase = _Phase.scan; _codeCheck = null; });
               },
               child: const AppText('Cancel'),
             ),
@@ -383,7 +519,7 @@ class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBind
               Icon(Icons.no_photography_outlined, color: context.colors.textMuted, size: 40),
               const SizedBox(height: 12),
               AppText(
-                'The browser only shares the camera with secure (https) pages. Open Companion over https, or use "Enter code manually" below.',
+                'The browser only shares the camera with secure (https) pages. Open Companion over https, or use "Pair with a code" below.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.colors.textMuted),
               ),
@@ -397,7 +533,7 @@ class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBind
         child: Padding(
           padding: EdgeInsets.all(24),
           child: AppText(
-            'Camera scanning is available on iOS, Android and the web.\nUse "Enter code manually" below.',
+            'Camera scanning is available on iOS, Android and the web.\nUse "Pair with a code" below.',
             textAlign: TextAlign.center,
             style: TextStyle(color: context.colors.textMuted),
           ),
@@ -424,8 +560,8 @@ class _CameraError extends StatelessWidget {
   Widget build(BuildContext context) {
     final denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
     final message = denied
-        ? context.tr('Camera permission is off. Allow it for this site, then tap Retry — or use "Enter code manually" below.')
-        : context.trf('Camera unavailable ({code}). Tap Retry, or use "Enter code manually" below.', {'code': error.errorCode.name});
+        ? context.tr('Camera permission is off. Allow it for this site, then tap Retry — or use "Pair with a code" below.')
+        : context.trf('Camera unavailable ({code}). Tap Retry, or use "Pair with a code" below.', {'code': error.errorCode.name});
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -455,3 +591,25 @@ class _CameraError extends StatelessWidget {
     );
   }
 }
+
+/// What to tell the person when pairing by code ended without a device.
+String codePairingMessage(Object error) {
+  if (error is! CodePairingException) return error.toString();
+  return switch (error.failure) {
+    CodePairingFailure.unknownCode => 'That code is not valid or has expired. Check the code Specrails Desktop shows, or get a new one there.',
+    CodePairingFailure.offline => 'No connection to pair right now. Check your internet connection and try again.',
+    CodePairingFailure.noConnection => "Could not connect to Specrails Desktop. Get a new code there and try again; on a different network, the phone and the computer may not reach each other.",
+    CodePairingFailure.noCheck => 'Specrails Desktop did not complete the check. Update Specrails Desktop, get a new code and try again.',
+    CodePairingFailure.declined => 'Pairing was declined on the desktop.',
+    CodePairingFailure.tooManyAttempts => 'Too many attempts. Wait a few minutes, get a new code on Specrails Desktop and try again.',
+    CodePairingFailure.unconfirmed => 'Nobody confirmed on the desktop in time. Get a new code there and try again.',
+  };
+}
+
+/// Shows what is typed in the code field in capitals while it can still be a
+/// short code; anything longer (a pasted long code) is left untouched.
+final pairCodeInput = TextInputFormatter.withFunction((before, after) {
+  final compact = after.text.replaceAll(RegExp(r'[\s\-.·]'), '');
+  if (compact.length > pairCodeLength) return after;
+  return after.copyWith(text: after.text.toUpperCase());
+});

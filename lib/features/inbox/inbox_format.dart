@@ -16,6 +16,7 @@ String inboxKindLabel(BuildContext context, InboxKind kind) => context.tr(switch
       InboxKind.question => 'Agent question',
       InboxKind.review => 'Review ready',
       InboxKind.blocked => 'Run blocked',
+      InboxKind.connection => 'Connection lost',
       InboxKind.failed => 'Run failed',
       InboxKind.budget => 'Budget reached',
       InboxKind.jira => 'Jira sync',
@@ -28,7 +29,7 @@ Color inboxKindColor(BuildContext context, InboxKind kind) {
   return switch (kind) {
     InboxKind.question => c.primary,
     InboxKind.review => c.success,
-    InboxKind.blocked || InboxKind.budget => c.warning,
+    InboxKind.blocked || InboxKind.connection || InboxKind.budget => c.warning,
     InboxKind.failed => c.danger,
     InboxKind.jira || InboxKind.other => c.textMuted,
   };
@@ -38,6 +39,7 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
       InboxKind.question => Icons.help_outline,
       InboxKind.review => Icons.rate_review_outlined,
       InboxKind.blocked => Icons.block,
+      InboxKind.connection => Icons.wifi_off_rounded,
       InboxKind.failed => Icons.error_outline,
       InboxKind.budget => Icons.savings_outlined,
       InboxKind.jira => Icons.sync_problem_outlined,

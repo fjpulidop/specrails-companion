@@ -15,6 +15,7 @@ import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
 import 'mission_rail_card.dart';
 import 'agent_activity.dart';
+import 'scribe_pill.dart';
 import 'composer_halo.dart';
 import 'mission_event_cards.dart';
 import 'run_strip.dart';
@@ -23,6 +24,7 @@ import '../board/spec_detail_screen.dart';
 import '../deliveries/delivery_decisions.dart';
 import '../jobs/job_detail_screen.dart';
 import 'context_ring.dart';
+import 'usage_pill.dart';
 import 'header_pill.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
@@ -408,7 +410,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   /// Mission news that only adds to what is on screen (the pill already says
   /// which tool): worth a fresh read, but not one each.
-  static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_input_receipt'};
+  static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_usage', 'agent_input_receipt'};
 
   void _wire() {
     final manager = _manager = ref.read(connectionManagerProvider);
@@ -1402,6 +1404,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ? '${context.tr('Intent paused')} · ${widget.projectName}'
         : '${widget.projectName} · ${modelChipLabel(context, ModelChoice(snapshot.mission.provider, model: snapshot.mission.model))}';
     final usage = snapshot?.mission.context;
+    final consumption = snapshot?.usage;
     return AppNavBar(
       floating: true,
       title: Text(snapshot?.mission.title ?? context.tr('Mission')),
@@ -1413,10 +1416,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       actions: [
         MissionHeaderPill(
           born: _shown,
-          context: usage == null || _selected == null
+          context: _selected == null
+              ? null
+              : consumption != null && consumption.shown
+              ? () => showUsageSheet(context, usage: consumption, load: () => _repo?.usage(widget.projectId, _selected!) ?? Future.error(StateError('Desktop is not connected')))
+              : usage == null
               ? null
               : () => showContextSheet(context, usage: usage),
           usage: usage,
+          consumption: consumption,
           working: snapshot != null && _working,
           more: _canOrganize && _selected != null ? () => _organize(_selected!, snapshot?.mission.title ?? '') : null,
         ),
@@ -1772,10 +1780,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       missionId: _selected!,
                       revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
                       // A Desktop that says them with the conversation is not asked again.
-                      offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && !o.id.startsWith('limit.')) o] : null,
+                      offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
                       enabled: _canControl,
                       onDecided: _refresh,
                       onIntent: _onIntent,
+                      holdHandOff: snapshot.spec?.held ?? false,
                     ),
                   _statusPills(snapshot),
                   _composer(snapshot),
@@ -1806,7 +1815,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onActivity: _showActivity,
       onAgents: _showAgents,
       onPlan: _showPlan,
-      more: [for (final w in work) WorkPill(key: ValueKey('work-${w.key}'), work: w, onTap: () => _showWork(w))],
+      more: [
+        // The open Intent's scribe: where its spec and its checks stand.
+        if (snapshot.spec case final spec?) ScribePill(key: const ValueKey('pill-scribe'), spec: spec, onTap: _showScribe),
+        for (final w in work) WorkPill(key: ValueKey('work-${w.key}'), work: w, onTap: () => _showWork(w)),
+      ],
     );
   }
 
@@ -1830,6 +1843,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Future<void> _showAgents() => _liveSheet(
     title: context.tr('Agents'),
     builder: (snapshot) => SubagentList(agents: snapshot.subagents, onStop: _canStopAgents ? _stopAgents : null),
+  );
+
+  Future<void> _showScribe() => _liveSheet(
+    title: context.tr('Scribe'),
+    builder: (snapshot) => snapshot.spec == null ? null : ScribeList(spec: snapshot.spec!),
   );
 
   Future<void> _showPlan() => _liveSheet(
@@ -2309,6 +2327,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (card['kind'] == 'session-summary') {
         return AutomaticTurnLine(key: ValueKey('summary-${message.id}'), label: 'Session renewed · summary', text: cardString(card['summary']));
       }
+      // The mission waits for its provider's network now: this outage's card, live, with its actions,
+      // on its last "lost" row (a resume that failed the same way leaves another after its turn).
+      final wait = _snapshot?.networkWait;
+      if (card['kind'] == 'mission-network-wait' && card['status'] == 'lost' && wait != null && wait.key == card['key'] && _lastLostRow(wait.key) == message.id) {
+        return _eventCard(message, {...card, 'live': {'mode': wait.mode, 'paused': wait.paused, 'nextProbeAt': wait.nextProbeAt?.toUtc().toIso8601String(), 'queued': wait.queued}});
+      }
       if (missionEventLine(context, card) case final line?) {
         final run = cardString(card['runId']);
         return _SystemLine(
@@ -2330,7 +2354,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (message.automatic == 'opening') return const SizedBox.shrink();
       return AutomaticTurnLine(
         key: ValueKey('automatic-${message.id}'),
-        label: message.automatic == 'briefing' ? 'Run failure briefing' : 'Automatic turn · Back to Intent',
+        label: switch (message.automatic) {
+          'briefing' => 'Run failure briefing',
+          'network' => 'Automatic turn · Resumes after the outage',
+          'continued' => 'Automatic turn · Continued on its own',
+          _ => 'Automatic turn · Back to Intent',
+        },
         text: message.content,
       );
     }
@@ -2456,6 +2485,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   }
 
   /// A card Desktop wrote into the mission on its own, with its decisions.
+  /// The id of the last "lost" row of the outage [key]: the one its live card sits on.
+  String? _lastLostRow(String key) {
+    for (final message in (_snapshot?.messages ?? const <MissionMessage>[]).reversed) {
+      final card = message.card;
+      if (message.role == 'system' && card?['kind'] == 'mission-network-wait' && card?['status'] == 'lost' && card?['key'] == key) return message.id;
+    }
+    return null;
+  }
+
   Widget _eventCard(MissionMessage message, Map<String, dynamic> card) {
     final kind = '${card['kind']}';
     final latest = _snapshot?.messages.where((m) => m.card?['kind'] == kind).lastOrNull?.id == message.id;
@@ -2467,6 +2505,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         if (ci != null) ...[
           CardAction(context.tr('Start'), _canControl && _deciding == null ? () => _decideCard(ci, 'start') : null, primary: true),
           CardAction(context.tr('Not now'), _canControl && _deciding == null ? () => _decideCard(ci, 'dismiss') : null, quiet: true),
+        ],
+        // Waiting for the network: continue now, pause or wait again, stop waiting (Desktop's own moves).
+        if (kind == 'mission-network-wait') ...[
+          for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('network.')))
+            CardAction(
+              offer.label,
+              _canControl ? () => _runOffer(offer) : null,
+              primary: offer.id == 'network.resume' && (_snapshot?.networkWait?.asksPerson ?? false),
+              quiet: offer.id == 'network.cancel' || offer.id == 'network.pause',
+            ),
         ],
         // Only the newest limit can still be acted on.
         if (kind == 'usage-limit' && latest) ...[

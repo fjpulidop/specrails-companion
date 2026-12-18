@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:http/http.dart' as http;
+import '../core/pair_code.dart';
 import 'webrtc_transport.dart';
 import 'reconnect_controller.dart';
 
@@ -25,6 +26,12 @@ class SignalingReconnect {
   final String deviceName;
   final String platform;
   final String token;
+
+  /// This Desktop has proved who it is before: a reconnect where it cannot is refused.
+  final bool requireProof;
+
+  /// The Desktop reached says it proves who it is (remember it for next time).
+  final void Function()? onVerifies;
   final http.Client _client;
   bool _closed = false;
   WebRtcTransport? _pendingTransport;
@@ -34,6 +41,8 @@ class SignalingReconnect {
     required this.deviceName,
     required this.platform,
     required this.token,
+    this.requireProof = false,
+    this.onVerifies,
     this.signalBase = kSignalBase,
     http.Client? client,
   }) : _client = client ?? http.Client();
@@ -110,7 +119,17 @@ class SignalingReconnect {
         'answer',
         jsonEncode({'sdp': answerSdp, 'requestId': requestId}),
       );
-      final ok = await _awaitWelcome(transport, (offer['sec'] ?? '') as String);
+      final ok = await reconnectHandshake(
+        transport,
+        token: token,
+        deviceName: deviceName,
+        platform: platform,
+        secret: (offer['sec'] ?? '') as String,
+        offerSdp: offer['sdp'] as String,
+        answerSdp: answerSdp,
+        requireProof: requireProof,
+        onVerifies: onVerifies,
+      );
       if (!ok) {
         await transport.dispose();
         return null;
@@ -130,55 +149,109 @@ class SignalingReconnect {
     }
   }
 
-  Future<bool> _awaitWelcome(WebRtcTransport t, String sec) async {
-    final completer = Completer<bool>();
-    var helloSent = false;
-    void trySendHello() {
-      if (helloSent || !t.isOpen) return;
-      helloSent = true;
-      t.send({
-        'type': 'hello',
-        'sec': sec,
-        'token':
-            token, // re-auth: re-use the existing device, don't create a new one
-        'deviceName': deviceName,
-        'platform': platform,
-        'instance': appInstance,
-      });
-    }
-
-    final msgSub = t.messages.listen((m) {
-      if (m['type'] == 'welcome' && !completer.isCompleted) {
-        completer.complete(true);
-      }
-      if (m['type'] == 'pair_denied' && !completer.isCompleted) {
-        completer.completeError(ReconnectDenied());
-      }
-    });
-    final stateSub = t.state.listen((s) {
-      if (s == PeerState.connected) trySendHello();
-      if ((s == PeerState.closed || s == PeerState.failed) &&
-          !completer.isCompleted) {
-        completer.complete(false);
-      }
-    });
-    trySendHello();
-
-    try {
-      return await completer.future.timeout(
-        const Duration(seconds: 15),
-        onTimeout: () => false,
-      );
-    } finally {
-      await msgSub.cancel();
-      await stateSub.cancel();
-    }
-  }
-
   void close() {
     _closed = true;
     _client.close();
     _pendingTransport?.dispose();
     _pendingTransport = null;
+  }
+}
+
+/// The Desktops that proved who they are since the app started (by
+/// `hubInstanceId`), besides what each stored pairing remembers.
+final verifiedDesktops = <String>{};
+
+/// Authenticates a reconnect on a channel that just opened: asks the other side
+/// to prove it is the paired Desktop, and only then sends the device token.
+///
+/// - A valid proof → the token goes out, and Desktop's welcome completes it.
+/// - A wrong proof → nothing is sent: that is not our Desktop.
+/// - No proof (an older Desktop says so, or does not answer): the token goes
+///   out as before, unless this Desktop proved itself in the past
+///   ([requireProof]), in which case someone is in the middle and it does not.
+///
+/// True once Desktop welcomes us; false when the reconnect did not happen.
+/// Throws [ReconnectDenied] when Desktop no longer knows this device.
+Future<bool> reconnectHandshake(
+  PeerTransport t, {
+  required String token,
+  required String deviceName,
+  required String platform,
+  required String secret,
+  required String offerSdp,
+  required String answerSdp,
+  bool requireProof = false,
+  void Function()? onVerifies,
+  Duration legacyWait = const Duration(seconds: 2),
+  Duration proofWait = const Duration(seconds: 8),
+  Duration welcomeWait = const Duration(seconds: 15),
+}) async {
+  final completer = Completer<bool>();
+  var asked = false;
+  var helloSent = false;
+  String? phoneNonce;
+  Timer? waiting;
+
+  void refuse() {
+    waiting?.cancel();
+    if (!completer.isCompleted) completer.complete(false);
+  }
+
+  void sendHello() {
+    waiting?.cancel();
+    if (helloSent || !t.isOpen || completer.isCompleted) return;
+    helloSent = true;
+    t.send({
+      'type': 'hello',
+      'sec': secret,
+      'token': token, // re-auth: re-use the existing device, don't create a new one
+      'deviceName': deviceName,
+      'platform': platform,
+      'instance': appInstance,
+    });
+  }
+
+  void ask() {
+    if (asked || !t.isOpen) return;
+    asked = true;
+    phoneNonce = newPairNonce();
+    t.send({'type': 'auth_start', 'n': phoneNonce});
+    // An older Desktop ignores the question: after a moment, go on as before.
+    waiting = Timer(requireProof ? proofWait : legacyWait, () => requireProof ? refuse() : sendHello());
+  }
+
+  final msgSub = t.messages.listen((m) {
+    switch (m['type']) {
+      case 'auth_proof':
+        if (helloSent || phoneNonce == null) return;
+        if (isReconnectProof(m['p'], token: token, offerSdp: offerSdp, answerSdp: answerSdp, phoneNonce: phoneNonce!, desktopNonce: m['n'])) {
+          sendHello();
+        } else {
+          refuse();
+        }
+      case 'auth_none':
+        if (helloSent) return;
+        requireProof ? refuse() : sendHello();
+      case 'welcome':
+        if (!helloSent || completer.isCompleted) return;
+        final features = m['features'];
+        if (features is List && features.contains('auth')) onVerifies?.call();
+        completer.complete(true);
+      case 'pair_denied':
+        if (helloSent && !completer.isCompleted) completer.completeError(ReconnectDenied());
+    }
+  });
+  final stateSub = t.state.listen((s) {
+    if (s == PeerState.connected) ask();
+    if ((s == PeerState.closed || s == PeerState.failed) && !completer.isCompleted) completer.complete(false);
+  });
+  ask();
+
+  try {
+    return await completer.future.timeout(welcomeWait, onTimeout: () => false);
+  } finally {
+    waiting?.cancel();
+    await msgSub.cancel();
+    await stateSub.cancel();
   }
 }

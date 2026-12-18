@@ -84,6 +84,200 @@ class ContextUsage {
   bool get known => used != null && window != null && percent != null;
 }
 
+/// A window's fill as the usage view reports it: the main agent's, or a
+/// running sub-agent's own. `level` is Desktop's: normal, warning (75%),
+/// danger (90%) or unknown.
+class UsageContext {
+  final int? used, window;
+  final double? percent;
+  final String level;
+  final bool compacted;
+  const UsageContext({this.used, this.window, this.percent, this.level = 'unknown', this.compacted = false});
+  static UsageContext? fromJson(Object? json) {
+    if (json is! Map) return null;
+    int? n(Object? v) => v is num ? v.round() : null;
+    return UsageContext(
+      used: n(json['usedTokens']),
+      window: n(json['windowTokens']),
+      percent: json['percent'] is num ? (json['percent'] as num).toDouble() : null,
+      level: json['level'] is String ? json['level'] as String : 'unknown',
+      compacted: json['compacted'] == true,
+    );
+  }
+
+  bool get known => used != null && window != null && percent != null;
+  bool get high => level == 'warning' || level == 'danger';
+}
+
+/// The header's usage pill, as Desktop sends it with the mission (`usage`):
+/// what the agents processed or cost, who did it, and the main agent's memory.
+class MissionUsageSummary {
+  /// `cost` when a provider bills per token, else `tokens`.
+  final String headline;
+  final int? processedTokens;
+  final double? costUsd;
+  final bool costEstimated;
+
+  /// Every provider that worked runs on a plan (its name when known).
+  final bool onPlan;
+  final String? plan;
+
+  /// Share of the work per kind of agent (`main`, `subagent`, `unitemized`…).
+  final Map<String, double> shares;
+  final UsageContext? context;
+
+  /// Whose conversation [context] measures: the id of that agent in the sheet's
+  /// list, and its kind (`main`, `intent`). Null on a Desktop that does not say.
+  final String? contextAgent, contextRole;
+  final int subagents, running;
+  const MissionUsageSummary({
+    this.headline = 'tokens',
+    this.processedTokens,
+    this.costUsd,
+    this.costEstimated = false,
+    this.onPlan = false,
+    this.plan,
+    this.shares = const {},
+    this.context,
+    this.contextAgent,
+    this.contextRole,
+    this.subagents = 0,
+    this.running = 0,
+  });
+  static MissionUsageSummary? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final counts = json['counts'] is Map ? json['counts'] as Map : const {};
+    final shares = json['shares'] is Map ? json['shares'] as Map : const {};
+    return MissionUsageSummary(
+      headline: json['headline'] == 'cost' ? 'cost' : 'tokens',
+      processedTokens: json['processedTokens'] is num ? (json['processedTokens'] as num).round() : null,
+      costUsd: json['costUsd'] is num ? (json['costUsd'] as num).toDouble() : null,
+      costEstimated: json['costEstimated'] == true,
+      onPlan: json.containsKey('plan'),
+      plan: json['plan'] is String ? json['plan'] as String : null,
+      shares: {for (final e in shares.entries) if (e.value is num && (e.value as num) > 0) '${e.key}': (e.value as num).toDouble()},
+      context: UsageContext.fromJson(json['context']),
+      contextRole: json['contextRole'] is String ? json['contextRole'] as String : null,
+      subagents: counts['subagents'] is num ? (counts['subagents'] as num).toInt() : 0,
+      running: counts['running'] is num ? (counts['running'] as num).toInt() : 0,
+    );
+  }
+
+  /// Something to show: work done, or the main agent's window.
+  bool get shown => (processedTokens ?? 0) > 0 || (costUsd ?? 0) > 0 || context != null;
+}
+
+/// One agent of the usage sheet (`specrails_missions(usage)`): the main agent,
+/// an Intent's, a sub-agent (native or delegated), the folded others or what
+/// the provider never itemized.
+class AgentUsage {
+  final String id, role, state;
+  final String? description, provider, model, step;
+
+  /// The Intent it belongs to (`intent:<project>/<id>`); null for the mission's own agents.
+  final String? intent;
+  final int? processedTokens, input, cacheRead, cacheWrite, output, count;
+  final String itemized;
+  final double? usd;
+  final bool estimated;
+  final UsageContext? context;
+  const AgentUsage({
+    required this.id,
+    required this.role,
+    this.state = 'done',
+    this.description,
+    this.provider,
+    this.model,
+    this.step,
+    this.intent,
+    this.processedTokens,
+    this.input,
+    this.cacheRead,
+    this.cacheWrite,
+    this.output,
+    this.count,
+    this.itemized = 'none',
+    this.usd,
+    this.estimated = false,
+    this.context,
+  });
+  factory AgentUsage.fromJson(Map<String, dynamic> json) {
+    final tokens = json['tokens'] is Map ? json['tokens'] as Map : const {};
+    int? n(Object? v) => v is num ? v.round() : null;
+    return AgentUsage(
+      id: '${json['id'] ?? ''}',
+      role: '${json['role'] ?? 'subagent'}',
+      state: '${json['state'] ?? 'done'}',
+      description: json['description']?.toString(),
+      provider: json['provider']?.toString(),
+      model: json['model']?.toString(),
+      step: json['step']?.toString(),
+      intent: json['intent']?.toString(),
+      processedTokens: n(json['processedTokens']),
+      input: n(tokens['input']),
+      cacheRead: n(tokens['cacheRead']),
+      cacheWrite: n(tokens['cacheWrite']),
+      output: n(tokens['output']),
+      count: n(json['count']),
+      itemized: '${json['itemized'] ?? 'none'}',
+      usd: json['usd'] is num ? (json['usd'] as num).toDouble() : null,
+      estimated: json['estimated'] == true,
+      context: UsageContext.fromJson(json['context']),
+    );
+  }
+
+  bool get live => state == 'running' || state == 'background';
+}
+
+/// The usage sheet: totals, every agent listed and what the view could not cover.
+class MissionUsageDetail {
+  final MissionUsageSummary summary;
+  final int? allTokens, input, cacheRead, cacheWrite, output;
+  final List<AgentUsage> agents;
+  final List<String> notes;
+  const MissionUsageDetail({required this.summary, this.allTokens, this.input, this.cacheRead, this.cacheWrite, this.output, this.agents = const [], this.notes = const []});
+  factory MissionUsageDetail.fromJson(Map<String, dynamic> json) {
+    final totals = json['totals'] is Map ? json['totals'] as Map : const {};
+    final tokens = totals['tokens'] is Map ? totals['tokens'] as Map : const {};
+    final billing = missionRows(json['billing']);
+    final onPlan = billing.isNotEmpty && billing.every((b) => b['billing'] == 'plan');
+    int? n(Object? v) => v is num ? v.round() : null;
+    final agents = missionRows(json['agents']).map(AgentUsage.fromJson).toList();
+    final processed = n(totals['processedTokens']) ?? 0;
+    final shares = <String, double>{};
+    if (processed > 0) {
+      for (final a in agents) {
+        if ((a.processedTokens ?? 0) > 0) shares[a.role] = (shares[a.role] ?? 0) + a.processedTokens! / processed;
+      }
+    }
+    final counts = json['counts'] is Map ? json['counts'] as Map : const {};
+    final coverage = json['coverage'] is Map ? json['coverage'] as Map : const {};
+    return MissionUsageDetail(
+      summary: MissionUsageSummary(
+        headline: json['headline'] == 'cost' ? 'cost' : 'tokens',
+        processedTokens: n(totals['processedTokens']),
+        costUsd: totals['costUsd'] is num ? (totals['costUsd'] as num).toDouble() : null,
+        costEstimated: totals['costEstimated'] == true,
+        onPlan: onPlan,
+        plan: onPlan ? billing.map((b) => b['plan']).whereType<String>().firstOrNull : null,
+        shares: shares,
+        context: UsageContext.fromJson(json['mainContext']),
+        contextAgent: json['mainContextAgent'] is String ? json['mainContextAgent'] as String : null,
+        contextRole: json['mainContextAgent'] is String ? agents.where((a) => a.id == json['mainContextAgent']).firstOrNull?.role : null,
+        subagents: counts['subagents'] is num ? (counts['subagents'] as num).toInt() : 0,
+        running: counts['running'] is num ? (counts['running'] as num).toInt() : 0,
+      ),
+      allTokens: n(totals['allTokens']),
+      input: n(tokens['input']),
+      cacheRead: n(tokens['cacheRead']),
+      cacheWrite: n(tokens['cacheWrite']),
+      output: n(tokens['output']),
+      agents: agents,
+      notes: [for (final note in (coverage['notes'] is List ? coverage['notes'] as List : const [])) '$note'],
+    );
+  }
+}
+
 class Mission {
   final String id, title, provider;
   /// Model and reasoning effort; null = the provider's default.
@@ -141,7 +335,9 @@ class MissionMessage {
   final List<MissionAttachment> attachments;
 
   /// A user turn Desktop wrote, not the person: `opening` (the Intent's first
-  /// turn), `automatic` (Back to Intent) or `briefing` (a run failed).
+  /// turn), `automatic` (Back to Intent), `network` (it continued once its
+  /// provider could be reached again), `continued` (it continued on its own
+  /// after a limit) or `briefing` (a run failed).
   final String? automatic;
 
   /// When it was written (local time); null when Desktop did not say.
@@ -263,35 +459,113 @@ class MissionCardState {
   int get index => int.tryParse(id.split(':').last) ?? 0;
 }
 
+/// Who works on a plan step for the agent: a sub-agent or a delegated step.
+class MissionPlanHelper {
+  /// `subagent` or `step`.
+  final String kind;
+  final String label;
+
+  /// `running`, `done`, `failed`, `blocked` or `cancelled`.
+  final String state;
+  const MissionPlanHelper(this.kind, this.label, this.state);
+  bool get running => state == 'running';
+  bool get stuck => state == 'failed' || state == 'blocked';
+
+  static MissionPlanHelper? fromJson(Object? raw) {
+    if (raw is! Map || raw['label'] is! String || (raw['label'] as String).isEmpty) return null;
+    return MissionPlanHelper('${raw['kind'] ?? 'subagent'}', raw['label'] as String, '${raw['state'] ?? 'running'}');
+  }
+}
+
 /// One step of the agent's plan of work.
 class MissionPlanStep {
   final String text;
 
-  /// `pending`, `in_progress` or `completed`.
+  /// `pending`, `in_progress` (several may run at once), `review` (its helpers
+  /// finished, the agent has not verified it yet), `blocked` or `completed`.
+  /// An older Desktop sends only pending, in progress and completed.
   final String status;
-  const MissionPlanStep(this.text, this.status);
+
+  /// The agent's own status, when Specrails sees the step differently.
+  final String? agentStatus;
+  final List<MissionPlanHelper> helpers;
+  const MissionPlanStep(this.text, this.status, {this.agentStatus, this.helpers = const []});
   bool get done => status == 'completed';
   bool get now => status == 'in_progress';
+  bool get review => status == 'review';
+  bool get blocked => status == 'blocked';
 }
 
 /// The agent's plan of work, as Desktop's Plan pill shows it.
 class MissionPlan {
   final String? title;
   final List<MissionPlanStep> steps;
-  const MissionPlan({this.title, required this.steps});
+
+  /// The plan stopped following the work (Desktop reminds the agent).
+  final bool stale;
+  const MissionPlan({this.title, required this.steps, this.stale = false});
 
   static MissionPlan? fromJson(Object? raw) {
     if (raw is! Map || raw['steps'] is! List) return null;
     final steps = [
       for (final s in raw['steps'] as List)
-        if (s is Map && s['content'] is String) MissionPlanStep(s['content'] as String, '${s['status'] ?? 'pending'}'),
+        if (s is Map && s['content'] is String)
+          MissionPlanStep(
+            s['content'] as String,
+            '${s['status'] ?? 'pending'}',
+            agentStatus: s['agentStatus'] is String ? s['agentStatus'] as String : null,
+            helpers: [for (final h in (s['helpers'] is List ? s['helpers'] as List : const [])) ?MissionPlanHelper.fromJson(h)],
+          ),
     ];
-    return steps.isEmpty ? null : MissionPlan(title: raw['title'] is String ? raw['title'] as String : null, steps: steps);
+    return steps.isEmpty ? null : MissionPlan(title: raw['title'] is String ? raw['title'] as String : null, steps: steps, stale: raw['stale'] == true);
   }
 
   int get done => steps.where((s) => s.done).length;
   bool get finished => done == steps.length;
   MissionPlanStep? get current => steps.where((s) => s.now).firstOrNull;
+
+  /// Steps under way at the same time.
+  int get running => steps.where((s) => s.now).length;
+  int get blocked => steps.where((s) => s.blocked).length;
+  int get inReview => steps.where((s) => s.review).length;
+}
+
+/// The mission waits for its provider's network: its turn could not reach the
+/// provider's API, so Desktop probes it and continues when it answers
+/// (Desktop's mission-network-wait). Null when the mission does not wait.
+class MissionNetworkWait {
+  /// One outage: its `mission-network-wait` card in the conversation has the same key.
+  final String key;
+  final String provider, reason;
+
+  /// `auto` (continues by itself), `retry_once` (retries once when the
+  /// network is back) or `manual` (stopped waiting: the person decides).
+  final String mode;
+  final bool paused;
+  final DateTime? since, deadline, nextProbeAt;
+
+  /// The person's messages held until it continues.
+  final int queued;
+  const MissionNetworkWait({required this.key, this.provider = '', this.reason = '', this.mode = 'manual', this.paused = false, this.since, this.deadline, this.nextProbeAt, this.queued = 0});
+
+  /// Nothing continues until the person acts.
+  bool get asksPerson => mode == 'manual' || paused;
+
+  static MissionNetworkWait? fromJson(Object? raw) {
+    if (raw is! Map || raw['key'] is! String) return null;
+    DateTime? time(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
+    return MissionNetworkWait(
+      key: raw['key'] as String,
+      provider: '${raw['provider'] ?? ''}',
+      reason: '${raw['reason'] ?? ''}',
+      mode: raw['mode'] == 'auto' || raw['mode'] == 'retry_once' ? raw['mode'] as String : 'manual',
+      paused: raw['paused'] == true,
+      since: time(raw['since']),
+      deadline: time(raw['deadline']),
+      nextProbeAt: time(raw['nextProbeAt']),
+      queued: raw['queued'] is num ? (raw['queued'] as num).toInt() : 0,
+    );
+  }
 }
 
 /// A sub-agent of the mission: what it was asked and how it is going.
@@ -334,6 +608,119 @@ class MissionLive {
   const MissionLive({this.tool, this.background});
 }
 
+/// One command of a pre-hand-off: what ran and, when it failed, why.
+class MissionSpecCommand {
+  final String command;
+  final bool ok;
+  final int? seconds;
+  final List<String> failures;
+
+  /// Where it ran, when the Intent spans repositories.
+  final String? repository;
+  const MissionSpecCommand({required this.command, required this.ok, this.seconds, this.failures = const [], this.repository});
+}
+
+/// The open Intent's living spec, as Desktop's Scribe pill tells it: the last
+/// pre-hand-off (the hand-off's checks, run on the work as it is) and what the
+/// spec still misses.
+class MissionSpec {
+  /// `never`, `syncing`, `current` or `failed`.
+  final String state;
+
+  /// A pre-hand-off is running.
+  final bool checking;
+
+  /// The agent asked for the one that runs: Hand off waits for it.
+  final bool held;
+
+  /// How many things are open (failing commands, what the spec misses).
+  final int open;
+
+  /// `passed`, `failed` or `blocked`; null: no pre-hand-off finished yet.
+  final String? verdict;
+
+  /// The files are still the ones it checked (null: not known).
+  final bool? current;
+  final String? checksSummary;
+  final List<MissionSpecCommand> commands;
+  final int moreCommands;
+  final List<String> uncovered;
+  final bool hasHealth;
+  final int decisionsTotal, decisionsAccounted;
+  final List<({String id, String text})> missingDecisions;
+  final int? requirementsTouched, requirementsTagged;
+  final List<({String id, String name})> untested;
+  final int unknownTags;
+  final List<String> unexplained;
+  final int moreUnexplained;
+
+  /// The review of the last pre-hand-off, when it had one.
+  final ({bool approved, int? score, List<String> issues, int more})? review;
+  const MissionSpec({
+    required this.state,
+    this.checking = false,
+    this.held = false,
+    this.open = 0,
+    this.verdict,
+    this.current,
+    this.checksSummary,
+    this.commands = const [],
+    this.moreCommands = 0,
+    this.uncovered = const [],
+    this.hasHealth = false,
+    this.decisionsTotal = 0,
+    this.decisionsAccounted = 0,
+    this.missingDecisions = const [],
+    this.requirementsTouched,
+    this.requirementsTagged,
+    this.untested = const [],
+    this.unknownTags = 0,
+    this.unexplained = const [],
+    this.moreUnexplained = 0,
+    this.review,
+  });
+
+  bool get passed => verdict == 'passed';
+
+  static MissionSpec? fromJson(Object? raw) {
+    if (raw is! Map || raw['state'] is! String) return null;
+    int whole(Object? v) => v is num ? v.toInt() : 0;
+    int? maybe(Object? v) => v is num ? v.toInt() : null;
+    List<String> strings(Object? v) => [if (v is List) for (final x in v) if (x is String) x];
+    final checks = raw['checks'] is Map ? raw['checks'] as Map : null;
+    final health = raw['health'] is Map ? raw['health'] as Map : null;
+    final decisions = health?['decisions'] is Map ? health!['decisions'] as Map : const {};
+    final requirements = health?['requirements'] is Map ? health!['requirements'] as Map : const {};
+    final review = raw['review'] is Map ? raw['review'] as Map : null;
+    return MissionSpec(
+      state: raw['state'] as String,
+      checking: raw['checking'] == true,
+      held: raw['held'] == true,
+      open: whole(raw['open']),
+      verdict: checks?['verdict']?.toString(),
+      current: checks?['current'] is bool ? checks!['current'] as bool : null,
+      checksSummary: checks?['summary'] is String ? checks!['summary'] as String : null,
+      commands: [
+        for (final c in missionRows(checks?['commands']))
+          MissionSpecCommand(command: '${c['command'] ?? ''}', ok: c['ok'] == true, seconds: maybe(c['seconds']), failures: strings(c['failures']), repository: c['repository'] is String ? c['repository'] as String : null),
+      ],
+      moreCommands: whole(checks?['moreCommands']),
+      uncovered: strings(checks?['uncovered']),
+      hasHealth: health != null,
+      decisionsTotal: whole(decisions['total']),
+      decisionsAccounted: whole(decisions['accounted']),
+      missingDecisions: [for (final d in missionRows(decisions['missing'])) (id: '${d['id'] ?? ''}', text: '${d['text'] ?? ''}')],
+      requirementsTouched: maybe(requirements['touched']),
+      requirementsTagged: maybe(requirements['tagged']),
+      untested: [for (final r in missionRows(requirements['untested'])) (id: '${r['id'] ?? ''}', name: '${r['name'] ?? ''}')],
+      unknownTags: whole(requirements['unknownTags']),
+      unexplained: strings(health?['unexplained']),
+      moreUnexplained: whole(health?['moreUnexplained']),
+      review: review == null ? null : (approved: review['approved'] == true, score: maybe(review['score']), issues: strings(review['issues']), more: whole(review['moreIssues'])),
+    );
+  }
+}
+
 class MissionSnapshot {
   final Mission mission;
 
@@ -349,14 +736,24 @@ class MissionSnapshot {
   final String? id;
   final List<MissionCardState> cards;
   final MissionPlan? plan;
+
+  /// The mission waits for its provider's network (null: it does not).
+  final MissionNetworkWait? networkWait;
   final List<MissionSubagent> subagents;
   final MissionLive live;
 
   /// The open Intent's state (`active`, `paused`…); null without one.
   final String? intent;
 
+  /// Where the open Intent's living spec stands (the Scribe pill); null without
+  /// a scribe, or on a Desktop that does not send it.
+  final MissionSpec? spec;
+
   /// Desktop's own next steps for the mission, in the app language.
   final List<McpOffer> offers;
+
+  /// The header's usage pill (a Desktop with consumption by agent); null otherwise.
+  final MissionUsageSummary? usage;
 
   /// The answer it came from, to apply the next difference to.
   final Map<String, dynamic> source;
@@ -371,10 +768,13 @@ class MissionSnapshot {
     this.id,
     this.cards = const [],
     this.plan,
+    this.networkWait,
     this.subagents = const [],
     this.live = const MissionLive(),
     this.intent,
+    this.spec,
     this.offers = const [],
+    this.usage,
     this.source = const {},
   });
 
@@ -408,13 +808,16 @@ class MissionSnapshot {
       id: json['snapshotId'] is String ? json['snapshotId'] as String : null,
       cards: [for (final c in missionRows(json['cards'])) ?MissionCardState.fromJson(c)],
       plan: MissionPlan.fromJson(json['plan']),
+      networkWait: MissionNetworkWait.fromJson(json['networkWait']),
       subagents: [for (final a in missionRows(json['subagents'])) ?MissionSubagent.fromJson(a)],
       live: MissionLive(
         tool: (running ? live['tool'] : background?['tool'])?.toString(),
         background: background == null ? null : '${background['text'] ?? ''}',
       ),
       intent: json['intent'] is Map ? (json['intent'] as Map)['state']?.toString() : null,
+      spec: json['intent'] is Map ? MissionSpec.fromJson((json['intent'] as Map)['spec']) : null,
       offers: offers,
+      usage: MissionUsageSummary.fromJson(json['usage']),
       source: json['snapshotId'] is String ? json : const {},
     );
   }

@@ -2,23 +2,17 @@
 
 ```text
 your branch ──PR──> staging ──PR (opened for you)──> main ──release PR (opened for you)──> specrails.dev/companion-app
-                       │
-                       └──> staging app, to try it
 ```
 
 | You do | What happens by itself |
 |---|---|
-| **Squash and merge** a pull request into `staging` | CI runs. The [staging app](https://fjpulidop.github.io/specrails-companion/) is updated. The **chore: promote staging to main** pull request is opened or refreshed |
-| Try the staging app, then merge that pull request (**merge commit**, not squash) | CI reuses the green result. The **chore(main): release X.Y.Z** pull request is opened or refreshed, with the changelog |
+| **Squash and merge** a pull request into `staging` | CI runs. The **chore: promote staging to main** pull request is opened or refreshed |
+| Merge that pull request (**merge commit**, not squash) | CI reuses the green result. The **chore(main): release X.Y.Z** pull request is opened or refreshed, with the changelog |
 | Merge the release pull request | The version is tagged, the web app built, attached to the GitHub release and published to specrails.dev. `main` goes back into `staging` |
 
 specrails-web takes no part: Companion uploads its own folder, and the website's deploy leaves that folder alone.
 
-## The staging app
-
-It is at <https://fjpulidop.github.io/specrails-companion/>, from the `staging` branch. It carries a **STAGING** ribbon, and **Settings ▸ About ▸ Version** shows its commit. It may take up to ten minutes to refresh.
-
-It lives on another address on purpose: the browser keeps its pairing apart from the real app's. Pair it once (**Settings ▸ Mobile ▸ Pair web companion** on Desktop); it appears there as **Web browser (staging)**.
+To try a change before it ships, run the app locally (`flutter run -d chrome`, or `node scripts/build-web.mjs --channel staging` for a build that says it is not the real app).
 
 ## Publish again, or go back
 
@@ -31,7 +25,6 @@ Publishing checks that the FTP folder is the one specrails.dev serves before it 
 1. **Settings ▸ Actions ▸ General ▸ Workflow permissions:** allow GitHub Actions to create pull requests.
 2. **Secrets** `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`: the Hostinger FTP account, ideally one limited to `companion-app/`. For a limited account also add the variable `FTP_SERVER_DIR` = `./`.
 3. Once the repository is public:
-   - **Settings ▸ Pages:** source **GitHub Actions**. Then **Settings ▸ Environments ▸ github-pages:** allow the `staging` branch, and run **Actions ▸ CI** on `staging` to publish it the first time.
    - **Settings ▸ Environments ▸ production:** allow only `main`, and move the FTP secrets there.
    - **Settings ▸ Rules:** on `main`, require a pull request and **CI passed**, and let administrators bypass (see `RELEASE_PAT` below). On `staging`, only block deletion and force pushes: `main` is merged back into it automatically, and a personal repository cannot exempt GitHub Actions from a rule.
    - **Settings ▸ Advanced Security:** turn on private vulnerability reporting (SECURITY.md sends people there).

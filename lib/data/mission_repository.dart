@@ -112,6 +112,13 @@ class MissionRepository {
     return known!.updatedBy(env.data, offers: env.offers) ?? await snapshot(pid, cid);
   }
 
+  /// Consumption by agent of mission [cid]: totals, every agent (the main
+  /// one, Intents', sub-agents, what was not itemized) and the main agent's
+  /// memory. A Desktop without it answers with an error.
+  Future<MissionUsageDetail> usage(String pid, String cid) async => MissionUsageDetail.fromJson(
+    await _call('specrails_missions', {'action': 'usage', 'ref': _ref(cid), 'project': pid}),
+  );
+
   /// The bytes of an image a mission message carries (its own route: base64
   /// is not text, and the MCP envelope's redaction would change it).
   Future<Uint8List> attachmentImage(String pid, String cid, String aid) async {
@@ -317,6 +324,31 @@ class DemoMissionRepository extends MissionRepository {
     ProjectRepositoryInfo(id: 'web', name: 'Storefront', isPrimary: true),
     ProjectRepositoryInfo(id: 'api', name: 'Checkout API'),
   ];
+  static const _demoUsage = MissionUsageSummary(
+    processedTokens: 412300,
+    costUsd: 6.84,
+    onPlan: true,
+    plan: 'Max',
+    shares: {'main': .31, 'subagent': .58, 'unitemized': .11},
+    context: UsageContext(used: 118400, window: 200000, percent: 59, level: 'normal'),
+    subagents: 3,
+    running: 1,
+  );
+  @override
+  Future<MissionUsageDetail> usage(String pid, String cid) async => MissionUsageDetail.fromJson({
+    'headline': 'tokens',
+    'totals': {'processedTokens': 412300, 'allTokens': 3920000, 'tokens': {'input': 2100, 'cacheRead': 3507700, 'cacheWrite': 391800, 'output': 18400}, 'costUsd': 6.84},
+    'mainContext': {'usedTokens': 118400, 'windowTokens': 200000, 'percent': 59, 'level': 'normal'},
+    'billing': [{'provider': 'claude', 'billing': 'plan', 'plan': 'Max'}],
+    'agents': [
+      {'id': 'main', 'role': 'main', 'state': 'running', 'model': 'claude-sonnet-4-5', 'processedTokens': 127800, 'tokens': {'input': 900, 'cacheRead': 1620000, 'cacheWrite': 121400, 'output': 5500}, 'itemized': 'full', 'usd': 2.1, 'estimated': true},
+      {'id': 'api', 'role': 'subagent', 'state': 'running', 'description': 'Checkout API handler', 'model': 'claude-sonnet-4-5', 'processedTokens': 151200, 'tokens': {'input': 700, 'cacheRead': 1190000, 'cacheWrite': 150500}, 'itemized': 'prompt-only', 'usd': 2.9, 'estimated': true, 'context': {'usedTokens': 96000, 'windowTokens': 200000, 'percent': 48, 'level': 'normal'}},
+      {'id': 'web', 'role': 'subagent', 'state': 'done', 'description': 'Storefront payment form', 'model': 'claude-sonnet-4-5', 'processedTokens': 88300, 'tokens': {'input': 500, 'cacheRead': 697700, 'cacheWrite': 87800}, 'itemized': 'prompt-only', 'usd': 1.84, 'estimated': true},
+      {'id': 'unitemized', 'role': 'unitemized', 'state': 'done', 'processedTokens': 45000, 'tokens': {'input': 0, 'cacheRead': 0, 'cacheWrite': 32100, 'output': 12900}, 'itemized': 'full'},
+    ],
+    'counts': {'subagents': 2, 'running': 1, 'listed': 2},
+    'coverage': {'tokens': 'complete'},
+  });
   @override
   Future<MissionSnapshot> snapshot(
     String pid,
@@ -327,6 +359,7 @@ class DemoMissionRepository extends MissionRepository {
     messages: [MissionMessage(id: 'review-reply', role: 'assistant', content: 'The accessibility spec is ready for discussion. Start with keyboard navigation, focus visibility and form error announcements.')],
   ) : MissionSnapshot(
     mission: _demoMission,
+    usage: _demoUsage,
     running: true,
     messages: const [
       MissionMessage(

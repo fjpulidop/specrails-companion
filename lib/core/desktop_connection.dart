@@ -12,12 +12,17 @@ class DesktopConnection {
   final String deviceId;
   final String secret;
 
+  /// This Desktop proves who it is on a reconnect, before the token is sent.
+  /// Once seen, a reconnect to a Desktop that cannot prove it is refused.
+  final bool verifies;
+
   const DesktopConnection({
     required this.token,
     required this.hubName,
     required this.hubInstanceId,
     required this.deviceId,
     this.secret = '',
+    this.verifies = false,
   });
 
   // FROZEN: 'hubName'/'hubInstanceId' field names — desktop pairing wire contract.
@@ -27,6 +32,7 @@ class DesktopConnection {
         'hubInstanceId': hubInstanceId,
         'deviceId': deviceId,
         'secret': secret,
+        'verifies': verifies,
       };
 
   static DesktopConnection fromJson(Map<String, dynamic> m) => DesktopConnection(
@@ -35,15 +41,17 @@ class DesktopConnection {
         hubInstanceId: (m['hubInstanceId'] ?? '') as String,
         deviceId: (m['deviceId'] ?? '') as String,
         secret: (m['secret'] ?? '') as String,
+        verifies: m['verifies'] == true,
       );
 
-  DesktopConnection copyWith({String? token, String? hubName, String? hubInstanceId, String? deviceId, String? secret}) =>
+  DesktopConnection copyWith({String? token, String? hubName, String? hubInstanceId, String? deviceId, String? secret, bool? verifies}) =>
       DesktopConnection(
         token: token ?? this.token,
         hubName: hubName ?? this.hubName,
         hubInstanceId: hubInstanceId ?? this.hubInstanceId,
         deviceId: deviceId ?? this.deviceId,
         secret: secret ?? this.secret,
+        verifies: verifies ?? this.verifies,
       );
 }
 
@@ -110,6 +118,18 @@ class DesktopConnectionStore {
     await _storage.write(key: _key, value: jsonEncode(conn.toJson()));
     final all = await loadAll();
     await _writeAll([conn, ...all.where((c) => c.hubInstanceId != conn.hubInstanceId)]);
+  }
+
+  /// Updates what is remembered of a paired Desktop, without changing which one
+  /// is active. A Desktop that was forgotten meanwhile stays forgotten.
+  Future<void> remember(DesktopConnection conn) async {
+    final active = await load();
+    if (active?.hubInstanceId == conn.hubInstanceId && active?.deviceId == conn.deviceId) {
+      await _storage.write(key: _key, value: jsonEncode(conn.toJson()));
+    }
+    final all = await loadAll();
+    if (!all.any((c) => c.hubInstanceId == conn.hubInstanceId && c.deviceId == conn.deviceId)) return;
+    await _writeAll([for (final c in all) c.hubInstanceId == conn.hubInstanceId ? conn : c]);
   }
 
   /// Forgets one Desktop; when it was the active one, no Desktop stays active.

@@ -1,7 +1,6 @@
 # Every change is checked once: pull requests to `staging` on their own commits,
 # then `staging` and `main` on push. A push whose files already passed here (the
-# promotion of `staging` to `main`) reuses that result. A push to `staging` that
-# passes is published to the staging app. See docs/releases.md.
+# promotion of `staging` to `main`) reuses that result. See docs/releases.md.
 name: CI
 
 on:
@@ -171,41 +170,3 @@ jobs:
             for (const [job, { result }] of bad) console.error(job + ": " + result);
             process.exit(bad.length ? 1 : 0);
           '
-
-  # GitHub Pages needs a public repository, and is a different origin from
-  # specrails.dev on purpose: the browser keeps its pairing apart from the real
-  # app's. Never from a pull request: a paired page can control a Desktop.
-  staging-app:
-    name: Publish the staging app
-    needs: ci
-    if: >-
-      ${{ !cancelled() && needs.ci.result == 'success' && github.ref == 'refs/heads/staging' &&
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          !github.event.repository.private }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    concurrency:
-      group: staging-app
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/flutter
-      - run: node scripts/build-web.mjs --channel staging --base-path "/${GITHUB_REPOSITORY#*/}/"
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
-        with:
-          path: build/companion-web
-          # One name per attempt: a re-run would otherwise find two and fail.
-          name: github-pages-${{ github.run_attempt }}
-      - id: deploy
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}
