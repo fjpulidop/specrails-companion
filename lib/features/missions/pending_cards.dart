@@ -57,6 +57,9 @@ String cardDecisionLabel(String kind, String decision) => switch ((kind, decisio
   _ => decision,
 };
 
+/// Whether [offer] hands the open Intent off.
+bool isHandOff(McpOffer offer) => offer.tool == 'specrails_missions' && offer.args['action'] == 'intent_hand_off';
+
 /// The mission's cards that wait for a decision, decided through Desktop's
 /// MCP surface (same policies, costs and confirmations as any MCP client).
 /// Re-read whenever [revision] changes (a new snapshot).
@@ -76,7 +79,11 @@ class PendingCardsPanel extends ConsumerStatefulWidget {
   /// The next steps, when the conversation's own read brought them: nothing
   /// is asked of Desktop then. Null: the panel reads them itself.
   final List<McpOffer>? offers;
-  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true, this.onIntent, this.offers});
+
+  /// The agent's own check before the hand-off is still running (the Scribe
+  /// pill says so): Hand off waits for it, and the person may hand off anyway.
+  final bool holdHandOff;
+  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true, this.onIntent, this.offers, this.holdHandOff = false});
   @override
   ConsumerState<PendingCardsPanel> createState() => _PendingCardsPanelState();
 }
@@ -279,12 +286,15 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
                 enabled ? () => _decide(card, decision) : null,
                 primary: i == 0,
               ),
-          for (final offer in _offers)
+          for (final offer in _offers) ...[
+            // Handing off now would repeat the checks the agent has not finished: say so, and let the person choose.
+            if (widget.holdHandOff && isHandOff(offer)) chip(const ValueKey('mission-offer-hand-off-held'), context.tr('Checking before the hand-off…'), null),
             chip(
               ValueKey('mission-offer-${offer.id}'),
-              offer.label,
+              widget.holdHandOff && isHandOff(offer) ? context.tr('Hand off anyway') : offer.label,
               enabled ? () => _runOffer(offer) : null,
             ),
+          ],
         ],
       ),
     );

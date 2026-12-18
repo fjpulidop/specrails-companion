@@ -15,6 +15,7 @@ import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
 import 'mission_rail_card.dart';
 import 'agent_activity.dart';
+import 'scribe_pill.dart';
 import 'composer_halo.dart';
 import 'mission_event_cards.dart';
 import 'run_strip.dart';
@@ -1783,6 +1784,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       enabled: _canControl,
                       onDecided: _refresh,
                       onIntent: _onIntent,
+                      holdHandOff: snapshot.spec?.held ?? false,
                     ),
                   _statusPills(snapshot),
                   _composer(snapshot),
@@ -1813,7 +1815,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onActivity: _showActivity,
       onAgents: _showAgents,
       onPlan: _showPlan,
-      more: [for (final w in work) WorkPill(key: ValueKey('work-${w.key}'), work: w, onTap: () => _showWork(w))],
+      more: [
+        // The open Intent's scribe: where its spec and its checks stand.
+        if (snapshot.spec case final spec?) ScribePill(key: const ValueKey('pill-scribe'), spec: spec, onTap: _showScribe),
+        for (final w in work) WorkPill(key: ValueKey('work-${w.key}'), work: w, onTap: () => _showWork(w)),
+      ],
     );
   }
 
@@ -1837,6 +1843,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Future<void> _showAgents() => _liveSheet(
     title: context.tr('Agents'),
     builder: (snapshot) => SubagentList(agents: snapshot.subagents, onStop: _canStopAgents ? _stopAgents : null),
+  );
+
+  Future<void> _showScribe() => _liveSheet(
+    title: context.tr('Scribe'),
+    builder: (snapshot) => snapshot.spec == null ? null : ScribeList(spec: snapshot.spec!),
   );
 
   Future<void> _showPlan() => _liveSheet(

@@ -150,6 +150,37 @@ void main() {
     expect(find.text('Turns from before this view have no per-agent total.'), findsOneWidget);
     expect(find.byKey(const ValueKey('usage-main-memory')), findsOneWidget);
     expect(find.text('160k of 200k tokens'), findsOneWidget);
+    // What each figure measures is said under it; a Desktop that does not say whose conversation it is gets the plain title.
+    expect(find.byKey(const ValueKey('usage-agents-hint')), findsOneWidget);
+    expect(find.text('Conversation size now'), findsOneWidget);
+  });
+
+  testWidgets('the sheet names whose conversation the size is, and shows the other agents\' own in their rows (an Intent at work)', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final detail = {
+      ..._detailJson,
+      'mainContext': {'usedTokens': 166484, 'windowTokens': 1000000, 'percent': 17, 'level': 'normal'},
+      'mainContextAgent': 'intent:f1',
+      'agents': [
+        {'id': 'main', 'role': 'main', 'state': 'idle', 'processedTokens': 67100, 'itemized': 'full', 'context': {'usedTokens': 61519, 'windowTokens': 1000000, 'percent': 6, 'level': 'normal'}},
+        {'id': 'intent:f1', 'role': 'intent', 'state': 'idle', 'processedTokens': 216400, 'itemized': 'full', 'context': {'usedTokens': 166484, 'windowTokens': 1000000, 'percent': 17, 'level': 'normal'}},
+      ],
+    };
+    expect(MissionUsageDetail.fromJson(Map<String, dynamic>.from(detail)).summary.contextRole, 'intent');
+    expect(MissionUsageSummary.fromJson({..._summaryJson, 'contextRole': 'intent'})!.contextRole, 'intent');
+    await tester.pumpWidget(_app(Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showUsageSheet(context, usage: MissionUsageSummary.fromJson(_summaryJson)!, load: () async => MissionUsageDetail.fromJson(Map<String, dynamic>.from(detail))),
+        child: const Text('open'),
+      ),
+    )));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Intent agent: conversation size now'), findsOneWidget);
+    // The mission's own agent keeps its smaller conversation in its row; the Intent's is the foot, not repeated.
+    expect(find.byKey(const ValueKey('usage-agent-memory-main')), findsOneWidget);
+    expect(find.byKey(const ValueKey('usage-agent-memory-intent:f1')), findsNothing);
   });
 
   testWidgets('a Desktop without the agent list still shows the summary', (tester) async {

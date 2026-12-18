@@ -269,9 +269,15 @@ class _UsageSheetBody extends StatelessWidget {
               ],
               const SizedBox(height: 14),
               UsageShareBar(shares: summary.shares, height: 6),
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
+              Text(
+                context.tr('New work by each agent over the whole mission. What it re-reads from cache is not counted.'),
+                key: const ValueKey('usage-agents-hint'),
+                style: TextStyle(fontSize: 13, color: c.textMuted, height: 1.35),
+              ),
+              const SizedBox(height: 10),
               if (detail != null) ...[
-                for (final agent in detail.agents) _AgentRow(agent: agent, all: detail.agents),
+                for (final agent in detail.agents) _AgentRow(agent: agent, all: detail.agents, footAgent: detail.summary.contextAgent ?? detail.agents.where((a) => a.role == 'main').firstOrNull?.id),
                 if (detail.agents.any((a) => a.itemized == 'prompt-only'))
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -313,7 +319,7 @@ class _UsageSheetBody extends StatelessWidget {
                 ),
               if (summary.context case final memory?) ...[
                 const SizedBox(height: 18),
-                _MainMemory(context: memory),
+                _MainMemory(context: memory, role: (detail?.summary ?? summary).contextRole),
               ],
             ],
           ),
@@ -333,7 +339,10 @@ class _UsageSheetBody extends StatelessWidget {
 class _AgentRow extends StatelessWidget {
   final AgentUsage agent;
   final List<AgentUsage> all;
-  const _AgentRow({required this.agent, this.all = const []});
+
+  /// The agent whose conversation the foot of the sheet measures: its row does not repeat it.
+  final String? footAgent;
+  const _AgentRow({required this.agent, this.all = const [], this.footAgent});
 
   @override
   Widget build(BuildContext context) {
@@ -358,7 +367,8 @@ class _AgentRow extends StatelessWidget {
       if (agent.usd != null)
         '${agent.estimated ? '≈ ' : ''}${formatUsd(context, agent.usd!)}',
     ].join(' · ');
-    final memory = agent.role != 'main' && agent.live ? agent.context : null;
+    // Its own conversation, while it has one of its own to show: the mission's agent and an Intent's always, a sub-agent while it runs.
+    final memory = agent.id != footAgent && (agent.live || agent.role == 'main' || agent.role == 'intent') ? agent.context : null;
     return Padding(
       key: ValueKey('usage-agent-${agent.id}'),
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -454,10 +464,14 @@ class _AgentRow extends StatelessWidget {
   }
 }
 
-/// The main agent's memory: what decides when the provider compacts.
+/// How large the conversation of the agent at work is (an Intent's while one
+/// runs, else the mission's own): what decides when the provider compacts.
 class _MainMemory extends StatelessWidget {
   final UsageContext context;
-  const _MainMemory({required this.context});
+
+  /// Whose conversation it is (`main`, `intent`); null when Desktop does not say.
+  final String? role;
+  const _MainMemory({required this.context, this.role});
 
   @override
   Widget build(BuildContext ctx) {
@@ -472,7 +486,12 @@ class _MainMemory extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                ctx.tr("Main agent's memory"),
+                switch (role) {
+                  'intent' => ctx.trf('{agent}: conversation size now', {'agent': ctx.tr('Intent agent')}),
+                  'main' => ctx.trf('{agent}: conversation size now', {'agent': ctx.tr('Main agent')}),
+                  _ => ctx.tr('Conversation size now'),
+                },
+                key: const ValueKey('usage-memory-title'),
                 style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
@@ -516,7 +535,7 @@ class _MainMemory extends StatelessWidget {
             memory.known
                 ? (memory.high
                       ? 'The conversation is filling the model\'s memory; answers may lose detail as it fills.'
-                      : 'How much of the model\'s memory this mission\'s conversation uses.')
+                      : 'How much of its window the conversation fills right now. Every reply re-reads it, nearly all from cache, so it is not added to the totals above.')
                 : 'Not measured yet: the next turn will tell.',
           ),
           style: TextStyle(fontSize: 13, color: c.textMuted, height: 1.35),
