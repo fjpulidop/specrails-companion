@@ -337,7 +337,8 @@ class MissionMessage {
   /// A user turn Desktop wrote, not the person: `opening` (the Intent's first
   /// turn), `automatic` (Back to Intent), `network` (it continued once its
   /// provider could be reached again), `continued` (it continued on its own
-  /// after a limit) or `briefing` (a run failed).
+  /// after a limit), `rail` (the supervisor of a rail spoke to the agent) or
+  /// `briefing` (a run failed).
   final String? automatic;
 
   /// When it was written (local time); null when Desktop did not say.

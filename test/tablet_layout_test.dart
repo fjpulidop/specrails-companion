@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/data/spec_providers.dart';
+import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/project/project_shell.dart';
 import 'package:specrails_companion/features/project/tablet_project_shell.dart';
 
@@ -13,8 +15,9 @@ class _DemoOn extends DemoModeNotifier {
   bool build() => true;
 }
 
-Widget _app(Widget home) => ProviderScope(
-  overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+/// [legacy]: a Desktop that does not serve Specs to the phone yet.
+Widget _app(Widget home, {bool legacy = false}) => ProviderScope(
+  overrides: [demoModeProvider.overrideWith(_DemoOn.new), if (legacy) specRepositoryProvider.overrideWithValue(null)],
   child: MaterialApp(theme: buildAppTheme(), home: home),
 );
 
@@ -168,7 +171,52 @@ void main() {
     );
   });
 
-  group('drag-and-drop (wide tablet)', () {
+  group('the board of a Desktop that serves Specs', () {
+    testWidgets('cards say where their Spec stands, the rails are the Specs built alone, and nothing is dragged', (tester) async {
+      await _setSize(tester, const Size(1366, 1024));
+      await tester.pumpWidget(_app(const TabletProjectShell(projectId: 'p1', projectName: 'My Project')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.byType(LongPressDraggable<int>), findsNothing);
+      expect(find.text('Drop here to mark Done'), findsNothing);
+      // The sample project: one Spec on a rail, one stopped by its limit.
+      expect(find.byKey(const ValueKey('spec-rails')), findsOneWidget);
+      expect(find.text('2 rails · 1 working of 2 places'), findsOneWidget);
+      expect(find.byKey(const ValueKey('spec-rail-15')), findsOneWidget);
+      expect(find.text('Stopped: Limit'), findsWidgets);
+      expect(find.text('On a rail'), findsOneWidget);
+      // A row of the rails list opens its Spec.
+      await tester.tap(find.byKey(const ValueKey('spec-rail-15')));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(SpecScreen), findsOneWidget);
+      expect(find.text('Fix cart badge not updating after checkout'), findsWidgets);
+      expect(find.text('C3 has no proof yet.'), findsOneWidget);
+    });
+
+    testWidgets('the chat of a mission shows the pill of its Spec, and opens it', (tester) async {
+      await _setSize(tester, const Size(390, 844));
+      await tester.pumpWidget(_app(const ProjectShell(projectId: 'p1', projectName: 'My Project')));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Checkout across web and API'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byKey(const ValueKey('pill-spec')), findsOneWidget);
+      expect(find.textContaining('Working alone · 2/4 shown'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('pill-spec')));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(SpecScreen), findsOneWidget);
+      expect(find.text('Spec #15'), findsOneWidget);
+    });
+  });
+
+  group('drag-and-drop (wide tablet, a Desktop from before Specs)', () {
     testWidgets(
       'wide layout makes spec tiles draggable + shows the Done bucket',
       (tester) async {
@@ -179,6 +227,7 @@ void main() {
               projectId: 'p1',
               projectName: 'My Project',
             ),
+            legacy: true,
           ),
         );
         await tester.pump(); // build

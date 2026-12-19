@@ -8,7 +8,11 @@ import '../../core/breakpoints.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/spec_models.dart';
+import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
+import '../specs/spec_rails_list.dart';
+import '../specs/spec_screen.dart';
 import '../board/add_spec_flow.dart';
 import '../board/specs_zone.dart';
 import '../jobs/job_history_screen.dart';
@@ -28,7 +32,9 @@ class TabletProjectShell extends ConsumerStatefulWidget {
   final String projectId;
   final String projectName;
   final bool embedded;
-  const TabletProjectShell({super.key, required this.projectId, required this.projectName, this.embedded = false});
+  /// Opens a mission (the one a Spec is defined or built in).
+  final ValueChanged<String>? onOpenMission;
+  const TabletProjectShell({super.key, required this.projectId, required this.projectName, this.embedded = false, this.onOpenMission});
 
   @override
   ConsumerState<TabletProjectShell> createState() => _TabletProjectShellState();
@@ -71,15 +77,17 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
     final rightFlex = ((1 - _ratio) * 1000).round();
     final columnsFit = totalWidth >= specsColumnsWidth;
     if (columnsFit && _columns) {
-      return Column(children: [_layoutToggle(), Expanded(child: SpecsColumnsBoard(projectId: _pid))]);
+      return Column(children: [_layoutToggle(), Expanded(child: SpecsColumnsBoard(projectId: _pid, onOpenMission: widget.onOpenMission))]);
     }
-    // Both zones are visible → cross-zone drag is meaningful here.
+    // Both zones are visible → cross-zone drag is meaningful here (not where
+    // cards follow their Spec: nothing is moved by hand there).
+    final drag = !_specsServed;
     final zones = Row(children: [
-      Expanded(flex: leftFlex, child: _specsPane(drag: true)),
+      Expanded(flex: leftFlex, child: _specsPane(drag: drag)),
       _SplitHandle(
         onDelta: (dx) => setState(() => _ratio = (_ratio + dx / totalWidth).clamp(0.3, 0.7)),
       ),
-      Expanded(flex: rightFlex, child: _railsPane(drag: true)),
+      Expanded(flex: rightFlex, child: _railsPane(drag: drag)),
     ]);
     return columnsFit ? Column(children: [_layoutToggle(), Expanded(child: zones)]) : zones;
   }
@@ -120,9 +128,50 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
     ]);
   }
 
+  /// This Desktop serves Specs: cards show where their Spec stands and the
+  /// rails are the Specs the agent builds alone.
+  bool get _specsServed => ref.watch(specRepositoryProvider) != null;
+
+  /// The Specs the agent builds with nobody present, in place of the rails of before.
+  Widget _specRailsPane() {
+    final rails = ref.watch(specRailsProvider(_pid)).value;
+    return _ZonePane(
+      title: 'Rails',
+      // How many there are; lit while one of them works. The list says the rest.
+      count: rails?.rails.length ?? 0,
+      countActive: (rails?.working ?? 0) > 0,
+      action: const SizedBox(height: 48),
+      child: RefreshIndicator(
+        onRefresh: () async => refreshSpecs(ref, _pid),
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            SpecRailsList(projectId: _pid, onOpen: (rail) => openSpecScreen(context, projectId: _pid, specId: rail.id, onOpenMission: widget.onOpenMission)),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ── Zones ──────────────────────────────────────────────────────────────────
   Widget _specsPane({bool drag = false}) {
     final tickets = ref.watch(ticketsProvider(_pid)).maybeWhen(data: (l) => l, orElse: () => const <Ticket>[]);
+    if (_specsServed) {
+      final summaries = ref.watch(specSummariesProvider(_pid)).value ?? const <int, SpecSummary>{};
+      return _ZonePane(
+        title: 'Specs',
+        count: tickets.where((t) => !specIsOver(cardSpecState(t.status, summaries[t.id]))).length,
+        action: IconButton(
+          tooltip: context.tr('Add spec'),
+          icon: Icon(Icons.add_circle_outline, color: context.colors.primary),
+          onPressed: () {
+            if (demoGuard(context, ref)) return;
+            Navigator.of(context).push(AppPageRoute(builder: (_) => AddSpecFlow(projectId: _pid, projectName: widget.projectName)));
+          },
+        ),
+        child: SpecsZone(projectId: _pid, onOpenMission: widget.onOpenMission),
+      );
+    }
     final onRail = ref.watch(railsProvider(_pid)).maybeWhen(
           data: (rails) => {
             for (final r in rails)
@@ -154,6 +203,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
   }
 
   Widget _railsPane({bool drag = false}) {
+    if (_specsServed) return _specRailsPane();
     final running = ref.watch(railsProvider(_pid)).maybeWhen(
           data: (rails) => rails.where((r) => (r['status'] ?? r['state']) == 'running' || r['jobId'] != null).length,
           orElse: () => 0,

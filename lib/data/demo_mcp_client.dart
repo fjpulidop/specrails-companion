@@ -68,6 +68,248 @@ class DemoMcpClient extends McpClient {
     'updatedAt': '2026-12-05T18:02:00Z',
   };
 
+  static const _demoRules = {
+    'machine': {'strict': true, 'allow': []},
+    'keepTheBar': true,
+    'budget': {'minutes': 240, 'spendUsd': null},
+    'personOnly': {'provided': []},
+    'noProgress': {'warnAt': 3, 'stopAt': 6},
+    'specrailsFailure': {'retries': 1},
+  };
+
+  /// The sample project's Specs as Desktop answers them (`options.op: "state"`).
+  static const List<Map<String, Object?>> _specs = [
+    {
+      'ref': 'spec:demo/14',
+      'record': {
+        'id': 14,
+        'state': 'intent',
+        'title': 'Rate-limit the password reset endpoint',
+        'problem': 'Nothing stops someone from asking for password resets over and over.',
+        'outcome': 'The password reset endpoint turns away an address that asks too often.',
+        'conversationId': 'demo-review',
+        'criteria': [
+          {'id': 'C1', 'text': 'A sixth request within 15 minutes from one address answers 429 with a Retry-After header.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
+          {'id': 'C2', 'text': 'Limited attempts are logged.', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
+          {'id': 'C3', 'text': 'The message a limited person reads is clear and kind.', 'kind': 'judgement', 'accepted': true, 'proposedBy': 'person'},
+        ],
+        'constraints': ['No new dependency.'],
+        'outOfScope': ['The login endpoint.'],
+        'openQuestions': [
+          {'question': 'Does the limit count per address or per account?'},
+        ],
+        'marks': [
+          {'id': 'M1', 'about': 'criterion', 'criterionId': 'C2', 'text': '"Logged" does not say where one would look to see it.', 'suggestion': 'Each limited attempt adds a line with its address to the security log.', 'state': 'open'},
+        ],
+        'readerSeen': {'body': 'demo', 'criteria': {}},
+      },
+      'summary': {
+        'id': 14,
+        'ref': 'spec:demo/14',
+        'state': 'intent',
+        'conversationId': 'demo-review',
+        'title': 'Rate-limit the password reset endpoint',
+        'criteria': {'total': 3, 'accepted': 2, 'proven': 0, 'judgement': 1},
+        'decisions': 0,
+        'amendments': {'applied': 0, 'pending': 0},
+        'marks': 1,
+        'findings': {'open': 0, 'blocking': 0},
+      },
+      'rules': _demoRules,
+      'gaps': [],
+      'supervisor': {'log': []},
+      'delivering': false,
+      'unread': true,
+    },
+    {
+      'ref': 'spec:demo/15',
+      'record': {
+        'id': 15,
+        'state': 'building',
+        'mode': 'alone',
+        'title': 'Fix cart badge not updating after checkout',
+        'problem': 'After a checkout the cart badge keeps the old count until a reload.',
+        'outcome': 'The badge shows the right count as soon as an order completes.',
+        'conversationId': 'demo-mission',
+        'criteria': [
+          {'id': 'C1', 'text': 'After a successful checkout the badge shows 0 without reloading.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
+          {'id': 'C2', 'text': 'Adding an item afterwards shows 1.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
+          {'id': 'C3', 'text': 'The badge does not flicker while the order completes.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'agent'},
+          {'id': 'C4', 'text': 'It still looks right on a narrow phone.', 'kind': 'judgement', 'accepted': true, 'proposedBy': 'person'},
+        ],
+        'decisions': [
+          {'id': 'D1', 'text': 'The cart is read again on the order.completed event, not on a timer.', 'reason': 'It is the event the checkout already sends.', 'by': 'agent'},
+        ],
+        'amendments': [],
+        'proofs': [
+          {'criterionId': 'C1', 'kind': 'test', 'command': {'command': 'npm', 'args': ['test', '--', 'cart-badge']}, 'passedOn': 'demo-hash'},
+          {'criterionId': 'C2', 'kind': 'test', 'command': {'command': 'npm', 'args': ['test', '--', 'cart-badge']}, 'passedOn': 'demo-hash'},
+        ],
+        'findings': [],
+        'reviews': [],
+      },
+      'summary': {
+        'id': 15,
+        'ref': 'spec:demo/15',
+        'state': 'building',
+        'mode': 'alone',
+        'conversationId': 'demo-mission',
+        'title': 'Fix cart badge not updating after checkout',
+        'criteria': {'total': 4, 'accepted': 4, 'proven': 2, 'judgement': 1},
+        'decisions': 1,
+        'amendments': {'applied': 0, 'pending': 0},
+        'marks': 0,
+        'findings': {'open': 0, 'blocking': 0},
+      },
+      'rules': _demoRules,
+      'candidateHash': 'demo-hash',
+      'gaps': [
+        {'kind': 'proof', 'text': 'C3 has no proof yet.', 'refs': ['C3']},
+        {'kind': 'review', 'text': 'It has not been reviewed yet.'},
+      ],
+      'usage': {'workedMs': 1080000, 'spentUsd': 1.12, 'turns': 4, 'turnLive': true},
+      'lastVerification': {
+        'status': 'passed',
+        'deliverable': false,
+        'at': '2026-12-06T09:18:00Z',
+        'candidateHash': 'demo-hash',
+        'checks': [
+          {'criterion': 'C1', 'kind': 'proof', 'command': 'npm test -- cart-badge', 'repository': 'web', 'class': 'passed'},
+          {'kind': 'check', 'command': 'npm run typecheck', 'repository': 'web', 'class': 'passed'},
+          {'kind': 'check', 'command': 'npm run lint', 'repository': 'web', 'class': 'preexisting', 'detail': 'Two unused imports in src/legacy/report.ts.'},
+        ],
+      },
+      'standing': 'working',
+      'supervisor': {
+        'log': [
+          {'at': '2026-12-06T09:00:00Z', 'code': 'started'},
+          {'at': '2026-12-06T09:12:00Z', 'code': 'continued'},
+        ],
+      },
+      'workspace': {
+        'repositories': [
+          {'id': 'web', 'name': 'web', 'branch': 'feat/15-fix-cart-badge-after-checkout'},
+        ],
+      },
+      'delivering': false,
+    },
+    {
+      'ref': 'spec:demo/19',
+      'record': {
+        'id': 19,
+        'state': 'stopped',
+        'mode': 'alone',
+        'title': 'Redesign the onboarding checklist',
+        'problem': 'The onboarding list is static and forgets what was done.',
+        'outcome': 'A checklist that shows progress and remembers the steps already done.',
+        'criteria': [
+          {'id': 'C1', 'text': 'The checklist says how many steps are left.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
+          {'id': 'C2', 'text': 'A step that was done stays ticked after closing and opening the app.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
+        ],
+        'decisions': [
+          {'id': 'D1', 'text': 'Left with the steps remembered and the counter still to do.', 'reason': 'The limit ran out before the counter.', 'by': 'agent'},
+        ],
+        'proofs': [
+          {'criterionId': 'C2', 'kind': 'test', 'command': {'command': 'npm', 'args': ['test', '--', 'onboarding']}},
+        ],
+        'stop': {'rule': 'budget', 'reason': 'The limit ran out.', 'at': '2026-12-05T18:02:00Z'},
+      },
+      'summary': {
+        'id': 19,
+        'ref': 'spec:demo/19',
+        'state': 'stopped',
+        'mode': 'alone',
+        'title': 'Redesign the onboarding checklist',
+        'criteria': {'total': 2, 'accepted': 2, 'proven': 1, 'judgement': 0},
+        'decisions': 1,
+        'amendments': {'applied': 0, 'pending': 0},
+        'marks': 0,
+        'findings': {'open': 0, 'blocking': 0},
+        'stop': {'rule': 'budget', 'reason': 'The limit ran out.', 'at': '2026-12-05T18:02:00Z'},
+      },
+      'rules': {
+        'machine': {'strict': true, 'allow': []},
+        'keepTheBar': true,
+        'budget': {'minutes': 60, 'spendUsd': 5},
+        'personOnly': {'provided': []},
+        'noProgress': {'warnAt': 3, 'stopAt': 6},
+        'specrailsFailure': {'retries': 1},
+      },
+      'gaps': [
+        {'kind': 'proof', 'text': 'C1 has no proof yet.', 'refs': ['C1']},
+        {'kind': 'verification', 'text': 'The content is not verified.'},
+        {'kind': 'review', 'text': 'It has not been reviewed yet.'},
+      ],
+      'usage': {'workedMs': 3600000, 'spentUsd': 3.4, 'turns': 9, 'turnLive': false},
+      'standing': 'stopped',
+      'supervisor': {
+        'log': [
+          {'at': '2026-12-05T17:00:00Z', 'code': 'started'},
+          {'at': '2026-12-05T17:48:00Z', 'code': 'warned-budget'},
+          {'at': '2026-12-05T18:02:00Z', 'code': 'stopped'},
+        ],
+      },
+      'delivering': false,
+    },
+    {
+      'ref': 'spec:demo/12',
+      'record': {
+        'id': 12,
+        'state': 'saved',
+        'title': 'Add dark mode toggle to the settings page',
+        'problem': 'The app is bright at night.',
+        'outcome': 'Settings has a switch that turns the whole app dark, and it is remembered.',
+        'criteria': [
+          {'id': 'C1', 'text': 'Settings shows a "Dark mode" switch.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
+          {'id': 'C2', 'text': 'The choice is still there after closing and opening the app.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
+        ],
+        'readerSeen': {'body': 'demo', 'criteria': {}},
+      },
+      'summary': {
+        'id': 12,
+        'ref': 'spec:demo/12',
+        'state': 'saved',
+        'title': 'Add dark mode toggle to the settings page',
+        'criteria': {'total': 2, 'accepted': 2, 'proven': 0, 'judgement': 0},
+        'decisions': 0,
+        'amendments': {'applied': 0, 'pending': 0},
+        'marks': 0,
+        'findings': {'open': 0, 'blocking': 0},
+      },
+      'rules': _demoRules,
+      'gaps': [],
+      'supervisor': {'log': []},
+      'delivering': false,
+    },
+  ];
+
+  static const _demoRails = [
+    {
+      'id': 15,
+      'ref': 'spec:demo/15',
+      'title': 'Fix cart badge not updating after checkout',
+      'standing': 'working',
+      'conversationId': 'demo-mission',
+      'workedMs': 1080000,
+      'spentUsd': 1.12,
+      'limit': {'minutes': 240, 'spendUsd': null},
+      'criteria': {'total': 4, 'proven': 2},
+      'last': {'at': '2026-12-06T09:12:00Z', 'code': 'continued'},
+    },
+    {
+      'id': 19,
+      'ref': 'spec:demo/19',
+      'title': 'Redesign the onboarding checklist',
+      'standing': 'stopped',
+      'stop': {'rule': 'budget', 'reason': 'The limit ran out.', 'at': '2026-12-05T18:02:00Z'},
+      'workedMs': 3600000,
+      'spentUsd': 3.4,
+      'limit': {'minutes': 60, 'spendUsd': 5},
+      'criteria': {'total': 2, 'proven': 1},
+      'last': {'at': '2026-12-05T18:02:00Z', 'code': 'stopped'},
+    },
+  ];
+
   /// Reads answer as calls do (no Desktop, nothing to cache).
   @override
   Future<McpEnvelope> read(String tool, Map<String, dynamic> args) => call(tool, args);
@@ -159,6 +401,23 @@ class DemoMcpClient extends McpClient {
           ],
         },
       });
+    }
+    // The Spec of a card: the sample project's Specs, their state and its rails.
+    if (tool == 'specrails_specs' && action == 'record') {
+      final options = args['options'] is Map ? args['options'] as Map : const {};
+      final data = switch (options['op']) {
+        'summaries' => {
+          'records': [
+            for (final spec in _specs)
+              if (options['conversation'] == null || (spec['summary'] as Map)['conversationId'] == options['conversation']) spec['summary'],
+          ],
+        },
+        'rails' => {'rails': _demoRails, 'capacity': 2},
+        'state' || null => _specs.where((spec) => '${(spec['record'] as Map)['id']}' == '${args['ref']}'.split('/').last).firstOrNull,
+        _ => null,
+      };
+      if (data == null) return McpEnvelope.failure(options['op'] == 'state' || options['op'] == null ? 'not_found' : 'demo', options['op'] == 'state' || options['op'] == null ? 'This spec has no record.' : demoNotice);
+      return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': 'Spec.', 'data': data});
     }
     if (tool != 'specrails_deliveries' || action == 'decide') return McpEnvelope.failure('demo', demoNotice);
     if (action == 'list') {

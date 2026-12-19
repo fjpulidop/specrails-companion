@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/connection_manager.dart';
 import '../../data/providers.dart';
+import '../../data/spec_providers.dart';
 
 /// Keeps one project live while [child] shows it: subscribes the link to the
 /// project's topics and refreshes its data as events arrive, so every view of
@@ -70,6 +71,7 @@ class _ProjectLiveState extends ConsumerState<ProjectLive> {
         ref.invalidate(railsProvider(widget.projectId));
         ref.invalidate(queueProvider(widget.projectId));
         ref.invalidate(jobsProvider(widget.projectId));
+        refreshSpecs(ref, widget.projectId);
       }
       lastLink = s;
     });
@@ -83,6 +85,9 @@ class _ProjectLiveState extends ConsumerState<ProjectLive> {
       if (type == 'queue') {
         ref.invalidate(queueProvider(widget.projectId));
         ref.invalidate(jobsProvider(widget.projectId));
+      } else if (type == 'spec_record_updated') {
+        // The Spec of a card moved (accepted, saved, started, stopped, delivered…).
+        refreshSpecs(ref, widget.projectId);
       } else if (type.startsWith('ticket_')) {
         ref.invalidate(ticketsProvider(widget.projectId));
       } else if (type.startsWith('rail.')) {

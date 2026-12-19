@@ -1,0 +1,141 @@
+import 'mcp_client.dart';
+import 'spec_models.dart';
+
+/// The Spec of a card through Desktop's `specrails_specs(record)`: the same
+/// action the Desktop window and any MCP client use, so the phone can do
+/// nothing with a Spec that they cannot. Reads replay their last answer while
+/// Desktop is unreachable; every change answers with Desktop's own envelope.
+class SpecRepository {
+  final McpClient _mcp;
+  const SpecRepository(this._mcp);
+
+  static const tool = 'specrails_specs';
+
+  Map<String, dynamic> _args(String pid, {int? id, String? op, Map<String, Object?> options = const {}, Map<String, Object?>? patch}) => {
+    'action': 'record',
+    'project': pid,
+    'ref': ?(id == null ? null : '$id'),
+    if (op != null || options.isNotEmpty) 'options': {'op': ?op, ...options},
+    'patch': ?patch,
+  };
+
+  void _ensureOk(McpEnvelope env, String what) {
+    if (!env.ok) throw Exception('Failed to load $what (${env.errorCode ?? env.errorMessage ?? 'error'})');
+  }
+
+  static List<Map<String, dynamic>> _rows(Object? raw) => [for (final e in (raw is List ? raw : const [])) if (e is Map) Map<String, dynamic>.from(e)];
+
+  // ─── Reads ──────────────────────────────────────────────────────────────
+
+  /// One summary per Spec of the project that has a record, by spec id.
+  Future<Map<int, SpecSummary>> summaries(String pid) async {
+    final env = await _mcp.read(tool, _args(pid, op: 'summaries'));
+    _ensureOk(env, 'specs');
+    return {for (final row in _rows(env.data['records'])) (row['id'] as num?)?.toInt() ?? 0: SpecSummary.fromJson(row)};
+  }
+
+  /// The Spec a mission is defining, has saved or is building; null when it has none.
+  Future<SpecSummary?> ofMission(String pid, String missionId) async {
+    final env = await _mcp.read(tool, _args(pid, op: 'summaries', options: {'conversation': missionId}));
+    _ensureOk(env, 'spec');
+    final rows = _rows(env.data['records']);
+    return rows.isEmpty ? null : SpecSummary.fromJson(rows.first);
+  }
+
+  /// Everything the panel shows of one Spec.
+  Future<SpecStanding> standing(String pid, int id) async {
+    final env = await _mcp.read(tool, _args(pid, id: id, op: 'state'));
+    _ensureOk(env, 'spec');
+    return SpecStanding.fromJson(env.data);
+  }
+
+  /// The Specs of the project that are built with nobody present.
+  Future<SpecRails> rails(String pid) async {
+    final env = await _mcp.read(tool, _args(pid, op: 'rails'));
+    _ensureOk(env, 'rails');
+    return SpecRails(rails: _rows(env.data['rails']).map(RailRow.fromJson).toList(), capacity: (env.data['capacity'] as num?)?.toInt() ?? 0);
+  }
+
+  // ─── What the person changes ────────────────────────────────────────────
+
+  Future<McpEnvelope> _change(String pid, int? id, String op, {Map<String, Object?> options = const {}, Map<String, Object?>? patch}) {
+    final args = _args(pid, id: id, op: op, options: options, patch: patch);
+    return _mcp.call(tool, args, timeout: actionTimeout(args));
+  }
+
+  /// Corrects the texts of an Intent: only what [patch] names changes (its
+  /// title, problem, outcome, constraints, what is out of scope). Criteria
+  /// and open questions change one at a time, through [item].
+  Future<McpEnvelope> edit(String pid, int id, Map<String, Object?> patch) => _change(pid, id, 'edit', patch: patch);
+
+  /// Changes one part of an Intent and nothing else: a criterion by its id
+  /// ([text], [judgement], or [remove]), a new criterion ([text] alone), or an
+  /// open question by its position ([answer], or [delegated]). The phone reads
+  /// every text with the computer's paths taken out, so it never sends back a
+  /// text the person did not write here.
+  Future<McpEnvelope> item(String pid, int id, {String? criterion, String? text, bool? judgement, bool remove = false, int? question, String? answer, bool delegated = false}) => _change(pid, id, 'item', options: {
+    'criterion': ?criterion,
+    'text': ?text,
+    if (judgement != null) 'kind': judgement ? 'judgement' : 'checkable',
+    if (remove) 'remove': true,
+    'question': ?question,
+    'answer': ?answer,
+    if (delegated) 'delegated': true,
+  });
+
+  /// Accepts the agent's wording of [criteria] (all of them when null).
+  Future<McpEnvelope> accept(String pid, int id, {List<String>? criteria}) => _change(pid, id, 'accept', options: {'criteria': ?criteria});
+
+  /// "It is fine as it is": the reader's mark stays written and no longer blocks.
+  Future<McpEnvelope> dismiss(String pid, int id, String mark) => _change(pid, id, 'dismiss', options: {'mark': mark});
+
+  /// Has a fresh reader, who sees only the Intent, read what changed.
+  Future<McpEnvelope> check(String pid, int id) => _change(pid, id, 'check');
+
+  /// The Intent becomes a Spec (whatever was not read is read first).
+  Future<McpEnvelope> save(String pid, int id) => _change(pid, id, 'save');
+
+  /// Starts building, or goes on: `live` with the person present, `alone` on a rail.
+  Future<McpEnvelope> start(String pid, int id, String mode, {String? conversation}) => _change(pid, id, 'start', options: {'mode': mode, 'conversation': ?conversation});
+
+  /// The person's answer to an amendment the agent asked for.
+  Future<McpEnvelope> answer(String pid, int id, String amendment, {required bool accept}) => _change(pid, id, 'answer', options: {'amendment': amendment, 'accept': accept});
+
+  /// Asks to add, change or retire a criterion of a saved Spec, with its reason.
+  Future<McpEnvelope> amend(String pid, int id, {required String change, String? criterion, String? text, bool judgement = false, required String reason}) =>
+      _change(pid, id, 'amend', options: {'change': change, 'criterion': ?criterion, 'text': ?text, if (text != null) 'kind': judgement ? 'judgement' : 'checkable', 'reason': reason});
+
+  /// Changes one rule for this Spec; [value] absent puts it back to the project's.
+  Future<McpEnvelope> rule(String pid, int id, String rule, {Object? value, bool reset = false}) => _change(pid, id, 'rule', options: {'rule': rule, if (!reset) 'value': value});
+
+  /// Changes one rule of the project: what every Spec starts with.
+  Future<McpEnvelope> projectRule(String pid, String rule, Object? value) => _change(pid, null, 'rule', options: {'rule': rule, 'value': value});
+
+  /// The person's word that it goes out. [acceptOpenFindings]: with review
+  /// findings that still block. Desktop answers soon and keeps working: this
+  /// asks again until it says how it ended.
+  Future<McpEnvelope> deliver(String pid, int id, {bool acceptOpenFindings = false, void Function(Duration elapsed)? onProgress}) =>
+      _untilDone(() => _change(pid, id, 'deliver', options: {if (acceptOpenFindings) 'accept': true}), onProgress);
+
+  Future<McpEnvelope> verify(String pid, int id, {void Function(Duration elapsed)? onProgress}) => _untilDone(() => _change(pid, id, 'verify'), onProgress);
+
+  Future<McpEnvelope> review(String pid, int id, {void Function(Duration elapsed)? onProgress}) => _untilDone(() => _change(pid, id, 'review'), onProgress);
+
+  /// Closes the pull request and leaves the Spec stopped.
+  Future<McpEnvelope> takeBack(String pid, int id, String reason) => _change(pid, id, 'take_back', options: {'reason': reason});
+
+  Future<McpEnvelope> discard(String pid, int id) => _change(pid, id, 'discard');
+  Future<McpEnvelope> restore(String pid, int id) => _change(pid, id, 'restore');
+  Future<McpEnvelope> close(String pid, int id) => _change(pid, id, 'close');
+
+  /// Work that takes minutes behind calls that answer soon: asks again while
+  /// Desktop says it is still running (bounded: an hour of asking).
+  Future<McpEnvelope> _untilDone(Future<McpEnvelope> Function() ask, void Function(Duration elapsed)? onProgress) async {
+    for (var asked = 0; asked < 400; asked++) {
+      final env = await ask();
+      if (!env.ok || env.data['running'] != true) return env;
+      onProgress?.call(Duration(milliseconds: (env.data['elapsedMs'] as num?)?.toInt() ?? 0));
+    }
+    return McpEnvelope.failure('timeout', 'Desktop is still working on it.');
+  }
+}

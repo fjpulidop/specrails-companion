@@ -1,0 +1,72 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization.dart';
+import '../../data/mcp_client.dart';
+import '../../data/spec_providers.dart';
+import '../../data/spec_repository.dart';
+import '../../widgets/common.dart';
+import '../deliveries/decision_flow.dart' show mcpFailureText;
+
+/// Runs something the person does to a Spec of [pid] and tells how it went:
+/// a refusal with Desktop's own reason, a failure in plain words, and on
+/// success [done] when there is something to say. Whatever shows the Spec
+/// reads it again afterwards. Null when it did not go through.
+///
+/// [onFailure]: the failure is told where the action was made (a sheet that
+/// would cover a message at the foot of the screen) instead of there.
+Future<McpEnvelope?> runSpecAction(BuildContext context, WidgetRef ref, String pid, Future<McpEnvelope> Function(SpecRepository repo) action, {String? done, ValueChanged<String>? onFailure}) async {
+  if (demoGuard(context, ref)) return null;
+  final repo = ref.read(specRepositoryProvider);
+  final messenger = ScaffoldMessenger.of(context);
+  if (repo == null) {
+    const unreachable = 'Desktop is unreachable. Retry when connected.';
+    if (onFailure != null) {
+      onFailure(context.tr(unreachable));
+    } else {
+      messenger.showSnackBar(const SnackBar(content: AppText(unreachable)));
+    }
+    return null;
+  }
+  McpEnvelope env;
+  try {
+    env = await action(repo);
+  } catch (error) {
+    env = McpEnvelope.failure('offline', '$error');
+  }
+  if (!context.mounted) return env.ok ? env : null;
+  refreshSpecs(ref, pid);
+  if (env.ok) {
+    if (done != null) messenger.showSnackBar(SnackBar(content: Text(done)));
+    return env;
+  }
+  HapticFeedback.heavyImpact();
+  if (onFailure != null) {
+    onFailure(mcpFailureText(context, env));
+    return null;
+  }
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env)), persist: false, duration: const Duration(seconds: 8)));
+  return null;
+}
+
+/// A yes or no before something that cannot be quietly undone.
+Future<bool> confirmSpecAction(BuildContext context, {required String title, required String body, required String action, bool danger = false}) async {
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(body),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const AppText('Cancel')),
+        FilledButton(
+          key: const ValueKey('spec-confirm'),
+          style: danger ? FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error) : null,
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(action),
+        ),
+      ],
+    ),
+  );
+  return yes == true;
+}

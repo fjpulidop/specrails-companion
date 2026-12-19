@@ -44,6 +44,10 @@ import '../../data/mission_models.dart';
 import '../../data/mission_providers.dart';
 import '../../data/mission_repository.dart';
 import '../../data/providers.dart';
+import '../../data/spec_models.dart';
+import '../../data/spec_providers.dart';
+import '../specs/spec_pill.dart';
+import '../specs/spec_screen.dart';
 
 /// Snapshot-driven mission workspace. Events invalidate the current view;
 
@@ -1802,8 +1806,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   String _saying(MissionSnapshot snapshot) =>
       (snapshot.running ? snapshot.streamingText : snapshot.live.background ?? '') + _liveDelta;
 
+  /// The Spec of the open mission, as Desktop last said it; null when it has none.
+  SpecSummary? get _missionSpec => _selected == null ? null : ref.watch(missionSpecProvider((pid: widget.projectId, mission: _selected!))).value;
+
   /// The row above the message box: what the agent is doing, its sub-agents,
-  /// its plan, and the work in flight.
+  /// its plan, the Spec, and the work in flight.
   Widget _statusPills(MissionSnapshot snapshot) {
     final work = snapshot.whole ? workInFlight(context, snapshot) : const <WorkInFlight>[];
     return MissionStatusPills(
@@ -1815,8 +1822,19 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onActivity: _showActivity,
       onAgents: _showAgents,
       onPlan: _showPlan,
+      lead: [
+        // The Spec this mission is defining or building, and where it stands.
+        if (_missionSpec case final spec? when !spec.over)
+          SpecPill(
+            key: const ValueKey('pill-spec'),
+            summary: spec,
+            standing: ref.watch(specStandingProvider((pid: widget.projectId, id: spec.id))).value,
+            working: _working,
+            onTap: () => openSpecScreen(context, projectId: widget.projectId, specId: spec.id, missionId: _selected, onOpenMission: _open),
+          ),
+      ],
       more: [
-        // The open Intent's scribe: where its spec and its checks stand.
+        // A Desktop from before Specs: the open Intent's scribe, where its spec and its checks stand.
         if (snapshot.spec case final spec?) ScribePill(key: const ValueKey('pill-scribe'), spec: spec, onTap: _showScribe),
         for (final w in work) WorkPill(key: ValueKey('work-${w.key}'), work: w, onTap: () => _showWork(w)),
       ],
@@ -2358,6 +2376,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           'briefing' => 'Run failure briefing',
           'network' => 'Automatic turn · Resumes after the outage',
           'continued' => 'Automatic turn · Continued on its own',
+          'rail' => "Automatic turn · The rail's supervisor",
           _ => 'Automatic turn · Back to Intent',
         },
         text: message.content,

@@ -157,6 +157,7 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
           projectId: widget.projectId,
           projectName: widget.projectName,
           embedded: true,
+          onOpenMission: widget.onOpenMission,
         ),
         AnalyticsTab(projectId: widget.projectId),
       ],

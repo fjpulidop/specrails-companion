@@ -1,0 +1,264 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/connection_manager.dart';
+import 'package:specrails_companion/data/models.dart';
+import 'package:specrails_companion/data/outcome_notifications.dart';
+import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/data/spec_models.dart';
+import 'package:specrails_companion/data/spec_notifications.dart';
+import 'package:specrails_companion/data/spec_providers.dart';
+import 'package:specrails_companion/data/spec_repository.dart';
+import 'package:specrails_companion/data/webrtc_transport.dart';
+import 'package:specrails_companion/features/board/specs_columns_board.dart';
+import 'package:specrails_companion/features/board/specs_zone.dart';
+import 'package:specrails_companion/features/missions/status_pills.dart';
+import 'package:specrails_companion/features/project/project_live.dart';
+import 'package:specrails_companion/features/specs/spec_pill.dart';
+import 'package:specrails_companion/features/specs/spec_rails_list.dart';
+import 'package:specrails_companion/features/specs/spec_screen.dart';
+import 'package:specrails_companion/features/specs/spec_state_pill.dart';
+import 'spec_test_support.dart';
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 60));
+  }
+}
+
+SpecSummary _summary(Map<String, dynamic> record) => SpecSummary.fromJson(summaryJson(record));
+SpecStanding _standing(Map<String, dynamic> record, {Map<String, dynamic> over = const {}}) => SpecStanding.fromJson(standingJson(record, over: over));
+
+/// What the pill of a mission's Spec says, in English.
+Future<String> _pill(WidgetTester tester, SpecSummary summary, {SpecStanding? standing, bool working = false}) async {
+  await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Scaffold(body: SpecPill(key: UniqueKey(), summary: summary, standing: standing, working: working))));
+  return tester.widget<Text>(find.descendant(of: find.byType(SpecPill), matching: find.byType(Text))).data!;
+}
+
+/// A link to Desktop a test speaks through.
+class _Transport implements PeerTransport {
+  final _msg = StreamController<Map<String, dynamic>>.broadcast();
+  final _state = StreamController<PeerState>.broadcast();
+  @override
+  Stream<Map<String, dynamic>> get messages => _msg.stream;
+  @override
+  Stream<PeerState> get state => _state.stream;
+  @override
+  bool get isOpen => true;
+  @override
+  DateTime? get lastHeard => null;
+  @override
+  void send(Map<String, dynamic> msg) {}
+  @override
+  Future<void> dispose() async {}
+  void emit(Map<String, dynamic> m) => _msg.add(m);
+}
+
+Ticket _ticket(int id, String title, String status) => Ticket(id: id, title: title, description: '', status: status, labels: const []);
+
+void main() {
+  testWidgets('the pill of a mission says in a few words where its Spec stands', (tester) async {
+    final intent = recordJson(state: 'intent', over: {'criteria': [criterionJson('C1', 'A.', accepted: false, by: 'agent')]});
+    expect(await _pill(tester, _summary(recordJson(state: 'intent', over: {'criteria': []}))), 'Defining the Intent');
+    expect(await _pill(tester, _summary(intent), standing: _standing(intent)), 'Intent with 1 criterion · 1 thing left before saving');
+    final ready = recordJson(state: 'intent');
+    expect(await _pill(tester, _summary(ready), standing: _standing(ready)), 'Intent with 2 criteria · Ready to save');
+    expect(await _pill(tester, _summary(recordJson())), 'Saved');
+    final alone = recordJson(state: 'building', over: {'mode': 'alone', 'proofs': [{'criterionId': 'C1', 'kind': 'test'}]});
+    expect(await _pill(tester, _summary(alone)), 'Working alone · 1/2 shown');
+    expect(await _pill(tester, _summary(alone), standing: _standing(alone, over: {'standing': 'paused-quota', 'usage': {'workedMs': 1080000, 'spentUsd': 1, 'turns': 2, 'turnLive': false}})), 'Paused: usage limit · 1/2 shown · 18 min');
+    final live = recordJson(state: 'building', over: {'mode': 'live'});
+    expect(await _pill(tester, _summary(live), standing: _standing(live, over: {'gaps': [{'kind': 'review'}]})), 'Building it with you · 0/2 shown');
+    // What waits for the person comes first.
+    expect(await _pill(tester, _summary(live), standing: _standing(live)), 'Ready to deliver: it waits for your go-ahead · 0/2 shown');
+    final stopped = recordJson(state: 'stopped', over: {'mode': 'alone', 'stop': {'rule': 'budget', 'reason': 'r', 'at': ''}});
+    expect(await _pill(tester, _summary(stopped)), 'The Spec stopped · 0/2 shown');
+    final asked = {...live, 'amendments': [{'id': 'A1', 'change': 'added', 'criterionId': 'C3', 'after': 'x', 'reason': 'r', 'by': 'agent', 'state': 'pending'}]};
+    expect(await _pill(tester, _summary(asked)), 'The agent asks to amend a criterion · 0/2 shown');
+    final delivered = recordJson(state: 'delivered', over: {'mode': 'alone'});
+    expect(await _pill(tester, _summary(delivered), standing: _standing(delivered, over: {'standing': 'watching-ci'})), 'Watching the checks · 0/2 shown');
+    expect(await _pill(tester, _summary(delivered)), 'Delivered · 0/2 shown');
+    // It breathes only while the agent is at it.
+    await _pill(tester, _summary(alone), working: true);
+    expect(find.byType(LiveDot), findsOneWidget);
+    await _pill(tester, _summary(alone));
+    expect(find.byType(LiveDot), findsNothing);
+    await _pill(tester, _summary(stopped), working: true);
+    expect(find.byType(LiveDot), findsNothing);
+  });
+
+  testWidgets('the chip of a Spec names its rail and the rule that stopped it', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Builder(builder: (c) {
+      context = c;
+      return const SizedBox.shrink();
+    })));
+    String label(String state, {String? mode, SpecStop? stop, String? standing}) => SpecStatePill.label(context, state, mode: mode, stop: stop, standing: standing);
+    expect([for (final s in specStates) label(s)], ['Intent', 'Saved', 'Being built', 'Stopped', 'Delivered', 'Closed', 'Discarded']);
+    expect(label('building', mode: 'alone'), 'On a rail');
+    expect(label('building', mode: 'alone', standing: 'queued'), 'Waiting to start');
+    expect(label('stopped', stop: const SpecStop(rule: 'noProgress')), 'Stopped: No progress');
+    expect(label('delivered', standing: 'watching-ci'), 'Watching the checks');
+  });
+
+  testWidgets('the rails list: one row per Spec built alone, with what it worked and why it stopped', (tester) async {
+    final opened = <int>[];
+    var rails = <Map<String, dynamic>>[
+      {'id': 7, 'title': 'Export customers', 'standing': 'working', 'conversationId': 'conv-1', 'workedMs': 1080000, 'spentUsd': 1.12, 'limit': {'minutes': 240, 'spendUsd': null}, 'criteria': {'total': 4, 'proven': 2}, 'last': {'at': '2026-12-19T10:00:00Z', 'code': 'continued'}},
+      {'id': 8, 'title': 'Faster search', 'standing': 'stopped', 'stop': {'rule': 'budget', 'reason': 'Out.', 'at': ''}, 'workedMs': 3600000, 'spentUsd': null, 'limit': {'minutes': 60, 'spendUsd': 5}, 'criteria': {'total': 2, 'proven': 1}},
+      {'id': 9, 'title': 'Cart badge', 'standing': 'queued', 'workedMs': 0, 'spentUsd': 0, 'limit': {'minutes': null, 'spendUsd': null}, 'criteria': {'total': 1, 'proven': 0}},
+    ];
+    final mcp = FakeSpecMcp((op, _) => {'rails': rails, 'capacity': 2});
+    await tester.pumpWidget(specApp(mcp, SpecRailsList(projectId: 'p1', onOpen: (rail) => opened.add(rail.id))));
+    await _settle(tester);
+    expect(find.text('3 rails · 1 working of 2 places'), findsOneWidget);
+    expect(find.text('#7 · Export customers'), findsOneWidget);
+    expect(find.text('2/4 shown · 18 min of 4 h · \$1.12'), findsOneWidget);
+    expect(find.text('A turn ended without a delivery: it told the agent to go on.'), findsOneWidget);
+    expect(find.text('Working alone'), findsOneWidget);
+    expect(find.text('Stopped: Limit'), findsOneWidget);
+    expect(find.text('1/2 shown · 1 h of 1 h · Not reported of \$5.00'), findsOneWidget);
+    expect(find.text('The time or the spend set for this Spec is used up. Its work is where it was.'), findsOneWidget);
+    expect(find.text('Waiting to start'), findsOneWidget);
+    expect(find.text('Not started yet'), findsOneWidget);
+    expect(find.byType(LiveDot), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('spec-rail-8')));
+    expect(opened, [8]);
+    // While a rail moves, the list reads again by itself.
+    final before = mcp.calls.length;
+    await tester.pump(const Duration(seconds: 16));
+    await _settle(tester);
+    expect(mcp.calls.length, greaterThan(before));
+    // No rail: it says what will show here.
+    rails = [];
+    await tester.pumpWidget(specApp(mcp, SpecRailsList(key: UniqueKey(), projectId: 'p2', onOpen: (_) {})));
+    await _settle(tester);
+    expect(find.text('No rails yet'), findsOneWidget);
+    await tester.pumpWidget(specApp(FakeSpecMcp((_, _) => {'error': {'code': 'unauthorized', 'message': 'off'}}), SpecRailsList(key: UniqueKey(), projectId: 'p3', onOpen: (_) {})));
+    await _settle(tester);
+    expect(find.text('Could not load.'), findsOneWidget);
+  });
+
+  testWidgets('the board shows each card by where its Spec stands, and opens the Spec', (tester) async {
+    tester.view.physicalSize = const Size(430, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final building = recordJson(id: 3, state: 'building', over: {'mode': 'alone', 'proofs': [{'criterionId': 'C1', 'kind': 'test'}]});
+    final stopped = recordJson(id: 4, state: 'stopped', over: {'mode': 'alone', 'stop': {'rule': 'budget', 'reason': 'r', 'at': ''}});
+    final closed = recordJson(id: 5, state: 'closed');
+    final mcp = FakeSpecMcp((op, args) => switch (op) {
+      'summaries' => {'records': [summaryJson(building), summaryJson(stopped), summaryJson(closed)]},
+      _ => standingJson(recordJson(id: 1, state: 'intent', over: {'title': 'Legacy card'})),
+    });
+    final tickets = [_ticket(1, 'Legacy card', 'todo'), _ticket(2, 'Old done card', 'done'), _ticket(3, 'Export customers', 'in_progress'), _ticket(4, 'Faster search', 'in_progress'), _ticket(5, 'Cart badge', 'done')];
+    final overrides = [ticketsProvider.overrideWith((ref, pid) async => tickets)];
+    await tester.pumpWidget(ProviderScope(
+      overrides: [specRepositoryProvider.overrideWithValue(SpecRepository(mcp)), ...overrides],
+      child: MaterialApp(theme: buildAppTheme(), home: const Scaffold(body: SpecsZone(projectId: 'p1'))),
+    ));
+    await _settle(tester);
+    // What is still worked on, most advanced first; a card with no record reads as an Intent.
+    expect(tester.widgetList<SpecTicketTile>(find.byType(SpecTicketTile)).map((t) => t.ticket.id), [4, 3, 1]);
+    expect(find.text('Stopped: Limit'), findsOneWidget);
+    expect(find.text('On a rail'), findsOneWidget);
+    expect(find.text('1/2 shown'), findsOneWidget);
+    expect(find.text('Intent'), findsOneWidget);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Closed'), findsOneWidget);
+    // Nothing is moved by hand: no status control, no drag.
+    expect(find.byType(LongPressDraggable<int>), findsNothing);
+    await tester.tap(find.text('#1 · Legacy card'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+    expect(find.byType(SpecScreen), findsOneWidget);
+    expect(find.text('Spec #1'), findsOneWidget);
+    // A card from before Specs had criteria keeps its original text at hand.
+    expect(find.byKey(const ValueKey('spec-original-text')), findsOneWidget);
+    Navigator.of(tester.element(find.byType(SpecScreen))).pop();
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+    await tester.tap(find.text('Closed'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+    expect(tester.widgetList<SpecTicketTile>(find.byType(SpecTicketTile)).map((t) => t.ticket.id), [5, 2]);
+
+    // The wide board has one column per state; a stopped Spec waits among those being built.
+    tester.view.physicalSize = const Size(1900, 900);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [specRepositoryProvider.overrideWithValue(SpecRepository(mcp)), ...overrides],
+      child: MaterialApp(theme: buildAppTheme(), home: const Scaffold(body: SpecsColumnsBoard(key: ValueKey('wide'), projectId: 'p1'))),
+    ));
+    await _settle(tester);
+    for (final state in ['intent', 'saved', 'building', 'delivered', 'closed', 'discarded']) {
+      expect(find.byKey(ValueKey('column-$state')), findsOneWidget);
+    }
+    expect(find.descendant(of: find.byKey(const ValueKey('column-building')), matching: find.byType(SpecTicketTile)), findsNWidgets(2));
+    expect(find.descendant(of: find.byKey(const ValueKey('column-closed')), matching: find.byType(SpecTicketTile)), findsNWidgets(2));
+    expect(find.byType(DragTarget<Ticket>), findsNothing);
+  });
+
+  test('what a change of a Spec is worth telling the person', () {
+    String tr(String key) => key.split('|').first;
+    SpecSummary of(String state, {String? mode = 'alone', int pending = 0, String? rule, String title = 'Export customers'}) =>
+        SpecSummary.fromJson({'id': 7, 'state': state, 'mode': ?mode, 'title': title, 'amendments': {'pending': pending}, 'stop': rule == null ? null : {'rule': rule, 'reason': 'r'}});
+    // The first time a Spec is seen says nothing about what just happened to it.
+    expect(specNews(null, of('delivered'), 'Shop', tr), isNull);
+    expect(specNews(of('building'), of('delivered'), 'Shop', tr), (title: '✅ Delivered', body: 'Shop · Export customers'));
+    // With the person present they are the one who said "deliver".
+    expect(specNews(of('building', mode: 'live'), of('delivered', mode: 'live'), 'Shop', tr), isNull);
+    expect(specNews(of('building'), of('stopped', rule: 'budget'), '', tr), (title: '⚠️ Stopped by: Limit', body: 'Export customers'));
+    expect(specNews(of('building'), of('stopped', rule: 'person', title: ''), 'Shop', tr)!.body, 'Shop · #7');
+    expect(specNews(of('stopped', rule: 'budget'), of('stopped', rule: 'budget'), 'Shop', tr), isNull);
+    expect(specNews(of('building'), of('building', pending: 1), 'Shop', tr)!.title, 'The agent asks to amend a criterion');
+    expect(specNews(of('building', pending: 1), of('building', pending: 1), 'Shop', tr), isNull);
+    for (final rule in ['machine', 'keepTheBar', 'personOnly', 'noProgress', 'specrailsFailure']) {
+      expect(specNews(of('building'), of('stopped', rule: rule), 'Shop', tr)!.title, startsWith('⚠️ Stopped by: '));
+    }
+  });
+
+  test('the phone tells a rail that delivered or stopped in any project, once it knows how the Spec stood', () async {
+    final manager = ConnectionManager(), transport = _Transport();
+    manager.adopt(transport);
+    final building = recordJson(state: 'building', over: {'mode': 'alone'});
+    final told = <({String title, String body, String? projectId})>[];
+    final container = ProviderContainer(overrides: [
+      connectionManagerProvider.overrideWithValue(manager),
+      projectsProvider.overrideWith((ref) async => [Project(id: 'p1', slug: 'shop', name: 'Shop', providers: const ['claude'])]),
+      specRepositoryProvider.overrideWithValue(SpecRepository(FakeSpecMcp((_, _) => {'records': [summaryJson(building)]}))),
+      jobOutcomeSinkProvider.overrideWithValue(({required title, required body, projectId}) => told.add((title: title, body: body, projectId: projectId))),
+    ]);
+    addTearDown(container.dispose);
+    addTearDown(manager.dispose);
+    await container.read(projectsProvider.future);
+    container.read(specNewsAnnouncerProvider);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    void hear(Map<String, dynamic> record, {String project = 'p1'}) => transport.emit({'type': 'spec_record_updated', 'projectId': project, 'ticketId': record['id'], 'summary': summaryJson(record)});
+    hear(recordJson(state: 'delivered', over: {'mode': 'alone'}));
+    hear(recordJson(state: 'delivered', over: {'mode': 'alone'}));
+    // A Spec never seen before: its first change says nothing yet, the next one does.
+    hear(recordJson(id: 9, state: 'building', over: {'mode': 'alone', 'title': 'Search'}), project: 'p9');
+    hear(recordJson(id: 9, state: 'stopped', over: {'mode': 'alone', 'title': 'Search', 'stop': {'rule': 'noProgress', 'reason': 'r', 'at': ''}}), project: 'p9');
+    transport.emit({'type': 'ticket_updated', 'projectId': 'p1'});
+    await Future<void>.delayed(Duration.zero);
+    expect(told, [(title: '✅ Delivered', body: 'Shop · Export customers', projectId: 'p1'), (title: '⚠️ Stopped by: No progress', body: 'Search', projectId: 'p9')]);
+  });
+
+  testWidgets('a project kept live reads its Specs again when Desktop says one changed', (tester) async {
+    final manager = ConnectionManager(), transport = _Transport();
+    manager.adopt(transport);
+    addTearDown(manager.dispose);
+    final mcp = FakeSpecMcp((op, _) => op == 'rails' ? {'rails': [], 'capacity': 2} : {'records': []});
+    await tester.pumpWidget(ProviderScope(
+      overrides: [connectionManagerProvider.overrideWithValue(manager), specRepositoryProvider.overrideWithValue(SpecRepository(mcp))],
+      child: MaterialApp(theme: buildAppTheme(), home: Scaffold(body: ProjectLive(projectId: 'p1', child: SpecRailsList(projectId: 'p1', onOpen: (_) {})))),
+    ));
+    await _settle(tester);
+    final before = mcp.calls.length;
+    transport.emit({'type': 'spec_record_updated', 'projectId': 'p2', 'ticketId': 1, 'summary': {'id': 1, 'state': 'saved'}});
+    await _settle(tester);
+    expect(mcp.calls.length, before);
+    transport.emit({'type': 'spec_record_updated', 'projectId': 'p1', 'ticketId': 1, 'summary': {'id': 1, 'state': 'saved'}});
+    await _settle(tester);
+    expect(mcp.calls.length, greaterThan(before));
+  });
+}

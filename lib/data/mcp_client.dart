@@ -213,8 +213,22 @@ class McpEnvelope {
 Duration actionTimeout(Map<String, dynamic> args) => switch (('${args['action']}', '${args['decision']}')) {
   ('card_decide', 'approve') => const Duration(minutes: 20),
   ('decide', _) => const Duration(minutes: 10),
+  // A Spec: reading an Intent is a model's work, starting a build prepares its
+  // checkout; delivering, verifying and reviewing answer "still running" and
+  // are asked again.
+  ('record', _) => switch (_recordOp(args)) {
+    'check' || 'save' => const Duration(minutes: 6),
+    'start' || 'deliver' || 'verify' || 'review' || 'take_back' => const Duration(minutes: 3),
+    _ => const Duration(seconds: 90),
+  },
   _ => const Duration(seconds: 90),
 };
+
+/// The `options.op` of a `specrails_specs(record)` call; null when it only reads the record.
+String? _recordOp(Map<String, dynamic> args) {
+  final options = args['options'];
+  return options is Map && options['op'] != null ? '${options['op']}' : null;
+}
 
 /// Whether an MCP call only reads: it may be asked again on a new connection,
 /// and it never holds back a check of the current one.
@@ -225,6 +239,8 @@ bool isMcpRead(Map<String, dynamic> args) {
   return switch ('${args['action']}') {
     // These read by default and change things with an `op`.
     'queue' || 'background' || 'continuity' => op == null || op == 'list' || op == 'logs',
+    // A card's Spec: read as it is, its state, the project's Specs and rails.
+    'record' => op == null || op == 'state' || op == 'rails' || op == 'summaries',
     'list' || 'get' || 'search' || 'trash' || 'attachments' || 'subagents' || 'diagnose' => true,
     'intent_list' || 'intent_get' || 'intent_diff' || 'intent_cost' || 'chain_get' => true,
     'app' || 'live' || 'spend' || 'usage' || 'quota' || 'forecast' || 'preflight' || 'budget_get' => true,

@@ -307,7 +307,7 @@ class DemoMissionRepository extends MissionRepository {
       'specrails_deliveries': {'list', 'get', 'decide'},
       'specrails_runs': {'get', 'remedy', 'limit', 'steer', 'pause', 'launch_all'},
       'specrails_missions': {'branch', 'update', 'archive', 'delete', 'trash', 'restore'},
-      'specrails_specs': {'get', 'trash', 'restore', 'addendum_add', 'addendum_dismiss', 'addendum_reopen'},
+      'specrails_specs': {'get', 'trash', 'restore', 'addendum_add', 'addendum_dismiss', 'addendum_reopen', 'record'},
     },
   );
   @override

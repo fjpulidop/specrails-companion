@@ -6,7 +6,11 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/spec_models.dart';
+import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
+import '../specs/spec_screen.dart';
+import '../specs/spec_state_pill.dart';
 
 // ─── Rail-membership helpers (shared by the picker sheet and drag-drop) ───────
 
@@ -97,17 +101,70 @@ class SpecsZone extends ConsumerWidget {
   /// To Do); phone passes null.
   final Widget? todoDropBucket;
 
+  /// Opens a mission (the one a Spec is defined or built in).
+  final ValueChanged<String>? onOpenMission;
+
   const SpecsZone({
     super.key,
     required this.projectId,
     this.dragWrap,
     this.doneDropBucket,
     this.todoDropBucket,
+    this.onOpenMission,
   });
+
+  /// The cards by where their Spec stands: what is still worked on, most
+  /// advanced first, then what is over. A card follows its Spec, so nothing
+  /// here is moved by hand.
+  Widget _bySpec(BuildContext context, WidgetRef ref, AsyncValue<List<Ticket>> tickets, Map<int, SpecSummary> summaries) {
+    SpecState stateOf(Ticket t) => cardSpecState(t.status, summaries[t.id]);
+    final all = tickets.maybeWhen(data: (l) => l, orElse: () => const <Ticket>[]);
+    List<Ticket> pick(List<Ticket> items, bool over) =>
+        [for (final t in items) if (specIsOver(stateOf(t)) == over) t]..sort((a, b) {
+          final rank = specStateRank(stateOf(a)) - specStateRank(stateOf(b));
+          return rank != 0 ? rank : b.id - a.id;
+        });
+    Future<void> refresh() async {
+      ref.invalidate(ticketsProvider(projectId));
+      refreshSpecs(ref, projectId);
+    }
+
+    Widget list(bool over) => AsyncList<Ticket>(
+      value: tickets,
+      onRefresh: refresh,
+      emptyIcon: over ? Icons.check_circle_outline : Icons.task_alt,
+      emptyMessage: over ? 'No closed Specs yet' : 'No specs yet',
+      builder: (items) {
+        final shown = pick(items, over);
+        if (shown.isEmpty) return ListView(children: [const SizedBox(height: 120), EmptyState(icon: over ? Icons.check_circle_outline : Icons.task_alt, message: over ? 'No closed Specs yet' : 'No open Specs')]);
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 90, top: 8),
+          children: [for (final t in shown) SpecTicketTile(key: ValueKey('spec-tile-${t.id}'), projectId: projectId, ticket: t, onOpenMission: onOpenMission)],
+        );
+      },
+    );
+    return DefaultTabController(
+      length: 2,
+      child: Column(children: [
+        TabBar(
+          labelColor: context.colors.primary,
+          unselectedLabelColor: context.colors.textMuted,
+          indicatorColor: context.colors.primary,
+          tabs: [
+            Tab(child: _TabLabel(label: 'Open|specs', count: pick(all, false).length)),
+            Tab(child: _TabLabel(label: 'Closed|specs', count: pick(all, true).length)),
+          ],
+        ),
+        Expanded(child: TabBarView(children: [list(false), list(true)])),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tickets = ref.watch(ticketsProvider(projectId));
+    // A Desktop that serves Specs: every card shows where its Spec stands.
+    if (ref.watch(specRepositoryProvider) != null) return _bySpec(context, ref, tickets, ref.watch(specSummariesProvider(projectId)).value ?? const {});
     // Specs assigned to a rail live on the Rails surface — hide them from To Do
     // until removed from the rail (mirrors the desktop board).
     final onRail = ref.watch(railsProvider(projectId)).maybeWhen(
@@ -218,10 +275,27 @@ class _TabLabel extends StatelessWidget {
 class SpecTicketTile extends ConsumerWidget {
   final String projectId;
   final Ticket ticket;
-  const SpecTicketTile({super.key, required this.projectId, required this.ticket});
+
+  /// Opens a mission (the one the card's Spec is defined or built in).
+  final ValueChanged<String>? onOpenMission;
+  const SpecTicketTile({super.key, required this.projectId, required this.ticket, this.onOpenMission});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A Desktop that serves Specs: the card says where its Spec stands, and opens it.
+    if (ref.watch(specRepositoryProvider) != null) {
+      final summary = ref.watch(specSummariesProvider(projectId)).value?[ticket.id];
+      return Card(
+        child: ListTile(
+          title: Text('#${ticket.id} · ${ticket.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: summary == null || summary.state == 'intent' || summary.state == 'saved' || summary.over
+              ? null
+              : Padding(padding: const EdgeInsets.only(top: 2), child: Text(context.trf('{proven}/{total} shown', {'proven': summary.proven, 'total': summary.criteria}), style: TextStyle(fontSize: 12, color: context.colors.textMuted))),
+          trailing: SpecStatePill(state: cardSpecState(ticket.status, summary), mode: summary?.mode, stop: summary?.stop),
+          onTap: () => openSpecScreen(context, projectId: projectId, specId: ticket.id, ticket: ticket, onOpenMission: onOpenMission),
+        ),
+      );
+    }
     return Card(
       child: ListTile(
         title: Text('#${ticket.id} · ${ticket.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
