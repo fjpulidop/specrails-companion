@@ -265,9 +265,29 @@ final projectTabProvider = NotifierProvider<ProjectTabNotifier, int>(
 
 // ─── Data providers (REST snapshot; WS invalidation handled in widgets) ──────
 
+/// Desktop's frames that say its projects changed (a project added, removed, or the list itself).
+const projectListFrames = {'hub.project_added', 'hub.project_removed', 'hub.projects'};
+
 final projectsProvider = FutureProvider<List<Project>>((ref) async {
   final repo = ref.watch(repoProvider);
   if (repo == null) return const [];
+  // The list follows Desktop: a project added or removed there shows here at
+  // once, and the list is read again whenever the link comes back.
+  final mgr = ref.watch(connectionManagerProvider);
+  if (mgr != null) {
+    final messages = mgr.messages.listen((m) {
+      if (projectListFrames.contains(m['type'])) ref.invalidateSelf();
+    });
+    var last = mgr.currentLink;
+    final link = mgr.linkState.listen((s) {
+      if (s == LinkState.online && last != LinkState.online) ref.invalidateSelf();
+      last = s;
+    });
+    ref.onDispose(() {
+      messages.cancel();
+      link.cancel();
+    });
+  }
   return repo.listProjects();
 });
 
