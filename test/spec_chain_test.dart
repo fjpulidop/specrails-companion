@@ -149,6 +149,9 @@ void main() {
     await show(chainJson(state: 'done', standing: 'done', done: 3, members: [memberJson(11, 'delivered', finished: true), memberJson(12, 'delivered', finished: true), memberJson(13, 'delivered', finished: true)]));
     expect(find.text('Done'), findsOneWidget);
     expect(find.text('Its order and its name are changed on Desktop.'), findsNothing);
+    // Every Spec finished and Desktop has not closed the chain yet: there is nothing left to hold.
+    await show(chainJson(state: 'running', standing: 'done', done: 3, members: [memberJson(11, 'delivered', finished: true), memberJson(12, 'delivered', finished: true), memberJson(13, 'delivered', finished: true)]));
+    expect(find.byKey(const ValueKey('chain-hold-K1')), findsNothing);
   });
 
   testWidgets('a chain is launched with one limit for every Spec, held and launched again', (tester) async {

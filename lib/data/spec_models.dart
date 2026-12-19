@@ -773,7 +773,8 @@ class SpecChain {
   );
 
   bool get launched => state != 'draft';
-  bool get over => state == 'done';
+  /// Nothing is left to do on it: closed, or every Spec finished and Desktop has not closed it yet.
+  bool get over => state == 'done' || standing == 'done';
 
   /// Something on it waits for the person: a Spec stopped, or Desktop held it and says why.
   bool get needsPerson => standing == 'stopped' || (standing == 'held' && heldReason != null);
