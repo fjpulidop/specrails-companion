@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/localization.dart';
 import '../core/translations.dart';
-import 'outcome_notifications.dart' show jobOutcomeSinkProvider;
+import 'outcome_notifications.dart' show outcomeSinkProvider;
 import 'providers.dart';
 import 'spec_models.dart';
 import 'spec_providers.dart';
@@ -69,7 +69,7 @@ final specNewsAnnouncerProvider = Provider<void>((ref) {
     known[key] = summary;
     if (ref.read(demoModeProvider)) return;
     final news = specNews(previous, summary, projects.where((p) => p.id == pid).firstOrNull?.name ?? '', tr);
-    if (news != null) ref.read(jobOutcomeSinkProvider)(title: news.title, body: news.body, projectId: pid.isEmpty ? null : pid);
+    if (news != null) ref.read(outcomeSinkProvider)(title: news.title, body: news.body, projectId: pid.isEmpty ? null : pid);
   });
   ref.onDispose(sub.cancel);
 });

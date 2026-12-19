@@ -1,71 +1,88 @@
 import 'mcp_client.dart';
 import 'rpc_channel.dart';
 
-/// Demo stand-in for Desktop's MCP surface: one delivery waiting for review,
-/// with a summary, changed files and a diff, so the review screens can be
-/// explored without a Desktop. Decisions answer with the demo notice.
+/// The demo's "Needs you" inbox, as `specrails_inbox(list, view: detail)`
+/// answers it: a Spec its rail stopped at its limit, and a mission that lost
+/// its provider's network. [now]: when the demo is shown.
+List<Map<String, Object?>> demoInboxItems(DateTime now) {
+  McpOfferJson offer(String id, String label, String tool, Map<String, Object?> args, {String tier = 'write', List<String>? needs, String? effect}) => {
+    'id': id,
+    'label': label,
+    'tier': tier,
+    'effect': ?effect,
+    'needs': ?needs,
+    'call': {'tool': tool, 'args': args},
+  };
+  Map<String, Object?> record(String op, [Map<String, Object?> options = const {}]) => {'action': 'record', 'ref': 'spec:demo/19', 'options': {'op': op, ...options}};
+  return [
+    {
+      'ref': 'inbox:demo-project:stopped:19',
+      'kind': 'stopped',
+      'project': 'demo',
+      'projectId': 'demo-project',
+      'projectName': 'acme-storefront',
+      'title': 'Redesign the onboarding checklist',
+      'detail': 'The limit ran out.',
+      'at': now.subtract(const Duration(hours: 3)).toUtc().toIso8601String(),
+      'subject': 'spec:demo/19',
+      'stop': {'rule': 'budget', 'reason': 'The limit ran out.'},
+      'state': {
+        'status': 'needs_you',
+        'version': 'demo-19',
+        'hold': {'kind': 'stopped', 'reason': 'Stopped by its limit: 1 h of work and \$5.00 are used up.'},
+        'offers': [
+          offer('build.alone', 'Build it alone again', 'specrails_specs', record('start', {'mode': 'alone'}), tier: 'ai-spawn', effect: 'It goes back on its rail with its rules.'),
+          offer('build.live', 'Build it with me', 'specrails_specs', record('start', {'mode': 'live'}), tier: 'ai-spawn'),
+          offer('limit.raise', 'Give it more room', 'specrails_specs', record('rule', {'rule': 'budget'}), needs: ['options.value']),
+          offer('discard', 'Discard the Spec', 'specrails_specs', record('discard')),
+          offer('open', 'Open the Spec', 'specrails_specs', {'action': 'record', 'ref': 'spec:demo/19'}, tier: 'read'),
+        ],
+      },
+    },
+    {
+      'ref': 'inbox:demo-project:mission:demo-review',
+      'kind': 'mission',
+      'project': 'demo',
+      'projectId': 'demo-project',
+      'projectName': 'acme-storefront',
+      'title': 'Review the accessibility spec',
+      'detail': 'Codex could not be reached.',
+      'at': now.subtract(const Duration(minutes: 12)).toUtc().toIso8601String(),
+      'subject': 'mission:demo-review',
+      'state': {
+        'status': 'needs_you',
+        'version': 'demo-net',
+        'hold': {'kind': 'network', 'reason': 'Waiting for the network ended: Codex could not be reached.'},
+        'offers': [
+          offer('network.resume', 'Retry now', 'specrails_missions', {'action': 'network_wait', 'ref': 'mission:demo-review', 'options': {'op': 'resume'}}, tier: 'ai-spawn'),
+          offer('network.wait', 'Wait for the network', 'specrails_missions', {'action': 'network_wait', 'ref': 'mission:demo-review', 'options': {'op': 'wait'}}),
+          offer('network.cancel', 'Stop waiting', 'specrails_missions', {'action': 'network_wait', 'ref': 'mission:demo-review', 'options': {'op': 'cancel'}}),
+          offer('open', 'Open the mission', 'specrails_missions', {'action': 'get', 'ref': 'mission:demo-review'}, tier: 'read'),
+        ],
+        'recommended': 'network.resume',
+      },
+    },
+  ];
+}
+
+typedef McpOfferJson = Map<String, Object?>;
+
+/// Demo stand-in for Desktop's MCP surface: the sample project's Specs, its
+/// rails and chain, its inbox, today and its spend limits, so the screens can
+/// be explored without a Desktop. Every change answers with the demo notice.
 class DemoMcpClient extends McpClient {
   DemoMcpClient({required super.language}) : super(RpcChannel((_) {}));
 
-  static const _ref = 'delivery:demo/d1';
   static const demoNotice = 'Demo · observation only. Pair Desktop to send messages or run actions.';
 
-  static const _offers = [
-    {
-      'id': 'decide.create_pr',
-      'label': 'Create the pull request',
-      'tier': 'destructive',
-      'needsConfirm': true,
-      'effect': 'Opens a PR on the remote for review.',
-      'call': {'tool': 'specrails_deliveries', 'args': {'action': 'decide', 'ref': _ref, 'decision': 'create_pr'}},
-    },
-    {
-      'id': 'decide.request_changes',
-      'label': 'Request changes',
-      'tier': 'ai-spawn',
-      'needsConfirm': true,
-      'effect': 'Starts a new revision with your note.',
-      'call': {'tool': 'specrails_deliveries', 'args': {'action': 'decide', 'ref': _ref, 'decision': 'request_changes'}},
-    },
-  ];
-
   static const _demoSettings = <String, Map<String, Object?>>{
-    'general': {'values': {'prePrompt': 'Prefer small, reviewable changes. Keep the storefront accessible.', 'jiraPostClarifications': false, 'baselineOnTouch': true}},
     'agent_instructions': {'values': {'instructions': ''}, 'effective': 'global'},
-    'runtime': {'values': {'enabled': true, 'approvalBeforeArchive': false}},
     'verification': {'values': {'verification': [{'label': 'Tests', 'command': 'npm test'}, {'label': 'Types', 'command': 'npm run typecheck'}], 'setup': []}},
     'subagents': {'values': {'allowSubagents': true}},
     'branch': {'values': {'integrationBranch': 'main'}, 'effectiveBranch': 'main'},
     'env': {'values': {'agentEnvMode': 'minimal', 'worktreeEnvFiles': false, 'worktreeEnvPassthrough': ['STRIPE_TEST_KEY', 'DATABASE_URL']}},
-    'budget': {'values': {'dailyBudgetUsd': 20, 'weeklyBudgetUsd': null, 'monthlyBudgetUsd': 200, 'runCapUsd': 5, 'jobCostThresholdUsd': 2, 'reviewWipLimit': 3}},
-    'telemetry': {'values': {'pipelineTelemetryEnabled': true, 'agentAuditRetentionDays': 30}},
-    'guardrails': {'values': {'noSecretsInDiff': true, 'testsMustPass': true}},
-  };
-
-  static const _item = {
-    'ref': _ref,
-    'title': '#12 Checkout: totals with taxes',
-    'specs': ['spec:demo/12'],
-    'decision': 'on_review',
-    'status': 'ready_for_review',
-    'label': 'Ready for review',
-    'needsYou': true,
-    'createdAt': '2026-12-06 09:05:00',
-    'updatedAt': '2026-12-06T09:20:00Z',
-  };
-
-  /// An earlier attempt at the same spec, whose implementation failed.
-  static const _earlier = {
-    'ref': 'delivery:demo/d-11',
-    'title': '#12 Checkout: totals with taxes',
-    'specs': ['spec:demo/12'],
-    'decision': 'discarded',
-    'status': 'discarded',
-    'label': 'Discarded',
-    'needsYou': false,
-    'outcome': 'failed',
-    'createdAt': '2026-12-05 17:40:00',
-    'updatedAt': '2026-12-05T18:02:00Z',
+    'budget': {'values': {'dailyBudgetUsd': 20, 'weeklyBudgetUsd': null, 'monthlyBudgetUsd': 200}},
+    'telemetry': {'values': {'agentAuditRetentionDays': 30}},
   };
 
   static const _demoRules = {
@@ -407,19 +424,6 @@ class DemoMcpClient extends McpClient {
         },
       });
     }
-    // A spec's notes for its next launch.
-    if (tool == 'specrails_specs' && action == 'get' && args['fields'] is List && (args['fields'] as List).contains('addenda')) {
-      return McpEnvelope.fromJson({
-        'v': 2,
-        'ok': true,
-        'summary': 'Spec.',
-        'data': {
-          'addenda': [
-            {'ref': 'addendum:demo/16:n1', 'kind': 'change-request', 'status': 'open', 'body': 'Keep the existing card form as a fallback when Apple Pay is unavailable.'},
-          ],
-        },
-      });
-    }
     // The Spec of a card: the sample project's Specs, their state and its rails.
     if (tool == 'specrails_specs' && action == 'record') {
       final options = args['options'] is Map ? args['options'] as Map : const {};
@@ -438,73 +442,56 @@ class DemoMcpClient extends McpClient {
       if (data == null) return McpEnvelope.failure(options['op'] == 'state' || options['op'] == null ? 'not_found' : 'demo', options['op'] == 'state' || options['op'] == null ? 'This spec has no record.' : demoNotice);
       return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': 'Spec.', 'data': data});
     }
-    if (tool != 'specrails_deliveries' || action == 'decide') return McpEnvelope.failure('demo', demoNotice);
-    if (action == 'list') {
+    // The inbox: its rows, and one opened (why it waits and every move).
+    if (tool == 'specrails_inbox' && (action == 'list' || action == 'open')) {
+      final items = demoInboxItems(DateTime.now());
+      if (action == 'list') return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': '2 things wait for you.', 'data': {'items': items, 'total': items.length}});
+      final item = items.where((i) => i['ref'] == args['ref']).firstOrNull;
+      if (item == null) return McpEnvelope.failure('not_found', 'That no longer waits for you.');
+      final state = item['state'] as Map;
+      return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': '${(state['hold'] as Map)['reason']}', 'data': {...item}..remove('state'), 'state': state});
+    }
+    // Today: what waits, what is built, today's spend.
+    if (tool == 'specrails_overview' && action == 'app') {
       return McpEnvelope.fromJson({
         'v': 2,
         'ok': true,
-        'summary': '2 deliveries; 1 waits for you.',
+        'summary': '1 Spec being built, 2 need you. Spent \$4.18 today.',
         'data': {
-          'items': [_item, _earlier],
+          'mood': 'needs_you',
+          'counts': {'needsYou': 2, 'building': 1, 'delivered': 0, 'projects': 1, 'missionsRunning': 1},
+          'needsYou': [
+            for (final i in demoInboxItems(DateTime.now()))
+              {'ref': i['ref'], 'kind': i['kind'], 'project': 'demo', 'title': i['title'], 'why': ((i['state'] as Map)['hold'] as Map)['reason']},
+          ],
+          'building': [
+            {'ref': 'spec:demo/15', 'title': 'Fix cart badge not updating after checkout', 'standing': 'working', 'proven': '2/4'},
+          ],
+          'delivered': [],
+          'spend': {'todayUsd': 4.18},
         },
       });
     }
-    final fields = args['fields'] is List ? args['fields'] as List : const [];
-    return McpEnvelope.fromJson({
-      'v': 2,
-      'ok': true,
-      'summary': '#12: Ready for review.',
-      'data': {
-        ..._item,
-        'specs': [
-          {'ref': 'spec:demo/12', 'title': 'Checkout totals include taxes'},
-        ],
-        'base': 'main',
-        'branch': 'specrails/rail-1-checkout-taxes',
-        'loop': 'Implement',
-        'review': {
-          'variant': 'success',
-          'counts': {'succeeded': 1, 'failed': 0, 'total': 1},
-          'whatChanged': [
-            {'spec': 12, 'text': 'Totals now add the tax rate of the shipping country.'},
-          ],
-          'checks': [
-            {'code': 'filesChanged', 'values': {'files': 2, 'added': 18, 'removed': 3}},
-            {'code': 'testFilesChanged', 'values': {'count': 1}},
-            {'code': 'hostCommandPassed', 'values': {'label': 'npm test', 'exitCode': 0, 'seconds': 14}},
-          ],
-          'watch': [],
-          'humanChecks': 1,
-        },
-        'mergePreview': {'status': 'clean', 'conflictFileCount': 0},
-        if (fields.contains('changes'))
-          'changes': {
-            'available': true,
-            'totals': {'files': 2, 'additions': 14, 'deletions': 3},
-            'files': [
-              {'path': 'src/checkout/totals.ts', 'status': 'modified', 'add': 9, 'del': 3},
-              {'path': 'src/checkout/totals.test.ts', 'status': 'modified', 'add': 5, 'del': 0},
-            ],
+    if (tool == 'specrails_insights') {
+      return switch (action) {
+        'spend' => McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': 'Spent \$4.18 today.', 'data': {'usd': 4.18, 'byProvider': [{'provider': 'claude', 'usd': 3.4, 'runs': 9}, {'provider': 'codex', 'usd': 0.78, 'runs': 3}]}}),
+        'usage' => McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': 'Claude: 41% of the 5-hour window.', 'data': {'providers': [{'provider': 'claude', 'plan': 'Max', 'windows': [{'id': '5h', 'label': '5-hour window', 'usedPct': 41}, {'id': 'week', 'label': 'Weekly', 'usedPct': 18}]}]}}),
+        'quota' => McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': 'No provider is limited.', 'data': {'providers': []}}),
+        'limits' => McpEnvelope.fromJson({
+          'v': 2,
+          'ok': true,
+          'summary': 'Spent \$4.18 of \$20.00 today.',
+          'data': {
+            'scope': args['scope'] ?? 'app',
+            'limits': {'day': 20, 'week': null, 'month': 200},
+            'caps': [{'period': 'day', 'budgetUsd': 20, 'spentUsd': 4.18, 'exhausted': false}],
+            'today': {'usd': 4.18},
+            'held': [],
           },
-        if (fields.contains('file_diff'))
-          'file_diff': {
-            'path': args['path'],
-            'status': 'modified',
-            'binary': false,
-            'hunks': [
-              {
-                'header': '@@ -10,6 +10,12 @@',
-                'text': ' export function total(lines: Line[], country: Country) {\n-  return lines.reduce((sum, l) => sum + l.price, 0)\n+  const rate = taxRate(country)\n+  return lines.reduce((sum, l) => sum + round(l.price * (1 + rate)), 0)\n }',
-              },
-            ],
-          },
-        if (fields.contains('ci'))
-          'ci': {
-            'fixAvailable': false,
-            'prs': const [],
-          },
-      },
-      'state': {'status': 'ready_for_review', 'label': 'Ready for review', 'offers': _offers, 'version': 'demo1'},
-    });
+        }),
+        _ => McpEnvelope.failure('demo', demoNotice),
+      };
+    }
+    return McpEnvelope.failure('demo', demoNotice);
   }
 }

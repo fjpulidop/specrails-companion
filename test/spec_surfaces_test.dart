@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/features/specs/spec_words.dart' show specTone;
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/models.dart';
 import 'package:specrails_companion/data/outcome_notifications.dart';
@@ -141,6 +142,26 @@ void main() {
     expect(find.text('Could not load.'), findsOneWidget);
   });
 
+  testWidgets('a rail waits while a spend limit of the project or the app is used up, and says so', (tester) async {
+    final mcp = FakeSpecMcp((op, _) => {
+          'rails': [
+            {'id': 7, 'title': 'Export customers', 'standing': 'paused-limit', 'workedMs': 600000, 'spentUsd': 2, 'limit': {'minutes': 240, 'spendUsd': null}, 'criteria': {'total': 4, 'proven': 1}, 'last': {'at': '2026-12-19T10:00:00Z', 'code': 'waiting-limit'}},
+          ],
+          'capacity': 2,
+        });
+    await tester.pumpWidget(specApp(mcp, SpecRailsList(projectId: 'p1', onOpen: (_) {})));
+    await _settle(tester);
+    expect(find.text('Paused: spend limit reached'), findsOneWidget);
+    expect(find.text('Waiting: a spend limit of the project or the app is used up.'), findsOneWidget);
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Builder(builder: (c) {
+      context = c;
+      return const SizedBox.shrink();
+    })));
+    // It waits for the person's word as a quota does: the warning colour.
+    expect(specTone(context, 'building', standing: 'paused-limit'), context.colors.warning);
+  });
+
   testWidgets('the board shows each card by where its Spec stands, and opens the Spec', (tester) async {
     tester.view.physicalSize = const Size(430, 1600);
     tester.view.devicePixelRatio = 1;
@@ -224,7 +245,7 @@ void main() {
       connectionManagerProvider.overrideWithValue(manager),
       projectsProvider.overrideWith((ref) async => [Project(id: 'p1', slug: 'shop', name: 'Shop', providers: const ['claude'])]),
       specRepositoryProvider.overrideWithValue(SpecRepository(FakeSpecMcp((_, _) => {'records': [summaryJson(building)]}))),
-      jobOutcomeSinkProvider.overrideWithValue(({required title, required body, projectId}) => told.add((title: title, body: body, projectId: projectId))),
+      outcomeSinkProvider.overrideWithValue(({required title, required body, projectId}) => told.add((title: title, body: body, projectId: projectId))),
     ]);
     addTearDown(container.dispose);
     addTearDown(manager.dispose);

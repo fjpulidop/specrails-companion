@@ -1,4 +1,6 @@
 import '../today/today_screen.dart';
+import '../../data/spec_providers.dart';
+import '../specs/spec_words.dart' show countWords;
 import '../../core/desktop_connection.dart';
 import 'package:flutter/services.dart';
 import '../../data/mission_providers.dart';
@@ -23,7 +25,7 @@ import '../project/project_shell.dart';
 import '../settings/settings_screen.dart';
 import '../../widgets/swipe_back_route.dart';
 
-/// Landing screen: a cross-project glance (running jobs + today's spend per
+/// Landing screen: a cross-project glance (the Specs on rails + today's spend per
 /// project). Tap a project to enter it.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -51,7 +53,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     super.dispose();
   }
 
-  /// A tapped rail/loop outcome notification opens that project.
+  /// A tapped Spec outcome notification opens that project.
   Future<void> _onProjectTap() async {
     final id = tappedProject.value;
     if (id == null || !mounted) return;
@@ -187,7 +189,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-/// The cross-project glance: running jobs per project, tap to enter one.
+/// The cross-project glance: the Specs on rails per project, tap to enter one.
 class _ProjectsBody extends ConsumerWidget {
   const _ProjectsBody();
 
@@ -206,7 +208,7 @@ class _ProjectsBody extends ConsumerWidget {
     return Column(
       children: [
         const InstallHint(),
-        // Today: what needs you, what runs, what landed, today's spend (Desktop's MCP).
+        // Today: what needs you, what is being built, what was delivered, today's spend (Desktop's MCP).
         if (!waiting && !demo) const Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 0), child: TodayCard()),
         Expanded(
           child: waiting
@@ -273,31 +275,28 @@ class _ProjectCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final queue = ref.watch(queueProvider(project.id));
+    final rails = ref.watch(specRailsProvider(project.id));
     final muted = TextStyle(color: context.colors.textMuted);
     return AppListTile(
       leading: Icon(isApple(context) ? CupertinoIcons.folder : Icons.folder_outlined, color: context.colors.textMuted),
       title: Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: queue.when(
+      // The Specs built alone in it, and whether one of them works now.
+      subtitle: rails.when(
         loading: () => Text('…', style: muted),
         error: (_, _) => Text(context.tr('offline'), style: TextStyle(color: context.colors.danger)),
-        data: (q) {
-          final running = q.jobs.where((j) => j.status == 'running').length;
-          final queued = q.jobs.where((j) => j.status == 'queued').length;
-          return Row(
-            children: [
-              _Dot(running > 0 ? context.colors.info : context.colors.textMuted),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  '${context.trf('{running} running · {queued} queued', {'running': running, 'queued': queued})}${q.paused ? ' · ${context.tr('paused')}' : ''}',
-                  style: muted,
-                  overflow: TextOverflow.ellipsis,
-                ),
+        data: (r) => Row(
+          children: [
+            _Dot(r.working > 0 ? context.colors.info : context.colors.textMuted),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                countWords(context, r.rails.length, '{count} Spec on a rail', '{count} Specs on rails') + (r.working > 0 ? ' · ${context.tr('Working alone')}' : ''),
+                style: muted,
+                overflow: TextOverflow.ellipsis,
               ),
-            ],
-          );
-        },
+            ),
+          ],
+        ),
       ),
       onTap: () {
         ref.read(activeProjectProvider.notifier).set(project.id);

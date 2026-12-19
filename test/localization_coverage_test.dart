@@ -42,7 +42,7 @@ void main() {
   testWidgets('trf translates and fills placeholders in the app language', (
     tester,
   ) async {
-    late String moved, iteration;
+    late String spent, age;
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('ja'),
@@ -50,22 +50,22 @@ void main() {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Builder(
           builder: (context) {
-            moved = context.trf('Moved #{id} to {rail}', {
-              'id': 7,
-              'rail': 'Rail 2',
+            spent = context.trf('{spent} spent of {limit}.', {
+              'spent': r'$4',
+              'limit': r'$20',
             });
-            iteration = context.trf('Loop running · iteration {n}', {'n': 3});
+            age = context.trf('{n} min ago', {'n': 3});
             return const SizedBox.shrink();
           },
         ),
       ),
     );
-    expect(moved, '#7 を Rail 2 に移動しました');
-    expect(iteration, 'ループ実行中 · 反復 3');
+    expect(spent, r'$20 のうち $4 を使用。');
+    expect(age, translations['ja']!['{n} min ago']!.replaceAll('{n}', '3'));
   });
 
   for (final language in languageNames.keys) {
-    testWidgets('rail and spec copy renders in $language', (tester) async {
+    testWidgets('rail and limit copy renders in $language', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           locale: Locale(language),
@@ -74,20 +74,18 @@ void main() {
           home: const Scaffold(
             body: Column(
               children: [
-                AppText('Rename rail'),
-                AppText(
-                  'No specs on this rail yet. Open a spec → Move to Rail.',
-                ),
-                AppText('Execution history'),
+                AppText('Spend limits'),
+                AppText('Paused: spend limit reached'),
+                AppText('Waiting: a spend limit of the project or the app is used up.'),
               ],
             ),
           ),
         ),
       );
       for (final key in const [
-        'Rename rail',
-        'No specs on this rail yet. Open a spec → Move to Rail.',
-        'Execution history',
+        'Spend limits',
+        'Paused: spend limit reached',
+        'Waiting: a spend limit of the project or the app is used up.',
       ]) {
         expect(find.text(translations[language]![key]!), findsOneWidget);
       }

@@ -49,17 +49,7 @@ class _ProjectLiveState extends ConsumerState<ProjectLive> {
     if (mgr == null) return;
     mgr.subscribe(
       {widget.projectId},
-      {
-        'queue',
-        'tickets',
-        'rails',
-        'phase',
-        'spending',
-        'activity',
-        'alerts',
-        'chat',
-        'missions',
-      },
+      {'tickets', 'rails', 'spending', 'missions'},
     );
     // Re-fetch this project's snapshot on the (re)connect edge — the data
     // fetched at mount can fail before the gateway is reachable after a restart,
@@ -68,9 +58,6 @@ class _ProjectLiveState extends ConsumerState<ProjectLive> {
     _linkSub = mgr.linkState.listen((s) {
       if (s == LinkState.online && lastLink != LinkState.online) {
         ref.invalidate(ticketsProvider(widget.projectId));
-        ref.invalidate(railsProvider(widget.projectId));
-        ref.invalidate(queueProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
         refreshSpecs(ref, widget.projectId);
       }
       lastLink = s;
@@ -82,23 +69,11 @@ class _ProjectLiveState extends ConsumerState<ProjectLive> {
       if (pid != null && pid != widget.projectId && !type.startsWith('hub.')) {
         return;
       }
-      if (type == 'queue') {
-        ref.invalidate(queueProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
-      } else if (type == 'spec_record_updated' || type == 'spec_chain_updated') {
+      if (type == 'spec_record_updated' || type == 'spec_chain_updated') {
         // The Spec of a card moved (accepted, saved, started, stopped, delivered…).
         refreshSpecs(ref, widget.projectId);
       } else if (type.startsWith('ticket_')) {
         ref.invalidate(ticketsProvider(widget.projectId));
-      } else if (type.startsWith('rail.')) {
-        ref.invalidate(railsProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
-        // Finished/failed notifications: jobOutcomeAnnouncerProvider (every project).
-      } else if (type.startsWith('loop.run_')) {
-        // rails-as-loops: a rail running a Loop reports via loop.run_* (no jobId,
-        // mapped onto the 'rails' topic). Refresh rails/jobs the same as rail.*.
-        ref.invalidate(railsProvider(widget.projectId));
-        ref.invalidate(jobsProvider(widget.projectId));
       } else if (type == 'spending.invalidated') {
         ref.invalidate(spendingProvider); // whole family (all engine filters)
       }

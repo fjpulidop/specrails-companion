@@ -1,84 +1,30 @@
 // DTOs for the Desktop "Needs you" inbox as MCP v2 serves it
 // (`specrails_inbox(list, view:detail)`). Parsers are tolerant: a missing or
-// unknown field never crashes the app, an unknown kind or offer simply offers
-// nothing.
+// unknown field never crashes the app, an unknown kind simply reads as
+// "needs you" and an unknown offer is left to Desktop.
 
 import 'mcp_client.dart';
 
-/// What a row is about. Order is the lamp's urgency order in the UI.
-/// `connection`: a mission whose provider could not be reached stopped waiting
-/// for the network and needs the person (Desktop's `network-wait` mission card).
-enum InboxKind { question, review, blocked, connection, failed, budget, jira, other }
+/// What a row is about:
+/// - `stopped`: a Spec stopped (a rule stopped it on a rail, or its delivery was taken back);
+/// - `amendment`: the agent asked to change a criterion and waits for the answer;
+/// - `delivery`: everything passes and publishing waits for the person's word;
+/// - `chain`: a chain that Specrails held, or that waits because one of its Specs stopped;
+/// - `limit`: a spend limit of the project or the app is reached;
+/// - `jira`: a write to Jira that failed for good;
+/// - `mission`: a mission that stopped waiting for its provider's network.
+enum InboxKind { stopped, amendment, delivery, chain, limit, jira, mission, other }
 
 InboxKind _kind(Object? v) => switch (v) {
-      'question' => InboxKind.question,
-      'review' => InboxKind.review,
-      'blocked' => InboxKind.blocked,
-      'failed' => InboxKind.failed,
-      'budget' => InboxKind.budget,
+      'stopped' => InboxKind.stopped,
+      'amendment' => InboxKind.amendment,
+      'delivery' => InboxKind.delivery,
+      'chain' => InboxKind.chain,
+      'limit' => InboxKind.limit,
       'jira' => InboxKind.jira,
+      'mission' => InboxKind.mission,
       _ => InboxKind.other,
     };
-
-/// A one-tap decision the phone offers on a row. Each runs one of the offers
-/// Desktop makes for the item (its `state.offers`); merge, discard, settings
-/// and the rest stay in "See options" or on Desktop.
-enum InboxActionId { answer, approve, resume, retry, createPr }
-
-class InboxAction {
-  final InboxActionId id;
-
-  /// `false` when the MCP permission tier behind the action is off on Desktop.
-  final bool enabled;
-
-  /// The Desktop offer it runs (its exact tool call).
-  final McpOffer? offer;
-  const InboxAction(this.id, {this.enabled = true, this.offer});
-}
-
-bool _runCall(McpOffer o, String action) => o.tool == 'specrails_runs' && o.args['action'] == action;
-
-/// The one safe action a row offers, chosen from Desktop's offers the way the
-/// phone always chose it: answer a question; resume a held run (a budget hold
-/// resumes plainly first, so a run cap asks how to go on); for a failed or
-/// blocked run, its top remedy when that is Continue (a run) or Start over;
-/// a draft PR for a delivery on review. Null when none applies.
-InboxAction? primaryInboxAction(InboxKind kind, String? subject, String? decision, List<McpOffer> offers) {
-  InboxAction of(InboxActionId id, McpOffer offer) => InboxAction(id, enabled: !offer.off, offer: offer);
-  McpOffer? find(bool Function(McpOffer o) test) => offers.where(test).firstOrNull;
-  if (kind == InboxKind.question) {
-    final answer = find((o) => o.id == 'answer' && o.tool == 'specrails_inbox');
-    if (answer != null) return of(InboxActionId.answer, answer);
-    // An approval: Approve is the one tap; Reject stays under the row's options.
-    final approve = find((o) => o.id == 'approve' && o.tool == 'specrails_inbox');
-    return approve == null ? null : of(InboxActionId.approve, approve);
-  }
-  final resume = find((o) => _runCall(o, 'resume') && o.id == 'resume');
-  if (resume != null) return of(InboxActionId.resume, resume);
-  final budget = find((o) => _runCall(o, 'resume'));
-  if (budget != null) {
-    return of(
-      InboxActionId.resume,
-      McpOffer(id: 'resume', label: budget.label, tier: budget.tier, needsConfirm: budget.needsConfirm, off: budget.off, tool: budget.tool, args: {'action': 'resume', 'ref': budget.args['ref']}),
-    );
-  }
-  final limit = find((o) => _runCall(o, 'limit') && o.args['choice'] == 'resume_now');
-  if (limit != null) return of(InboxActionId.resume, limit);
-  if (kind == InboxKind.failed || kind == InboxKind.blocked) {
-    // The top remedy a phone can act on (logs and spec edits need the desk).
-    final remedy = find((o) => o.id.startsWith('remedy.') && o.id != 'remedy.open-logs' && o.id != 'remedy.edit-spec');
-    if (remedy?.id == 'remedy.continue' && (subject ?? '').startsWith('run:')) return of(InboxActionId.resume, remedy!);
-    if (remedy?.id == 'remedy.retry') return of(InboxActionId.retry, remedy!);
-  }
-  // A mission that stopped waiting for its provider's network: one tap continues it.
-  final network = find((o) => o.id == 'network.resume' && o.tool == 'specrails_missions');
-  if (network != null) return of(InboxActionId.retry, network);
-  if (kind == InboxKind.review && decision == 'on_review') {
-    final pr = find((o) => o.id == 'decide.create_pr');
-    if (pr != null) return of(InboxActionId.createPr, pr);
-  }
-  return null;
-}
 
 /// The `inbox:<id>` ref of an item id (written as MCP writes it).
 String inboxRefOf(String id) => 'inbox:${RegExp(r'^[A-Za-z0-9._~:@-]+$').hasMatch(id) ? id : Uri.encodeComponent(id)}';
@@ -94,25 +40,37 @@ String inboxIdOf(Object? ref) {
   }
 }
 
-/// Why a failed / blocked run stopped, in the fields the phone needs.
-class InboxDiagnosis {
-  final String kind;
-  final bool confident;
-  final String? phase;
-  final int? rounds;
-  final String? detail;
-  const InboxDiagnosis({required this.kind, required this.confident, this.phase, this.rounds, this.detail});
+/// The id a v2 ref names (`spec:shop/12` → `12`, `mission:c1` → `c1`).
+String refIdOf(String ref) {
+  final slash = ref.lastIndexOf('/');
+  final tail = slash >= 0 ? ref.substring(slash + 1) : ref.substring(ref.indexOf(':') + 1);
+  try {
+    return Uri.decodeComponent(tail);
+  } catch (_) {
+    return tail;
+  }
+}
 
-  static InboxDiagnosis? fromJson(Object? raw) {
+/// A spend limit that is reached right now (a `limit` row).
+class InboxLimit {
+  /// `project` or `app`.
+  final String scope;
+
+  /// `day`, `week` or `month`.
+  final String period;
+  final double limitUsd, spentUsd;
+  final DateTime? resetsAt;
+  const InboxLimit({required this.scope, required this.period, required this.limitUsd, required this.spentUsd, this.resetsAt});
+
+  static InboxLimit? fromJson(Object? raw) {
     if (raw is! Map) return null;
-    final kind = raw['kind'];
-    if (kind is! String) return null;
-    return InboxDiagnosis(
-      kind: kind,
-      confident: raw['confidence'] == 'high',
-      phase: raw['phase'] is String ? raw['phase'] as String : null,
-      rounds: raw['rounds'] is num ? (raw['rounds'] as num).toInt() : null,
-      detail: raw['detail'] is String ? raw['detail'] as String : null,
+    double num0(Object? v) => v is num ? v.toDouble() : 0;
+    return InboxLimit(
+      scope: raw['scope'] == 'project' ? 'project' : 'app',
+      period: '${raw['period'] ?? 'day'}',
+      limitUsd: num0(raw['limitUsd']),
+      spentUsd: num0(raw['spentUsd']),
+      resetsAt: DateTime.tryParse('${raw['resetsAt'] ?? ''}')?.toLocal(),
     );
   }
 }
@@ -129,17 +87,27 @@ class InboxItem {
   /// Desktop's state version of the row: changes when what it needs changes. A
   /// snooze only holds while it is unchanged; Done refuses a newer state.
   final String version;
-  final InboxDiagnosis? diagnosis;
-  final List<InboxAction> actions;
 
-  /// The run or delivery the row is about (`run:<project>/<id>`, `delivery:…`).
+  /// What the row is about: `spec:<project>/<id>`, `chain:<project>/<id>` or `mission:<id>`.
   final String? subject;
 
-  /// A delivery row's decision (`on_review`…).
-  final String? decision;
+  /// Why it waits, in the app language (Desktop's own words).
+  final String? why;
 
-  /// The inbox cap payload of a "budget reached" row (Raise happens on Desktop).
-  final bool isCap;
+  /// A stopped Spec: the rule that stopped it (`budget`, `noProgress`…, `person`).
+  final String? rule;
+
+  /// The mission that defines or builds the Spec, when Desktop knows it.
+  final String? missionId;
+
+  /// A `limit` row: which limit and where it stands.
+  final InboxLimit? limit;
+
+  /// Every move Desktop offers for the row (`state.offers`), each its exact call.
+  final List<McpOffer> offers;
+
+  /// The offer Desktop recommends (its id), when it names one.
+  final String? recommended;
   const InboxItem({
     required this.id,
     required this.projectId,
@@ -149,62 +117,54 @@ class InboxItem {
     required this.at,
     required this.version,
     this.detail,
-    this.diagnosis,
-    this.actions = const [],
     this.subject,
-    this.decision,
-    this.isCap = false,
+    this.why,
+    this.rule,
+    this.missionId,
+    this.limit,
+    this.offers = const [],
+    this.recommended,
   });
 
   /// The ref MCP calls address the row by.
   String get ref => inboxRefOf(id);
 
-  /// The one inline button: the first offered action.
-  InboxAction? get primary => actions.isEmpty ? null : actions.first;
+  /// The Spec the row is about, when it is about one.
+  int? get specId => (subject ?? '').startsWith('spec:') ? int.tryParse(refIdOf(subject!)) : null;
 
-  /// The delivery a review row is about.
-  String get deliveryId => (subject ?? '').startsWith('delivery:') ? refIdOf(subject!) : id.split(':').last;
+  /// The mission to open: the one the row is about, else the one building its Spec.
+  String? get mission => (subject ?? '').startsWith('mission:') ? refIdOf(subject!) : missionId;
 
-  /// An item of `specrails_inbox(list, view: detail)`.
-  static InboxItem? fromMcp(Object? raw) {
+  /// The move Desktop recommends, else none.
+  McpOffer? get primary => recommended == null ? null : offers.where((o) => o.id == recommended).firstOrNull;
+
+  /// An item of `specrails_inbox(list, view: detail)` or the data of `open`.
+  static InboxItem? fromMcp(Object? raw, {Map? state}) {
     if (raw is! Map || raw['ref'] is! String) return null;
     final id = inboxIdOf(raw['ref']);
     if (id.isEmpty) return null;
     String? str(Object? v) => v is String && v.isNotEmpty ? v : null;
-    final state = raw['state'] is Map ? raw['state'] as Map : const {};
-    final offers = [for (final o in (state['offers'] is List ? state['offers'] as List : const [])) ?McpOffer.fromJson(o)];
-    // Desktop lists it as a mission card; its moves say it is a lost connection.
-    final kind = offers.any((o) => o.id == 'network.resume' && o.tool == 'specrails_missions') ? InboxKind.connection : _kind(raw['kind']);
-    final subject = str(raw['subject']);
-    final decision = str(raw['decision']);
+    final st = state ?? (raw['state'] is Map ? raw['state'] as Map : const {});
+    final hold = st['hold'] is Map ? st['hold'] as Map : const {};
+    final stop = raw['stop'] is Map ? raw['stop'] as Map : const {};
     final projectId = str(raw['projectId']) ?? id.split(':').first;
-    final primary = primaryInboxAction(kind, subject, decision, offers);
     return InboxItem(
       id: id,
       projectId: projectId,
       projectName: str(raw['projectName']) ?? str(raw['project']) ?? projectId,
-      kind: kind,
+      kind: _kind(raw['kind']),
       title: str(raw['title']) ?? id,
       detail: str(raw['detail']),
       at: DateTime.tryParse('${raw['at']}')?.toLocal() ?? DateTime.fromMillisecondsSinceEpoch(0),
-      version: '${state['version'] ?? ''}',
-      diagnosis: InboxDiagnosis.fromJson(raw['diagnosis']),
-      actions: [?primary],
-      subject: subject,
-      decision: decision,
-      isCap: raw['cap'] is Map,
+      version: '${st['version'] ?? ''}',
+      subject: str(raw['subject']),
+      why: str(hold['reason']) ?? str(raw['why']),
+      rule: str(stop['rule']) ?? str(raw['rule']),
+      missionId: str(raw['mission']) == null ? null : refIdOf(raw['mission'] as String),
+      limit: InboxLimit.fromJson(raw['limit']),
+      offers: [for (final o in (st['offers'] is List ? st['offers'] as List : const [])) ?McpOffer.fromJson(o)],
+      recommended: str(st['recommended']),
     );
-  }
-}
-
-/// The id a v2 ref names (`delivery:shop/d1` → `d1`).
-String refIdOf(String ref) {
-  final slash = ref.lastIndexOf('/');
-  final tail = slash >= 0 ? ref.substring(slash + 1) : ref.substring(ref.indexOf(':') + 1);
-  try {
-    return Uri.decodeComponent(tail);
-  } catch (_) {
-    return tail;
   }
 }
 
@@ -250,64 +210,35 @@ List<InboxGroup> groupInbox(Iterable<InboxItem> items) {
 /// A snooze key: an item hides only while its state version is unchanged.
 String snoozeKey(InboxItem item) => '${item.id}|${item.version}';
 
-/// What an action ended in.
-sealed class InboxOutcome {
-  const InboxOutcome();
+/// What an offer does on the phone.
+enum InboxOfferUse {
+  /// Runs its call (a change, Desktop asking first when it must).
+  run,
+
+  /// Opens the Spec it reads.
+  openSpec,
+
+  /// Opens the mission it reads.
+  openMission,
+
+  /// Opens the spend limits it reads.
+  openLimits,
+
+  /// Raises a spend limit: the phone asks the new amount first.
+  raiseLimit,
+
+  /// Not on the phone (its tool is not served here, or it needs what the phone cannot give).
+  desktop,
 }
 
-class InboxDone extends InboxOutcome {
-  /// e.g. the draft PR URL when one was created.
-  final String? prUrl;
-  const InboxDone({this.prUrl});
-}
-
-/// The run is held by a spend cap; `period == 'run'` offers Continue / Raise.
-class InboxOverBudget extends InboxOutcome {
-  final String period;
-  final double budgetUsd;
-  final double spentUsd;
-  const InboxOverBudget({required this.period, required this.budgetUsd, required this.spentUsd});
-  bool get isRunCap => period == 'run';
-}
-
-/// The permission tier behind the action is off on Desktop.
-class InboxTierOff extends InboxOutcome {
-  const InboxTierOff();
-}
-
-/// The thing changed on Desktop before the tap landed (nothing pending, stale).
-class InboxStale extends InboxOutcome {
-  const InboxStale();
-}
-
-/// Desktop holds the action until the person says yes: its preview and the
-/// token to resend with (the confirmation sheet shows it).
-class InboxConfirm extends InboxOutcome {
-  final McpConfirmation confirmation;
-  const InboxConfirm(this.confirmation);
-}
-
-class InboxFailed extends InboxOutcome {
-  final String? detail;
-  const InboxFailed([this.detail]);
-}
-
-/// What an inbox action's MCP answer means for the row.
-InboxOutcome inboxOutcomeOf(McpEnvelope env) {
-  if (env.needsConfirmation) return InboxConfirm(env.confirmation!);
-  if (env.ok) return InboxDone(prUrl: env.data['prUrl'] is String ? env.data['prUrl'] as String : null);
-  switch (env.errorCode) {
-    case 'unauthorized':
-      return const InboxTierOff();
-    case 'budget_exceeded':
-      final cap = env.error['budget'] is Map ? env.error['budget'] as Map : const {};
-      double num0(Object? v) => v is num ? v.toDouble() : 0;
-      return InboxOverBudget(period: '${cap['period'] ?? 'day'}', budgetUsd: num0(cap['budgetUsd']), spentUsd: num0(cap['spentUsd']));
-    // The item, run or delivery moved on before the tap landed (answered, relaunched, decided).
-    case 'stale' || 'held' || 'not_found' || 'conflict':
-      return const InboxStale();
-    case 'offline':
-      return const InboxFailed('offline');
-  }
-  return InboxFailed(env.errorMessage ?? (env.summary.isNotEmpty ? env.summary : env.errorCode));
+/// How the phone uses [offer], given whether this Desktop serves its call.
+InboxOfferUse inboxOfferUse(McpOffer offer, {required bool served}) {
+  final action = '${offer.args['action'] ?? ''}';
+  final options = offer.args['options'] is Map ? offer.args['options'] as Map : const {};
+  if (offer.tool == 'specrails_specs' && action == 'record' && (options['op'] == null || options['op'] == 'state') && '${offer.args['ref'] ?? ''}'.startsWith('spec:')) return InboxOfferUse.openSpec;
+  if (offer.tool == 'specrails_missions' && action == 'get') return InboxOfferUse.openMission;
+  if (offer.tool == 'specrails_insights' && action == 'limits') return served ? InboxOfferUse.openLimits : InboxOfferUse.desktop;
+  if (!served) return InboxOfferUse.desktop;
+  if (offer.tool == 'specrails_insights' && action == 'limits_set') return InboxOfferUse.raiseLimit;
+  return offer.needs.isEmpty ? InboxOfferUse.run : InboxOfferUse.desktop;
 }

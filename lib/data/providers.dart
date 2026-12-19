@@ -252,8 +252,7 @@ final activeProjectProvider = NotifierProvider<ActiveProjectNotifier, String?>(
   ActiveProjectNotifier.new,
 );
 
-/// The selected tab in ProjectShell (0=Specs, 1=Rails, 2=Analytics, 3=Missions). Lets the
-/// Specs board jump to Rails ("Go to Rail").
+/// The selected tab in ProjectShell (0=Specs, 1=Rails, 2=Analytics, 3=Missions).
 class ProjectTabNotifier extends Notifier<int> {
   @override
   int build() => 0;
@@ -290,23 +289,6 @@ final specBodyProvider = FutureProvider.autoDispose.family<String, ({String pid,
   return repo.specBody(key.pid, key.id);
 });
 
-final queueProvider = FutureProvider.family<QueueSnapshot, String>((
-  ref,
-  pid,
-) async {
-  final repo = ref.watch(repoProvider);
-  if (repo == null) {
-    return QueueSnapshot(jobs: const [], paused: false, activeJobId: null);
-  }
-  return repo.queue(pid);
-});
-
-final jobsProvider = FutureProvider.family<List<Job>, String>((ref, pid) async {
-  final repo = ref.watch(repoProvider);
-  if (repo == null) return const [];
-  return repo.jobs(pid);
-});
-
 final spendingProvider =
     FutureProvider.family<SpendingSummary, ({String pid, String? provider, String period})>((
       ref,
@@ -332,10 +314,14 @@ final projectProvidersProvider = FutureProvider.family<List<String>, String>((
   }
 });
 
-final railsProvider = FutureProvider.family<List<Map<String, dynamic>>, String>(
-  (ref, pid) async {
-    final repo = ref.watch(repoProvider);
-    if (repo == null) return const [];
-    return repo.rails(pid);
-  },
-);
+/// A new mission asked for from outside a project's missions list (the
+/// board's "+"): the project it is for. The missions list of that project
+/// opens its New mission sheet and clears it.
+class NewMissionRequestNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+  void request(String projectId) => state = projectId;
+  void clear() => state = null;
+}
+
+final newMissionRequestProvider = NotifierProvider<NewMissionRequestNotifier, String?>(NewMissionRequestNotifier.new);

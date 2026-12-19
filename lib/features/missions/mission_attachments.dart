@@ -7,7 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mission_providers.dart';
-import '../deliveries/decision_flow.dart';
+import '../../widgets/decision_flow.dart';
 
 /// Desktop's inline attachment limit (MCP `attach` with `options.base64`).
 const maxAttachmentBytes = 5 * 1024 * 1024;

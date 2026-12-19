@@ -66,9 +66,6 @@
             "codeExplorer": {
               "type": "boolean"
             },
-            "missionRailCards": {
-              "type": "boolean"
-            },
             "missionImages": {
               "type": "boolean"
             },

@@ -191,7 +191,7 @@ void main() {
     late RpcChannel rpc;
     Object data(Map body) => switch ('${body['action']}') {
           'get' => {
-              'conversation': {'id': 'c1', 'title': 'Checkout', 'provider': 'codex', 'tier_level': 2, 'contextUsage': {'usedTokens': 10, 'windowTokens': 100, 'percent': 10}},
+              'conversation': {'id': 'c1', 'title': 'Checkout', 'provider': 'codex', 'contextUsage': {'usedTokens': 10, 'windowTokens': 100, 'percent': 10}},
               'messages': [
                 {'id': 'm1', 'role': 'user', 'content': 'Hi', 'delivery_receipt': 'read', 'automatic': 'opening'},
               ],
@@ -203,7 +203,7 @@ void main() {
             },
           'list' => {
               'items': [
-                {'ref': 'mission:c1', 'id': 'c1', 'title': 'Checkout', 'provider': 'codex', 'tier_level': 2, 'isStreaming': true, 'contextUsage': {'usedTokens': 10, 'windowTokens': 100, 'percent': 10}},
+                {'ref': 'mission:c1', 'id': 'c1', 'title': 'Checkout', 'provider': 'codex', 'isStreaming': true, 'contextUsage': {'usedTokens': 10, 'windowTokens': 100, 'percent': 10}},
               ],
               'truncated': false,
             },
@@ -234,7 +234,6 @@ void main() {
     final repository = MissionRepository(rpc);
     final snapshot = await repository.snapshot('p1', 'c1');
     expect(sent.last['body'], {'action': 'get', 'ref': 'mission:c1', 'project': 'p1', 'options': {'view': 'mobile', 'cards': 'all'}, 'lang': 'en'});
-    expect(snapshot.mission.tier, 2);
     expect(snapshot.mission.context?.percent, 10);
     expect(snapshot.messages.single.receipt, 'read');
     expect(snapshot.messages.single.automatic, 'opening');
@@ -246,9 +245,9 @@ void main() {
     expect(sent.last['body'], containsPair('options', {'view': 'mobile'}));
     expect(missions.single.id, 'c1');
     expect(missions.single.running, isTrue);
-    expect(missions.single.tier, 2);
-    expect(await repository.create('p1', provider: 'codex', tier: 1, effort: 'high'), 'new-1');
-    expect(sent.last['body'], {'action': 'create', 'project': 'p1', 'provider': 'codex', 'effort': 'high', 'options': {'tierLevel': 1}, 'lang': 'en'});
+    expect(await repository.create('p1', provider: 'codex', effort: 'high'), 'new-1');
+    // No permission level: whether the agent works live or alone is the person's, on the Spec.
+    expect(sent.last['body'], {'action': 'create', 'project': 'p1', 'provider': 'codex', 'effort': 'high', 'lang': 'en'});
     final repositories = await repository.repositories('p1');
     expect(repositories.map((r) => (r.id, r.name, r.isPrimary)), [('r1', 'web', true), ('r2', 'api', false)]);
     final catalog = await repository.models('codex', model: 'gpt-6-mini');

@@ -58,13 +58,7 @@ class AppPalette {
   Color get aside => light ? const Color(0xFF6D4FD1) : const Color(0xFFB39DFA);
 
   Color cardAccent(String kind) => switch (kind) {
-    'intent-draft' => light ? const Color(0xFF6D4FD1) : const Color(0xFFB39DFA),
-    'problem-frame' => light ? const Color(0xFFB03A73) : const Color(0xFFF2A0C4),
-    'flow-offer' => light ? const Color(0xFF3F4FC4) : const Color(0xFF8FA2F7),
     'workspace-plan' => light ? const Color(0xFF11807A) : const Color(0xFF4FD1C5),
-    'spec-draft' => info,
-    'rail-launch' => light ? const Color(0xFFB5531A) : const Color(0xFFF59E6B),
-    'delivery' => info,
     _ => textMuted,
   };
 

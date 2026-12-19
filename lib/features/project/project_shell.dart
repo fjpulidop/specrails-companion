@@ -158,6 +158,11 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
           projectName: widget.projectName,
           embedded: true,
           onOpenMission: widget.onOpenMission,
+          // "+" on the board: to the missions, where a new one opens.
+          onNewMission: () {
+            ref.read(newMissionRequestProvider.notifier).request(widget.projectId);
+            navigate(0);
+          },
         ),
         AnalyticsTab(projectId: widget.projectId),
       ],

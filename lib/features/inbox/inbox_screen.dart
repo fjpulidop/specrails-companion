@@ -1,26 +1,27 @@
 import 'inbox_options_sheet.dart';
 import '../../data/mission_providers.dart';
-import '../deliveries/deliveries_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import '../deliveries/decision_flow.dart';
-import '../../widgets/adaptive.dart';
+import '../../widgets/decision_flow.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/inbox_models.dart';
+import '../../data/mcp_client.dart';
 import '../../data/inbox_providers.dart';
-import '../../data/providers.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
+import '../specs/spec_screen.dart';
+import '../today/spend_limits_screen.dart';
 import 'inbox_format.dart';
-import 'inbox_sheets.dart';
-import '../../widgets/swipe_back_route.dart';
 
 /// The decision surface: everything across projects that waits for the person,
-/// grouped by project, newest first, with the one safe action each row offers.
-/// Merge, discard and settings stay on Desktop.
+/// grouped by project, newest first. A row opens what it is about (its Spec,
+/// its mission); its options are the moves Desktop offers, each run as its own
+/// call. What the phone cannot do stays on Desktop.
 class InboxScreen extends ConsumerStatefulWidget {
-  const InboxScreen({super.key});
+  /// Opens a mission of a project (the app shell's navigation).
+  final void Function(String projectId, String projectName, String missionId)? onOpenMission;
+  const InboxScreen({super.key, this.onOpenMission});
 
   @override
   ConsumerState<InboxScreen> createState() => _InboxScreenState();
@@ -53,90 +54,40 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
   Future<void> _refresh() => ref.read(inboxProvider.notifier).refresh();
 
-  Future<void> _finish(InboxOutcome outcome, {String? done}) async {
-    switch (outcome) {
-      case InboxDone():
-        if (done != null) _toast(done);
-      case InboxStale():
-        _toast(context.tr('That changed on Desktop. Refreshing.'));
-      case InboxTierOff():
-        _toast(context.tr('This action is turned off in Desktop settings (Settings ▸ MCP).'));
-      case InboxOverBudget():
-        _toast(context.tr('A budget is still reached. Raise it on Desktop or wait for the reset.'));
-      case InboxFailed(:final detail):
-        _toast(detail == 'offline' ? context.tr('Offline. Reconnect to Desktop and try again.') : context.tr('Could not complete that action.'));
-      case InboxConfirm():
-        break; // answered by [_confirmed] before it gets here
-    }
-    await _refresh();
+  InboxDestinations _go(InboxItem item) => InboxDestinations(
+        spec: (id) => openSpecScreen(
+          context,
+          projectId: item.projectId,
+          specId: id,
+          onOpenMission: widget.onOpenMission == null ? null : (mission) => widget.onOpenMission!(item.projectId, item.projectName, mission),
+        ),
+        mission: widget.onOpenMission == null ? null : (mission) => widget.onOpenMission!(item.projectId, item.projectName, mission),
+        limits: (scope) => pushScreen(context, (_) => SpendLimitsScreen(projectId: scope == 'project' ? item.projectId : null, projectName: item.projectName)),
+      );
+
+  /// What the row is about: its Spec, its mission, or its options.
+  Future<void> _open(InboxItem item) async {
+    final go = _go(item);
+    final spec = item.specId;
+    if (spec != null && item.kind != InboxKind.chain) return go.spec!(spec);
+    final mission = item.mission;
+    if (mission != null && go.mission != null) return go.mission!(mission);
+    await _options(item);
   }
 
-  /// Runs [call]; when Desktop holds it for a yes, shows Desktop's own preview
-  /// (what it does, what it may cost, whether it can be undone) under [title]
-  /// and resends with the confirmation. The row is busy only while a call is
-  /// on the wire. Null when the person backed out.
-  Future<InboxOutcome?> _confirmed(InboxItem item, String title, Future<InboxOutcome> Function() call) async {
-    final repo = ref.read(repoProvider);
-    if (repo == null) return null;
-    final outcome = await _withBusy(item, call);
-    if (outcome is! InboxConfirm) return outcome;
-    if (!mounted) return null;
-    final yes = await showMcpConfirmSheet(context, title, outcome.confirmation);
-    if (yes != true || !mounted) return null;
-    HapticFeedback.mediumImpact();
-    return _withBusy(item, () => repo.confirmInboxAction(outcome.confirmation));
+  Future<void> _options(InboxItem item) async {
+    final caps = ref.read(mobileCapabilitiesProvider).value;
+    if (caps == null || !caps.canMcp('specrails_inbox', 'open')) return;
+    if (await showInboxOptionsSheet(context, ref, item, caps, go: _go(item))) _refresh();
   }
 
-  Future<void> _run(InboxItem item, InboxAction action) async {
-    if (demoGuard(context, ref)) return;
-    final repo = ref.read(repoProvider);
-    if (repo == null || _busy.contains(item.id)) return;
-    final label = inboxActionLabel(context, action.id);
-    switch (action.id) {
-      case InboxActionId.answer:
-        final outcome = await showModalBottomSheet<InboxOutcome>(
-          context: context,
-          isScrollControlled: true,
-          showDragHandle: true,
-          builder: (_) => AnswerSheet(
-            title: item.title,
-            loadQuestion: () => repo.inboxQuestion(item),
-            send: (answer) => repo.answerQuestion(item, answer),
-          ),
-        );
-        if (outcome != null && mounted) await _finish(outcome, done: context.tr('Answer sent'));
-      case InboxActionId.approve:
-        final outcome = await _confirmed(item, label, () => repo.approve(item));
-        if (outcome != null && mounted) await _finish(outcome, done: context.tr('Approved'));
-      case InboxActionId.resume:
-        var outcome = await _confirmed(item, label, () => repo.resumeRun(item));
-        if (outcome is InboxOverBudget && outcome.isRunCap && mounted) {
-          // The row is idle while the person decides; it is busy only on the wire.
-          final choice = await showModalBottomSheet<RunCapChoice>(
-            context: context,
-            isScrollControlled: true,
-            showDragHandle: true,
-            builder: (_) => RunCapSheet(budget: outcome as InboxOverBudget),
-          );
-          if (choice == null || !mounted) return;
-          outcome = await _confirmed(item, label, () => repo.resumeRun(item, ignoreCap: choice.ignore, raiseTo: choice.raiseTo));
-        }
-        if (outcome != null && mounted) await _finish(outcome, done: context.tr('Resumed'));
-      case InboxActionId.retry:
-        final outcome = await _confirmed(item, label, () => repo.retryRun(item));
-        if (outcome != null && mounted) await _finish(outcome, done: context.tr('Retry started'));
-      case InboxActionId.createPr:
-        // Desktop always asks first (it pushes a branch): its preview is the confirmation.
-        final outcome = await _confirmed(item, context.tr('Create a draft PR?'), () => repo.createDraftPr(item));
-        if (outcome != null && mounted) await _finish(outcome, done: context.tr('Draft PR created'));
-    }
-  }
-
-  /// Runs [call] with the row marked busy for exactly as long as it is on the wire.
-  Future<T> _withBusy<T>(InboxItem item, Future<T> Function() call) async {
+  /// Runs the move Desktop recommends (Desktop asks first when it must).
+  Future<void> _run(InboxItem item, McpOffer offer) async {
+    if (demoGuard(context, ref) || _busy.contains(item.id)) return;
     setState(() => _busy.add(item.id));
     try {
-      return await call();
+      final result = await runMcpOffer(context, ref, offer);
+      if (result?.ok == true) await _refresh();
     } finally {
       if (mounted) setState(() => _busy.remove(item.id));
     }
@@ -165,8 +116,15 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final items = ref.watch(visibleInboxProvider);
     final groups = groupInbox(items);
     final caps = ref.watch(mobileCapabilitiesProvider).value;
-    final canReview = caps?.canMcp('specrails_deliveries', 'get') ?? false;
+    final canOpen = caps?.canMcp('specrails_inbox', 'open') ?? false;
     final colors = context.colors;
+
+    /// The one-tap move of a row: Desktop's recommendation, when the phone may run it as it is.
+    McpOffer? quick(InboxItem item) {
+      final offer = item.primary;
+      if (offer == null || caps == null) return null;
+      return inboxOfferUse(offer, served: caps.canMcp(offer.tool, '${offer.args['action'] ?? ''}')) == InboxOfferUse.run ? offer : null;
+    }
 
     Widget body;
     if (!inbox.loadedOnce && !inbox.failed) {
@@ -191,7 +149,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           const SizedBox(height: 12),
           const AppText('Nothing needs you', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
-          AppText('Runs and reviews that need a decision will show up here.', textAlign: TextAlign.center, style: TextStyle(color: colors.textMuted)),
+          AppText('Specs, chains and limits that need a decision will show up here.', textAlign: TextAlign.center, style: TextStyle(color: colors.textMuted)),
         ]),
       ]);
     } else {
@@ -215,21 +173,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   item: item,
                   busy: _busy.contains(item.id),
                   highlighted: _flash == item.id,
-                  onAction: (a) => _run(item, a),
+                  primary: quick(item),
+                  onPrimary: (offer) => _run(item, offer),
+                  onOpen: () => _open(item),
                   onSnooze: (until, label) => _snooze(item, until, label),
-                  onReview: item.kind == InboxKind.review && canReview
-                      ? () async {
-                          await Navigator.of(context).push(AppPageRoute(
-                            builder: (_) => DeliveryScreen(deliveryRef: item.deliveryId, projectId: item.projectId),
-                          ));
-                          _refresh();
-                        }
-                      : null,
-                  onOptions: caps != null && caps.canMcp('specrails_inbox', 'open')
-                      ? () async {
-                          if (await showInboxOptionsSheet(context, ref, item, caps)) _refresh();
-                        }
-                      : null,
+                  onOptions: canOpen ? () => _options(item) : null,
                 ),
               ),
           ],
@@ -262,26 +210,32 @@ class _OfflineBanner extends StatelessWidget {
       );
 }
 
-/// One waiting thing: lamp, title, how long, why, and its one safe action.
+/// One waiting thing: lamp, title, how long, why, Desktop's recommended move
+/// and the rest of its options.
 class InboxRow extends StatelessWidget {
   final InboxItem item;
   final bool busy;
   final bool highlighted;
-  final void Function(InboxAction action) onAction;
+
+  /// The move one tap makes (Desktop's recommendation), when the phone may make it.
+  final McpOffer? primary;
+  final void Function(McpOffer offer)? onPrimary;
+
+  /// Opens what the row is about.
+  final VoidCallback? onOpen;
+
   /// [until] null marks the row Done.
   final void Function(DateTime? until, String label) onSnooze;
 
-  /// Opens the delivery to read its changes and decide (review rows, when Desktop serves it).
-  final VoidCallback? onReview;
-
-  /// Lists what Desktop offers for this row (rows without a one-tap action).
+  /// Lists every move Desktop offers for the row.
   final VoidCallback? onOptions;
   const InboxRow({
     super.key,
     required this.item,
-    required this.onAction,
     required this.onSnooze,
-    this.onReview,
+    this.primary,
+    this.onPrimary,
+    this.onOpen,
     this.onOptions,
     this.busy = false,
     this.highlighted = false,
@@ -292,7 +246,7 @@ class InboxRow extends StatelessWidget {
     final colors = context.colors;
     final lamp = inboxKindColor(context, item.kind);
     final headline = inboxHeadline(context, item);
-    final primary = item.primary;
+    final move = primary;
     return AnimatedContainer(
       key: ValueKey('inbox-row-${item.id}'),
       duration: const Duration(milliseconds: 300),
@@ -302,99 +256,95 @@ class InboxRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: highlighted ? colors.primary : colors.border),
       ),
-      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 3, right: 10),
-            child: Semantics(
-              label: inboxKindLabel(context, item.kind),
-              child: Icon(inboxKindIcon(item.kind), key: ValueKey('inbox-lamp-${item.id}'), size: 18, color: lamp),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text.rich(
-                  TextSpan(children: [
-                    TextSpan(text: inboxKindLabel(context, item.kind), style: TextStyle(fontWeight: FontWeight.w700, color: lamp)),
-                    TextSpan(text: ' · ${inboxAge(context, item.at)}', style: TextStyle(color: colors.textMuted)),
-                  ]),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11),
+      child: InkWell(
+        key: ValueKey('inbox-open-${item.id}'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: busy ? null : onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 3, right: 10),
+                child: Semantics(
+                  label: inboxKindLabel(context, item.kind),
+                  child: Icon(inboxKindIcon(item.kind), key: ValueKey('inbox-lamp-${item.id}'), size: 18, color: lamp),
                 ),
-                const SizedBox(height: 3),
-                Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                if (headline != null) ...[
-                  const SizedBox(height: 3),
-                  Text(headline, key: ValueKey('inbox-headline-${item.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: colors.textMuted)),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: inboxKindLabel(context, item.kind), style: TextStyle(fontWeight: FontWeight.w700, color: lamp)),
+                        TextSpan(text: ' · ${inboxAge(context, item.at)}', style: TextStyle(color: colors.textMuted)),
+                      ]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    if (headline != null) ...[
+                      const SizedBox(height: 3),
+                      Text(headline, key: ValueKey('inbox-headline-${item.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: colors.textMuted)),
+                    ],
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 8, runSpacing: 6, children: [
+                      if (move != null)
+                        Tooltip(
+                          message: move.off ? context.tr('Turned off in Desktop settings (Settings ▸ MCP)') : '',
+                          child: FilledButton.icon(
+                            key: ValueKey('inbox-primary-${item.id}'),
+                            style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                            onPressed: busy || move.off || onPrimary == null ? null : () => onPrimary!(move),
+                            icon: busy ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.play_arrow, size: 16),
+                            label: Text(move.label),
+                          ),
+                        ),
+                      if (onOptions != null)
+                        OutlinedButton.icon(
+                          key: ValueKey('inbox-options-${item.id}'),
+                          style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                          onPressed: busy ? null : onOptions,
+                          icon: const Icon(Icons.tune, size: 16),
+                          label: const AppText('See options'),
+                        )
+                      else if (move == null)
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.computer, size: 14, color: colors.textMuted),
+                          const SizedBox(width: 6),
+                          AppText('Decide on Desktop', key: ValueKey('inbox-desktop-only-${item.id}'), style: TextStyle(fontSize: 12, color: colors.textMuted)),
+                        ]),
+                    ]),
+                  ],
+                ),
+              ),
+              PopupMenuButton<int>(
+                key: ValueKey('inbox-more-${item.id}'),
+                tooltip: context.tr('More actions'),
+                icon: Icon(moreIcon(context), color: colors.textMuted),
+                onSelected: (v) {
+                  final now = DateTime.now();
+                  if (v == 0) {
+                    onSnooze(now.add(const Duration(hours: 1)), context.tr('Snoozed for 1 hour'));
+                  } else if (v == 1) {
+                    onSnooze(tomorrowMorning(now), context.tr('Snoozed until tomorrow'));
+                  } else {
+                    onSnooze(null, context.tr('Marked as done'));
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 0, child: AppText('Snooze for 1 hour')),
+                  PopupMenuItem(value: 1, child: AppText('Snooze until tomorrow')),
+                  PopupMenuItem(value: 2, child: AppText('Mark as done')),
                 ],
-                const SizedBox(height: 10),
-                if (onReview != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: OutlinedButton.icon(
-                      key: ValueKey('inbox-review-${item.id}'),
-                      style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                      onPressed: onReview,
-                      icon: const Icon(Icons.rate_review_outlined, size: 16),
-                      label: const AppText('Review changes'),
-                    ),
-                  ),
-                if (primary != null)
-                  Tooltip(
-                    message: primary.enabled ? '' : context.tr('Turned off in Desktop settings (Settings ▸ MCP)'),
-                    child: FilledButton.icon(
-                      key: ValueKey('inbox-primary-${item.id}'),
-                      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                      onPressed: busy || !primary.enabled ? null : () => onAction(primary),
-                      icon: busy
-                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                          : Icon(inboxActionIcon(primary.id), size: 16),
-                      label: Text(inboxActionLabel(context, primary.id)),
-                    ),
-                  )
-                else if (onOptions != null)
-                  OutlinedButton.icon(
-                    key: ValueKey('inbox-options-${item.id}'),
-                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                    onPressed: busy ? null : onOptions,
-                    icon: const Icon(Icons.tune, size: 16),
-                    label: const AppText('See options'),
-                  )
-                else
-                  Row(children: [
-                    Icon(Icons.computer, size: 14, color: colors.textMuted),
-                    const SizedBox(width: 6),
-                    AppText('Decide on Desktop', key: ValueKey('inbox-desktop-only-${item.id}'), style: TextStyle(fontSize: 12, color: colors.textMuted)),
-                  ]),
-              ],
-            ),
-          ),
-          PopupMenuButton<int>(
-            key: ValueKey('inbox-more-${item.id}'),
-            tooltip: context.tr('More actions'),
-            icon: Icon(moreIcon(context), color: colors.textMuted),
-            onSelected: (v) {
-              final now = DateTime.now();
-              if (v == 0) {
-                onSnooze(now.add(const Duration(hours: 1)), context.tr('Snoozed for 1 hour'));
-              } else if (v == 1) {
-                onSnooze(tomorrowMorning(now), context.tr('Snoozed until tomorrow'));
-              } else {
-                onSnooze(null, context.tr('Marked as done'));
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 0, child: AppText('Snooze for 1 hour')),
-              PopupMenuItem(value: 1, child: AppText('Snooze until tomorrow')),
-              PopupMenuItem(value: 2, child: AppText('Mark as done')),
+              ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

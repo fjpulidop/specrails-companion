@@ -29,6 +29,7 @@ String railStandingLabel(BuildContext context, String standing) => context.tr(sw
   'delivering' => 'Delivering',
   'paused-quota' => 'Paused: usage limit',
   'paused-network' => 'Paused: no connection',
+  'paused-limit' => 'Paused: spend limit reached',
   'watching-ci' => 'Watching the checks',
   'delivered' => 'Delivered|spec',
   'stopped' => 'Stopped|spec',
@@ -92,6 +93,7 @@ String logLineText(BuildContext context, RailLogLine line) => context.tr(switch 
   'ended-failure' => 'Specrails itself kept failing after the delivery: the rail is over and the delivery stands.',
   'waiting-quota' => "Waiting for the provider's usage limit to reset.",
   'waiting-network' => 'Waiting for the connection to come back.',
+  'waiting-limit' => 'Waiting: a spend limit of the project or the app is used up.',
   'waiting-ci' => 'Waiting for the checks of the pull request.',
   'waiting-queue' => 'Waiting for a place: other rails are working.',
   _ => line.code,
@@ -144,7 +146,7 @@ List<String> ruleSummary(BuildContext context, SpecRules rules) {
 /// the person, work that is out; null for one at rest.
 Color? specTone(BuildContext context, SpecState state, {String? standing, bool waits = false}) {
   final c = context.colors;
-  if (waits || state == 'stopped' || standing == 'paused-quota' || standing == 'paused-network') return c.warning;
+  if (waits || state == 'stopped' || standing == 'paused-quota' || standing == 'paused-network' || standing == 'paused-limit') return c.warning;
   if (state == 'building') return c.info;
   if (state == 'delivered') return standing == 'watching-ci' ? c.info : c.success;
   return null;

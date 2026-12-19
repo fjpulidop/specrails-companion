@@ -7,23 +7,38 @@ import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/desktop_repository.dart';
 import 'package:specrails_companion/data/inbox_models.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
+import 'package:specrails_companion/data/mission_models.dart';
+import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/models.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
+
+/// A Desktop offer as `state.offers` carries it.
+McpOffer offerOf(String id, String label, String tool, Map<String, dynamic> args, {String tier = 'write', List<String> needs = const [], bool off = false, bool needsConfirm = false}) =>
+    McpOffer(id: id, label: label, tool: tool, args: args, tier: tier, needs: needs, off: off, needsConfirm: needsConfirm);
+
+/// A stopped Spec's offers, as Desktop projects them (core/decision-sources.ts).
+List<McpOffer> stoppedOffers(String spec) => [
+  offerOf('build.alone', 'Build it alone again', 'specrails_specs', {'action': 'record', 'ref': spec, 'options': {'op': 'start', 'mode': 'alone'}}, tier: 'ai-spawn'),
+  offerOf('build.live', 'Build it with me', 'specrails_specs', {'action': 'record', 'ref': spec, 'options': {'op': 'start', 'mode': 'live'}}, tier: 'ai-spawn'),
+  offerOf('discard', 'Discard the Spec', 'specrails_specs', {'action': 'record', 'ref': spec, 'options': {'op': 'discard'}}),
+  offerOf('open', 'Open the Spec', 'specrails_specs', {'action': 'record', 'ref': spec}, tier: 'read'),
+];
 
 InboxItem inboxItem(
   String id, {
   String projectId = 'p1',
   String projectName = 'Project One',
-  InboxKind kind = InboxKind.question,
-  String title = 'Add dark mode · #12',
+  InboxKind kind = InboxKind.stopped,
+  String title = 'Add dark mode',
   String? detail,
+  String? why = 'Stopped by its limit.',
   Duration age = const Duration(minutes: 7),
   String version = 'v1',
-  InboxDiagnosis? diagnosis,
-  List<InboxAction> actions = const [InboxAction(InboxActionId.answer)],
-  String? subject,
-  String? decision,
+  String? subject = 'spec:one/12',
+  List<McpOffer>? offers,
+  String? recommended,
+  InboxLimit? limit,
 }) => InboxItem(
   id: id,
   projectId: projectId,
@@ -31,26 +46,22 @@ InboxItem inboxItem(
   kind: kind,
   title: title,
   detail: detail,
+  why: why,
   at: DateTime.now().subtract(age),
   version: version,
-  diagnosis: diagnosis,
-  actions: actions,
   subject: subject,
-  decision: decision,
+  offers: offers ?? stoppedOffers(subject ?? 'spec:one/12'),
+  recommended: recommended,
+  limit: limit,
 );
 
-/// Desktop stand-in: serves a scripted inbox and records every decision.
+/// Desktop stand-in: serves a scripted inbox and records every dismissal.
 class FakeInboxRepo extends DesktopRepository {
   FakeInboxRepo() : super(RpcChannel((_) {}));
 
   List<InboxItem> items = [];
   Object? inboxError;
-  String? question = 'Which database should this use?';
   final calls = <String>[];
-  InboxOutcome nextOutcome = const InboxDone();
-  final queuedOutcomes = <InboxOutcome>[];
-
-  InboxOutcome _next() => queuedOutcomes.isNotEmpty ? queuedOutcomes.removeAt(0) : nextOutcome;
 
   @override
   Future<InboxSnapshot> inbox() async {
@@ -61,45 +72,6 @@ class FakeInboxRepo extends DesktopRepository {
 
   @override
   Future<List<Project>> listProjects() async => [Project(id: 'p1', name: 'Project One', providers: const ['claude'])];
-
-  @override
-  Future<QueueSnapshot> queue(String pid) async => QueueSnapshot(jobs: const [], paused: false, activeJobId: null);
-
-  @override
-  Future<String?> inboxQuestion(InboxItem item) async {
-    calls.add('question ${item.id}');
-    return question;
-  }
-
-  @override
-  Future<InboxOutcome> answerQuestion(InboxItem item, String answer) async {
-    calls.add('answer ${item.id} $answer');
-    return _next();
-  }
-
-  @override
-  Future<InboxOutcome> resumeRun(InboxItem item, {bool ignoreCap = false, double? raiseTo}) async {
-    calls.add('resume ${item.id} ignore=$ignoreCap raise=$raiseTo');
-    return _next();
-  }
-
-  @override
-  Future<InboxOutcome> retryRun(InboxItem item) async {
-    calls.add('retry ${item.id}');
-    return _next();
-  }
-
-  @override
-  Future<InboxOutcome> createDraftPr(InboxItem item) async {
-    calls.add('create-pr ${item.id}');
-    return _next();
-  }
-
-  @override
-  Future<InboxOutcome> confirmInboxAction(McpConfirmation confirmation) async {
-    calls.add('confirm ${confirmation.token}');
-    return _next();
-  }
 
   /// Whether Desktop records a snooze / done (false: an older Desktop).
   bool dismissalsSupported = true;
@@ -117,15 +89,42 @@ class FakeInboxRepo extends DesktopRepository {
   }
 }
 
-/// Desktop holding an action for a yes (its preview), as [FakeInboxRepo] can answer.
-InboxConfirm heldFor(String effect, {String token = 't1', bool irreversible = false}) => InboxConfirm(
-      McpConfirmation(effect: effect, irreversible: irreversible, token: token, tool: 'specrails_runs', resendArgs: const {}),
-    );
+/// Desktop's MCP for the inbox: answers `open` with an item's state, and every
+/// other call (an offer run) with [next], recording what it was asked.
+class FakeInboxMcp extends McpClient {
+  FakeInboxMcp() : super(RpcChannel((_) {}), language: () => 'en');
+  final calls = <(String, Map<String, dynamic>)>[];
+
+  /// What `specrails_inbox(open)` answers, by item ref.
+  final opened = <String, McpEnvelope>{};
+  final queued = <McpEnvelope>[];
+  McpEnvelope next = const McpEnvelope(ok: true, summary: 'Done.');
+
+  @override
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
+    calls.add((tool, args));
+    if (tool == 'specrails_inbox' && args['action'] == 'open') return opened['${args['ref']}'] ?? McpEnvelope.failure('not_found', 'That no longer waits for you.');
+    return queued.isNotEmpty ? queued.removeAt(0) : next;
+  }
+
+  /// The calls that ran an offer (everything but opening an item).
+  List<(String, Map<String, dynamic>)> get ran => [for (final c in calls) if (!(c.$1 == 'specrails_inbox' && c.$2['action'] == 'open')) c];
+}
+
+/// What a paired phone may call, as Desktop's gateway lists it.
+const phoneCaps = MobileCapabilities(version: 3, missions: true, control: true, mcp: {
+  'specrails_inbox': {'list', 'open', 'snooze', 'done'},
+  'specrails_specs': {'record', 'get'},
+  'specrails_missions': {'get', 'network_wait'},
+  'specrails_insights': {'limits', 'limits_set'},
+});
 
 /// A MaterialApp in [language] wrapping [home], with the inbox repository wired in.
 Widget inboxApp({
   required FakeInboxRepo repo,
   required Widget home,
+  FakeInboxMcp? mcp,
+  MobileCapabilities? caps,
   String language = 'en',
   Brightness brightness = Brightness.dark,
   List<Override> overrides = const [],
@@ -142,7 +141,15 @@ Widget inboxApp({
     app = MediaQuery(data: MediaQueryData(size: size), child: app);
   }
   return ProviderScope(
-    overrides: [repoProvider.overrideWithValue(repo), ...overrides],
+    overrides: [
+      repoProvider.overrideWithValue(repo),
+      // The screens that run Desktop's offers: its MCP and what it lets the phone call.
+      if (mcp != null || caps != null) ...[
+        mcpClientProvider.overrideWithValue(mcp ?? FakeInboxMcp()),
+        mobileCapabilitiesProvider.overrideWith((ref) async => caps ?? phoneCaps),
+      ],
+      ...overrides,
+    ],
     child: app,
   );
 }

@@ -10,7 +10,7 @@ import '../../data/mission_models.dart';
 import '../../data/mission_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
-import '../deliveries/decision_flow.dart';
+import '../../widgets/decision_flow.dart';
 
 /// A project's own settings, as Desktop's project Settings shows them, read
 /// and changed through Desktop's MCP (`specrails_settings`, one project at a
@@ -23,13 +23,10 @@ class ProjectSettingsScreen extends ConsumerStatefulWidget {
   ConsumerState<ProjectSettingsScreen> createState() => _ProjectSettingsScreenState();
 }
 
-/// The sections a phone reads, in Desktop's order. `get` reads up to 8 at
-/// once; guardrails read alone (a project without the runtime has none, and
-/// that must not hide the rest).
+/// The sections a phone reads, in Desktop's order (the project's own
+/// settings a paired phone may read and change). `get` reads up to 8 at once.
 const _batches = [
-  ['general', 'agent_instructions', 'runtime', 'verification', 'subagents', 'branch', 'env', 'budget'],
-  ['telemetry'],
-  ['guardrails'],
+  ['agent_instructions', 'verification', 'subagents', 'branch', 'env', 'budget', 'telemetry'],
 ];
 
 class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
@@ -126,16 +123,13 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
 
   List<Widget> _content(BuildContext context) {
     final c = context.colors;
-    final general = _values('general');
     final instructions = _values('agent_instructions');
-    final runtime = _values('runtime');
     final verification = _values('verification');
     final subagents = _values('subagents');
     final branch = _values('branch');
     final env = _values('env');
     final budget = _values('budget');
     final telemetry = _values('telemetry');
-    final guardrails = _values('guardrails');
     Widget muted(String text) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: c.textMuted));
     String preview(Object? text, String empty) {
       final s = '${text ?? ''}'.trim();
@@ -143,7 +137,7 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
     }
 
     return [
-      // General: the repositories (added and edited on Desktop, where their folders are) and the pre-prompt.
+      // General: the repositories (added and edited on Desktop, where their folders are).
       AppListSection(
         header: context.tr('General'),
         footer: context.tr('Repositories are added and edited on Desktop, where their folders are.'),
@@ -154,13 +148,6 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
               leading: Icon(isApple(context) ? CupertinoIcons.folder : Icons.folder_outlined),
               title: Text(r.name),
               trailing: r.isPrimary ? muted(context.tr('Primary')) : null,
-            ),
-          if (_sections.containsKey('general'))
-            AppListTile(
-              key: const ValueKey('ps-preprompt'),
-              title: AppText('Pre-prompt'),
-              subtitle: Text(preview(general['prePrompt'], 'None'), maxLines: 1, overflow: TextOverflow.ellipsis),
-              onTap: () => _editText(context, title: context.tr('Pre-prompt'), value: '${general['prePrompt'] ?? ''}', onSave: (v) => _set('general', {'prePrompt': v})),
             ),
         ],
       ),
@@ -177,16 +164,11 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
             ),
           ],
         ),
-      if (_sections.containsKey('runtime') || _sections.containsKey('guardrails'))
+      if (_sections.containsKey('verification'))
         AppListSection(
-          header: context.tr('Agent runtime'),
+          header: context.tr('Verification'),
           children: [
-            if (_sections.containsKey('runtime')) ...[
-              _switch('ps-runtime', 'Agent runtime', runtime['enabled'] == true, (v) => _set('runtime', {'enabled': v})),
-              _switch('ps-archive-approval', 'Approve before archiving', runtime['approvalBeforeArchive'] == true, (v) => _set('runtime', {'approvalBeforeArchive': v})),
-            ],
-            if (_sections.containsKey('verification'))
-              AppListTile(
+            AppListTile(
                 key: const ValueKey('ps-verification'),
                 title: AppText('Verification commands'),
                 trailing: muted('${(verification['verification'] as List?)?.length ?? 0}'),
@@ -195,8 +177,6 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
                     cmd is Map ? '${cmd['command'] ?? cmd['label'] ?? cmd}' : '$cmd',
                 ], footer: context.tr('They run on Desktop at every verification; change them on Desktop.')),
               ),
-            for (final e in guardrails.entries)
-              _switch('ps-guardrail-${e.key}', _words(e.key), e.value == true, (v) => _set('guardrails', {e.key: v}), raw: true),
           ],
         ),
       if (_sections.containsKey('subagents'))
@@ -246,42 +226,30 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
         ),
       if (_sections.containsKey('budget'))
         AppListSection(
-          header: context.tr('Budget'),
-          footer: context.tr('Empty: no cap. Raising a cap asks you to confirm.'),
+          header: context.tr('Spend limits'),
+          footer: context.tr('Empty: no limit. Raising a limit asks you to confirm.'),
           children: [
             for (final (key, label) in const [
-              ('dailyBudgetUsd', 'Daily cap'),
-              ('weeklyBudgetUsd', 'Weekly cap'),
-              ('monthlyBudgetUsd', 'Monthly cap'),
-              ('runCapUsd', 'Per-run cap'),
-              ('jobCostThresholdUsd', 'Per-run cost alert'),
+              ('dailyBudgetUsd', 'Per day'),
+              ('weeklyBudgetUsd', 'Per week'),
+              ('monthlyBudgetUsd', 'Per month'),
             ])
               _number('ps-budget-$key', label, budget[key], money: true, onSave: (v) => _set('budget', {key: v})),
-            _number('ps-review-wip', 'Review limit', budget['reviewWipLimit'], onSave: (v) => _set('budget', {'reviewWipLimit': v})),
           ],
         ),
       if (_sections.containsKey('telemetry'))
         AppListSection(
           header: context.tr('Telemetry'),
           children: [
-            _switch('ps-telemetry', 'Pipeline telemetry', telemetry['pipelineTelemetryEnabled'] == true, (v) => _set('telemetry', {'pipelineTelemetryEnabled': v})),
             _number('ps-audit-days', 'Agent audit retention (days)', telemetry['agentAuditRetentionDays'], onSave: (v) => _set('telemetry', {'agentAuditRetentionDays': v})),
-          ],
-        ),
-      if (_sections.containsKey('general'))
-        AppListSection(
-          header: context.tr('Rules'),
-          children: [
-            _switch('ps-baseline', 'Baseline on touch', general['baselineOnTouch'] == true, (v) => _set('general', {'baselineOnTouch': v})),
-            _switch('ps-jira', 'Post clarifications to Jira', general['jiraPostClarifications'] == true, (v) => _set('general', {'jiraPostClarifications': v})),
           ],
         ),
     ];
   }
 
-  Widget _switch(String key, String label, bool value, ValueChanged<bool> onChanged, {bool raw = false}) => SwitchListTile.adaptive(
+  Widget _switch(String key, String label, bool value, ValueChanged<bool> onChanged) => SwitchListTile.adaptive(
     key: ValueKey(key),
-    title: raw ? Text(label) : AppText(label),
+    title: AppText(label),
     value: value,
     onChanged: onChanged,
   );
@@ -378,10 +346,4 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
       ],
     ),
   );
-}
-
-/// `noSecretsInDiff` → "No secrets in diff".
-String _words(String id) {
-  final spaced = id.replaceAllMapped(RegExp(r'([a-z])([A-Z])'), (m) => '${m[1]} ${m[2]}').replaceAll(RegExp(r'[_\-]+'), ' ').trim().toLowerCase();
-  return spaced.isEmpty ? id : spaced[0].toUpperCase() + spaced.substring(1);
 }

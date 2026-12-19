@@ -4,7 +4,7 @@ import '../../data/mcp_client.dart';
 import '../../data/models.dart';
 
 /// What a search hit is, in the order the results list them.
-enum SearchKind { project, mission, spec, run, file }
+enum SearchKind { project, mission, spec, file }
 
 /// One thing the search found, with what opening it needs.
 class SearchHit {
@@ -16,7 +16,7 @@ class SearchHit {
   final String? projectId;
   final String? projectName;
 
-  /// The thing's own id: mission id, spec number, run id, file path.
+  /// The thing's own id: mission id, spec number, file path.
   final String? id;
 
   /// A file's repository, when Desktop says it.
@@ -38,8 +38,7 @@ List<Map> _items(McpEnvelope env) => env.ok && env.data['items'] is List ? [for 
 
 /// Searches everything Desktop's MCP can search, at once: the projects (by
 /// name), the missions (titles and messages), and per project its specs
-/// (title, summary, body, labels, comments), its runs (their logs) and its
-/// files (by name or path). Each part answers on its own: one failing (an
+/// (title, summary, body, labels, comments) and its files (by name or path). Each part answers on its own: one failing (an
 /// older Desktop, a tier off, a project the device may not see) leaves the
 /// others.
 Future<SearchResults> searchEverything(McpClient client, List<Project> projects, String query) async {
@@ -104,22 +103,6 @@ Future<SearchResults> searchEverything(McpClient client, List<Project> projects,
     ];
   });
 
-  final runs = perProject((p) async {
-    final env = await client.call('specrails_runs', {'action': 'list', 'project': p.id, 'filter': {'q': q}, 'limit': 5});
-    return [
-      for (final r in _items(env))
-        if (r['ref'] is String)
-          SearchHit(
-            kind: SearchKind.run,
-            title: '${r['title'] ?? r['command'] ?? refId(r['ref'])}',
-            projectId: p.id,
-            projectName: p.name,
-            id: refId(r['ref']),
-            status: r['status'] is String ? r['status'] as String : null,
-          ),
-    ];
-  });
-
   final files = perProject((p) async {
     final env = await client.call('specrails_integrations', {'action': 'code_find', 'project': p.id, 'query': q, 'limit': 8});
     return [
@@ -137,12 +120,11 @@ Future<SearchResults> searchEverything(McpClient client, List<Project> projects,
     ];
   });
 
-  final parts = await Future.wait([missions, specs, runs, files]);
+  final parts = await Future.wait([missions, specs, files]);
   return SearchResults(q, {
     SearchKind.project: projectHits,
     SearchKind.mission: parts[0],
     SearchKind.spec: parts[1],
-    SearchKind.run: parts[2],
-    SearchKind.file: parts[3],
+    SearchKind.file: parts[2],
   });
 }

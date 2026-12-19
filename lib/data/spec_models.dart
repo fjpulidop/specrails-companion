@@ -512,7 +512,7 @@ class SpecUsage {
 class RailLogLine {
   /// `started`, `continued`, `warned-budget`, `warned-no-progress`, `woken-ci`,
   /// `woken-conflict`, `stopped`, `finished`, `ended-budget`, `ended-failure`,
-  /// `waiting-quota`, `waiting-network`, `waiting-ci` or `waiting-queue`.
+  /// `waiting-quota`, `waiting-network`, `waiting-limit`, `waiting-ci` or `waiting-queue`.
   final String code;
   final DateTime? at;
   const RailLogLine({required this.code, this.at});
@@ -551,7 +551,7 @@ class SpecStanding {
   final String? candidateHash;
 
   /// How its rail stands (`working`, `delivering`, `paused-quota`,
-  /// `paused-network`, `queued`, `watching-ci`, `stopped`, `delivered`); null
+  /// `paused-network`, `paused-limit`, `queued`, `watching-ci`, `stopped`, `delivered`); null
   /// when it is not on one.
   final String? standing;
   final bool delivering;
@@ -638,7 +638,7 @@ class RailRow {
   final String? ref;
   final String title;
 
-  /// `stopped`, `working`, `delivering`, `paused-quota`, `paused-network`,
+  /// `stopped`, `working`, `delivering`, `paused-quota`, `paused-network`, `paused-limit`,
   /// `queued`, `watching-ci` or `delivered`.
   final String standing;
   final String? conversationId;

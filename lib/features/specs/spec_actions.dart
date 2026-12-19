@@ -6,7 +6,7 @@ import '../../data/mcp_client.dart';
 import '../../data/spec_providers.dart';
 import '../../data/spec_repository.dart';
 import '../../widgets/common.dart';
-import '../deliveries/decision_flow.dart' show mcpFailureText;
+import '../../widgets/decision_flow.dart' show mcpFailureText;
 
 /// Runs something the person does to a Spec of [pid] and tells how it went:
 /// a refusal with Desktop's own reason, a failure in plain words, and on

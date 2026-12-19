@@ -1,14 +1,14 @@
-import '../../widgets/common.dart';
+import 'common.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/localization.dart';
-import '../../core/theme.dart';
-import '../../data/demo_mcp_client.dart';
-import '../../data/mcp_client.dart';
-import '../../data/mission_providers.dart';
-import '../../core/friendly_errors.dart';
-import '../../data/rpc_channel.dart';
+import '../core/localization.dart';
+import '../core/theme.dart';
+import '../data/demo_mcp_client.dart';
+import '../data/mcp_client.dart';
+import '../data/mission_providers.dart';
+import '../core/friendly_errors.dart';
+import '../data/rpc_channel.dart';
 
 /// What to tell the person when an MCP call did not go through (interface key
 /// or Desktop's own localized text).
@@ -17,9 +17,12 @@ String mcpFailureText(BuildContext context, McpEnvelope env) {
   if (env.stale) return context.tr('This changed on Desktop. Review it again.');
   if (env.errorCode == 'offline') return friendlyError(context, 'offline').message;
   if (env.errorCode == 'demo') return context.tr(DemoMcpClient.demoNotice);
-  // Its message tells the agent what to write; this tells the person what to do.
-  if (env.backendCode == 'intent_incomplete') return context.tr('The Intent is incomplete. Answer the Intent before creating the spec.');
   if (env.errorCode == 'action_not_allowed_for_companion') return context.tr('Decide this on Desktop.');
+  // A spend limit is used up: Desktop's sentence, and what the person can do about it.
+  if (env.errorCode == 'budget_exceeded') {
+    final budget = env.error['budget'] is Map ? env.error['budget'] as Map : const {};
+    return [mcpPersonText(env.errorMessage ?? env.summary), if (budget['action'] is String) budget['action'] as String].where((t) => t.trim().isNotEmpty).join(' ');
+  }
   final text = mcpPersonText(env.summary.isNotEmpty ? env.summary : (env.errorMessage ?? ''));
   return friendlyError(context, text.isEmpty ? (env.errorCode ?? '') : text).message;
 }
@@ -28,10 +31,9 @@ String mcpFailureText(BuildContext context, McpEnvelope env) {
 /// MCP clients get (the phone is the app, not a tool caller).
 String mcpPersonText(String text) => text.replaceFirst(RegExp(r'^specrails_\w+\(\w+\):\s*'), '').trim();
 
-/// Runs an offer Desktop made (decide a delivery, a card…): asks for a note
-/// when the offer needs one, shows Desktop's own preview when it holds the
-/// call for a yes, then resends with the confirmation. Returns the final
-/// envelope (null when the person backed out).
+/// Runs an offer Desktop made (a Spec's move, a card, an inbox item…): shows
+/// Desktop's own preview when it holds the call for a yes, then resends with
+/// the confirmation. Returns the final envelope (null when the person backed out).
 /// [quiet]: the result shows where it happens (a chat card): no success toast.
 /// [onFailure]: the failure shows where the move was made (its own line with
 /// Retry) instead of a toast.
@@ -42,13 +44,7 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
     messenger.showSnackBar(SnackBar(content: AppText('Desktop is unreachable. Retry when connected.')));
     return null;
   }
-  var extra = <String, dynamic>{};
-  if (offer.needsNote) {
-    final note = await showMcpNoteSheet(context, offer);
-    if (note == null || !context.mounted) return null;
-    extra = {'note': note};
-  }
-  var env = await client.run(offer, extra: extra);
+  var env = await client.run(offer);
   // Asked again when what was confirmed changed on Desktop meanwhile: the
   // sheet then shows what it would do now.
   for (var asked = 0; env.needsConfirmation && asked < 3; asked++) {
@@ -80,47 +76,6 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
     ));
   }
   return env;
-}
-
-/// The note a "request changes" decision needs.
-Future<String?> showMcpNoteSheet(BuildContext context, McpOffer offer) {
-  final controller = TextEditingController();
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: context.colors.surface,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.viewInsetsOf(ctx).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(offer.label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          AppText('Say what should change. The agent starts a new revision with your note.', style: TextStyle(color: ctx.colors.textMuted)),
-          const SizedBox(height: 14),
-          TextField(
-            key: const ValueKey('mcp-note'),
-            controller: controller,
-            autofocus: true,
-            minLines: 3,
-            maxLines: 8,
-            maxLength: 4000,
-            decoration: InputDecoration(hintText: ctx.tr('What should change?')),
-          ),
-          const SizedBox(height: 8),
-          ValueListenableBuilder(
-            valueListenable: controller,
-            builder: (_, value, _) => FilledButton(
-              key: const ValueKey('mcp-note-send'),
-              onPressed: value.text.trim().isEmpty ? null : () => Navigator.pop(ctx, value.text.trim()),
-              child: AppText('Continue'),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 /// Desktop's preview of a held call: what it will do, what it costs, whether

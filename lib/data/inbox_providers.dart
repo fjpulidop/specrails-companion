@@ -120,7 +120,7 @@ final inboxAnnouncerProvider = Provider<void Function(InboxItem item)>(
 /// What a new row's notification says: its title, and for a lost connection that it was
 /// lost (the mission's title alone would not tell why it needs the person).
 String inboxAnnouncementBody(InboxItem item, String language) {
-  if (item.kind != InboxKind.connection) return item.title;
+  if (item.kind != InboxKind.mission) return item.title;
   final words = translations[language] ?? const <String, String>{};
   return '${words['Connection lost'] ?? 'Connection lost'} · ${item.title}';
 }
