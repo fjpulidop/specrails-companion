@@ -50,6 +50,7 @@ String chainProgressWords(BuildContext context, SpecChain chain) => chain.launch
 String? chainNote(BuildContext context, SpecChain chain) {
   if (chain.heldReason != null) return context.trf('Specrails held it: {reason}', {'reason': chain.heldReason!});
   if (chain.standing == 'stopped' && chain.current != null) return context.trf('#{id} stopped. The Specs behind it wait until it goes on.', {'id': chain.current!});
+  if (chain.state == 'held') return context.tr('Nothing new starts until it is launched again. A Spec already at work goes on.');
   if (!chain.launched && chain.unsaved > 0) return countWords(context, chain.unsaved, '{count} Intent is not saved yet.', '{count} Intents are not saved yet.');
   return null;
 }
@@ -173,9 +174,10 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
 
   Widget _member(BuildContext context, int index, ChainMember member) {
     final c = context.colors;
-    final stop = member.stop;
+    // Why it is stopped, while it is: a Spec that was discarded keeps its last stop on file, and that is not where it stands.
+    final stop = member.state == 'stopped' ? member.stop : null;
     final line = stop != null ? stopDetail(context, stop) : member.waitsFor != null ? context.trf('Waits for #{id}', {'id': member.waitsFor!}) : null;
-    final built = member.state != 'intent' && member.state != 'saved' && member.criteria > 0;
+    final built = member.state != 'intent' && member.state != 'saved' && member.state != 'discarded' && member.criteria > 0;
     return Pressable(
       key: ValueKey('chain-member-${member.id}'),
       onTap: () => openSpecScreen(context, projectId: widget.projectId, specId: member.id, onOpenMission: widget.onOpenMission),

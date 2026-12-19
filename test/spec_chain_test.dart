@@ -135,6 +135,12 @@ void main() {
     await show(chainJson(state: 'held', standing: 'held', heldReason: 'Spec #11 could not be started: no checkout.'));
     expect(find.text('Specrails held it: Spec #11 could not be started: no checkout.'), findsOneWidget);
     expect(find.byKey(const ValueKey('chain-launch-again-K1')), findsOneWidget);
+    // Held by the person: what holding does. A discarded Spec is quiet: no figure, and not the stop it once had.
+    await show(chainJson(state: 'held', standing: 'held', current: 12, members: [memberJson(11, 'discarded', stop: {'rule': 'budget', 'reason': 'r'}), memberJson(12, 'building', mode: 'alone', proven: 1)]));
+    expect(find.text('Nothing new starts until it is launched again. A Spec already at work goes on.'), findsOneWidget);
+    expect(find.text('0/3 shown'), findsNothing);
+    expect(find.text('1/3 shown'), findsOneWidget);
+    expect(find.textContaining('Limit'), findsNothing);
     // A plan: how many Specs it holds, and Launch waits until every one is saved.
     await show(chainJson(standing: 'plan', members: [memberJson(11, 'saved'), memberJson(12, 'intent')]));
     expect(find.text('2 Specs'), findsOneWidget);
