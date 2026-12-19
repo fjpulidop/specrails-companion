@@ -813,3 +813,56 @@ SpecChain? planOfMission(Iterable<SpecChain> chains, String missionId) {
 /// Specs had criteria reads as an Intent to complete, unless its card is
 /// already done or cancelled.
 SpecState cardSpecState(String cardStatus, SpecSummary? summary) => summary?.state ?? (cardStatus == 'done' ? 'closed' : cardStatus == 'cancelled' ? 'discarded' : 'intent');
+
+/// One pull request of a delivery, and whether GitHub lets it be merged now.
+class MergePr {
+  final String url;
+  final int? number;
+
+  /// ready, checks-pending, checks-failing, conflict, needs-review, behind,
+  /// blocked, checking, merged, closed or unknown.
+  final String state;
+  final bool draft;
+
+  /// The branch it merges into.
+  final String? base;
+  const MergePr({required this.url, this.number, this.state = 'unknown', this.draft = false, this.base});
+
+  /// `#28`, or its address when it has no number.
+  String get name => number != null ? '#$number' : url;
+
+  factory MergePr.fromJson(Map<String, dynamic> j) => MergePr(
+    url: '${j['url'] ?? ''}',
+    number: j['number'] is num ? (j['number'] as num).toInt() : null,
+    state: '${j['state'] ?? 'unknown'}',
+    draft: j['draft'] == true,
+    base: _text(j['base']),
+  );
+}
+
+/// What a Spec, or a chain, delivered, and whether the person can merge it
+/// now: Desktop reads it from GitHub, and merges it itself when asked.
+class MergeView {
+  /// ready: every open pull request can be merged now. waiting: one cannot
+  /// yet ([reason]). merged: all are in. none: nothing to merge here.
+  final String state;
+  final String? reason;
+  final List<MergePr> pullRequests;
+  final String? chain;
+  const MergeView({this.state = 'none', this.reason, this.pullRequests = const [], this.chain});
+
+  bool get ready => state == 'ready';
+
+  /// Nothing will change here by itself: no need to read it again.
+  bool get settled => state == 'merged' || state == 'none';
+  List<MergePr> get open => [for (final pr in pullRequests) if (pr.state != 'merged') pr];
+  String get base => open.map((pr) => pr.base).whereType<String>().firstOrNull ?? 'main';
+  String get names => open.map((pr) => pr.name).join(', ');
+
+  factory MergeView.fromJson(Map<String, dynamic> j) => MergeView(
+    state: '${j['state'] ?? 'none'}',
+    reason: _text(j['reason']),
+    pullRequests: [for (final p in (j['pullRequests'] is List ? j['pullRequests'] as List : const [])) if (p is Map) MergePr.fromJson(Map<String, dynamic>.from(p))],
+    chain: _text(j['chain']),
+  );
+}

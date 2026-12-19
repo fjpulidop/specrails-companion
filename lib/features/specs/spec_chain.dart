@@ -10,6 +10,7 @@ import '../missions/status_pills.dart' show LiveDot, MissionPill;
 import 'spec_actions.dart';
 import 'spec_limit_field.dart';
 import 'spec_screen.dart';
+import 'spec_merge.dart';
 import 'spec_state_pill.dart';
 import 'spec_ui.dart';
 import 'spec_words.dart';
@@ -136,6 +137,8 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: TextStyle(fontSize: 13, height: 1.35, color: chain.needsPerson ? c.textPrimary : c.textMuted))),
           const SizedBox(height: 6),
           for (final (index, member) in chain.members.indexed) _member(context, index, member),
+          // Every Spec finished: the pull request they share is the person's to merge, once GitHub lets it in.
+          if (chain.standing == 'done' && chain.prUrl != null) SpecMergeRow(projectId: pid, chainId: chain.id, refreshKey: chain.members.map((m) => m.state).join()),
           if (chain.members.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(context.tr('No Spec in this chain yet.'), style: TextStyle(fontSize: 13, color: c.textMuted))),
           if (!chain.over)
             Padding(

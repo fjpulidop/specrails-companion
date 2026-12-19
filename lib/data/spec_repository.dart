@@ -147,6 +147,21 @@ class SpecRepository {
   /// Closes the pull request and leaves the Spec stopped.
   Future<McpEnvelope> takeBack(String pid, int id, String reason) => _change(pid, id, 'take_back', options: {'reason': reason});
 
+  /// Whether what a Spec ([id]) or a chain ([chainId]) delivered can be merged
+  /// now; null when Desktop could not say.
+  Future<MergeView?> mergeState(String pid, {int? id, String? chainId}) async {
+    final env = await _mcp.read(tool, _args(pid, id: id, op: 'merge_state', options: {'chain': ?chainId}));
+    if (!env.ok) return null;
+    return MergeView.fromJson(env.data['merge'] is Map ? Map<String, dynamic>.from(env.data['merge'] as Map) : const {});
+  }
+
+  /// The person merges it. Desktop holds it for the person's yes first (the
+  /// answer carries the confirmation to show); [confirm] sends that yes.
+  Future<McpEnvelope> merge(String pid, {int? id, String? chainId}) => _change(pid, id, 'merge', options: {'chain': ?chainId});
+
+  /// Sends the person's yes to a call Desktop held for it.
+  Future<McpEnvelope> confirm(McpConfirmation confirmation) => _mcp.confirm(confirmation);
+
   Future<McpEnvelope> discard(String pid, int id) => _change(pid, id, 'discard');
   Future<McpEnvelope> restore(String pid, int id) => _change(pid, id, 'restore');
   Future<McpEnvelope> close(String pid, int id) => _change(pid, id, 'close');

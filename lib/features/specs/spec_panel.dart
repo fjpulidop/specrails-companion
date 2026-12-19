@@ -10,6 +10,7 @@ import '../../widgets/common.dart';
 import 'spec_actions.dart';
 import 'spec_intent_editor.dart';
 import 'spec_launch_sheet.dart';
+import 'spec_merge.dart';
 import 'spec_state_pill.dart';
 import 'spec_tasks.dart';
 import 'spec_ui.dart';
@@ -436,6 +437,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               : SpecButton(context.tr('Let it go on alone…'), key: const ValueKey('spec-go-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null),
         ),
       ],
+      // Delivered to pull requests of its own: the person merges them here once GitHub lets them in.
+      // A Spec of a chain is merged with its chain (Desktop says there is nothing to merge here).
+      if (state == 'delivered' && delivery != null && delivery.pullRequests.isNotEmpty) SpecMergeRow(projectId: _pid, specId: record.id, refreshKey: '${standing.standing}:${delivery.pullRequests.join()}'),
       const SizedBox(height: 8),
     ];
   }
