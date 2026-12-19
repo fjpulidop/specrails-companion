@@ -146,7 +146,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            SpecRailsList(projectId: _pid, onOpen: (rail) => openSpecScreen(context, projectId: _pid, specId: rail.id, onOpenMission: widget.onOpenMission)),
+            SpecRailsList(projectId: _pid, onOpenMission: widget.onOpenMission, onOpen: (rail) => openSpecScreen(context, projectId: _pid, specId: rail.id, onOpenMission: widget.onOpenMission)),
           ],
         ),
       ),

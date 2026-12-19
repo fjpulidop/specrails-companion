@@ -85,7 +85,7 @@ class _ProjectLiveState extends ConsumerState<ProjectLive> {
       if (type == 'queue') {
         ref.invalidate(queueProvider(widget.projectId));
         ref.invalidate(jobsProvider(widget.projectId));
-      } else if (type == 'spec_record_updated') {
+      } else if (type == 'spec_record_updated' || type == 'spec_chain_updated') {
         // The Spec of a card moved (accepted, saved, started, stopped, delivered…).
         refreshSpecs(ref, widget.projectId);
       } else if (type.startsWith('ticket_')) {

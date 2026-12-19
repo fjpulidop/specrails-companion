@@ -46,6 +46,7 @@ import '../../data/mission_repository.dart';
 import '../../data/providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
+import '../specs/spec_chain.dart';
 import '../specs/spec_pill.dart';
 import '../specs/spec_screen.dart';
 
@@ -1806,6 +1807,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   String _saying(MissionSnapshot snapshot) =>
       (snapshot.running ? snapshot.streamingText : snapshot.live.background ?? '') + _liveDelta;
 
+  /// The plan the open mission holds (several Specs in order), while it is not finished.
+  SpecChain? get _missionPlan {
+    final mission = _selected;
+    if (mission == null) return null;
+    final plan = planOfMission(ref.watch(specChainsProvider(widget.projectId)).value ?? const [], mission);
+    return plan == null || plan.over ? null : plan;
+  }
+
   /// The Spec of the open mission, as Desktop last said it; null when it has none.
   SpecSummary? get _missionSpec => _selected == null ? null : ref.watch(missionSpecProvider((pid: widget.projectId, mission: _selected!))).value;
 
@@ -1823,8 +1832,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onAgents: _showAgents,
       onPlan: _showPlan,
       lead: [
+        // A mission that holds a plan shows the plan: its first step is the mission's own Spec, and it is in there.
+        if (_missionPlan case final plan?)
+          PlanPill(key: const ValueKey('pill-plan'), chain: plan, onTap: () => openChainScreen(context, projectId: widget.projectId, chainId: plan.id, onOpenMission: _open))
         // The Spec this mission is defining or building, and where it stands.
-        if (_missionSpec case final spec? when !spec.over)
+        else if (_missionSpec case final spec? when !spec.over)
           SpecPill(
             key: const ValueKey('pill-spec'),
             summary: spec,

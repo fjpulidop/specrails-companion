@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
@@ -10,6 +9,7 @@ import '../../data/providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_repository.dart';
 import 'spec_actions.dart';
+import 'spec_limit_field.dart';
 import 'spec_ui.dart';
 import 'spec_words.dart';
 
@@ -75,10 +75,7 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
   /// Why the last try did not go through, told here: the sheet covers the foot of the screen.
   String? _failure;
 
-  static String _figure(double? value) => value == null ? '' : (value == value.roundToDouble() ? '${value.round()}' : '$value');
-
-  /// What was typed as a figure; NaN while it is not one (the launch waits).
-  static double _parse(String text) => double.tryParse(text.trim().replaceAll(',', '.')) ?? double.nan;
+  static String _figure(double? value) => figureText(value);
 
   @override
   void dispose() {
@@ -134,40 +131,8 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
     return last;
   }
 
-  Widget _limit({required String label, required String unit, required TextEditingController controller, required double? value, required double fallback, required ValueChanged<double?> onChanged, required String keyName}) {
-    final c = context.colors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      // A phone is narrow: the unit sits inside the box, and the words give way before the controls.
-      child: Row(children: [
-        SizedBox(width: 60, child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.textPrimary))),
-        SizedBox(
-          width: 138,
-          child: TextField(
-            key: ValueKey('spec-rule-$keyName'),
-            controller: controller,
-            enabled: value != null,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            // A figure longer than this would run under its unit; no limit worth setting needs more.
-            inputFormatters: [LengthLimitingTextInputFormatter(5)],
-            textAlign: TextAlign.end,
-            decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), suffixText: unit),
-            onChanged: (text) => onChanged(_parse(text)),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(child: Text(context.tr('No limit'), maxLines: 2, textAlign: TextAlign.end, style: TextStyle(fontSize: 14, height: 1.2, color: c.textMuted))),
-        Switch.adaptive(
-          key: ValueKey('spec-rule-$keyName-none'),
-          value: value == null,
-          onChanged: (none) {
-            if (!none) controller.text = _figure(fallback);
-            onChanged(none ? null : fallback);
-          },
-        ),
-      ]),
-    );
-  }
+  Widget _limit({required String label, required String unit, required TextEditingController controller, required double? value, required double fallback, required ValueChanged<double?> onChanged, required String keyName}) =>
+      SpecLimitField(label: label, unit: unit, controller: controller, value: value, fallback: fallback, onChanged: onChanged, keyName: keyName);
 
   Widget _stepper(String label, int value, {required int min, required int max, required ValueChanged<int> onChanged, required String keyName}) {
     final c = context.colors;

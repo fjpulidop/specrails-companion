@@ -698,6 +698,112 @@ class SpecRails {
   int get working => rails.where((r) => r.standing == 'working' || r.standing == 'delivering').length;
 }
 
+/// One Spec of a chain, as the chain's card shows it.
+class ChainMember {
+  final int id;
+  final String title;
+  final SpecState state;
+  final String? mode, conversationId;
+  final int criteria, proven;
+  final SpecStop? stop;
+
+  /// Nothing is left to do on it before the next one starts.
+  final bool finished;
+
+  /// The chain was launched and this Spec waits for that one.
+  final int? waitsFor;
+  const ChainMember({required this.id, this.title = '', this.state = 'intent', this.mode, this.conversationId, this.criteria = 0, this.proven = 0, this.stop, this.finished = false, this.waitsFor});
+
+  factory ChainMember.fromJson(Map<String, dynamic> j) {
+    final criteria = _map(j['criteria']);
+    return ChainMember(
+      id: _int(j['id']),
+      title: '${j['title'] ?? ''}',
+      state: '${j['state'] ?? 'intent'}',
+      mode: _text(j['mode']),
+      conversationId: _text(j['conversationId']),
+      criteria: _int(criteria['total']),
+      proven: _int(criteria['proven']),
+      stop: SpecStop.fromJson(j['stop']),
+      finished: j['finished'] == true,
+      waitsFor: j['waitsFor'] is num ? (j['waitsFor'] as num).toInt() : null,
+    );
+  }
+}
+
+/// A chain: several saved Specs in order, launched at once and built one
+/// after another on one branch, ending in one pull request.
+class SpecChain {
+  final String id, name;
+
+  /// `draft` (being put together), `running`, `held` or `done`.
+  final String state;
+
+  /// `plan` (something is still an Intent), `ready`, `working`, `checks`
+  /// (the last delivery waits for its checks), `stopped` (a Spec stopped and
+  /// waits for the person), `held` or `done`.
+  final String standing;
+  final int total, done;
+
+  /// The Spec being built, waited for or next to start.
+  final int? current;
+
+  /// The mission whose plan it is.
+  final String? conversationId;
+
+  /// Why Desktop itself held it.
+  final String? heldReason;
+  final String? branch, prUrl;
+  final List<ChainMember> members;
+  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.branch, this.prUrl, this.members = const []});
+
+  factory SpecChain.fromJson(Map<String, dynamic> j) => SpecChain(
+    id: '${j['id'] ?? ''}',
+    name: '${j['name'] ?? ''}',
+    state: '${j['state'] ?? 'draft'}',
+    standing: '${j['standing'] ?? 'plan'}',
+    total: _int(j['total']),
+    done: _int(j['done']),
+    current: j['current'] is num ? (j['current'] as num).toInt() : null,
+    conversationId: _text(j['conversationId']),
+    heldReason: _text(j['heldReason']),
+    branch: _text(j['branch']),
+    prUrl: _text(j['prUrl']),
+    members: [for (final e in (j['members'] is List ? j['members'] as List : const [])) if (e is Map) ChainMember.fromJson(Map<String, dynamic>.from(e))],
+  );
+
+  bool get launched => state != 'draft';
+  bool get over => state == 'done';
+
+  /// Something on it waits for the person: a Spec stopped, or Desktop held it and says why.
+  bool get needsPerson => standing == 'stopped' || (standing == 'held' && heldReason != null);
+
+  /// Intents of it that are not saved yet.
+  int get unsaved => members.where((m) => m.state == 'intent').length;
+
+  /// The place of a Spec in it, from 1; null when it is not in it.
+  int? placeOf(int specId) {
+    final index = members.indexWhere((m) => m.id == specId);
+    return index == -1 ? null : index + 1;
+  }
+}
+
+/// The chain a Spec is in, if any.
+SpecChain? chainOfSpec(Iterable<SpecChain> chains, int specId) {
+  for (final chain in chains) {
+    if (chain.placeOf(specId) != null) return chain;
+  }
+  return null;
+}
+
+/// The plan a mission holds: its newest chain that is not finished, else its newest one.
+SpecChain? planOfMission(Iterable<SpecChain> chains, String missionId) {
+  final own = [for (final chain in chains) if (chain.conversationId == missionId) chain];
+  if (own.isEmpty) return null;
+  final open = [for (final chain in own) if (!chain.over) chain];
+  return open.isNotEmpty ? open.last : own.last;
+}
+
 /// The Spec a board card shows when it has no record: a spec from before
 /// Specs had criteria reads as an Intent to complete, unless its card is
 /// already done or cancelled.

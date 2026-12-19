@@ -1,0 +1,439 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../data/spec_models.dart';
+import '../../data/spec_providers.dart';
+import '../../widgets/adaptive.dart';
+import '../../widgets/common.dart';
+import '../missions/status_pills.dart' show LiveDot, MissionPill;
+import 'spec_actions.dart';
+import 'spec_limit_field.dart';
+import 'spec_screen.dart';
+import 'spec_state_pill.dart';
+import 'spec_ui.dart';
+import 'spec_words.dart';
+
+// A chain on the phone: several saved Specs in order, launched at once and
+// built one after another on one branch. Here it is seen, launched, held and
+// launched again; its order and its name are changed on Desktop.
+
+/// Where a chain stands, in a word or two.
+String chainStandingLabel(BuildContext context, String standing) => context.tr(switch (standing) {
+  'ready' => 'Ready to launch|chain',
+  'working' => 'Working|chain',
+  'checks' => 'Waiting for its checks|chain',
+  'stopped' => 'A Spec stopped|chain',
+  'held' => 'Held|chain',
+  'done' => 'Done|chain',
+  _ => 'Plan|chain',
+});
+
+Color chainTone(BuildContext context, SpecChain chain) {
+  final c = context.colors;
+  return switch (chain.standing) {
+    'working' || 'checks' => c.info,
+    'stopped' => c.danger,
+    'held' => chain.heldReason != null ? c.danger : c.warning,
+    'done' => c.success,
+    _ => c.textMuted,
+  };
+}
+
+/// How far a chain is: how many Specs it holds while it is a plan, how many
+/// are finished once it was launched.
+String chainProgressWords(BuildContext context, SpecChain chain) => chain.launched
+    ? context.trf('{done}/{total} finished', {'done': chain.done, 'total': chain.total})
+    : countWords(context, chain.total, '{count} Spec|chain', '{count} Specs|chain');
+
+/// What the person has to know first about a chain, when there is something.
+String? chainNote(BuildContext context, SpecChain chain) {
+  if (chain.heldReason != null) return context.trf('Specrails held it: {reason}', {'reason': chain.heldReason!});
+  if (chain.standing == 'stopped' && chain.current != null) return context.trf('#{id} stopped. The Specs behind it wait until it goes on.', {'id': chain.current!});
+  if (!chain.launched && chain.unsaved > 0) return countWords(context, chain.unsaved, '{count} Intent is not saved yet.', '{count} Intents are not saved yet.');
+  return null;
+}
+
+/// A Spec's place in its chain, as a small mark beside its state: "2/3".
+class ChainChip extends ConsumerWidget {
+  final String projectId;
+  final int specId;
+  const ChainChip({super.key, required this.projectId, required this.specId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chain = chainOfSpec(ref.watch(specChainsProvider(projectId)).value ?? const [], specId);
+    final place = chain?.placeOf(specId);
+    if (chain == null || place == null) return const SizedBox.shrink();
+    final c = context.colors;
+    return Semantics(
+      label: '${chain.name} $place/${chain.members.length}',
+      excludeSemantics: true,
+      child: Row(key: ValueKey('spec-chain-chip-$specId'), mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.link, size: 13, color: c.textMuted),
+        const SizedBox(width: 3),
+        Text('$place/${chain.members.length}', style: TextStyle(fontSize: 12, color: c.textMuted)),
+      ]),
+    );
+  }
+}
+
+/// One chain: its name, where it stands, how far it is and each of its Specs
+/// in the order they are built. A Spec opens on a tap.
+class SpecChainCard extends ConsumerStatefulWidget {
+  final String projectId;
+  final SpecChain chain;
+  final ValueChanged<String>? onOpenMission;
+  const SpecChainCard({super.key, required this.projectId, required this.chain, this.onOpenMission});
+
+  @override
+  ConsumerState<SpecChainCard> createState() => _SpecChainCardState();
+}
+
+class _SpecChainCardState extends ConsumerState<SpecChainCard> {
+  String? _busy;
+
+  Future<void> _run(String name, Future<void> Function() action) async {
+    if (_busy != null) return;
+    setState(() => _busy = name);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final chain = widget.chain, pid = widget.projectId;
+    final tone = chainTone(context, chain);
+    final note = chainNote(context, chain);
+    return Card(
+      key: ValueKey('spec-chain-${chain.id}'),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (chain.standing == 'working') Padding(padding: const EdgeInsets.only(top: 4, right: 8), child: LiveDot(color: c.info)),
+            Expanded(child: Text(chain.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textPrimary))),
+            const SizedBox(width: 8),
+            Container(
+              key: ValueKey('chain-standing-${chain.standing}'),
+              constraints: const BoxConstraints(maxWidth: 190),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: tone.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
+              child: Text(chainStandingLabel(context, chain.standing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: tone, fontSize: 11, fontWeight: FontWeight.w600)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(chainProgressWords(context, chain), style: TextStyle(fontSize: 13, color: c.textMuted)),
+          if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: TextStyle(fontSize: 13, height: 1.35, color: chain.needsPerson ? c.textPrimary : c.textMuted))),
+          const SizedBox(height: 6),
+          for (final (index, member) in chain.members.indexed) _member(context, index, member),
+          if (chain.members.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(context.tr('No Spec in this chain yet.'), style: TextStyle(fontSize: 13, color: c.textMuted))),
+          if (!chain.over)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 6),
+              child: Row(children: [
+                if (chain.state == 'draft')
+                  SpecButton(
+                    context.tr('Launch…|chain'),
+                    key: ValueKey('chain-launch-${chain.id}'),
+                    icon: Icons.play_arrow,
+                    filled: true,
+                    onPressed: _busy == null && chain.standing == 'ready' ? () => showChainLaunchSheet(context, projectId: pid, chain: chain) : null,
+                  ),
+                if (chain.state == 'running')
+                  SpecButton(
+                    context.tr('Hold'),
+                    key: ValueKey('chain-hold-${chain.id}'),
+                    icon: Icons.pause,
+                    busy: _busy == 'hold',
+                    onPressed: _busy == null ? () => _run('hold', () => runSpecAction(context, ref, pid, (repo) => repo.holdChain(pid, chain.id))) : null,
+                  ),
+                if (chain.state == 'held')
+                  SpecButton(
+                    context.tr('Launch again'),
+                    key: ValueKey('chain-launch-again-${chain.id}'),
+                    icon: Icons.play_arrow,
+                    filled: true,
+                    busy: _busy == 'launch',
+                    onPressed: _busy == null ? () => _run('launch', () => runSpecAction(context, ref, pid, (repo) => repo.launchChain(pid, chain.id))) : null,
+                  ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(context.tr('Its order and its name are changed on Desktop.'), style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted))),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _member(BuildContext context, int index, ChainMember member) {
+    final c = context.colors;
+    final stop = member.stop;
+    final line = stop != null ? stopDetail(context, stop) : member.waitsFor != null ? context.trf('Waits for #{id}', {'id': member.waitsFor!}) : null;
+    final built = member.state != 'intent' && member.state != 'saved' && member.criteria > 0;
+    return Pressable(
+      key: ValueKey('chain-member-${member.id}'),
+      onTap: () => openSpecScreen(context, projectId: widget.projectId, specId: member.id, onOpenMission: widget.onOpenMission),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 22, child: Text('${index + 1}', style: TextStyle(fontSize: 13, color: c.textMuted))),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('#${member.id} · ${member.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: 1.3, color: c.textPrimary)),
+              if (built || line != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    [if (built) context.trf('{proven}/{total} shown', {'proven': member.proven, 'total': member.criteria}), ?line].join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          SpecStatePill(state: member.state, mode: member.mode, stop: member.stop),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The chains of a project, for the top of the rails list: nothing when it
+/// has none. One that finished stays in sight until its Specs are closed.
+class SpecChainsSection extends ConsumerWidget {
+  final String projectId;
+  final ValueChanged<String>? onOpenMission;
+  const SpecChainsSection({super.key, required this.projectId, this.onOpenMission});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chains = [
+      for (final chain in ref.watch(specChainsProvider(projectId)).value ?? const <SpecChain>[])
+        if (!chain.over || chain.members.any((m) => m.state != 'closed' && m.state != 'discarded')) chain,
+    ];
+    if (chains.isEmpty) return const SizedBox.shrink();
+    return Column(key: const ValueKey('spec-chains'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 4), child: Text(context.tr('Chains'), style: TextStyle(fontSize: 13, color: context.colors.textMuted))),
+      for (final chain in chains) SpecChainCard(projectId: projectId, chain: chain, onOpenMission: onOpenMission),
+    ]);
+  }
+}
+
+/// The plan of a mission in the row above its message box: how many Specs it
+/// holds and what is left before it can be launched, or how far its chain is.
+class PlanPill extends StatelessWidget {
+  final SpecChain chain;
+  final VoidCallback onTap;
+  const PlanPill({super.key, required this.chain, required this.onTap});
+
+  static String words(BuildContext context, SpecChain chain) {
+    if (!chain.launched) {
+      final left = chain.unsaved > 0 ? countWords(context, chain.unsaved, '{count} not saved yet', '{count} not saved yet') : context.tr('Ready to launch|chain');
+      return '${countWords(context, chain.total, 'Plan of {count} Spec', 'Plan of {count} Specs')} · $left';
+    }
+    return '${chain.name} · ${chainStandingLabel(context, chain.standing)} · ${chainProgressWords(context, chain)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = words(context, chain);
+    final tone = chain.launched || chain.needsPerson ? chainTone(context, chain) : null;
+    return MissionPill(
+      semantics: '${context.tr('Chain')}: $text',
+      tint: tone,
+      onTap: onTap,
+      children: [
+        if (chain.standing == 'working') LiveDot(color: c.info) else Icon(chain.needsPerson ? Icons.pending_actions_outlined : Icons.link, size: 16, color: tone ?? c.textMuted),
+        const SizedBox(width: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 280),
+          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary)),
+        ),
+      ],
+    );
+  }
+}
+
+/// One chain as its own screen: opened from the pill of the mission that
+/// planned it. It follows the chain as Desktop moves it.
+class ChainScreen extends ConsumerWidget {
+  final String projectId, chainId;
+  final ValueChanged<String>? onOpenMission;
+  const ChainScreen({super.key, required this.projectId, required this.chainId, this.onOpenMission});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(specChainsProvider(projectId));
+    final chains = async.value;
+    SpecChain? chain;
+    for (final item in chains ?? const <SpecChain>[]) {
+      if (item.id == chainId) chain = item;
+    }
+    return Scaffold(
+      appBar: AppNavBar(floating: true, title: Text(chain?.name ?? context.tr('Chain'))),
+      body: ReadableWidth(
+        child: RefreshIndicator(
+          onRefresh: () async => refreshSpecs(ref, projectId),
+          child: ListView(
+            key: const ValueKey('chain-screen'),
+            padding: const EdgeInsets.only(top: 12, bottom: 32),
+            children: [
+              if (chain != null)
+                SpecChainCard(
+                  projectId: projectId,
+                  chain: chain,
+                  onOpenMission: onOpenMission == null
+                      ? null
+                      : (id) {
+                          Navigator.of(context).pop();
+                          onOpenMission!(id);
+                        },
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 60),
+                  child: chains == null && !async.hasError ? const Center(child: CircularProgressIndicator()) : EmptyState(icon: Icons.link_off, message: context.tr('This chain is no longer there.')),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> openChainScreen(BuildContext context, {required String projectId, required String chainId, ValueChanged<String>? onOpenMission}) =>
+    pushScreen(context, (_) => ChainScreen(projectId: projectId, chainId: chainId, onOpenMission: onOpenMission));
+
+/// Launching a chain: the agent builds its Specs alone, one after another.
+/// The limit is set here once and goes for every Spec that has not started;
+/// the other rules stay as the project has them.
+Future<bool> showChainLaunchSheet(BuildContext context, {required String projectId, required SpecChain chain}) async {
+  final done = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: context.colors.background,
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+      child: _ChainLaunchSheet(projectId: projectId, chain: chain),
+    ),
+  );
+  return done == true;
+}
+
+class _ChainLaunchSheet extends ConsumerStatefulWidget {
+  final String projectId;
+  final SpecChain chain;
+  const _ChainLaunchSheet({required this.projectId, required this.chain});
+
+  @override
+  ConsumerState<_ChainLaunchSheet> createState() => _ChainLaunchSheetState();
+}
+
+class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
+  final _minutes = TextEditingController(), _spend = TextEditingController();
+
+  /// The project's own limit, once read; the sheet starts from it.
+  SpecRules? _project;
+  double? _minutesValue = 240, _spendValue;
+  bool _busy = false;
+  String? _failure;
+
+  @override
+  void initState() {
+    super.initState();
+    _minutes.text = figureText(_minutesValue);
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final rules = await ref.read(specRepositoryProvider)?.projectRules(widget.projectId);
+      if (!mounted || rules == null) return;
+      setState(() {
+        _project = rules;
+        _minutesValue = rules.minutes;
+        _spendValue = rules.spendUsd;
+        _minutes.text = figureText(rules.minutes);
+        _spend.text = figureText(rules.spendUsd);
+      });
+    } catch (_) {
+      // Without the project's limit the sheet keeps the usual one: the launch still says what it sets.
+    }
+  }
+
+  @override
+  void dispose() {
+    _minutes.dispose();
+    _spend.dispose();
+    super.dispose();
+  }
+
+  bool get _valid => (_minutesValue == null || (_minutesValue!.isFinite && _minutesValue! > 0)) && (_spendValue == null || (_spendValue!.isFinite && _spendValue! > 0));
+
+  Future<void> _confirm() async {
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    final project = _project;
+    // A limit that says what the project says goes back to the project's; one that moved is set on every Spec.
+    final same = project != null && project.minutes == _minutesValue && project.spendUsd == _spendValue;
+    final env = await runSpecAction(
+      context,
+      ref,
+      widget.projectId,
+      (repo) => repo.launchChain(widget.projectId, widget.chain.id, rules: {'budget': same ? null : {'minutes': _minutesValue, 'spendUsd': _spendValue}}),
+      onFailure: (text) => _failure = text,
+    );
+    if (!mounted) return;
+    if (env != null) {
+      Navigator.of(context).pop(true);
+    } else {
+      setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return SingleChildScrollView(
+      key: const ValueKey('chain-launch-sheet'),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text(context.tr('Launch the chain'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: c.textPrimary)),
+        const SizedBox(height: 6),
+        Text(
+          context.tr('The agent builds each Spec alone, one after another: the next one starts when the one before it is delivered and its checks pass. They share one branch and end in one pull request.'),
+          style: TextStyle(fontSize: 14, height: 1.4, color: c.textMuted),
+        ),
+        const SizedBox(height: 14),
+        Text(ruleLabel(context, 'budget'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary)),
+        Text(context.tr('The most time the agent may work and the most it may spend on each Spec. Time waiting for a usage limit or the network does not count.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+        const SizedBox(height: 6),
+        SpecLimitField(label: context.tr('Time'), unit: context.tr('minutes'), controller: _minutes, value: _minutesValue, fallback: 240, keyName: 'minutes', onChanged: (value) => setState(() => _minutesValue = value)),
+        SpecLimitField(label: context.tr('Spend'), unit: 'USD', controller: _spend, value: _spendValue, fallback: 10, keyName: 'spend', onChanged: (value) => setState(() => _spendValue = value)),
+        const SizedBox(height: 8),
+        Text(context.tr('The other rules stay as the project has them. They are changed on Desktop.'), style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
+        if (_failure != null) Padding(key: const ValueKey('chain-launch-failure'), padding: const EdgeInsets.only(top: 10), child: Text(_failure!, style: TextStyle(fontSize: 13, height: 1.35, color: c.danger))),
+        const SizedBox(height: 16),
+        Row(children: [
+          Expanded(child: SpecButton(context.tr('Cancel'), onPressed: _busy ? null : () => Navigator.of(context).pop(false))),
+          const SizedBox(width: 10),
+          Expanded(child: SpecButton(context.tr('Launch'), key: const ValueKey('chain-launch-confirm'), filled: true, busy: _busy, onPressed: _busy || !_valid ? null : _confirm)),
+        ]),
+      ]),
+    );
+  }
+}

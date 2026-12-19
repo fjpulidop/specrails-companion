@@ -56,6 +56,22 @@ class SpecRepository {
     return SpecRails(rails: _rows(env.data['rails']).map(RailRow.fromJson).toList(), capacity: (env.data['capacity'] as num?)?.toInt() ?? 0);
   }
 
+  /// Every chain of the project: several Specs in order, launched at once.
+  /// A Desktop from before chains answers none.
+  Future<List<SpecChain>> chains(String pid) async {
+    final env = await _mcp.read(tool, _args(pid, op: 'chains'));
+    if (!env.ok && env.errorCode == 'invalid_input') return const [];
+    _ensureOk(env, 'chains');
+    return _rows(env.data['chains']).map(SpecChain.fromJson).toList();
+  }
+
+  /// The rules every Spec of the project starts with.
+  Future<SpecRules> projectRules(String pid) async {
+    final env = await _mcp.read(tool, _args(pid));
+    _ensureOk(env, 'rules');
+    return SpecRules.fromJson(env.data['rules']);
+  }
+
   // ─── What the person changes ────────────────────────────────────────────
 
   Future<McpEnvelope> _change(String pid, int? id, String op, {Map<String, Object?> options = const {}, Map<String, Object?>? patch}) {
@@ -104,6 +120,13 @@ class SpecRepository {
   /// Asks to add, change or retire a criterion of a saved Spec, with its reason.
   Future<McpEnvelope> amend(String pid, int id, {required String change, String? criterion, String? text, bool judgement = false, required String reason}) =>
       _change(pid, id, 'amend', options: {'change': change, 'criterion': ?criterion, 'text': ?text, if (text != null) 'kind': judgement ? 'judgement' : 'checkable', 'reason': reason});
+
+  /// Launches a chain: from here on each of its Specs starts when the one
+  /// before it has finished. [rules] are set on every Spec that has not started.
+  Future<McpEnvelope> launchChain(String pid, String chainId, {Map<String, Object?>? rules}) => _change(pid, null, 'launch_chain', options: {'chain': chainId, 'rules': ?rules});
+
+  /// No further Spec of the chain starts until it is launched again.
+  Future<McpEnvelope> holdChain(String pid, String chainId) => _change(pid, null, 'hold_chain', options: {'chain': chainId});
 
   /// Changes one rule for this Spec; [value] absent puts it back to the project's.
   Future<McpEnvelope> rule(String pid, int id, String rule, {Object? value, bool reset = false}) => _change(pid, id, 'rule', options: {'rule': rule, if (!reset) 'value': value});

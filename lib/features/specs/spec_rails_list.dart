@@ -8,6 +8,7 @@ import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../missions/status_pills.dart' show LiveDot;
+import 'spec_chain.dart';
 import 'spec_panel.dart' show specRefreshEvery;
 import 'spec_state_pill.dart';
 import 'spec_words.dart';
@@ -20,7 +21,10 @@ import 'spec_words.dart';
 class SpecRailsList extends ConsumerStatefulWidget {
   final String projectId;
   final ValueChanged<RailRow> onOpen;
-  const SpecRailsList({super.key, required this.projectId, required this.onOpen});
+
+  /// Opens the mission of a Spec, from the Spec screen a chain's row opens.
+  final ValueChanged<String>? onOpenMission;
+  const SpecRailsList({super.key, required this.projectId, required this.onOpen, this.onOpenMission});
 
   @override
   ConsumerState<SpecRailsList> createState() => _SpecRailsListState();
@@ -56,6 +60,10 @@ class _SpecRailsListState extends ConsumerState<SpecRailsList> {
         child: async.hasError ? EmptyState(icon: Icons.cloud_off, message: context.tr('Could not load.')) : const Center(child: CircularProgressIndicator()),
       );
     }
+    // The chains of the project come first: one is launched from here, and says which of its Specs is on a rail now.
+    final hasChains = (ref.watch(specChainsProvider(widget.projectId)).value ?? const <SpecChain>[]).any((chain) => !chain.over || chain.members.any((m) => m.state != 'closed' && m.state != 'discarded'));
+    final chains = SpecChainsSection(projectId: widget.projectId, onOpenMission: widget.onOpenMission);
+    if (rails.rails.isEmpty && hasChains) return chains;
     if (rails.rails.isEmpty) {
       return Padding(
         key: const ValueKey('spec-rails-empty'),
@@ -73,6 +81,7 @@ class _SpecRailsListState extends ConsumerState<SpecRailsList> {
       key: const ValueKey('spec-rails'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        chains,
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
           child: Text(

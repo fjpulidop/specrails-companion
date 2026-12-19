@@ -10,6 +10,7 @@ import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
 import '../specs/spec_screen.dart';
+import '../specs/spec_chain.dart' show ChainChip;
 import '../specs/spec_state_pill.dart';
 
 // ─── Rail-membership helpers (shared by the picker sheet and drag-drop) ───────
@@ -291,7 +292,12 @@ class SpecTicketTile extends ConsumerWidget {
           subtitle: summary == null || summary.state == 'intent' || summary.state == 'saved' || summary.over
               ? null
               : Padding(padding: const EdgeInsets.only(top: 2), child: Text(context.trf('{proven}/{total} shown', {'proven': summary.proven, 'total': summary.criteria}), style: TextStyle(fontSize: 12, color: context.colors.textMuted))),
-          trailing: SpecStatePill(state: cardSpecState(ticket.status, summary), mode: summary?.mode, stop: summary?.stop),
+          // Its place in a chain, when it is in one, and where its Spec stands.
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            ChainChip(projectId: projectId, specId: ticket.id),
+            const SizedBox(width: 8),
+            SpecStatePill(state: cardSpecState(ticket.status, summary), mode: summary?.mode, stop: summary?.stop),
+          ]),
           onTap: () => openSpecScreen(context, projectId: projectId, specId: ticket.id, ticket: ticket, onOpenMission: onOpenMission),
         ),
       );

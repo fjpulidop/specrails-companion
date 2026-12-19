@@ -43,11 +43,20 @@ final specRailsProvider = FutureProvider.family<SpecRails, String>((ref, pid) as
   return repo.rails(pid);
 });
 
+/// The chains of a project: several Specs in order, launched at once.
+final specChainsProvider = FutureProvider.family<List<SpecChain>, String>((ref, pid) async {
+  final repo = ref.watch(specRepositoryProvider);
+  if (repo == null) return const [];
+  return repo.chains(pid);
+});
+
 /// A Spec of [pid] changed (Desktop said so, or the person just changed it
 /// here): everything that shows it reads again.
 void refreshSpecs(WidgetRef ref, String pid) {
   ref.invalidate(specSummariesProvider(pid));
   ref.invalidate(specRailsProvider(pid));
+  // A chain says how each of its Specs stands.
+  ref.invalidate(specChainsProvider(pid));
   // One project's Specs are few: every open panel and pill of it reads again.
   ref.invalidate(specStandingProvider);
   ref.invalidate(missionSpecProvider);

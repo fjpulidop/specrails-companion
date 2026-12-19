@@ -283,6 +283,24 @@ class DemoMcpClient extends McpClient {
     },
   ];
 
+  /// One chain in the sample project: the Spec on a rail, and the saved one that waits for it.
+  static const _demoChains = [
+    {
+      'id': 'K1',
+      'name': 'Milestone 2',
+      'state': 'running',
+      'standing': 'working',
+      'total': 2,
+      'done': 0,
+      'current': 15,
+      'branch': 'feat/milestone-2',
+      'members': [
+        {'id': 15, 'ref': 'spec:demo/15', 'title': 'Fix cart badge not updating after checkout', 'state': 'building', 'mode': 'alone', 'conversationId': 'demo-mission', 'criteria': {'total': 4, 'proven': 2}, 'finished': false},
+        {'id': 12, 'ref': 'spec:demo/12', 'title': 'Add dark mode toggle to the settings page', 'state': 'saved', 'criteria': {'total': 2, 'proven': 0}, 'finished': false, 'waitsFor': 15},
+      ],
+    },
+  ];
+
   static const _demoRails = [
     {
       'id': 15,
@@ -413,6 +431,7 @@ class DemoMcpClient extends McpClient {
           ],
         },
         'rails' => {'rails': _demoRails, 'capacity': 2},
+        'chains' => {'chains': _demoChains},
         'state' || null => _specs.where((spec) => '${(spec['record'] as Map)['id']}' == '${args['ref']}'.split('/').last).firstOrNull,
         _ => null,
       };

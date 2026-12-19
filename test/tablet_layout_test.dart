@@ -185,7 +185,11 @@ void main() {
       expect(find.text('2 rails · 1 working of 2 places'), findsOneWidget);
       expect(find.byKey(const ValueKey('spec-rail-15')), findsOneWidget);
       expect(find.text('Stopped: Limit'), findsWidgets);
-      expect(find.text('On a rail'), findsOneWidget);
+      // The sample project has one chain: it leads the rails pane, and its Spec on a rail is one of the rails below.
+      expect(find.byKey(const ValueKey('spec-chain-K1')), findsOneWidget);
+      expect(find.text('Milestone 2'), findsOneWidget);
+      expect(find.text('Waits for #15'), findsOneWidget);
+      expect(find.text('On a rail'), findsNWidgets(2));
       // A row of the rails list opens its Spec.
       await tester.tap(find.byKey(const ValueKey('spec-rail-15')));
       for (var i = 0; i < 8; i++) {
