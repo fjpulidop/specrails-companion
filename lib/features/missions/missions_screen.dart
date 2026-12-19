@@ -769,11 +769,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onBranch: id == _selected ? () => _branch(null) : null,
       menuOffers: id == _selected ? _menuOffers : const [],
       onUndone: () { if (mounted) _refresh(); },
+      onOpenSpec: id == _selected ? _openSpec : null,
     );
     if (!mounted || result == null) return;
     if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _selected == id) _select(null);
     await _refresh();
   }
+
+  /// Opens a Spec of this mission's project, as its card does.
+  void _openSpec(int specId) => openSpecScreen(context, projectId: widget.projectId, specId: specId, missionId: _selected, onOpenMission: _open);
 
   bool get _canBranch => _capabilities?.canMcp('specrails_missions', 'branch') == true && _online;
 
@@ -1723,6 +1727,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
                       enabled: _canControl,
                       onDecided: _refresh,
+                      onOpenSpec: _openSpec,
                     ),
                   _statusPills(snapshot),
                   _composer(snapshot),

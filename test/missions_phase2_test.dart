@@ -17,6 +17,7 @@ const _caps = MobileCapabilities(
   control: true,
   mcp: {
     'specrails_missions': {'list', 'search', 'get', 'update', 'archive', 'unarchive', 'delete', 'restore', 'ask', 'limit_continue', 'network_wait', 'card_decide'},
+    'specrails_specs': {'record'},
   },
 );
 
@@ -132,6 +133,18 @@ void main() {
     // Desktop archived it on the way to the trash: Undo restores it and brings
     // it back out of the archive, to the list it left.
     expect([for (final c in mcp.calls.skip(before)) c['action']], ['restore', 'unarchive']);
+  });
+
+  testWidgets('"Open its Spec" among the next steps opens the Spec, and calls nothing', (tester) async {
+    final mcp = _FakeMcp();
+    final opened = <int>[];
+    const offer = McpOffer(id: 'spec', label: 'Open its Spec', tool: 'specrails_specs', tier: 'read', args: {'action': 'record', 'ref': 'spec:tetris/6', 'options': {'op': 'state'}});
+    await tester.pumpWidget(_app(mcp, PendingCardsPanel(missionId: 'm1', revision: 1, offers: const [offer], onOpenSpec: opened.add)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open its Spec'));
+    await tester.pumpAndSettle();
+    expect(opened, [6]);
+    expect(mcp.calls.where((c) => c['tool'] == 'specrails_specs'), isEmpty);
   });
 
   testWidgets('the mission panel offers Desktop\'s next steps, never send or stop', (tester) async {

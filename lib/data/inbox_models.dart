@@ -231,6 +231,10 @@ enum InboxOfferUse {
   desktop,
 }
 
+/// The Spec an offer opens ("Open its Spec": a read of its state), or null when it opens none.
+int? openedSpecId(McpOffer offer) =>
+    inboxOfferUse(offer, served: true) == InboxOfferUse.openSpec ? int.tryParse(refIdOf('${offer.args['ref'] ?? ''}')) : null;
+
 /// How the phone uses [offer], given whether this Desktop serves its call.
 InboxOfferUse inboxOfferUse(McpOffer offer, {required bool served}) {
   final action = '${offer.args['action'] ?? ''}';

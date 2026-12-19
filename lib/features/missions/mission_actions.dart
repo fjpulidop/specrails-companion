@@ -5,6 +5,7 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/inbox_models.dart' show openedSpecId;
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../../widgets/decision_flow.dart';
@@ -26,13 +27,14 @@ enum MissionActionResult { renamed, favorited, archived, unarchived, trashed, of
 /// the quick row above the composer and listed here, in red, as iOS does.
 /// [onUndone]: an Undo (from archive or trash) brought the mission back; the
 /// caller reloads its list.
-Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, VoidCallback? onBranch, List<McpOffer> menuOffers = const [], VoidCallback? onUndone}) async {
-  final result = await _missionActions(context, ref, missionId: missionId, title: title, onOpenBeside: onOpenBeside, onBranch: onBranch, menuOffers: menuOffers, onUndone: onUndone);
+/// [onOpenSpec]: an offer that reads a Spec of the mission ("Open its Spec") opens it there.
+Future<MissionActionResult?> showMissionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, VoidCallback? onBranch, List<McpOffer> menuOffers = const [], VoidCallback? onUndone, ValueChanged<int>? onOpenSpec}) async {
+  final result = await _missionActions(context, ref, missionId: missionId, title: title, onOpenBeside: onOpenBeside, onBranch: onBranch, menuOffers: menuOffers, onUndone: onUndone, onOpenSpec: onOpenSpec);
   if (result == MissionActionResult.archived || result == MissionActionResult.trashed) missionsGone.add(missionId);
   return result;
 }
 
-Future<MissionActionResult?> _missionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, VoidCallback? onBranch, List<McpOffer> menuOffers = const [], VoidCallback? onUndone}) async {
+Future<MissionActionResult?> _missionActions(BuildContext context, WidgetRef ref, {required String missionId, String? title, VoidCallback? onOpenBeside, VoidCallback? onBranch, List<McpOffer> menuOffers = const [], VoidCallback? onUndone, ValueChanged<int>? onOpenSpec}) async {
   final client = ref.read(mcpClientProvider);
   final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
   if (client == null || caps == null) return null;
@@ -118,6 +120,11 @@ Future<MissionActionResult?> _missionActions(BuildContext context, WidgetRef ref
   if (picked.startsWith('offer:')) {
     final offer = menuOffers.where((o) => 'offer:${o.id}' == picked).firstOrNull;
     if (offer == null) return null;
+    final spec = openedSpecId(offer);
+    if (spec != null && onOpenSpec != null) {
+      onOpenSpec(spec);
+      return null;
+    }
     // Desktop asks for its own confirmation; the history line tells the outcome.
     final env = await runMcpOffer(context, ref, offer, quiet: true);
     return env?.ok == true ? MissionActionResult.offerRan : null;

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../widgets/adaptive.dart';
+import '../../data/inbox_models.dart' show openedSpecId;
 import '../../data/mcp_client.dart';
 import '../../data/mission_models.dart' show MobileCapabilities;
 import '../../data/mission_providers.dart';
@@ -61,7 +62,10 @@ class PendingCardsPanel extends ConsumerStatefulWidget {
   /// The next steps, when the conversation's own read brought them: nothing
   /// is asked of Desktop then. Null: the panel reads them itself.
   final List<McpOffer>? offers;
-  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true, this.onMenuOffers, this.offers});
+
+  /// Opens a Spec of this mission's project: an offer that reads one ("Open its Spec") opens it.
+  final ValueChanged<int>? onOpenSpec;
+  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true, this.onMenuOffers, this.offers, this.onOpenSpec});
   @override
   ConsumerState<PendingCardsPanel> createState() => _PendingCardsPanelState();
 }
@@ -197,6 +201,9 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
   }
 
   Future<void> _runOffer(McpOffer offer) async {
+    // A read of the mission's Spec is a way to it: open it, the way the inbox does.
+    final spec = openedSpecId(offer);
+    if (spec != null && widget.onOpenSpec != null) return widget.onOpenSpec!(spec);
     setState(() {
       _busy = offer.id;
       _failure = null;
