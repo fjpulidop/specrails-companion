@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/data/spec_models.dart';
 import 'package:specrails_companion/data/spec_providers.dart';
+import 'package:specrails_companion/features/specs/spec_chain.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/project/project_shell.dart';
 import 'package:specrails_companion/features/project/tablet_project_shell.dart';
@@ -16,8 +18,12 @@ class _DemoOn extends DemoModeNotifier {
 }
 
 /// [legacy]: a Desktop that does not serve Specs to the phone yet.
-Widget _app(Widget home, {bool legacy = false}) => ProviderScope(
-  overrides: [demoModeProvider.overrideWith(_DemoOn.new), if (legacy) specRepositoryProvider.overrideWithValue(null)],
+Widget _app(Widget home, {bool legacy = false, List<SpecChain>? chains}) => ProviderScope(
+  overrides: [
+    demoModeProvider.overrideWith(_DemoOn.new),
+    if (legacy) specRepositoryProvider.overrideWithValue(null),
+    if (chains != null) specChainsProvider('p1').overrideWith((ref) async => chains),
+  ],
   child: MaterialApp(theme: buildAppTheme(), home: home),
 );
 
@@ -217,6 +223,41 @@ void main() {
       }
       expect(find.byType(SpecScreen), findsOneWidget);
       expect(find.text('Spec #15'), findsOneWidget);
+    });
+
+    testWidgets('a mission that holds a plan leads with the plan, and opens its chain', (tester) async {
+      await _setSize(tester, const Size(390, 844));
+      // The plan this mission's conversation put together: two Specs, launched, the first one at work.
+      final plan = SpecChain.fromJson({
+        'id': 'K7',
+        'name': 'Milestone 2',
+        'state': 'running',
+        'standing': 'working',
+        'total': 2,
+        'done': 0,
+        'current': 15,
+        'conversationId': 'demo-mission',
+        'members': [
+          {'id': 15, 'title': 'Fix cart badge not updating after checkout', 'state': 'building', 'mode': 'alone', 'criteria': {'total': 4, 'proven': 2}, 'finished': false},
+          {'id': 12, 'title': 'Add dark mode toggle to the settings page', 'state': 'saved', 'criteria': {'total': 2, 'proven': 0}, 'finished': false, 'waitsFor': 15},
+        ],
+      });
+      await tester.pumpWidget(_app(const ProjectShell(projectId: 'p1', projectName: 'My Project'), chains: [plan]));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Checkout across web and API'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byKey(const ValueKey('pill-plan')), findsOneWidget);
+      expect(find.byKey(const ValueKey('pill-spec')), findsNothing);
+      expect(find.textContaining('Milestone 2 · Working · 0/2 finished'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('pill-plan')));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(ChainScreen), findsOneWidget);
+      expect(find.text('Waits for #15'), findsOneWidget);
     });
   });
 
