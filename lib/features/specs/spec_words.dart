@@ -113,6 +113,19 @@ String minutesWords(double minutes) => workedWords((minutes * 60000).round());
 /// What it has spent, or that the provider does not say.
 String spentWords(BuildContext context, double? usd) => usd == null ? context.tr('Not reported') : formatUsd(context, usd);
 
+/// What a rail has done, on one line: criteria shown, time worked and money
+/// spent, each against its limit when it has one. The rails list and a
+/// chain's rows say it the same way, each once per Spec.
+String railFactsText(BuildContext context, RailRow rail) {
+  final time = rail.limitMinutes == null ? workedWords(rail.workedMs) : context.trf('{used} of {limit}', {'used': workedWords(rail.workedMs), 'limit': minutesWords(rail.limitMinutes!)});
+  final spend = rail.limitUsd == null ? spentWords(context, rail.spentUsd) : context.trf('{used} of {limit}', {'used': spentWords(context, rail.spentUsd), 'limit': formatUsd(context, rail.limitUsd!)});
+  return [context.trf('{proven}/{total} shown', {'proven': rail.proven, 'total': rail.criteria}), time, spend].join(' · ');
+}
+
+/// The last thing a rail's supervisor did, or why it stopped.
+String railLastText(BuildContext context, RailRow rail) =>
+    rail.stop != null ? stopDetail(context, rail.stop!) : rail.last == null ? context.tr('Not started yet') : logLineText(context, rail.last!);
+
 /// One line per rule, as it stands.
 List<String> ruleSummary(BuildContext context, SpecRules rules) {
   final time = rules.minutes, spend = rules.spendUsd;

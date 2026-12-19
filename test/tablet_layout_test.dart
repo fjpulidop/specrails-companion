@@ -183,7 +183,7 @@ void main() {
   });
 
   group('the board of a Desktop that serves Specs', () {
-    testWidgets('cards say where their Spec stands, the rails are the Specs built alone, and nothing is dragged', (tester) async {
+    testWidgets('cards say where their Spec stands, the rails are the Specs built alone, each said once, and nothing is dragged', (tester) async {
       await _setSize(tester, const Size(1366, 1024));
       await tester.pumpWidget(_app(const TabletProjectShell(projectId: 'p1', projectName: 'My Project')));
       await tester.pump();
@@ -194,15 +194,16 @@ void main() {
       // The sample project: one Spec on a rail, one stopped by its limit.
       expect(find.byKey(const ValueKey('spec-rails')), findsOneWidget);
       expect(find.text('2 rails · 1 working of 2 places'), findsOneWidget);
-      expect(find.byKey(const ValueKey('spec-rail-15')), findsOneWidget);
       expect(find.text('Stopped: Limit'), findsWidgets);
-      // The sample project has one chain: it leads the rails pane, and its Spec on a rail is one of the rails below.
+      // The sample project has one chain: it leads the rails pane, and its Spec on a rail is said once, in its row there.
       expect(find.byKey(const ValueKey('spec-chain-K1')), findsOneWidget);
       expect(find.text('Milestone 2'), findsOneWidget);
       expect(find.text('Waits for #15'), findsOneWidget);
+      expect(find.byKey(const ValueKey('spec-rail-15')), findsNothing);
+      expect(find.byKey(const ValueKey('chain-member-facts-15')), findsOneWidget);
       expect(find.text('On a rail'), findsNWidgets(2));
-      // A row of the rails list opens its Spec.
-      await tester.tap(find.byKey(const ValueKey('spec-rail-15')));
+      // Its row opens its Spec.
+      await tester.tap(find.byKey(const ValueKey('chain-member-15')));
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }

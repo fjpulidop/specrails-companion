@@ -15,7 +15,8 @@ import 'spec_words.dart';
 
 /// The rails of a project: one row per Spec the agent builds with nobody
 /// present, with how it stands, what it has worked and spent, and the last
-/// thing the supervisor did. A tap opens the Spec.
+/// thing the supervisor did. A tap opens the Spec. A Spec of a chain shown
+/// above is said in its chain's row, once, and not again here.
 ///
 /// It owns no scrolling: the board's pane hosts it.
 class SpecRailsList extends ConsumerStatefulWidget {
@@ -61,9 +62,12 @@ class _SpecRailsListState extends ConsumerState<SpecRailsList> {
       );
     }
     // The chains of the project come first: one is launched from here, and says which of its Specs is on a rail now.
-    final hasChains = (ref.watch(specChainsProvider(widget.projectId)).value ?? const <SpecChain>[]).any((chain) => !chain.over || chain.members.any((m) => m.state != 'closed' && m.state != 'discarded'));
-    final chains = SpecChainsSection(projectId: widget.projectId, onOpenMission: widget.onOpenMission);
-    if (rails.rails.isEmpty && hasChains) return chains;
+    final shown = shownChains(ref.watch(specChainsProvider(widget.projectId)).value ?? const <SpecChain>[]);
+    // Each Spec once: a rail of a chain shown above is said in its chain's row, with what its own row said.
+    final inChains = {for (final chain in shown) for (final member in chain.members) member.id};
+    final alone = [for (final rail in rails.rails) if (!inChains.contains(rail.id)) rail];
+    final chains = SpecChainsSection(projectId: widget.projectId, onOpenMission: widget.onOpenMission, rails: {for (final rail in rails.rails) rail.id: rail});
+    if (rails.rails.isEmpty && shown.isNotEmpty) return chains;
     if (rails.rails.isEmpty) {
       return Padding(
         key: const ValueKey('spec-rails-empty'),
@@ -89,7 +93,7 @@ class _SpecRailsListState extends ConsumerState<SpecRailsList> {
             style: TextStyle(fontSize: 13, color: c.textMuted),
           ),
         ),
-        for (final rail in rails.rails) _RailTile(rail: rail, onTap: () => widget.onOpen(rail)),
+        for (final rail in alone) _RailTile(rail: rail, onTap: () => widget.onOpen(rail)),
       ],
     );
   }
@@ -105,9 +109,6 @@ class _RailTile extends StatelessWidget {
     final c = context.colors;
     final state = rail.standing == 'stopped' ? 'stopped' : rail.standing == 'delivered' ? 'delivered' : 'building';
     final working = rail.standing == 'working' || rail.standing == 'delivering';
-    final time = rail.limitMinutes == null ? workedWords(rail.workedMs) : context.trf('{used} of {limit}', {'used': workedWords(rail.workedMs), 'limit': minutesWords(rail.limitMinutes!)});
-    final spend = rail.limitUsd == null ? spentWords(context, rail.spentUsd) : context.trf('{used} of {limit}', {'used': spentWords(context, rail.spentUsd), 'limit': formatUsd(context, rail.limitUsd!)});
-    final last = rail.stop != null ? stopDetail(context, rail.stop!) : rail.last == null ? context.tr('Not started yet') : logLineText(context, rail.last!);
     return Card(
       key: ValueKey('spec-rail-${rail.id}'),
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -123,12 +124,9 @@ class _RailTile extends StatelessWidget {
               SpecStatePill(state: state, mode: 'alone', stop: rail.stop, standing: rail.standing == 'stopped' ? null : rail.standing),
             ]),
             const SizedBox(height: 8),
-            Text(
-              [context.trf('{proven}/{total} shown', {'proven': rail.proven, 'total': rail.criteria}), time, spend].join(' · '),
-              style: TextStyle(fontSize: 13, color: c.textMuted),
-            ),
+            Text(railFactsText(context, rail), style: TextStyle(fontSize: 13, color: c.textMuted)),
             const SizedBox(height: 4),
-            Text(last, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+            Text(railLastText(context, rail), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
           ]),
         ),
       ),

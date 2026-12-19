@@ -262,6 +262,37 @@ void main() {
     expect(find.byKey(const ValueKey('spec-chain-chip-99')), findsNothing);
   });
 
+  testWidgets('a Spec of a chain on a rail is said once: in its chain\'s row, with what its rail has done', (tester) async {
+    Map<String, dynamic> rail(int id, String standing, {String? title}) => {
+      'id': id,
+      'title': title ?? 'Spec $id',
+      'standing': standing,
+      'workedMs': 125000,
+      'spentUsd': 1.25,
+      'limit': <String, dynamic>{},
+      'criteria': {'total': 3, 'proven': 3},
+      'last': {'code': 'woken-ci', 'at': '2026-12-19T10:00:00.000Z'},
+    };
+    final mcp = FakeSpecMcp((op, _) => switch (op) {
+      'chains' => {'chains': [chainJson(state: 'running', standing: 'checks', current: 15, members: [memberJson(15, 'delivered', mode: 'alone', proven: 3, standing: 'watching-ci'), memberJson(17, 'saved', waitsFor: 15)])]},
+      'rails' => {'rails': [rail(15, 'watching-ci'), rail(21, 'working', title: 'Built alone')], 'capacity': 2},
+      _ => {},
+    });
+    await tester.pumpWidget(specApp(mcp, SingleChildScrollView(child: SpecRailsList(projectId: 'p1', onOpen: (_) {}))));
+    await _settle(tester);
+    // Its row in the chain says what the rail row said...
+    expect(find.byKey(const ValueKey('chain-member-facts-15')), findsOneWidget);
+    expect((tester.widget<Text>(find.byKey(const ValueKey('chain-member-facts-15')))).data, contains('3/3 shown'));
+    expect(find.byKey(const ValueKey('chain-member-last-15')), findsOneWidget);
+    // ...and the rails below it are the Specs built alone; the count is still of every rail.
+    expect(find.byKey(const ValueKey('spec-rail-15')), findsNothing);
+    expect(find.byKey(const ValueKey('spec-rail-21')), findsOneWidget);
+    expect(find.text('2 rails · 1 working of 2 places'), findsOneWidget);
+    // The one that waits has no rail yet: it says what it waits for.
+    expect(find.byKey(const ValueKey('chain-member-last-17')), findsNothing);
+    expect(find.text('Waits for #15'), findsOneWidget);
+  });
+
   testWidgets('a chain opened as its own screen follows Desktop, and says so when the chain is gone', (tester) async {
     var chains = [chainJson(state: 'running', standing: 'working', current: 11)];
     final mcp = FakeSpecMcp((op, _) => op == 'chains' ? {'chains': chains} : {});

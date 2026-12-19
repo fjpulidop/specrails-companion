@@ -85,7 +85,10 @@ class SpecChainCard extends ConsumerStatefulWidget {
   final String projectId;
   final SpecChain chain;
   final ValueChanged<String>? onOpenMission;
-  const SpecChainCard({super.key, required this.projectId, required this.chain, this.onOpenMission});
+
+  /// The project's rails by Spec, when the surface has them: a Spec on one says in its row what its rail has done.
+  final Map<int, RailRow> rails;
+  const SpecChainCard({super.key, required this.projectId, required this.chain, this.onOpenMission, this.rails = const {}});
 
   @override
   ConsumerState<SpecChainCard> createState() => _SpecChainCardState();
@@ -176,8 +179,11 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
     final c = context.colors;
     // Why it is stopped, while it is: a Spec that was discarded keeps its last stop on file, and that is not where it stands.
     final stop = member.state == 'stopped' ? member.stop : null;
+    // On a rail: what it has done, as the rails list said it, so each Spec is said once.
+    final rail = member.waitsFor == null ? widget.rails[member.id] : null;
     final line = stop != null ? stopDetail(context, stop) : member.waitsFor != null ? context.trf('Waits for #{id}', {'id': member.waitsFor!}) : null;
     final built = member.state != 'intent' && member.state != 'saved' && member.state != 'discarded' && member.criteria > 0;
+    final facts = rail != null ? railFactsText(context, rail) : [if (built) context.trf('{proven}/{total} shown', {'proven': member.proven, 'total': member.criteria}), ?line].join(' · ');
     return Pressable(
       key: ValueKey('chain-member-${member.id}'),
       onTap: () => openSpecScreen(context, projectId: widget.projectId, specId: member.id, onOpenMission: widget.onOpenMission),
@@ -188,15 +194,15 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('#${member.id} · ${member.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: 1.3, color: c.textPrimary)),
-              if (built || line != null)
+              if (facts.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    [if (built) context.trf('{proven}/{total} shown', {'proven': member.proven, 'total': member.criteria}), ?line].join(' · '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted),
-                  ),
+                  child: Text(facts, key: ValueKey('chain-member-facts-${member.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
+                ),
+              if (rail != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(railLastText(context, rail), key: ValueKey('chain-member-last-${member.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
                 ),
             ]),
           ),
@@ -209,23 +215,29 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
   }
 }
 
+/// The chains the rails list shows: one that finished stays in sight until its Specs are closed.
+List<SpecChain> shownChains(List<SpecChain> chains) => [
+  for (final chain in chains)
+    if (!chain.over || chain.members.any((m) => m.state != 'closed' && m.state != 'discarded')) chain,
+];
+
 /// The chains of a project, for the top of the rails list: nothing when it
 /// has none. One that finished stays in sight until its Specs are closed.
 class SpecChainsSection extends ConsumerWidget {
   final String projectId;
   final ValueChanged<String>? onOpenMission;
-  const SpecChainsSection({super.key, required this.projectId, this.onOpenMission});
+
+  /// The project's rails by Spec: a Spec on one says in its row what its rail has done.
+  final Map<int, RailRow> rails;
+  const SpecChainsSection({super.key, required this.projectId, this.onOpenMission, this.rails = const {}});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chains = [
-      for (final chain in ref.watch(specChainsProvider(projectId)).value ?? const <SpecChain>[])
-        if (!chain.over || chain.members.any((m) => m.state != 'closed' && m.state != 'discarded')) chain,
-    ];
+    final chains = shownChains(ref.watch(specChainsProvider(projectId)).value ?? const <SpecChain>[]);
     if (chains.isEmpty) return const SizedBox.shrink();
     return Column(key: const ValueKey('spec-chains'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 4), child: Text(context.tr('Chains'), style: TextStyle(fontSize: 13, color: context.colors.textMuted))),
-      for (final chain in chains) SpecChainCard(projectId: projectId, chain: chain, onOpenMission: onOpenMission),
+      for (final chain in chains) SpecChainCard(projectId: projectId, chain: chain, onOpenMission: onOpenMission, rails: rails),
     ]);
   }
 }
