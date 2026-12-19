@@ -20,7 +20,10 @@ class SpecTasks extends ConsumerStatefulWidget {
 
   /// The Spec went on in [mission] (taken up live, or sent off again).
   final ValueChanged<String>? onStarted;
-  const SpecTasks({super.key, required this.projectId, required this.standing, this.missionId, this.onStarted});
+
+  /// The Spec went on live in [mission]: the person goes there to build it with the agent.
+  final ValueChanged<String>? onLive;
+  const SpecTasks({super.key, required this.projectId, required this.standing, this.missionId, this.onStarted, this.onLive});
 
   @override
   ConsumerState<SpecTasks> createState() => _SpecTasksState();
@@ -83,7 +86,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
       mission = await missionForSpec(ref, _pid, widget.standing.record, widget.missionId);
       return repo.start(_pid, _id, 'live', conversation: mission);
     });
-    if (env != null && mission != null) widget.onStarted?.call(mission!);
+    if (env != null && mission != null) (widget.onLive ?? widget.onStarted)?.call(mission!);
   });
 
   Future<void> _discard() async {

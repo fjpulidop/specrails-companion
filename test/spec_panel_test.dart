@@ -231,6 +231,22 @@ void main() {
     expect(desk.mcp.changes, [{'op': 'start', 'mode': 'live', 'conversation': 'conv-1', 'ref': '7'}]);
   });
 
+  testWidgets('built live from its own mission, the Spec sends the person back to it; launched alone, it keeps them here', (tester) async {
+    final opened = <String>[];
+    final desk = await _panel(tester, standingJson(recordJson(over: {'conversationId': 'conv-1'})), missionId: 'conv-1', onOpenMission: opened.add);
+    await tester.tap(find.byKey(const ValueKey('spec-build-live')));
+    await _settle(tester);
+    expect(desk.mcp.changes, [{'op': 'start', 'mode': 'live', 'conversation': 'conv-1', 'ref': '7'}]);
+    expect(opened, ['conv-1']);
+  });
+
+  testWidgets('what the person can do next is the last thing on a saved Spec, after its criteria and rules', (tester) async {
+    await _panel(tester, standingJson(recordJson(over: {'conversationId': 'conv-1'})));
+    final buttons = tester.getTopLeft(find.byKey(const ValueKey('spec-build-live'))).dy;
+    expect(buttons, greaterThan(tester.getTopLeft(find.text('RULES AND LIMIT')).dy));
+    expect(buttons, greaterThan(tester.getTopLeft(find.text('CRITERIA')).dy));
+  });
+
   testWidgets('the launch waits while a figure is not one, tells a refusal in the sheet, and can set the rules for the project', (tester) async {
     final desk = await _panel(tester, standingJson(recordJson(over: {'conversationId': 'conv-1', 'rules': {'keepTheBar': false}}), over: {'rules': {...rulesJson, 'keepTheBar': false}}), missionId: 'conv-1');
     await tester.tap(find.byKey(const ValueKey('spec-build-alone')));

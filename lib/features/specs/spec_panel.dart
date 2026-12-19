@@ -78,8 +78,10 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     }
   }
 
-  void _started(String mission) {
-    if (mission != widget.missionId) widget.onOpenMission?.call(mission);
+  /// [live]: the person builds it with the agent, so they go to the mission even from the one it
+  /// was opened in (the Spec's own screen closes); a Spec sent off alone keeps them where they are.
+  void _started(String mission, {bool live = false}) {
+    if (live || mission != widget.missionId) widget.onOpenMission?.call(mission);
   }
 
   Future<void> _buildLive(SpecStanding standing) => _run('live', () async {
@@ -88,7 +90,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       mission = await missionForSpec(ref, _pid, standing.record, widget.missionId);
       return repo.start(_pid, standing.record.id, 'live', conversation: mission);
     });
-    if (env != null && mission != null) _started(mission!);
+    if (env != null && mission != null) _started(mission!, live: true);
   });
 
   Future<void> _amend(SpecStanding standing, String change, {SpecCriterion? criterion}) async {
@@ -244,7 +246,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               ]),
             ),
           const SizedBox(height: 4),
-          SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started),
+          SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started, onLive: (mission) => _started(mission, live: true)),
           if (record.state == 'intent') SpecIntentEditor(projectId: _pid, standing: standing) else ..._built(standing),
         ],
       ),
@@ -266,27 +268,6 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     return [
       if (record.problem.isNotEmpty) ...[SpecHeading(context.tr('Problem')), Text(record.problem, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
       if (record.outcome.isNotEmpty) ...[SpecHeading(context.tr('Outcome')), Text(record.outcome, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
-      if (state == 'saved') ...[
-        const SizedBox(height: 16),
-        Text(context.tr('Saved. Build it with the agent, or let the agent build it alone.'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
-        const SizedBox(height: 10),
-        Row(children: [
-          Expanded(child: SpecButton(context.tr('Launch on a rail…'), key: const ValueKey('spec-build-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null)),
-          const SizedBox(width: 10),
-          Expanded(child: SpecButton(context.tr('Build it live'), key: const ValueKey('spec-build-live'), filled: true, busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)),
-        ]),
-      ],
-      if (state == 'building') ...[
-        const SizedBox(height: 12),
-        Text(context.tr(record.alone ? 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.' : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: record.alone
-              ? SpecButton(context.tr('Work with it live'), key: const ValueKey('spec-go-live'), busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)
-              : SpecButton(context.tr('Let it go on alone…'), key: const ValueKey('spec-go-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null),
-        ),
-      ],
       if (delivery != null) ...[
         const SizedBox(height: 12),
         for (final (index, url) in delivery.pullRequests.indexed)
@@ -432,6 +413,28 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       if (log.isNotEmpty) ...[
         SpecHeading(context.tr('What the supervisor did')),
         for (final line in log) SpecLine(icon: Icons.chevron_right, text: logLineText(context, line), trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
+      ],
+      // What the person can do next comes last, after everything it rests on (as on Desktop): no scrolling back up for it.
+      if (state == 'saved') ...[
+        const SizedBox(height: 16),
+        Text(context.tr('Saved. Build it with the agent, or let the agent build it alone.'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: SpecButton(context.tr('Launch on a rail…'), key: const ValueKey('spec-build-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null)),
+          const SizedBox(width: 10),
+          Expanded(child: SpecButton(context.tr('Build it live'), key: const ValueKey('spec-build-live'), filled: true, busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)),
+        ]),
+      ],
+      if (state == 'building') ...[
+        const SizedBox(height: 12),
+        Text(context.tr(record.alone ? 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.' : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: record.alone
+              ? SpecButton(context.tr('Work with it live'), key: const ValueKey('spec-go-live'), busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)
+              : SpecButton(context.tr('Let it go on alone…'), key: const ValueKey('spec-go-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null),
+        ),
       ],
       const SizedBox(height: 8),
     ];
