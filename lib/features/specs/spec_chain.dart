@@ -201,7 +201,8 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
             ]),
           ),
           const SizedBox(width: 8),
-          SpecStatePill(state: member.state, mode: member.mode, stop: member.stop),
+          // How its rail stands says more than its state: "Delivered" while its checks are watched would read as done.
+          SpecStatePill(state: member.state, mode: member.mode, stop: member.stop, standing: member.standing),
         ]),
       ),
     );

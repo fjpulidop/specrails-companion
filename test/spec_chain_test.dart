@@ -9,7 +9,7 @@ import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/specs/spec_ui.dart';
 import 'spec_test_support.dart';
 
-Map<String, dynamic> memberJson(int id, String state, {String? title, String? mode, int? waitsFor, Map<String, dynamic>? stop, int proven = 0, bool finished = false}) => {
+Map<String, dynamic> memberJson(int id, String state, {String? title, String? mode, int? waitsFor, Map<String, dynamic>? stop, int proven = 0, bool finished = false, String? standing}) => {
   'id': id,
   'title': title ?? 'Spec $id',
   'state': state,
@@ -18,6 +18,7 @@ Map<String, dynamic> memberJson(int id, String state, {String? title, String? mo
   'stop': ?stop,
   'finished': finished,
   'waitsFor': ?waitsFor,
+  'standing': ?standing,
 };
 
 Map<String, dynamic> chainJson({String id = 'K1', String name = 'Milestone 1', String state = 'draft', String standing = 'ready', int done = 0, int? current, String? conversationId, String? heldReason, List<Map<String, dynamic>>? members}) {
@@ -120,6 +121,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chain-member-13')));
     await _settle(tester);
     expect(find.byType(SpecScreen), findsOneWidget);
+  });
+
+  testWidgets('a delivered Spec of a chain says how its rail stands: still watching its checks is not done', (tester) async {
+    final chain = SpecChain.fromJson(chainJson(
+      state: 'running',
+      standing: 'checks',
+      current: 15,
+      members: [memberJson(15, 'delivered', mode: 'alone', proven: 3, standing: 'watching-ci'), memberJson(17, 'saved', waitsFor: 15)],
+    ));
+    await tester.pumpWidget(specApp(FakeSpecMcp((_, _) => {}), SpecChainCard(projectId: 'p1', chain: chain)));
+    expect(find.text('Watching the checks'), findsOneWidget);
+    expect(find.text('Delivered'), findsNothing);
+    expect(find.text('Waits for #15'), findsOneWidget);
   });
 
   testWidgets('a chain names what waits for the person, and a plan what is left before it can be launched', (tester) async {

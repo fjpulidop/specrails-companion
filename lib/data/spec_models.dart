@@ -712,7 +712,10 @@ class ChainMember {
 
   /// The chain was launched and this Spec waits for that one.
   final int? waitsFor;
-  const ChainMember({required this.id, this.title = '', this.state = 'intent', this.mode, this.conversationId, this.criteria = 0, this.proven = 0, this.stop, this.finished = false, this.waitsFor});
+
+  /// How its rail stands, while it is on one: a delivered Spec still watching its checks is not done.
+  final String? standing;
+  const ChainMember({required this.id, this.title = '', this.state = 'intent', this.mode, this.conversationId, this.criteria = 0, this.proven = 0, this.stop, this.finished = false, this.waitsFor, this.standing});
 
   factory ChainMember.fromJson(Map<String, dynamic> j) {
     final criteria = _map(j['criteria']);
@@ -727,6 +730,7 @@ class ChainMember {
       stop: SpecStop.fromJson(j['stop']),
       finished: j['finished'] == true,
       waitsFor: j['waitsFor'] is num ? (j['waitsFor'] as num).toInt() : null,
+      standing: _text(j['standing']),
     );
   }
 }
