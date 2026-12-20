@@ -7,6 +7,7 @@ import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../board/specs_zone.dart' show SpecBodyView, trashSpec;
+import 'spec_merge.dart';
 import 'spec_panel.dart';
 
 /// One Spec as its own screen: opened from the pill of its mission, from a
@@ -47,6 +48,8 @@ class SpecScreen extends ConsumerWidget {
             ),
         ],
       ),
+      // The merge, once there is one, stays at the foot of the screen while the Spec scrolls above it.
+      bottomNavigationBar: SpecMergeDock(projectId: projectId, specId: specId),
       body: ReadableWidth(
         child: ListView(
           key: const ValueKey('spec-screen'),
@@ -56,6 +59,7 @@ class SpecScreen extends ConsumerWidget {
               projectId: projectId,
               specId: specId,
               missionId: missionId,
+              mergeDocked: true,
               onOpenMission: onOpenMission == null
                   ? null
                   : (id) {

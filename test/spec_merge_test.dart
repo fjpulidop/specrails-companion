@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/spec_providers.dart';
+import 'package:specrails_companion/data/spec_repository.dart';
+import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/spec_models.dart';
 import 'package:specrails_companion/features/specs/spec_merge.dart';
@@ -84,5 +89,40 @@ void main() {
     await _settle(tester);
     expect(find.byKey(const ValueKey('spec-merge-ready')), findsOneWidget);
     expect(find.byKey(const ValueKey('spec-merge-action')), findsOneWidget);
+  });
+
+  testWidgets('on the Spec screen the merge stays at the foot while the Spec scrolls above it', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final record = recordJson(state: 'delivered', over: {
+      'mode': 'alone',
+      'decisions': [for (var i = 1; i <= 12; i++) {'id': 'D$i', 'text': 'Decision $i, long enough to take a line of its own on a phone.', 'reason': 'Because.', 'by': 'agent', 'at': ''}],
+      'delivery': {'prUrl': _url, 'pullRequests': [{'repositoryId': 'app', 'branch': 'feat/7', 'prUrl': _url}]},
+    });
+    final mcp = FakeSpecMcp((op, _) => switch (op) {
+      'state' => standingJson(record, over: {'standing': 'delivered'}),
+      'merge_state' => {'merge': {'state': 'ready', 'pullRequests': [_pr('ready')]}},
+      'chains' => {'chains': []},
+      _ => {},
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [specRepositoryProvider.overrideWithValue(SpecRepository(mcp))],
+      child: MaterialApp(theme: buildAppTheme(), home: const SpecScreen(projectId: 'p1', specId: 7)),
+    ));
+    await _settle(tester);
+    final dock = find.byKey(const ValueKey('spec-merge-dock'));
+    expect(dock, findsOneWidget);
+    // Held outside the list that scrolls, and only once.
+    expect(find.descendant(of: find.byKey(const ValueKey('spec-screen')), matching: find.byKey(const ValueKey('spec-merge-action'))), findsNothing);
+    expect(find.byKey(const ValueKey('spec-merge-action')), findsOneWidget);
+    final before = tester.getTopLeft(dock);
+    expect(tester.getBottomLeft(dock).dy, 900);
+    // A band at the foot, not a screen of its own.
+    expect(tester.getSize(dock).height, lessThan(200));
+    await tester.drag(find.byKey(const ValueKey('spec-screen')), const Offset(0, -600));
+    await _settle(tester);
+    expect(tester.getTopLeft(dock), before);
+    expect(find.text('#28 can be merged into main'), findsOneWidget);
   });
 }

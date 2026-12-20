@@ -39,7 +39,10 @@ class SpecPanel extends ConsumerStatefulWidget {
 
   /// Shows the title: off where the host already does.
   final bool heading;
-  const SpecPanel({super.key, required this.projectId, required this.specId, this.missionId, this.onOpenMission, this.heading = true});
+
+  /// The host holds the merge at the foot of its screen ([SpecMergeDock]): the panel leaves it out.
+  final bool mergeDocked;
+  const SpecPanel({super.key, required this.projectId, required this.specId, this.missionId, this.onOpenMission, this.heading = true, this.mergeDocked = false});
 
   @override
   ConsumerState<SpecPanel> createState() => _SpecPanelState();
@@ -266,7 +269,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     final canAmend = (state == 'saved' || state == 'building' || state == 'stopped') && _busy == null;
     final log = standing.log.length > 5 ? standing.log.sublist(standing.log.length - 5) : standing.log;
     final delivery = record.delivery;
-    final inChain = state == 'delivered' ? chainOfSpec(ref.watch(specChainsProvider(_pid)).value ?? const [], record.id) : null;
+    final chains = ref.watch(specChainsProvider(_pid)).value ?? const <SpecChain>[];
+    final inChain = state == 'delivered' ? chainOfSpec(chains, record.id) : null;
+    final merge = mergeTargetOf(standing, chains);
     return [
       if (record.problem.isNotEmpty) ...[SpecHeading(context.tr('Problem')), Text(record.problem, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
       if (record.outcome.isNotEmpty) ...[SpecHeading(context.tr('Outcome')), Text(record.outcome, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
@@ -438,18 +443,17 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               : SpecButton(context.tr('Let it go on alone…'), key: const ValueKey('spec-go-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null),
         ),
       ],
-      // Delivered to pull requests of its own: the person merges them here once GitHub lets them in.
-      // A Spec of a chain is merged with its chain (Desktop says there is nothing to merge here).
-      if (state == 'delivered' && inChain == null && delivery != null && delivery.pullRequests.isNotEmpty) SpecMergeRow(projectId: _pid, specId: record.id, refreshKey: '${standing.standing}:${delivery.pullRequests.join()}'),
-      // A Spec of a chain: the chain's pull request is merged from any of its Specs once all finished; until then, it says so.
-      if (state == 'delivered' && inChain != null)
-        inChain.standing == 'done' && inChain.prUrl != null
-            ? SpecMergeRow(projectId: _pid, chainId: inChain.id, chainName: inChain.name, refreshKey: inChain.members.map((m) => m.state).join())
-            : Padding(
-                key: const ValueKey('spec-merge-with-chain'),
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(context.trf('It is merged with its chain «{name}» once every Spec of it has finished.', {'name': inChain.name}), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
-              ),
+      // Delivered: the person merges it once GitHub lets it in (its own pull requests, or its chain's once every
+      // Spec of the chain finished). Here, unless the screen holds it at its foot.
+      if (merge != null && !widget.mergeDocked)
+        SpecMergeRow(projectId: _pid, specId: merge.specId, chainId: merge.chainId, chainName: merge.chainName, refreshKey: merge.refreshKey),
+      // A Spec of a chain still at work: it is merged with its chain later, and says so.
+      if (inChain != null && merge == null)
+        Padding(
+          key: const ValueKey('spec-merge-with-chain'),
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(context.trf('It is merged with its chain «{name}» once every Spec of it has finished.', {'name': inChain.name}), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+        ),
       const SizedBox(height: 8),
     ];
   }
