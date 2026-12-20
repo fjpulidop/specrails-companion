@@ -174,6 +174,22 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
                 ),
               ],
             ),
+            'redeliver' => _card(
+              keyName: 'redeliver',
+              icon: Icons.upload_outlined,
+              tone: c.success,
+              title: context.tr('There is work since the delivery that is not in the pull request yet.'),
+              body: [context.tr('Delivering again verifies it, has the reviewer look at what is new and adds it to the same pull request.')],
+              actions: [
+                SpecButton(
+                  delivering ? context.trf('Delivering… {elapsed}', {'elapsed': workedWords(_elapsed.inMilliseconds)}) : context.tr('Deliver again'),
+                  key: const ValueKey('spec-redeliver'),
+                  filled: true,
+                  busy: delivering,
+                  onPressed: _busy == null ? _deliver : null,
+                ),
+              ],
+            ),
             'findings' => _card(
               keyName: 'findings',
               icon: Icons.rule_outlined,

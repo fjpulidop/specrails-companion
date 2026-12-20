@@ -179,9 +179,12 @@ class ReviewRound {
   final bool full;
   final bool approved;
   final String summary;
-  const ReviewRound({required this.round, this.full = true, this.approved = false, this.summary = ''});
 
-  factory ReviewRound.fromJson(Map<String, dynamic> j) => ReviewRound(round: _int(j['round']), full: j['kind'] != 'check', approved: j['approved'] == true, summary: '${j['summary'] ?? ''}');
+  /// When it was made (ISO 8601), so a later delivery can be told apart.
+  final String at;
+  const ReviewRound({required this.round, this.full = true, this.approved = false, this.summary = '', this.at = ''});
+
+  factory ReviewRound.fromJson(Map<String, dynamic> j) => ReviewRound(round: _int(j['round']), full: j['kind'] != 'check', approved: j['approved'] == true, summary: '${j['summary'] ?? ''}', at: '${j['at'] ?? ''}');
 }
 
 /// Why a Spec stopped: the rule (`budget`, `noProgress`, `specrailsFailure`,
@@ -203,7 +206,10 @@ class SpecDelivery {
   /// Branches that stayed on the machine: their repository has no remote.
   final List<String> localBranches;
   final bool withOpenFindings, unreviewedChanges;
-  const SpecDelivery({this.pullRequests = const [], this.localBranches = const [], this.withOpenFindings = false, this.unreviewedChanges = false});
+
+  /// When it went out (ISO 8601).
+  final String deliveredAt;
+  const SpecDelivery({this.pullRequests = const [], this.localBranches = const [], this.withOpenFindings = false, this.unreviewedChanges = false, this.deliveredAt = ''});
 
   static SpecDelivery? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -213,6 +219,7 @@ class SpecDelivery {
       localBranches: [for (final p in each) if (p['local'] == true) '${p['branch'] ?? ''}'],
       withOpenFindings: raw['withOpenFindings'] == true,
       unreviewedChanges: raw['unreviewedChanges'] == true,
+      deliveredAt: '${raw['deliveredAt'] ?? ''}',
     );
   }
 }
@@ -363,10 +370,13 @@ class SpecRecord {
   List<SpecAmendment> get pendingAmendments => [for (final a in amendments) if (a.pending) a];
   SpecProof? proofOf(String criterionId) => proofs.where((p) => p.criterionId == criterionId).firstOrNull;
 
-  /// One full review and at most two that only check: after that none is left.
+  /// One full review and at most two that only check: after that none is left,
+  /// until a delivery opens one more check.
   bool get reviewsExhausted {
     final lastFull = reviews.lastIndexWhere((r) => r.full);
-    return lastFull != -1 && reviews.length - 1 - lastFull >= 2;
+    if (lastFull == -1 || reviews.length - 1 - lastFull < 2) return false;
+    final delivered = delivery?.deliveredAt ?? '';
+    return !(delivered.isNotEmpty && delivered.compareTo(reviews.last.at) > 0);
   }
 }
 
@@ -581,6 +591,9 @@ class SpecStanding {
 
   /// The project's repositories a Spec can be built in, when it has several (Desktop names them).
   final List<SpecRepositoryRef> repositories;
+
+  /// Delivered, and the content now is not what went out: there is work to deliver again.
+  final bool undelivered;
   const SpecStanding({
     required this.record,
     required this.summary,
@@ -596,6 +609,7 @@ class SpecStanding {
     this.log = const [],
     this.branch,
     this.repositories = const [],
+    this.undelivered = false,
   });
 
   factory SpecStanding.fromJson(Map<String, dynamic> j) {
@@ -613,6 +627,7 @@ class SpecStanding {
       standing: _text(j['standing']),
       delivering: j['delivering'] == true,
       unread: j['unread'] == true,
+      undelivered: j['undelivered'] == true,
       log: [for (final l in _maps(_map(j['supervisor'])['log'])) ?RailLogLine.fromJson(l)],
       branch: repositories.isEmpty ? null : _text(repositories.first['branch']),
       repositories: [for (final r in _maps(j['repositories'])) ?SpecRepositoryRef.fromJson(r)],
@@ -640,6 +655,13 @@ class SpecStanding {
     // The reviews ran out and findings still block: only the person can say it goes out as it is.
     if (record.state == 'building' && !record.alone && gaps.isNotEmpty && record.reviewsExhausted && gaps.every((g) => g.kind == 'findings'))
       PersonTask('findings', refs: [for (final g in gaps) ...g.refs]),
+    // Delivered, and what was put right since has not gone out: delivering again verifies it, reviews what is
+    // new and adds it to the same pull request.
+    if (record.state == 'delivered' && !record.alone && undelivered)
+      if (gaps.isNotEmpty && record.reviewsExhausted && gaps.every((g) => g.kind == 'findings'))
+        PersonTask('findings', refs: [for (final g in gaps) ...g.refs])
+      else if (!gaps.any((g) => g.kind == 'proof' || g.kind == 'amendment'))
+        const PersonTask('redeliver'),
   ];
 
   /// How much of each limit is used, 0 to 1; null where there is no limit or
