@@ -758,8 +758,12 @@ class SpecChain {
   /// Why Desktop itself held it.
   final String? heldReason;
   final String? branch, prUrl;
+
+  /// Who builds its Specs: the agent the person chose, else the one of the
+  /// mission that planned it, else the project's (`provider`, `model`, `effort`).
+  final ({String provider, String? model, String? effort})? builtBy;
   final List<ChainMember> members;
-  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.branch, this.prUrl, this.members = const []});
+  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.branch, this.builtBy, this.prUrl, this.members = const []});
 
   factory SpecChain.fromJson(Map<String, dynamic> j) => SpecChain(
     id: '${j['id'] ?? ''}',
@@ -773,6 +777,7 @@ class SpecChain {
     heldReason: _text(j['heldReason']),
     branch: _text(j['branch']),
     prUrl: _text(j['prUrl']),
+    builtBy: _text(_map(j['builtBy'])['provider']) == null ? null : (provider: _text(_map(j['builtBy'])['provider'])!, model: _text(_map(j['builtBy'])['model']), effort: _text(_map(j['builtBy'])['effort'])),
     members: [for (final e in (j['members'] is List ? j['members'] as List : const [])) if (e is Map) ChainMember.fromJson(Map<String, dynamic>.from(e))],
   );
 

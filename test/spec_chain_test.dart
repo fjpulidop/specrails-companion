@@ -169,7 +169,8 @@ void main() {
   });
 
   testWidgets('a chain is launched with one limit for every Spec, held and launched again', (tester) async {
-    var now = chainJson();
+    // Planned by a mission on Codex: that agent builds its Specs unless the person picks another.
+    var now = {...chainJson(), 'builtBy': {'provider': 'codex', 'model': 'gpt-5', 'effort': 'high'}};
     final mcp = FakeSpecMcp((op, _) => switch (op) {
       'chains' => {'chains': [now]},
       null => {'rules': rulesJson},
@@ -179,6 +180,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chain-launch-K1')));
     await _settle(tester);
     expect(find.text('Launch the chain'), findsOneWidget);
+    expect(find.text('Who builds its Specs'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('chain-launch-engine-label'))).data, 'Codex · gpt-5 · High');
     // It opens on the project's own limit: launching as it is sets nothing of its own on any Spec.
     expect(tester.widget<TextField>(find.byKey(const ValueKey('spec-rule-minutes'))).controller!.text, '240');
     await tester.enterText(find.byKey(const ValueKey('spec-rule-minutes')), 'x');
@@ -189,10 +192,11 @@ void main() {
     await tester.pump();
     await tester.enterText(find.byKey(const ValueKey('spec-rule-spend')), '3');
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const ValueKey('chain-launch-confirm')));
     await tester.tap(find.byKey(const ValueKey('chain-launch-confirm')));
     await _settle(tester);
     expect(find.text('Launch the chain'), findsNothing);
-    expect(mcp.changes.last, {'op': 'launch_chain', 'chain': 'K1', 'rules': {'budget': {'minutes': 20.0, 'spendUsd': 3.0}}});
+    expect(mcp.changes.last, {'op': 'launch_chain', 'chain': 'K1', 'rules': {'budget': {'minutes': 20.0, 'spendUsd': 3.0}}, 'engine': {'provider': 'codex', 'model': 'gpt-5', 'effort': 'high'}});
 
     now = chainJson(state: 'running', standing: 'working', current: 11);
     await tester.pumpWidget(specApp(mcp, SpecChainCard(key: UniqueKey(), projectId: 'p1', chain: SpecChain.fromJson(now))));
@@ -216,6 +220,7 @@ void main() {
     await tester.pumpWidget(specApp(mcp, SpecChainCard(projectId: 'p1', chain: SpecChain.fromJson(chainJson()))));
     await tester.tap(find.byKey(const ValueKey('chain-launch-K1')));
     await _settle(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey('chain-launch-confirm')));
     await tester.tap(find.byKey(const ValueKey('chain-launch-confirm')));
     await _settle(tester);
     expect(mcp.changes.last, {'op': 'launch_chain', 'chain': 'K1', 'rules': {'budget': null}});

@@ -123,7 +123,8 @@ class SpecRepository {
 
   /// Launches a chain: from here on each of its Specs starts when the one
   /// before it has finished. [rules] are set on every Spec that has not started.
-  Future<McpEnvelope> launchChain(String pid, String chainId, {Map<String, Object?>? rules}) => _change(pid, null, 'launch_chain', options: {'chain': chainId, 'rules': ?rules});
+  /// [engine]: who builds its Specs (`provider`, `model`, `effort`).
+  Future<McpEnvelope> launchChain(String pid, String chainId, {Map<String, Object?>? rules, Map<String, Object?>? engine}) => _change(pid, null, 'launch_chain', options: {'chain': chainId, 'rules': ?rules, 'engine': ?engine});
 
   /// No further Spec of the chain starts until it is launched again.
   Future<McpEnvelope> holdChain(String pid, String chainId) => _change(pid, null, 'hold_chain', options: {'chain': chainId});

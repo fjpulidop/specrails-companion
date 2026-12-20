@@ -6,6 +6,11 @@ import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
+import '../../data/mission_providers.dart' show missionRepositoryProvider;
+import '../../data/models.dart' show Project;
+import '../../data/providers.dart' show projectsProvider;
+import '../missions/missions_screen.dart' show effortLabel;
+import '../missions/model_picker.dart';
 import '../missions/status_pills.dart' show LiveDot, MissionPill;
 import 'spec_actions.dart';
 import 'spec_limit_field.dart';
@@ -364,6 +369,12 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
 
   /// The project's own limit, once read; the sheet starts from it.
   SpecRules? _project;
+
+  /// Who builds its Specs: the agent that would build them now (the mission's that planned it), unless picked here.
+  late ModelChoice? _engine = switch (widget.chain.builtBy) {
+    final built? => ModelChoice(built.provider, model: built.model, effort: built.effort),
+    null => null,
+  };
   double? _minutesValue = 240, _spendValue;
   bool _busy = false;
   String? _failure;
@@ -412,7 +423,15 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
       context,
       ref,
       widget.projectId,
-      (repo) => repo.launchChain(widget.projectId, widget.chain.id, rules: {'budget': same ? null : {'minutes': _minutesValue, 'spendUsd': _spendValue}}),
+      (repo) => repo.launchChain(
+        widget.projectId,
+        widget.chain.id,
+        rules: {'budget': same ? null : {'minutes': _minutesValue, 'spendUsd': _spendValue}},
+        engine: switch (_engine) {
+          final engine? => {'provider': engine.provider, 'model': ?engine.model, 'effort': ?engine.effort},
+          null => null,
+        },
+      ),
       onFailure: (text) => _failure = text,
     );
     if (!mounted) return;
@@ -423,9 +442,23 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
     }
   }
 
+  /// The providers the project has: the picker offers those.
+  List<String> get _providers {
+    final project = (ref.read(projectsProvider).value ?? const <Project>[]).where((p) => p.id == widget.projectId).firstOrNull;
+    return project == null || project.providers.isEmpty ? const ['claude', 'codex'] : project.providers;
+  }
+
+  Future<void> _pickEngine() async {
+    final repo = ref.read(missionRepositoryProvider);
+    if (repo == null) return;
+    final picked = await showModelPicker(context, repository: repo, providers: _providers, current: _engine ?? ModelChoice(_providers.first));
+    if (picked != null && mounted) setState(() => _engine = picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final engine = _engine;
     return SingleChildScrollView(
       key: const ValueKey('chain-launch-sheet'),
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -435,6 +468,31 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
         Text(
           context.tr('The agent builds each Spec alone, one after another: the next one starts when the one before it is delivered and its checks pass. They share one branch and end in one pull request.'),
           style: TextStyle(fontSize: 14, height: 1.4, color: c.textMuted),
+        ),
+        const SizedBox(height: 14),
+        // Who builds its Specs: the mission's agent to begin with, picked like a mission's.
+        Text(context.tr('Who builds its Specs'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary)),
+        Text(context.tr('To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+        const SizedBox(height: 6),
+        Pressable(
+          key: const ValueKey('chain-launch-engine'),
+          onTap: _busy ? null : _pickEngine,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(border: Border.all(color: c.border), borderRadius: BorderRadius.circular(10)),
+            child: Row(children: [
+              Icon(Icons.memory, size: 18, color: c.textMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  engine == null ? context.tr('The project\'s agent') : [modelChipLabel(context, engine), if (engine.effort != null) context.tr(effortLabel(engine.effort!))].join(' · '),
+                  key: const ValueKey('chain-launch-engine-label'),
+                  style: TextStyle(fontSize: 15, color: c.textPrimary),
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 18, color: c.textMuted),
+            ]),
+          ),
         ),
         const SizedBox(height: 14),
         Text(ruleLabel(context, 'budget'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary)),

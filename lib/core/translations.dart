@@ -953,6 +953,9 @@ const translations = <String, Map<String, String>>{
     "The chain «{name}» starts it when its turn comes.": "The chain «{name}» starts it when its turn comes.",
     "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.",
     "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.",
+    "Who builds its Specs": "Who builds its Specs",
+    "To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.": "To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.",
+    "The project's agent": "The project's agent",
   },
   "es": {
     "Amendment asked": "Enmienda pedida",
@@ -1907,6 +1910,9 @@ const translations = <String, Map<String, String>>{
     "The chain «{name}» starts it when its turn comes.": "La cadena «{name}» la arranca cuando le toque.",
     "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "Va después de #{id} en su cadena «{name}»: lanza la cadena y sus Specs se construyen en orden.",
     "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "Es la primera de su cadena «{name}»: al construirla, la cadena se pone en marcha y las siguientes van en la misma rama.",
+    "Who builds its Specs": "Quién construye sus Specs",
+    "To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.": "Para empezar, el agente de la misión que la planeó. Vale para cada Spec que no ha empezado.",
+    "The project's agent": "El agente del proyecto",
   },
   "fr": {
     "Amendment asked": "Amendement demandé",
@@ -2861,6 +2867,9 @@ const translations = <String, Map<String, String>>{
     "The chain «{name}» starts it when its turn comes.": "La chaîne « {name} » la démarre quand vient son tour.",
     "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "Elle vient après #{id} dans sa chaîne « {name} » : lancez la chaîne, et ses Specs sont construites dans l’ordre.",
     "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "C’est la première de sa chaîne « {name} » : la construire lance la chaîne, et les Specs suivantes suivent sur la même branche.",
+    "Who builds its Specs": "Qui construit ses Specs",
+    "To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.": "Au départ, l’agent de la mission qui l’a planifiée. Vaut pour chaque Spec qui n’a pas commencé.",
+    "The project's agent": "L’agent du projet",
   },
   "de": {
     "Amendment asked": "Änderung erbeten",
@@ -3816,6 +3825,9 @@ const translations = <String, Map<String, String>>{
     "The chain «{name}» starts it when its turn comes.": "Die Kette «{name}» startet sie, wenn sie an der Reihe ist.",
     "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "Sie kommt nach #{id} in ihrer Kette «{name}»: Starte die Kette, und ihre Specs werden der Reihe nach gebaut.",
     "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "Sie ist die erste ihrer Kette «{name}»: Wird sie gebaut, läuft die Kette an, und die nächsten Specs folgen auf demselben Branch.",
+    "Who builds its Specs": "Wer ihre Specs baut",
+    "To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.": "Zunächst der Agent der Mission, die sie geplant hat. Gilt für jede Spec, die noch nicht begonnen hat.",
+    "The project's agent": "Der Agent des Projekts",
   },
   "pt": {
     "Amendment asked": "Emenda pedida",
@@ -4770,6 +4782,9 @@ const translations = <String, Map<String, String>>{
     "The chain «{name}» starts it when its turn comes.": "A cadeia «{name}» inicia-a quando chegar a sua vez.",
     "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "Vem depois de #{id} na sua cadeia «{name}»: lance a cadeia, e as suas Specs são construídas por ordem.",
     "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "É a primeira da sua cadeia «{name}»: construí-la põe a cadeia em marcha, e as Specs seguintes vão no mesmo branch.",
+    "Who builds its Specs": "Quem constrói as suas Specs",
+    "To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.": "De início, o agente da missão que a planeou. Vale para cada Spec que ainda não começou.",
+    "The project's agent": "O agente do projeto",
   },
   "it": {
     "Amendment asked": "Emendamento richiesto",
@@ -5724,6 +5739,9 @@ const translations = <String, Map<String, String>>{
     "The chain «{name}» starts it when its turn comes.": "La catena «{name}» la avvia quando è il suo turno.",
     "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "Viene dopo #{id} nella sua catena «{name}»: avvii la catena, e le sue Spec vengono costruite in ordine.",
     "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "È la prima della sua catena «{name}»: costruirla avvia la catena, e le Spec successive seguono sullo stesso branch.",
+    "Who builds its Specs": "Chi costruisce le sue Spec",
+    "To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.": "All’inizio, l’agente della missione che l’ha pianificata. Vale per ogni Spec non ancora iniziata.",
+    "The project's agent": "L’agente del progetto",
   },
   "zh": {
     "Amendment asked": "请求修订",
@@ -6668,6 +6686,9 @@ const translations = <String, Map<String, String>>{
     "The chain «{name}» starts it when its turn comes.": "链「{name}」会在轮到它时启动它。",
     "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "它在链「{name}」中排在 #{id} 之后:启动该链,其 Spec 会按顺序构建。",
     "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "它是链「{name}」的第一个:构建它会让链开始运行,后续 Spec 在同一分支上继续。",
+    "Who builds its Specs": "由谁构建其 Spec",
+    "To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.": "默认是规划该链的任务的代理。适用于每个尚未开始的 Spec。",
+    "The project's agent": "项目的代理",
   },
   "ja": {
     "Amendment asked": "修正の依頼",
@@ -7614,5 +7635,8 @@ const translations = <String, Map<String, String>>{
     "The chain «{name}» starts it when its turn comes.": "チェーン「{name}」が順番になったら開始します。",
     "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "チェーン「{name}」で #{id} の次です。チェーンを開始すると、Spec が順番に作られます。",
     "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "チェーン「{name}」の最初の Spec です。作り始めるとチェーンが動き出し、次の Spec は同じブランチで続きます。",
+    "Who builds its Specs": "Spec を作るのは",
+    "To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.": "最初は、このチェーンを計画したミッションのエージェントです。まだ始まっていないすべての Spec に適用されます。",
+    "The project's agent": "プロジェクトのエージェント",
   },
 };
