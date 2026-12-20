@@ -279,7 +279,10 @@ class MissionUsageDetail {
 }
 
 class Mission {
-  final String id, title, provider;
+  final String id, title;
+  /// Absent until Desktop has assigned an engine. Model pickers default to Claude.
+  final String? activeProvider;
+  String get provider => activeProvider ?? 'claude';
   /// Model and reasoning effort; null = the provider's default.
   final String? model, effort, updatedAt;
   final bool running;
@@ -287,17 +290,17 @@ class Mission {
   const Mission({
     required this.id,
     required this.title,
-    this.provider = 'claude',
+    String? provider,
     this.model,
     this.effort,
     this.context,
     this.updatedAt,
     this.running = false,
-  });
+  }) : activeProvider = provider;
   factory Mission.fromJson(Map<String, dynamic> json) => Mission(
     id: '${json['id'] ?? ''}',
     title: json['title']?.toString() ?? 'New mission',
-    provider: '${json['provider'] ?? 'claude'}',
+    provider: json['provider']?.toString().trim(),
     model: json['model']?.toString(),
     effort: json['reasoning_effort'] is String && (json['reasoning_effort'] as String).isNotEmpty ? json['reasoning_effort'] as String : null,
     updatedAt: json['updated_at']?.toString(),

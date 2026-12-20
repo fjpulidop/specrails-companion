@@ -18,6 +18,7 @@ import 'mission_event_cards.dart';
 import 'status_pills.dart';
 import 'context_ring.dart';
 import 'usage_pill.dart';
+import 'ai_quota_button.dart';
 import 'header_pill.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
@@ -1359,6 +1360,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onSubtitleTap: snapshot == null || !_canChangeModel ? null : _changeModel,
       actions: [
         MissionHeaderPill(
+          quotaScope: (project: widget.projectId, active: snapshot?.mission.activeProvider),
           born: _shown,
           context: _selected == null
               ? null
@@ -1560,6 +1562,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 onPressed: _showInfo,
                 icon: Icon(isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline),
               ),
+              AiQuotaButton((project: widget.projectId, active: snapshot.mission.activeProvider)),
               if (_canOrganize)
                 IconButton(
                   key: const ValueKey('mission-actions'),
