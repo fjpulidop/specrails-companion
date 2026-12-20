@@ -376,7 +376,7 @@ class SpecRecord {
     final lastFull = reviews.lastIndexWhere((r) => r.full);
     if (lastFull == -1 || reviews.length - 1 - lastFull < 2) return false;
     final delivered = delivery?.deliveredAt ?? '';
-    return !(delivered.isNotEmpty && delivered.compareTo(reviews.last.at) > 0);
+    return !(delivered.isNotEmpty && delivered.compareTo(reviews.last.at) >= 0);
   }
 }
 
