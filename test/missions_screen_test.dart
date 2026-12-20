@@ -12,6 +12,7 @@ import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'connection_manager_test.dart' show FakeTransport;
+import 'support/quota_client.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/mission_actions.dart' show missionsGone;
 import 'package:specrails_companion/widgets/adaptive.dart';
@@ -93,9 +94,10 @@ class _Repository extends MissionRepository {
     return value(cid);
   }
 
+  String activeProvider = 'claude';
   String streamingText = '';
   MissionSnapshot value(String cid) => MissionSnapshot(
-    mission: Mission(id: cid, title: 'Mission ${cid.toUpperCase()}'),
+    mission: Mission(id: cid, title: 'Mission ${cid.toUpperCase()}', provider: activeProvider),
     running: true,
     streamingText: streamingText,
     messages: [
@@ -738,6 +740,57 @@ void main() {
       ),
     ));
     expect(find.text('Answer for b'), findsNothing);
+  });
+  testWidgets('AI quotas put the active provider first and preserve the reading position', (tester) async {
+    await size(tester, const Size(390, 844));
+    final repository = _Repository()
+      ..longTranscript = true
+      ..activeProvider = 'codex'
+      ..caps = quotaCapabilities;
+    final client = QuotaClient(usage: [
+      for (final (provider, percent) in [('claude', 79), ('codex', 12)])
+        {
+          'provider': provider,
+          'windows': [
+            {'id': '5h', 'label': '5-hour window', 'usedPct': percent},
+          ],
+        },
+    ]);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        missionRepositoryProvider.overrideWithValue(repository),
+        mcpClientProvider.overrideWithValue(client),
+      ],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: const MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, asPage: true),
+      ),
+    ));
+    await rest(tester);
+    final list = find.byKey(const ValueKey('mission-conversation'));
+    await tester.drag(list, const Offset(0, 300));
+    await rest(tester);
+    final controller = tester.widget<ListView>(list).controller!;
+    final offset = controller.offset;
+    expect(offset, greaterThan(0));
+    expect(controller.position.extentAfter, greaterThan(80));
+
+    final indicator = find.byKey(const ValueKey('ai-quotas'));
+    expect(find.descendant(of: indicator, matching: find.text('12%')), findsOneWidget);
+    await tester.tap(indicator);
+    await rest(tester);
+    final sheet = find.byType(BottomSheet);
+    Finder inSheet(String text) => find.descendant(of: sheet, matching: find.text(text));
+    expect(inSheet('AI quotas'), findsOneWidget);
+    expect(tester.getTopLeft(inSheet('Codex')).dy, lessThan(tester.getTopLeft(inSheet('Claude')).dy));
+    expect(inSheet('12%'), findsOneWidget);
+    expect(inSheet('79%'), findsOneWidget);
+
+    await tester.tapAt(const Offset(195, 32));
+    await rest(tester);
+    expect(sheet, findsNothing);
+    expect(tester.widget<ListView>(list).controller, same(controller));
+    expect(controller.offset, closeTo(offset, 1));
   });
   testWidgets('a mission opened again lands where it was left, on the first frame', (tester) async {
     await size(tester, const Size(400, 800));
