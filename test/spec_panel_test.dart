@@ -412,6 +412,29 @@ void main() {
     expect(find.text('I need the API key of the staging account.'), findsOneWidget);
   });
 
+  testWidgets('a saved Spec of a chain keeps the chain\'s order: only the first of a chain not launched offers to start', (tester) async {
+    Map<String, dynamic> chain(String state, List<(int, String)> members) => {
+      'id': 'K3', 'name': 'Tetris 3D', 'state': state, 'standing': state == 'running' ? 'working' : 'ready', 'total': members.length, 'done': 0,
+      'members': [for (final (id, st) in members) {'id': id, 'title': 'Spec $id', 'state': st, 'criteria': {'total': 1, 'proven': 0}, 'finished': false}],
+    };
+    final cases = [
+      (chain('draft', [(7, 'saved'), (8, 'saved')]), 'It is the first of its chain «Tetris 3D»: building it gets the chain going, and the next Specs follow on the same branch.', true),
+      (chain('draft', [(6, 'saved'), (7, 'saved')]), 'It comes after #6 in its chain «Tetris 3D»: launch the chain, and its Specs are built in order.', false),
+      (chain('running', [(6, 'building'), (7, 'saved')]), 'The chain «Tetris 3D» starts it when its turn comes.', false),
+    ];
+    for (final (index, (plan, words, offers)) in cases.indexed) {
+      tester.view.physicalSize = const Size(430, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final desk = _Desk(standingJson(recordJson(state: 'saved')))..onChange = (op, _) => op == 'chains' ? {'chains': [plan]} : {};
+      await tester.pumpWidget(specApp(desk.mcp, SpecPanel(key: ValueKey(index), projectId: 'p1', specId: 7)));
+      await _settle(tester);
+      expect(find.text(words), findsOneWidget);
+      expect(find.byKey(const ValueKey('spec-build-alone')), offers ? findsOneWidget : findsNothing);
+      expect(find.byKey(const ValueKey('spec-build-live')), offers ? findsOneWidget : findsNothing);
+    }
+  });
+
   testWidgets('a delivered Spec of a chain is merged with its chain: from its own panel once all finished, saying so until then', (tester) async {
     const url = 'https://github.com/acme/app/pull/28';
     final delivered = recordJson(state: 'delivered', over: {'mode': 'alone', 'delivery': {'prUrl': url, 'pullRequests': [{'repositoryId': 'app', 'branch': 'feat/k1', 'prUrl': url}]}});

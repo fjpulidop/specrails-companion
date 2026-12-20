@@ -950,6 +950,9 @@ const translations = <String, Map<String, String>>{
     "Bringing it up to date…": "Bringing it up to date…",
     "Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.": "Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.",
     "Asked its agent: you can follow it in its mission.": "Asked its agent: you can follow it in its mission.",
+    "The chain «{name}» starts it when its turn comes.": "The chain «{name}» starts it when its turn comes.",
+    "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.",
+    "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.",
   },
   "es": {
     "Amendment asked": "Enmienda pedida",
@@ -1901,6 +1904,9 @@ const translations = <String, Map<String, String>>{
     "Bringing it up to date…": "Poniéndola al día…",
     "Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.": "Su agente está en ello, en su misión. Cuando vuelva a entregar y pasen las comprobaciones, se podrá fusionar.",
     "Asked its agent: you can follow it in its mission.": "Se lo he pedido a su agente: lo puedes seguir en su misión.",
+    "The chain «{name}» starts it when its turn comes.": "La cadena «{name}» la arranca cuando le toque.",
+    "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "Va después de #{id} en su cadena «{name}»: lanza la cadena y sus Specs se construyen en orden.",
+    "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "Es la primera de su cadena «{name}»: al construirla, la cadena se pone en marcha y las siguientes van en la misma rama.",
   },
   "fr": {
     "Amendment asked": "Amendement demandé",
@@ -2852,6 +2858,9 @@ const translations = <String, Map<String, String>>{
     "Bringing it up to date…": "Mise à jour…",
     "Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.": "Son agent s’en occupe, dans sa mission. Dès qu’il livre à nouveau et que les vérifications passent, elle pourra être fusionnée.",
     "Asked its agent: you can follow it in its mission.": "Son agent est chargé de le faire : vous pouvez le suivre dans sa mission.",
+    "The chain «{name}» starts it when its turn comes.": "La chaîne « {name} » la démarre quand vient son tour.",
+    "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "Elle vient après #{id} dans sa chaîne « {name} » : lancez la chaîne, et ses Specs sont construites dans l’ordre.",
+    "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "C’est la première de sa chaîne « {name} » : la construire lance la chaîne, et les Specs suivantes suivent sur la même branche.",
   },
   "de": {
     "Amendment asked": "Änderung erbeten",
@@ -3804,6 +3813,9 @@ const translations = <String, Map<String, String>>{
     "Bringing it up to date…": "Wird aktualisiert…",
     "Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.": "Sein Agent ist dran, in seiner Mission. Sobald er erneut liefert und die Prüfungen bestehen, kann gemergt werden.",
     "Asked its agent: you can follow it in its mission.": "Sein Agent wurde gebeten: Du kannst es in seiner Mission verfolgen.",
+    "The chain «{name}» starts it when its turn comes.": "Die Kette «{name}» startet sie, wenn sie an der Reihe ist.",
+    "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "Sie kommt nach #{id} in ihrer Kette «{name}»: Starte die Kette, und ihre Specs werden der Reihe nach gebaut.",
+    "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "Sie ist die erste ihrer Kette «{name}»: Wird sie gebaut, läuft die Kette an, und die nächsten Specs folgen auf demselben Branch.",
   },
   "pt": {
     "Amendment asked": "Emenda pedida",
@@ -4755,6 +4767,9 @@ const translations = <String, Map<String, String>>{
     "Bringing it up to date…": "A atualizar…",
     "Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.": "O seu agente está a tratar disso, na sua missão. Quando voltar a entregar e as verificações passarem, poderá ser integrado.",
     "Asked its agent: you can follow it in its mission.": "Pedido ao seu agente: pode acompanhá-lo na sua missão.",
+    "The chain «{name}» starts it when its turn comes.": "A cadeia «{name}» inicia-a quando chegar a sua vez.",
+    "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "Vem depois de #{id} na sua cadeia «{name}»: lance a cadeia, e as suas Specs são construídas por ordem.",
+    "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "É a primeira da sua cadeia «{name}»: construí-la põe a cadeia em marcha, e as Specs seguintes vão no mesmo branch.",
   },
   "it": {
     "Amendment asked": "Emendamento richiesto",
@@ -5706,6 +5721,9 @@ const translations = <String, Map<String, String>>{
     "Bringing it up to date…": "Aggiornamento…",
     "Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.": "Il suo agente ci sta lavorando, nella sua missione. Quando consegnerà di nuovo e i controlli passeranno, si potrà unire.",
     "Asked its agent: you can follow it in its mission.": "Chiesto al suo agente: può seguirlo nella sua missione.",
+    "The chain «{name}» starts it when its turn comes.": "La catena «{name}» la avvia quando è il suo turno.",
+    "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "Viene dopo #{id} nella sua catena «{name}»: avvii la catena, e le sue Spec vengono costruite in ordine.",
+    "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "È la prima della sua catena «{name}»: costruirla avvia la catena, e le Spec successive seguono sullo stesso branch.",
   },
   "zh": {
     "Amendment asked": "请求修订",
@@ -6647,6 +6665,9 @@ const translations = <String, Map<String, String>>{
     "Bringing it up to date…": "正在同步更新…",
     "Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.": "其代理正在其任务中处理。重新交付且检查通过后即可合并。",
     "Asked its agent: you can follow it in its mission.": "已请其代理处理:可在其任务中跟进。",
+    "The chain «{name}» starts it when its turn comes.": "链「{name}」会在轮到它时启动它。",
+    "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "它在链「{name}」中排在 #{id} 之后:启动该链,其 Spec 会按顺序构建。",
+    "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "它是链「{name}」的第一个:构建它会让链开始运行,后续 Spec 在同一分支上继续。",
   },
   "ja": {
     "Amendment asked": "修正の依頼",
@@ -7590,5 +7611,8 @@ const translations = <String, Map<String, String>>{
     "Bringing it up to date…": "最新にしています…",
     "Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.": "エージェントがミッションで対応中です。再納品してチェックが通れば、マージできます。",
     "Asked its agent: you can follow it in its mission.": "エージェントに依頼しました。ミッションで進み具合を確認できます。",
+    "The chain «{name}» starts it when its turn comes.": "チェーン「{name}」が順番になったら開始します。",
+    "It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.": "チェーン「{name}」で #{id} の次です。チェーンを開始すると、Spec が順番に作られます。",
+    "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "チェーン「{name}」の最初の Spec です。作り始めるとチェーンが動き出し、次の Spec は同じブランチで続きます。",
   },
 };

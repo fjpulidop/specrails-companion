@@ -272,6 +272,18 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     final chains = ref.watch(specChainsProvider(_pid)).value ?? const <SpecChain>[];
     final inChain = state == 'delivered' ? chainOfSpec(chains, record.id) : null;
     final merge = mergeTargetOf(standing, chains);
+    // A saved Spec of a chain keeps the chain's order: the chain starts its own Specs once running, and
+    // until it is launched only its first one to be built starts by itself (the chain then runs).
+    final plan = state == 'saved' ? chainOfSpec(chains, record.id) : null;
+    final first = plan?.members.where((m) => m.state != 'discarded' && !m.finished).firstOrNull;
+    final String? chainOrder = plan == null || plan.state == 'done'
+        ? null
+        : plan.state == 'running'
+            ? context.trf('The chain «{name}» starts it when its turn comes.', {'name': plan.name})
+            : first != null && first.id != record.id
+                ? context.trf('It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.', {'id': first.id, 'name': plan.name})
+                : null;
+    final startsChain = plan != null && plan.state == 'draft' && chainOrder == null;
     return [
       if (record.problem.isNotEmpty) ...[SpecHeading(context.tr('Problem')), Text(record.problem, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
       if (record.outcome.isNotEmpty) ...[SpecHeading(context.tr('Outcome')), Text(record.outcome, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
@@ -422,9 +434,18 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         for (final line in log) SpecLine(icon: Icons.chevron_right, text: logLineText(context, line), trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
       ],
       // What the person can do next comes last, after everything it rests on (as on Desktop): no scrolling back up for it.
-      if (state == 'saved') ...[
+      if (state == 'saved' && chainOrder != null) ...[
         const SizedBox(height: 16),
-        Text(context.tr('Saved. Build it with the agent, or let the agent build it alone.'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
+        Text(chainOrder, key: const ValueKey('spec-chain-order'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
+      ],
+      if (state == 'saved' && chainOrder == null) ...[
+        const SizedBox(height: 16),
+        Text(
+          startsChain
+              ? context.trf('It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.', {'name': plan.name})
+              : context.tr('Saved. Build it with the agent, or let the agent build it alone.'),
+          style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted),
+        ),
         const SizedBox(height: 10),
         Row(children: [
           Expanded(child: SpecButton(context.tr('Launch on a rail…'), key: const ValueKey('spec-build-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null)),
