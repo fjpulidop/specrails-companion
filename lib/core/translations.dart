@@ -962,6 +962,7 @@ const translations = <String, Map<String, String>>{
     "This project has no Git repository to build in.": "This project has no Git repository to build in.",
     "{specs} does not say which repositories it is built in. Choose them on the Spec.": "{specs} does not say which repositories it is built in. Choose them on the Spec.",
     "{specs} do not say which repositories they are built in. Choose them on each Spec.": "{specs} do not say which repositories they are built in. Choose them on each Spec.",
+    "Leave it to the agent": "Leave it to the agent",
   },
   "es": {
     "Amendment asked": "Enmienda pedida",
@@ -1925,6 +1926,7 @@ const translations = <String, Map<String, String>>{
     "This project has no Git repository to build in.": "Este proyecto no tiene ningún repositorio Git en el que construir.",
     "{specs} does not say which repositories it is built in. Choose them on the Spec.": "{specs} no dice en qué repositorios se construye. Elígelos en la Spec.",
     "{specs} do not say which repositories they are built in. Choose them on each Spec.": "{specs} no dicen en qué repositorios se construyen. Elígelos en cada Spec.",
+    "Leave it to the agent": "Déjaselo al agente",
   },
   "fr": {
     "Amendment asked": "Amendement demandé",
@@ -2888,6 +2890,7 @@ const translations = <String, Map<String, String>>{
     "This project has no Git repository to build in.": "Ce projet n’a aucun dépôt Git dans lequel construire.",
     "{specs} does not say which repositories it is built in. Choose them on the Spec.": "{specs} ne dit pas dans quels dépôts elle se construit. Choisissez-les dans la Spec.",
     "{specs} do not say which repositories they are built in. Choose them on each Spec.": "{specs} ne disent pas dans quels dépôts elles se construisent. Choisissez-les dans chaque Spec.",
+    "Leave it to the agent": "Laissez-le à l’agent",
   },
   "de": {
     "Amendment asked": "Änderung erbeten",
@@ -3852,6 +3855,7 @@ const translations = <String, Map<String, String>>{
     "This project has no Git repository to build in.": "Dieses Projekt hat kein Git-Repository, in dem gebaut werden kann.",
     "{specs} does not say which repositories it is built in. Choose them on the Spec.": "{specs} sagt nicht, in welchen Repositorys sie gebaut wird. Wähle sie in der Spec.",
     "{specs} do not say which repositories they are built in. Choose them on each Spec.": "{specs} sagen nicht, in welchen Repositorys sie gebaut werden. Wähle sie in jeder Spec.",
+    "Leave it to the agent": "Überlass es dem Agenten",
   },
   "pt": {
     "Amendment asked": "Emenda pedida",
@@ -4815,6 +4819,7 @@ const translations = <String, Map<String, String>>{
     "This project has no Git repository to build in.": "Este projeto não tem nenhum repositório Git onde construir.",
     "{specs} does not say which repositories it is built in. Choose them on the Spec.": "{specs} não diz em que repositórios é construída. Escolha-os na Spec.",
     "{specs} do not say which repositories they are built in. Choose them on each Spec.": "{specs} não dizem em que repositórios são construídas. Escolha-os em cada Spec.",
+    "Leave it to the agent": "Deixe-o ao agente",
   },
   "it": {
     "Amendment asked": "Emendamento richiesto",
@@ -5778,6 +5783,7 @@ const translations = <String, Map<String, String>>{
     "This project has no Git repository to build in.": "Questo progetto non ha alcun repository Git in cui costruire.",
     "{specs} does not say which repositories it is built in. Choose them on the Spec.": "{specs} non dice in quali repository viene costruita. Li scelga nella Spec.",
     "{specs} do not say which repositories they are built in. Choose them on each Spec.": "{specs} non dicono in quali repository vengono costruite. Li scelga in ogni Spec.",
+    "Leave it to the agent": "Lo lasci all’agente",
   },
   "zh": {
     "Amendment asked": "请求修订",
@@ -6731,6 +6737,7 @@ const translations = <String, Map<String, String>>{
     "This project has no Git repository to build in.": "此项目没有可用于构建的 Git 仓库。",
     "{specs} does not say which repositories it is built in. Choose them on the Spec.": "{specs} 没有说明在哪些仓库中构建。请在该 Spec 中选择。",
     "{specs} do not say which repositories they are built in. Choose them on each Spec.": "{specs} 没有说明在哪些仓库中构建。请在每个 Spec 中选择。",
+    "Leave it to the agent": "交给代理",
   },
   "ja": {
     "Amendment asked": "修正の依頼",
@@ -7686,5 +7693,6 @@ const translations = <String, Map<String, String>>{
     "This project has no Git repository to build in.": "このプロジェクトにはビルドできる Git リポジトリがありません。",
     "{specs} does not say which repositories it is built in. Choose them on the Spec.": "{specs} はどのリポジトリでビルドするかを示していません。Spec で選んでください。",
     "{specs} do not say which repositories they are built in. Choose them on each Spec.": "{specs} はどのリポジトリでビルドするかを示していません。各 Spec で選んでください。",
+    "Leave it to the agent": "エージェントに任せる",
   },
 };

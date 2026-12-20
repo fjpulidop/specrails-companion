@@ -98,6 +98,13 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
     await _item(criterion.id, criterion: criterion.id, text: text, judgement: judgement);
   }
 
+  /// A question the reader asked: the person answers it, and it becomes one of the open questions.
+  Future<void> _answerMark(ReaderMark mark) async {
+    final answer = await askSpecText(context, title: mark.text, initial: '', hint: context.tr('Your answer'), action: context.tr('Save'));
+    if (answer == null || answer.trim().isEmpty || !mounted) return;
+    await _run('mark:${mark.id}', () => runSpecAction(context, ref, _pid, (repo) => repo.answerMark(_pid, _id, mark.id, answer: answer.trim())));
+  }
+
   Future<void> _answer(int index, SpecQuestion question) async {
     final answer = await askSpecText(context, title: question.question, initial: question.answer ?? '', hint: context.tr('Your answer'), action: context.tr('Save'));
     if (answer == null || !mounted) return;
@@ -146,7 +153,16 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
               onPressed: _busy == null && !holdsRedaction(suggestion) ? () => _item(mark.id, criterion: criterion.id, text: suggestion) : null,
             )
           else if (mark.about == 'coverage')
-            SpecButton(context.tr('Add as a criterion'), key: ValueKey('spec-mark-add-${mark.id}'), busy: _busy == 'mark:${mark.id}', onPressed: _busy == null ? () => _addFromMark(mark) : null),
+            SpecButton(context.tr('Add as a criterion'), key: ValueKey('spec-mark-add-${mark.id}'), busy: _busy == 'mark:${mark.id}', onPressed: _busy == null ? () => _addFromMark(mark) : null)
+          else if (mark.about == 'question') ...[
+            SpecButton(context.tr('Answer'), key: ValueKey('spec-mark-answer-${mark.id}'), filled: true, busy: _busy == 'mark:${mark.id}', onPressed: _busy == null ? () => _answerMark(mark) : null),
+            SpecButton(
+              context.tr('Leave it to the agent'),
+              key: ValueKey('spec-mark-delegate-${mark.id}'),
+              busy: _busy == 'delegate:${mark.id}',
+              onPressed: _busy == null ? () => _run('delegate:${mark.id}', () => runSpecAction(context, ref, _pid, (repo) => repo.answerMark(_pid, _id, mark.id, delegated: true))) : null,
+            ),
+          ],
           SpecButton(
             context.tr('It is fine as it is'),
             key: ValueKey('spec-mark-dismiss-${mark.id}'),

@@ -105,6 +105,11 @@ class SpecRepository {
   /// "It is fine as it is": the reader's mark stays written and no longer blocks.
   Future<McpEnvelope> dismiss(String pid, int id, String mark) => _change(pid, id, 'dismiss', options: {'mark': mark});
 
+  /// A question the reader asked: the person's [answer], or left to the agent ([delegated]). It becomes one
+  /// of the Intent's open questions, settled.
+  Future<McpEnvelope> answerMark(String pid, int id, String mark, {String? answer, bool delegated = false}) =>
+      _change(pid, id, 'answer_mark', options: {'mark': mark, if (delegated) 'delegated': true else 'answer': answer});
+
   /// Has a fresh reader, who sees only the Intent, read what changed.
   Future<McpEnvelope> check(String pid, int id) => _change(pid, id, 'check');
 
