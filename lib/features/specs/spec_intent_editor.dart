@@ -305,15 +305,17 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           ),
         const SizedBox(height: 12),
         Row(children: [
-          Expanded(
-            child: SpecButton(
-              context.tr(_busy == 'check' ? 'Reading…' : 'Check with a fresh reader'),
-              key: const ValueKey('spec-intent-check'),
-              busy: _busy == 'check',
-              onPressed: _busy == null && criteria.isNotEmpty ? () => _run('check', () => runSpecAction(context, ref, _pid, (repo) => repo.check(_pid, _id))) : null,
+          if (record.read) ...[
+            Expanded(
+              child: SpecButton(
+                context.tr(_busy == 'check' ? 'Reading…' : 'Check with a fresh reader'),
+                key: const ValueKey('spec-intent-check'),
+                busy: _busy == 'check',
+                onPressed: _busy == null && criteria.isNotEmpty ? () => _run('check', () => runSpecAction(context, ref, _pid, (repo) => repo.check(_pid, _id))) : null,
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: SpecButton(
               context.tr(_busy == 'save' ? 'Saving…' : 'Save as Spec'),
