@@ -1,0 +1,212 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../data/spec_models.dart';
+import 'spec_actions.dart';
+import 'spec_launch_sheet.dart';
+import 'spec_ui.dart';
+import 'spec_words.dart';
+
+/// What waits for the person on a Spec, one card per thing, with its decision
+/// on the card: answer an amendment, give the go-ahead to a delivery, deliver
+/// with findings in sight, or decide what happens to a Spec that stopped.
+class SpecTasks extends ConsumerStatefulWidget {
+  final String projectId;
+  final SpecStanding standing;
+
+  /// The mission the Spec is shown in, when it is shown in one.
+  final String? missionId;
+
+  /// The Spec went on in [mission] (taken up live, or sent off again).
+  final ValueChanged<String>? onStarted;
+
+  /// The Spec went on live in [mission]: the person goes there to build it with the agent.
+  final ValueChanged<String>? onLive;
+  const SpecTasks({super.key, required this.projectId, required this.standing, this.missionId, this.onStarted, this.onLive});
+
+  @override
+  ConsumerState<SpecTasks> createState() => _SpecTasksState();
+}
+
+class _SpecTasksState extends ConsumerState<SpecTasks> {
+  /// The action in flight (its button turns, the rest wait).
+  String? _busy;
+  Duration _elapsed = Duration.zero;
+
+  String get _pid => widget.projectId;
+  int get _id => widget.standing.record.id;
+
+  Future<void> _run(String name, Future<void> Function() action) async {
+    if (_busy != null) return;
+    setState(() {
+      _busy = name;
+      _elapsed = Duration.zero;
+    });
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Future<void> _answer(SpecAmendment amendment, bool accept) =>
+      _run('${amendment.id}:$accept', () => runSpecAction(context, ref, _pid, (repo) => repo.answer(_pid, _id, amendment.id, accept: accept)));
+
+  Future<void> _deliver({bool acceptOpenFindings = false}) => _run('deliver', () async {
+    final messenger = ScaffoldMessenger.of(context);
+    final delivered = context.tr('Delivered.'), failed = context.tr('It was not delivered');
+    final env = await runSpecAction(
+      context,
+      ref,
+      _pid,
+      (repo) => repo.deliver(_pid, _id, acceptOpenFindings: acceptOpenFindings, onProgress: (elapsed) {
+        if (mounted) setState(() => _elapsed = elapsed);
+      }),
+    );
+    if (env == null) return;
+    // It answered: it went out, or the gate says the step it stopped at and why.
+    final reason = env.data['reason'];
+    messenger.showSnackBar(SnackBar(content: Text(env.data['delivered'] == true ? delivered : (reason is String && reason.isNotEmpty ? '$failed: $reason' : failed)), persist: false, duration: const Duration(seconds: 8)));
+  });
+
+  Future<void> _deliverWithFindings() async {
+    final yes = await confirmSpecAction(
+      context,
+      title: context.tr('Deliver with findings that still block?'),
+      body: context.tr('The pull request will say so at the top, and list each finding.'),
+      action: context.tr('Deliver'),
+    );
+    if (yes && mounted) await _deliver(acceptOpenFindings: true);
+  }
+
+  Future<void> _resume() => _run('resume', () async {
+    String? mission;
+    final env = await runSpecAction(context, ref, _pid, (repo) async {
+      mission = await missionForSpec(ref, _pid, widget.standing.record, widget.missionId);
+      return repo.start(_pid, _id, 'live', conversation: mission);
+    });
+    if (env != null && mission != null) (widget.onLive ?? widget.onStarted)?.call(mission!);
+  });
+
+  Future<void> _discard() async {
+    final yes = await confirmSpecAction(
+      context,
+      title: context.tr('Discard this Spec?'),
+      body: context.tr('It leaves the list of what is being worked on. Its work stays where it is, and you can restore it.'),
+      action: context.tr('Discard|spec'),
+      danger: true,
+    );
+    if (yes && mounted) await _run('discard', () => runSpecAction(context, ref, _pid, (repo) => repo.discard(_pid, _id)));
+  }
+
+  Widget _card({required String keyName, required IconData icon, required Color tone, required String title, List<String> body = const [], required List<Widget> actions}) {
+    final c = context.colors;
+    return Container(
+      key: ValueKey('spec-task-$keyName'),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Color.alphaBlend(tone.withValues(alpha: .07), c.surface), borderRadius: BorderRadius.circular(14), border: Border.all(color: tone.withValues(alpha: .4))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 18, color: tone)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(title, style: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textPrimary))),
+        ]),
+        for (final line in body)
+          if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(line, style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted))),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: actions),
+      ]),
+    );
+  }
+
+  Widget _amendment(SpecAmendment a) {
+    final c = context.colors;
+    return _card(
+      keyName: a.id,
+      icon: Icons.edit_note_outlined,
+      tone: c.warning,
+      title: switch (a.change) {
+        'added' => context.tr('The agent asks to add a criterion'),
+        'retired' => context.trf('The agent asks to retire {id}', {'id': a.criterionId}),
+        _ => context.trf('The agent asks to change {id}', {'id': a.criterionId}),
+      },
+      body: [
+        if (a.before != null && a.change != 'added') '− ${a.before}',
+        if (a.after != null) '+ ${a.after}',
+        a.reason,
+      ],
+      actions: [
+        SpecButton(context.tr('Reject'), key: ValueKey('spec-amendment-reject-${a.id}'), busy: _busy == '${a.id}:false', onPressed: _busy == null ? () => _answer(a, false) : null),
+        SpecButton(context.tr('Accept'), key: ValueKey('spec-amendment-accept-${a.id}'), filled: true, busy: _busy == '${a.id}:true', onPressed: _busy == null ? () => _answer(a, true) : null),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final standing = widget.standing;
+    final tasks = standing.personTasks;
+    if (tasks.isEmpty) return const SizedBox.shrink();
+    final delivering = _busy == 'deliver';
+    return Column(
+      key: const ValueKey('spec-tasks'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final task in tasks)
+          switch (task.kind) {
+            'amendment' => _amendment(task.amendment!),
+            'deliver' => _card(
+              keyName: 'deliver',
+              icon: Icons.verified_outlined,
+              tone: c.success,
+              title: context.tr('Everything passes. Deliver it?'),
+              body: [context.tr('Every criterion is shown, the checks pass and the review approves. Delivering commits the work and opens a draft pull request.')],
+              actions: [
+                SpecButton(
+                  delivering ? context.trf('Delivering… {elapsed}', {'elapsed': workedWords(_elapsed.inMilliseconds)}) : context.tr('Deliver'),
+                  key: const ValueKey('spec-deliver'),
+                  filled: true,
+                  busy: delivering,
+                  onPressed: _busy == null ? _deliver : null,
+                ),
+              ],
+            ),
+            'findings' => _card(
+              keyName: 'findings',
+              icon: Icons.rule_outlined,
+              tone: c.warning,
+              title: countWords(context, task.refs.length, 'The reviews ran out and {ids} still blocks.', 'The reviews ran out and {ids} still block.', {'ids': task.refs.join(', ')}),
+              body: [context.tr('No review is left to settle them. You can deliver with the findings in sight, or go on working with the agent.')],
+              actions: [
+                SpecButton(
+                  delivering ? context.trf('Delivering… {elapsed}', {'elapsed': workedWords(_elapsed.inMilliseconds)}) : context.tr('Deliver with the findings in sight'),
+                  key: const ValueKey('spec-deliver-findings'),
+                  busy: delivering,
+                  onPressed: _busy == null ? _deliverWithFindings : null,
+                ),
+              ],
+            ),
+            _ => _card(
+              keyName: 'stopped',
+              icon: Icons.warning_amber_rounded,
+              tone: c.warning,
+              title: stopHeadline(context, task.stop!),
+              body: [stopDetail(context, task.stop!)],
+              actions: [
+                SpecButton(context.tr('Discard|spec'), key: const ValueKey('spec-stopped-discard'), danger: true, busy: _busy == 'discard', onPressed: _busy == null ? _discard : null),
+                SpecButton(
+                  context.tr('Relaunch with more margin…'),
+                  key: const ValueKey('spec-stopped-relaunch'),
+                  onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, purpose: SpecLaunchPurpose.relaunch, onStarted: widget.onStarted) : null,
+                ),
+                SpecButton(context.tr('Take it up live'), key: const ValueKey('spec-stopped-resume'), filled: true, busy: _busy == 'resume', onPressed: _busy == null ? _resume : null),
+              ],
+            ),
+          },
+      ],
+    );
+  }
+}

@@ -46,13 +46,7 @@ class McpOffer {
         },
       );
 
-  /// The delivery/card decision this offer runs (`decide.merge_local` → `merge_local`).
-  String get decision => '${args['decision'] ?? id.split('.').last}';
-
-  /// Asks for a written note before it runs (request changes).
-  bool get needsNote => decision == 'request_changes';
-
-  /// Cannot be undone, or reaches outside this machine (push, PR, merge, discard).
+  /// Cannot be undone, or reaches outside this machine (a push, a pull request).
   bool get weighty => tier == 'destructive';
 
   static McpOffer? fromJson(Object? raw) {
@@ -106,7 +100,7 @@ class McpEnvelope {
   /// The offer Desktop recommends (its id), when it names one.
   final String? recommended;
 
-  /// Why the entity waits (a run held on a usage limit…), in the app language.
+  /// Why the entity waits (a Spec held on a usage limit…), in the app language.
   final String? holdReason;
   final String? errorCode;
   final String? errorMessage;
@@ -147,7 +141,7 @@ class McpEnvelope {
   /// the v2 pipeline answers `unauthorized` with the tier to turn on.
   bool get tierDisabled => errorCode == 'unauthorized';
 
-  /// The delivery or card changed since the phone read it: re-read and decide again.
+  /// What was decided changed since the phone read it: re-read and decide again.
   bool get stale => errorCode == 'stale';
 
   /// Desktop's own reason for a refusal (`intent_incomplete`…), when it gives one.
@@ -208,13 +202,26 @@ class McpEnvelope {
 }
 
 /// How long an action may take on Desktop before the phone stops waiting: as
-/// long as Desktop itself allows. Merging, publishing or opening a PR pushes
-/// and runs the project's hooks; a workspace plan clones its repositories.
+/// long as Desktop itself allows.
 Duration actionTimeout(Map<String, dynamic> args) => switch (('${args['action']}', '${args['decision']}')) {
+  // A workspace plan clones its repositories.
   ('card_decide', 'approve') => const Duration(minutes: 20),
-  ('decide', _) => const Duration(minutes: 10),
+  // A Spec: reading an Intent is a model's work, starting a build prepares its
+  // checkout; delivering, verifying and reviewing answer "still running" and
+  // are asked again.
+  ('record', _) => switch (_recordOp(args)) {
+    'check' || 'save' => const Duration(minutes: 6),
+    'start' || 'deliver' || 'verify' || 'review' || 'take_back' => const Duration(minutes: 3),
+    _ => const Duration(seconds: 90),
+  },
   _ => const Duration(seconds: 90),
 };
+
+/// The `options.op` of a `specrails_specs(record)` call; null when it only reads the record.
+String? _recordOp(Map<String, dynamic> args) {
+  final options = args['options'];
+  return options is Map && options['op'] != null ? '${options['op']}' : null;
+}
 
 /// Whether an MCP call only reads: it may be asked again on a new connection,
 /// and it never holds back a check of the current one.
@@ -224,11 +231,12 @@ bool isMcpRead(Map<String, dynamic> args) {
   final op = args['op'] ?? options['op'];
   return switch ('${args['action']}') {
     // These read by default and change things with an `op`.
-    'queue' || 'background' || 'continuity' => op == null || op == 'list' || op == 'logs',
-    'list' || 'get' || 'search' || 'trash' || 'attachments' || 'subagents' || 'diagnose' => true,
-    'intent_list' || 'intent_get' || 'intent_diff' || 'intent_cost' || 'chain_get' => true,
-    'app' || 'live' || 'spend' || 'usage' || 'quota' || 'forecast' || 'preflight' || 'budget_get' => true,
-    'models' || 'profiles_list' || 'loops_list' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' => true,
+    'background' || 'continuity' => op == null || op == 'list' || op == 'logs',
+    // A card's Spec: read as it is, its state, the project's Specs and rails, whether its delivery can be merged.
+    'record' => op == null || op == 'state' || op == 'rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
+    'list' || 'get' || 'search' || 'trash' || 'attachments' || 'subagents' || 'open' => true,
+    'app' || 'project' || 'spend' || 'usage' || 'quota' || 'limits' || 'cost' => true,
+    'models' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' || 'mobile_tests_status' => true,
     _ => false,
   };
 }
@@ -277,17 +285,4 @@ class McpClient {
   /// Resends a held call after the person said yes.
   Future<McpEnvelope> confirm(McpConfirmation confirmation) =>
       call(confirmation.tool, {...confirmation.resendArgs, 'confirm': confirmation.token}, timeout: actionTimeout(confirmation.resendArgs));
-}
-
-/// What a run lets the person do now, as Desktop offers it (`state.offers` of
-/// `specrails_runs(get)`): continue a failed run, go on to review, start
-/// over, edit the spec, resume after a usage limit or continue on another
-/// provider, pause or resume. [hold]: why a live run waits, if it does.
-class RunMoves {
-  final List<McpOffer> offers;
-  final String? recommended;
-  final String? hold;
-  const RunMoves({this.offers = const [], this.recommended, this.hold});
-
-  factory RunMoves.of(McpEnvelope env) => RunMoves(offers: env.offers, recommended: env.recommended, hold: env.holdReason);
 }

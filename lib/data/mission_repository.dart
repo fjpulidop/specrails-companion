@@ -142,7 +142,6 @@ class MissionRepository {
     String pid, {
     required String provider,
     String? model,
-    int tier = 3,
     String? effort,
   }) async {
     final data = await _call('specrails_missions', {
@@ -151,7 +150,6 @@ class MissionRepository {
       'provider': provider,
       'model': ?model,
       'effort': ?effort,
-      'options': {'tierLevel': tier},
     });
     final ref = data['ref'];
     if (ref is! String || !ref.startsWith('mission:')) {
@@ -288,7 +286,6 @@ class DemoMissionRepository extends MissionRepository {
     title: 'Checkout across web and API',
     provider: 'claude',
     model: 'Sonnet',
-    tier: 2,
     running: true,
     context: ContextUsage(used: 118400, window: 200000, percent: 59.2),
   );
@@ -304,10 +301,11 @@ class DemoMissionRepository extends MissionRepository {
     // What the demo shows the way a paired Desktop offers it; running any of
     // it answers the demo notice (DemoMcpClient).
     mcp: {
-      'specrails_deliveries': {'list', 'get', 'decide'},
-      'specrails_runs': {'get', 'remedy', 'limit', 'steer', 'pause', 'launch_all'},
-      'specrails_missions': {'branch', 'update', 'archive', 'delete', 'trash', 'restore'},
-      'specrails_specs': {'get', 'trash', 'restore', 'addendum_add', 'addendum_dismiss', 'addendum_reopen'},
+      'specrails_missions': {'branch', 'update', 'archive', 'delete', 'trash', 'restore', 'network_wait', 'card_decide'},
+      'specrails_specs': {'get', 'trash', 'restore', 'record'},
+      'specrails_inbox': {'list', 'open', 'snooze', 'done'},
+      'specrails_overview': {'app', 'project'},
+      'specrails_insights': {'spend', 'usage', 'quota', 'limits', 'limits_set'},
     },
   );
   @override
@@ -365,7 +363,7 @@ class DemoMissionRepository extends MissionRepository {
       MissionMessage(
         id: 'one',
         role: 'user',
-        content: 'Implement #16 across Storefront and Checkout API.',
+        content: 'Fix the cart badge after checkout (#15) across Storefront and Checkout API.',
         receipt: 'read',
       ),
       MissionMessage(
@@ -375,16 +373,14 @@ class DemoMissionRepository extends MissionRepository {
             'The shared spec covers both repositories. The API changes are ready for verification; I am checking the checkout interaction before proposing a delivery.\n\nTo try the API changes locally:\n\n```bash\nnpm run test -- checkout/payment.test.ts\n```\n\nThe new handler lives in `src/checkout/payment.ts`.',
       ),
       MissionMessage(
-        id: 'delivery',
+        id: 'tests',
         role: 'system',
         content: '',
         card: {
-          'kind': 'pr_decision',
-          'ticketIds': [16],
-          'decision': 'building',
-          'repositoryDeliveries': [
-            {'repositoryName': 'Storefront', 'decision': 'building'},
-            {'repositoryName': 'Checkout API', 'decision': 'on_review'},
+          'kind': 'mobile-tests',
+          'state': 'passed',
+          'suites': [
+            {'label': 'Storefront', 'platform': 'web', 'status': 'passed', 'total': 42, 'passed': 42, 'failed': 0},
           ],
         },
       ),
@@ -401,7 +397,7 @@ class DemoMissionRepository extends MissionRepository {
       MissionPlanStep('Read the payment flow in both repositories', 'completed'),
       MissionPlanStep('Update the Checkout API handler', 'completed'),
       MissionPlanStep('Check the checkout interaction and error states', 'in_progress'),
-      MissionPlanStep('Propose the delivery', 'pending'),
+      MissionPlanStep('Deliver the Spec', 'pending'),
     ]),
     subagents: [
       MissionSubagent(id: 'demo-agent', description: 'Review the payment error states', phase: 'running', type: 'Explore', startedAt: DateTime.now().subtract(const Duration(seconds: 74))),
@@ -460,7 +456,6 @@ class DemoMissionRepository extends MissionRepository {
     String pid, {
     required String provider,
     String? model,
-    int tier = 3,
     String? effort,
   }) async => _readOnly();
   @override

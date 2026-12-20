@@ -1,0 +1,501 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/device.dart';
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../data/spec_models.dart';
+import '../../data/spec_providers.dart';
+import '../../widgets/common.dart';
+import 'spec_actions.dart';
+import 'spec_intent_editor.dart';
+import 'spec_launch_sheet.dart';
+import 'spec_merge.dart';
+import 'spec_state_pill.dart';
+import 'spec_tasks.dart';
+import 'spec_ui.dart';
+import 'spec_words.dart';
+
+/// How often a Spec that is being built is read again: time, spend and what
+/// the supervisor last did move without Desktop saying so.
+const specRefreshEvery = Duration(seconds: 15);
+
+/// Everything about one Spec, as the Desktop window shows it: what waits for
+/// the person first, then the Intent they correct, or the Spec and how its
+/// build stands (criteria, what is left to deliver, the last verification,
+/// the review, decisions, rules and limit, what the supervisor did).
+///
+/// It owns no scrolling: a sheet or a screen hosts it.
+class SpecPanel extends ConsumerStatefulWidget {
+  final String projectId;
+  final int specId;
+
+  /// The mission the panel is shown in, when it is shown in one.
+  final String? missionId;
+
+  /// Opens a mission (the Spec's own, when the panel is shown elsewhere; the
+  /// one a build just started in).
+  final ValueChanged<String>? onOpenMission;
+
+  /// Shows the title: off where the host already does.
+  final bool heading;
+
+  /// The host holds the merge at the foot of its screen ([SpecMergeDock]): the panel leaves it out.
+  final bool mergeDocked;
+  const SpecPanel({super.key, required this.projectId, required this.specId, this.missionId, this.onOpenMission, this.heading = true, this.mergeDocked = false});
+
+  @override
+  ConsumerState<SpecPanel> createState() => _SpecPanelState();
+}
+
+class _SpecPanelState extends ConsumerState<SpecPanel> {
+  Timer? _timer;
+  String? _busy;
+
+  ({String pid, int id}) get _key => (pid: widget.projectId, id: widget.specId);
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(specRefreshEvery, (_) {
+      final standing = ref.read(specStandingProvider(_key)).value;
+      final moving = standing != null && (standing.record.state == 'building' || standing.standing == 'watching-ci');
+      if (moving && mounted) ref.invalidate(specStandingProvider(_key));
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String get _pid => widget.projectId;
+
+  Future<void> _run(String name, Future<void> Function() action) async {
+    if (_busy != null) return;
+    setState(() => _busy = name);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  /// [live]: the person builds it with the agent, so they go to the mission even from the one it
+  /// was opened in (the Spec's own screen closes); a Spec sent off alone keeps them where they are.
+  void _started(String mission, {bool live = false}) {
+    if (live || mission != widget.missionId) widget.onOpenMission?.call(mission);
+  }
+
+  Future<void> _buildLive(SpecStanding standing) => _run('live', () async {
+    String? mission;
+    final env = await runSpecAction(context, ref, _pid, (repo) async {
+      mission = await missionForSpec(ref, _pid, standing.record, widget.missionId);
+      return repo.start(_pid, standing.record.id, 'live', conversation: mission);
+    });
+    if (env != null && mission != null) _started(mission!, live: true);
+  });
+
+  Future<void> _amend(SpecStanding standing, String change, {SpecCriterion? criterion}) async {
+    final id = criterion?.id ?? '';
+    final draft = await askSpecCriterion(
+      context,
+      title: switch (change) {
+        'added' => context.tr('A new criterion'),
+        'retired' => context.trf('Retire {id}', {'id': id}),
+        _ => context.trf('Change {id}', {'id': id}),
+      },
+      text: change == 'changed' ? criterion!.text : '',
+      judgement: criterion?.judgement ?? false,
+      withReason: true,
+      textless: change == 'retired',
+      action: context.tr(switch (change) {
+        'added' => 'Add it',
+        'retired' => 'Retire it',
+        _ => 'Change it',
+      }),
+    );
+    if (draft == null || !mounted) return;
+    await _run('amend', () => runSpecAction(context, ref, _pid, (repo) => repo.amend(_pid, standing.record.id, change: change, criterion: criterion?.id, text: change == 'retired' ? null : draft.text, judgement: draft.judgement, reason: draft.reason)));
+  }
+
+  Future<void> _criterionMenu(SpecStanding standing, SpecCriterion criterion) async {
+    final c = context.colors;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: c.surface,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(key: const ValueKey('spec-criterion-change'), leading: const Icon(Icons.edit_outlined), title: Text(ctx.trf('Change {id}', {'id': criterion.id})), onTap: () => Navigator.pop(ctx, 'changed')),
+          ListTile(key: const ValueKey('spec-criterion-retire'), leading: Icon(Icons.remove_circle_outline, color: c.danger), title: Text(ctx.trf('Retire {id}', {'id': criterion.id})), onTap: () => Navigator.pop(ctx, 'retired')),
+        ]),
+      ),
+    );
+    if (picked != null && mounted) await _amend(standing, picked, criterion: criterion);
+  }
+
+  Future<void> _takeBack(SpecStanding standing) async {
+    final yes = await confirmSpecAction(
+      context,
+      title: context.tr('Take the delivery back?'),
+      body: context.tr('Its pull request is closed. The work stays where it is and the Spec waits, stopped, to be taken up again.'),
+      action: context.tr('Take the delivery back'),
+      danger: true,
+    );
+    if (!yes || !mounted) return;
+    final reason = await askSpecText(context, title: context.tr('Why'), hint: context.tr('Why it is taken back'), action: context.tr('Take the delivery back'));
+    if (reason == null || !mounted) return;
+    await _run('take-back', () => runSpecAction(context, ref, _pid, (repo) => repo.takeBack(_pid, standing.record.id, reason)));
+  }
+
+  Future<void> _discard(SpecStanding standing) async {
+    final yes = await confirmSpecAction(
+      context,
+      title: context.tr('Discard this Spec?'),
+      body: context.tr('It leaves the list of what is being worked on. Its work stays where it is, and you can restore it.'),
+      action: context.tr('Discard|spec'),
+      danger: true,
+    );
+    if (yes && mounted) await _run('discard', () => runSpecAction(context, ref, _pid, (repo) => repo.discard(_pid, standing.record.id)));
+  }
+
+  /// What else can be done with it, by where it stands.
+  Future<void> _more(SpecStanding standing) async {
+    final record = standing.record, state = record.state;
+    final c = context.colors;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: c.surface,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (record.conversationId != null && record.conversationId != widget.missionId && widget.onOpenMission != null)
+              ListTile(key: const ValueKey('spec-more-open'), leading: const Icon(Icons.chat_bubble_outline), title: Text(ctx.tr('Open its conversation')), onTap: () => Navigator.pop(ctx, 'open')),
+            if (state == 'saved' || state == 'building' || state == 'stopped')
+              ListTile(key: const ValueKey('spec-more-rules'), leading: const Icon(Icons.tune), title: Text(ctx.tr('Change its rules')), subtitle: Text(ctx.tr('The limit and the other rules of a rail, for this Spec.')), onTap: () => Navigator.pop(ctx, 'rules')),
+            if (state == 'delivered') ...[
+              ListTile(key: const ValueKey('spec-more-close'), leading: const Icon(Icons.task_alt), title: Text(ctx.tr('Close it')), subtitle: Text(ctx.tr('Its work is in: nothing more will happen to it.')), onTap: () => Navigator.pop(ctx, 'close')),
+              ListTile(key: const ValueKey('spec-more-take-back'), leading: Icon(Icons.undo, color: c.danger), title: Text(ctx.tr('Take the delivery back')), subtitle: Text(ctx.tr('Closes its pull request. The work stays and the Spec waits, stopped.')), onTap: () => Navigator.pop(ctx, 'take-back')),
+            ],
+            if (state == 'discarded')
+              ListTile(key: const ValueKey('spec-more-restore'), leading: const Icon(Icons.restore), title: Text(ctx.tr('Restore')), onTap: () => Navigator.pop(ctx, 'restore'))
+            else if (state != 'closed')
+              ListTile(key: const ValueKey('spec-more-discard'), leading: Icon(Icons.delete_outline, color: c.danger), title: Text(ctx.tr('Discard|spec')), subtitle: Text(ctx.tr('The Spec is dropped. Its work stays where it is, and it can be restored.')), onTap: () => Navigator.pop(ctx, 'discard')),
+          ]),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    switch (picked) {
+      case 'open':
+        widget.onOpenMission?.call(record.conversationId!);
+      case 'rules':
+        await showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, purpose: SpecLaunchPurpose.rules);
+      case 'close':
+        await _run('close', () => runSpecAction(context, ref, _pid, (repo) => repo.close(_pid, record.id)));
+      case 'take-back':
+        await _takeBack(standing);
+      case 'restore':
+        await _run('restore', () => runSpecAction(context, ref, _pid, (repo) => repo.restore(_pid, record.id)));
+      case 'discard':
+        await _discard(standing);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final async = ref.watch(specStandingProvider(_key));
+    final standing = async.value;
+    if (standing == null) {
+      return Padding(
+        key: const ValueKey('spec-panel-loading'),
+        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+        child: async.hasError
+            ? Column(children: [
+                Text(context.tr('The Spec could not be read'), style: TextStyle(fontSize: 14, color: c.textMuted)),
+                TextButton(onPressed: () => ref.invalidate(specStandingProvider(_key)), child: Text(context.tr('Try again'))),
+              ])
+            : const Center(child: CircularProgressIndicator()),
+      );
+    }
+    final record = standing.record;
+    return Padding(
+      key: ValueKey('spec-panel-${record.state}'),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.heading && record.state != 'intent')
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(record.title.isEmpty ? context.tr('Untitled') : record.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+            ),
+          Row(children: [
+            Text('#${record.id}', style: TextStyle(fontSize: 13, color: c.textMuted, fontFamily: monoFont, fontFamilyFallback: monoFallback)),
+            const SizedBox(width: 8),
+            Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing))),
+            IconButton(key: const ValueKey('spec-panel-more'), tooltip: context.tr('More actions'), icon: Icon(Icons.more_horiz, color: c.textMuted), onPressed: _busy == null ? () => _more(standing) : null),
+          ]),
+          if (standing.branch != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(children: [
+                Icon(Icons.account_tree_outlined, size: 14, color: c.textMuted),
+                const SizedBox(width: 6),
+                Expanded(child: Text(standing.branch!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textMuted, fontFamily: monoFont, fontFamilyFallback: monoFallback))),
+              ]),
+            ),
+          const SizedBox(height: 4),
+          SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started, onLive: (mission) => _started(mission, live: true)),
+          if (record.state == 'intent') SpecIntentEditor(projectId: _pid, standing: standing) else ..._built(standing),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _built(SpecStanding standing) {
+    final c = context.colors;
+    final record = standing.record, state = record.state;
+    final criteria = record.criteria;
+    final verification = standing.lastVerification;
+    final openFindings = [for (final f in record.findings) if (f.open) f];
+    final settled = record.findings.length - openFindings.length;
+    final used = standing.limitUsed, usage = standing.usage;
+    final lines = ruleSummary(context, standing.rules);
+    final canAmend = (state == 'saved' || state == 'building' || state == 'stopped') && _busy == null;
+    final log = standing.log.length > 5 ? standing.log.sublist(standing.log.length - 5) : standing.log;
+    final delivery = record.delivery;
+    final chains = ref.watch(specChainsProvider(_pid)).value ?? const <SpecChain>[];
+    final inChain = state == 'delivered' ? chainOfSpec(chains, record.id) : null;
+    final merge = mergeTargetOf(standing, chains);
+    // A saved Spec of a chain keeps the chain's order: the chain starts its own Specs once running, and
+    // until it is launched only its first one to be built starts by itself (the chain then runs).
+    final plan = state == 'saved' ? chainOfSpec(chains, record.id) : null;
+    final first = plan?.members.where((m) => m.state != 'discarded' && !m.finished).firstOrNull;
+    final String? chainOrder = plan == null || plan.state == 'done'
+        ? null
+        : plan.state == 'running'
+            ? context.trf('The chain «{name}» starts it when its turn comes.', {'name': plan.name})
+            : first != null && first.id != record.id
+                ? context.trf('It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.', {'id': first.id, 'name': plan.name})
+                : null;
+    final startsChain = plan != null && plan.state == 'draft' && chainOrder == null;
+    return [
+      if (record.problem.isNotEmpty) ...[SpecHeading(context.tr('Problem')), Text(record.problem, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
+      if (record.outcome.isNotEmpty) ...[SpecHeading(context.tr('Outcome')), Text(record.outcome, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
+      if (delivery != null) ...[
+        const SizedBox(height: 12),
+        for (final (index, url) in delivery.pullRequests.indexed)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: ValueKey('spec-pull-request-$index'),
+              onPressed: () => openExternal(url),
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: Text(delivery.pullRequests.length == 1 ? context.tr('Pull request') : context.trf('Pull request {number}', {'number': index + 1})),
+            ),
+          ),
+        for (final branch in delivery.localBranches) SpecLine(icon: Icons.info_outline, text: context.trf('This repository has no remote: the work is committed on the branch {branch}.', {'branch': branch})),
+        if (delivery.withOpenFindings) SpecLine(icon: Icons.warning_amber_rounded, color: c.warning, text: context.tr('Delivered with review findings that still block.')),
+        if (delivery.unreviewedChanges) SpecLine(icon: Icons.info_outline, color: c.warning, text: context.tr('Some changes were made after the last review.')),
+      ],
+      SpecHeading(context.tr('Criteria'), trailing: state == 'saved' ? null : context.trf('{proven}/{total} shown', {'proven': standing.summary.proven, 'total': standing.summary.criteria})),
+      for (final criterion in criteria)
+        () {
+          final how = standing.criterionStanding(criterion);
+          final proof = record.proofOf(criterion.id);
+          return SpecLine(
+            key: ValueKey('spec-criterion-${criterion.id}'),
+            icon: switch (how) {
+              'verified' => Icons.check_circle,
+              'proven' => Icons.check_circle_outline,
+              'judgement' => Icons.visibility_outlined,
+              'retired' => Icons.remove_circle_outline,
+              _ => Icons.radio_button_unchecked,
+            },
+            color: switch (how) {
+              'verified' => c.success,
+              'proven' => c.info,
+              _ => c.textMuted,
+            },
+            text: '${criterion.id}  ${criterion.text}',
+            under: [
+              context.tr(switch (how) {
+                'verified' => 'Verified on the current content',
+                'proven' => 'Has a proof',
+                'judgement' => 'For you to judge',
+                'retired' => 'Retired',
+                _ => 'Nothing shows it yet',
+              }),
+              if (proof != null && how != 'retired') proof.command.isNotEmpty ? proof.command : (proof.note ?? proof.artifact ?? ''),
+            ].where((line) => line.isNotEmpty).toList(),
+            onTap: canAmend && !criterion.retired ? () => _criterionMenu(standing, criterion) : null,
+          );
+        }(),
+      if (canAmend)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(key: const ValueKey('spec-add-criterion'), onPressed: () => _amend(standing, 'added'), icon: const Icon(Icons.add, size: 18), label: Text(context.tr('Add a criterion'))),
+        ),
+      if (state == 'building' || state == 'stopped') ...[
+        SpecHeading(context.tr('Left before it can be delivered')),
+        if (standing.gaps.isEmpty)
+          SpecLine(icon: Icons.check_circle_outline, color: c.success, text: context.tr('Nothing: every criterion is shown, verified and reviewed.'))
+        else
+          for (final gap in standing.gaps) SpecLine(key: ValueKey('spec-gap-${gap.kind}'), icon: Icons.radio_button_unchecked, color: c.warning, text: deliveryGapText(context, gap, standing)),
+      ],
+      if (state != 'saved') ...[
+        SpecHeading(context.tr('Last verification')),
+        if (verification == null)
+          Text(context.tr('Nothing has been verified yet.'), style: TextStyle(fontSize: 14, color: c.textMuted))
+        else ...[
+          SpecLine(
+            icon: !standing.verificationCurrent ? Icons.update : verification.status == 'passed' ? Icons.check_circle_outline : Icons.error_outline,
+            color: !standing.verificationCurrent ? c.textMuted : verification.status == 'passed' ? c.success : c.danger,
+            text: context.tr(!standing.verificationCurrent ? 'The content changed since: it no longer describes it.' : verification.status == 'passed' ? 'Passed, and it describes the content as it is now.' : 'Did not pass.'),
+            under: [context.trf('{passed}/{total} passed', {'passed': verification.checks.where((k) => k.outcome == 'passed').length, 'total': verification.checks.length})],
+          ),
+          for (final check in verification.checks)
+            if (check.outcome != 'passed')
+              SpecLine(
+                icon: check.outcome == 'new' ? Icons.error_outline : Icons.info_outline,
+                color: check.outcome == 'new' ? c.danger : c.textMuted,
+                text: check.criterion == null ? check.command : '${check.criterion}  ${check.command}',
+                mono: true,
+                under: [
+                  context.tr(switch (check.outcome) {
+                    'new' => 'A failure of this change',
+                    'preexisting' => 'It was already failing before',
+                    'flaky' => 'It passed on a second try',
+                    'environment' => 'It could not start on this machine',
+                    _ => 'It did not run',
+                  }),
+                  ?check.detail,
+                ],
+              ),
+        ],
+      ],
+      if (record.reviews.isNotEmpty) ...[
+        SpecHeading(context.tr('Review'), trailing: countWords(context, record.reviews.length, '{count} review', '{count} reviews')),
+        SpecLine(
+          icon: record.reviews.last.approved ? Icons.check_circle_outline : Icons.rate_review_outlined,
+          color: record.reviews.last.approved ? c.success : c.warning,
+          text: context.tr(record.reviews.last.approved ? 'Approved.' : 'Not approved.'),
+          under: [if (record.reviews.last.summary.isNotEmpty) record.reviews.last.summary],
+        ),
+        for (final finding in openFindings)
+          SpecLine(
+            key: ValueKey('spec-finding-${finding.id}'),
+            icon: finding.blocking ? Icons.block : Icons.sticky_note_2_outlined,
+            color: finding.blocking ? c.danger : c.textMuted,
+            text: '${finding.id}  ${finding.text}',
+            under: [context.tr(finding.blocking ? 'Blocks' : 'Note'), if (finding.file != null) finding.line == null ? finding.file! : '${finding.file}:${finding.line}'],
+          ),
+        if (settled > 0) Text(countWords(context, settled, '{count} finding settled', '{count} findings settled'), style: TextStyle(fontSize: 13, color: c.textMuted)),
+      ],
+      if (record.decisions.isNotEmpty || record.amendments.any((a) => !a.pending)) ...[
+        SpecHeading(context.tr('Decisions and amendments')),
+        for (final decision in record.decisions)
+          SpecLine(
+            icon: Icons.alt_route,
+            text: '${decision.id}  ${decision.text}',
+            under: [if (decision.reason.isNotEmpty) decision.reason, [context.tr(decision.byAgent ? 'the agent' : 'you'), if (decision.outsideSpec) context.tr('repair outside the Spec')].join(' · ')],
+          ),
+        for (final amendment in record.amendments)
+          if (!amendment.pending)
+            SpecLine(
+              icon: Icons.edit_note_outlined,
+              text: switch (amendment.change) {
+                'added' => context.trf('Added {id}: {after}', {'id': amendment.criterionId, 'after': amendment.after ?? ''}),
+                'retired' => context.trf('Retired {id}: “{before}”', {'id': amendment.criterionId, 'before': amendment.before ?? ''}),
+                _ => context.trf('Changed {id}: “{before}” → “{after}”', {'id': amendment.criterionId, 'before': amendment.before ?? '', 'after': amendment.after ?? ''}),
+              },
+              under: [if (amendment.reason.isNotEmpty) amendment.reason, [context.tr(amendment.byAgent ? 'the agent' : 'you'), if (amendment.state == 'rejected') context.tr('rejected')].join(' · ')],
+            ),
+      ],
+      SpecHeading(context.tr('Rules and limit')),
+      if (usage != null && (state == 'building' || state == 'stopped' || state == 'delivered')) ...[
+        _meter(context.tr('Time'), workedWords(usage.workedMs), standing.rules.minutes == null ? null : minutesWords(standing.rules.minutes!), used.time),
+        _meter(context.tr('Spend'), spentWords(context, usage.spentUsd), standing.rules.spendUsd == null ? null : formatUsd(context, standing.rules.spendUsd!), used.spend),
+        const SizedBox(height: 6),
+      ],
+      for (final line in lines) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(line, style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary))),
+      if (standing.changedRules.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('${standing.changedRules.map((r) => ruleLabel(context, r)).join(', ')}: ${context.tr('changed for this Spec')}', style: TextStyle(fontSize: 13, color: c.textMuted)),
+        ),
+      if (log.isNotEmpty) ...[
+        SpecHeading(context.tr('What the supervisor did')),
+        for (final line in log) SpecLine(icon: Icons.chevron_right, text: logLineText(context, line), trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
+      ],
+      // What the person can do next comes last, after everything it rests on (as on Desktop): no scrolling back up for it.
+      if (state == 'saved' && chainOrder != null) ...[
+        const SizedBox(height: 16),
+        Text(chainOrder, key: const ValueKey('spec-chain-order'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
+      ],
+      if (state == 'saved' && chainOrder == null) ...[
+        const SizedBox(height: 16),
+        Text(
+          startsChain
+              ? context.trf('It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.', {'name': plan.name})
+              : context.tr('Saved. Build it with the agent, or let the agent build it alone.'),
+          style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted),
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: SpecButton(context.tr('Launch on a rail…'), key: const ValueKey('spec-build-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null)),
+          const SizedBox(width: 10),
+          Expanded(child: SpecButton(context.tr('Build it live'), key: const ValueKey('spec-build-live'), filled: true, busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)),
+        ]),
+      ],
+      if (state == 'building') ...[
+        const SizedBox(height: 12),
+        Text(context.tr(record.alone ? 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.' : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: record.alone
+              ? SpecButton(context.tr('Work with it live'), key: const ValueKey('spec-go-live'), busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)
+              : SpecButton(context.tr('Let it go on alone…'), key: const ValueKey('spec-go-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null),
+        ),
+      ],
+      // Delivered: the person merges it once GitHub lets it in (its own pull requests, or its chain's once every
+      // Spec of the chain finished). Here, unless the screen holds it at its foot.
+      if (merge != null && !widget.mergeDocked)
+        SpecMergeRow(projectId: _pid, specId: merge.specId, chainId: merge.chainId, chainName: merge.chainName, refreshKey: merge.refreshKey),
+      // A Spec of a chain still at work: it is merged with its chain later, and says so.
+      if (inChain != null && merge == null)
+        Padding(
+          key: const ValueKey('spec-merge-with-chain'),
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(context.trf('It is merged with its chain «{name}» once every Spec of it has finished.', {'name': inChain.name}), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+        ),
+      const SizedBox(height: 8),
+    ];
+  }
+
+  /// A limit and how much of it is used.
+  Widget _meter(String label, String usedWords, String? limitWords, double? fraction) {
+    final c = context.colors;
+    final near = fraction != null && fraction >= .8;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(label, style: TextStyle(fontSize: 14, color: c.textMuted))),
+          Text(limitWords == null ? usedWords : context.trf('{used} of {limit}', {'used': usedWords, 'limit': limitWords}), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: near ? c.warning : c.textPrimary)),
+        ]),
+        if (fraction != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: ClipRRect(borderRadius: BorderRadius.circular(3), child: LinearProgressIndicator(value: fraction, minHeight: 4, backgroundColor: c.border, color: near ? c.warning : c.info)),
+          ),
+      ]),
+    );
+  }
+}

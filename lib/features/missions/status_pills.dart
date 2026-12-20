@@ -28,13 +28,18 @@ class MissionStatusPills extends StatelessWidget {
 
   /// More pills after these (the work in flight).
   final List<Widget> more;
-  const MissionStatusPills({super.key, required this.working, this.tool, this.background = false, this.agents = const [], this.plan, this.onActivity, this.onAgents, this.onPlan, this.more = const []});
+
+  /// Pills before these: what the mission is about (its Spec), which must be
+  /// in sight on the narrowest phone without sliding the row.
+  final List<Widget> lead;
+  const MissionStatusPills({super.key, required this.working, this.tool, this.background = false, this.agents = const [], this.plan, this.onActivity, this.onAgents, this.onPlan, this.more = const [], this.lead = const []});
 
   @override
   Widget build(BuildContext context) {
     final running = agents.where((a) => a.running).toList();
     final plan = this.plan;
     final pills = [
+      ...lead,
       if (working || background)
         ActivityPill(
           key: const ValueKey('pill-activity'),

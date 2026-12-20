@@ -5,98 +5,74 @@ import 'package:specrails_companion/data/inbox_providers.dart' show inboxAnnounc
 import 'inbox_test_support.dart';
 
 void main() {
-  Map<String, dynamic> offer(String id, String tool, Map<String, dynamic> args, {String tier = 'write', bool off = false}) =>
-      {'id': id, 'label': id, 'tier': tier, if (off) 'off': true, 'call': {'tool': tool, 'args': args}};
+  Map<String, dynamic> offer(String id, String tool, Map<String, dynamic> args, {String tier = 'write', bool off = false, List<String>? needs}) =>
+      {'id': id, 'label': id, 'tier': tier, if (off) 'off': true, 'needs': ?needs, 'call': {'tool': tool, 'args': args}};
 
   group('InboxItem.fromMcp', () {
-    test('reads the detail row: project, diagnosis, version and the one safe action from Desktop\'s offers', () {
+    test('reads the detail row: project, kind, why it waits, its subject, version and every offer', () {
       final item = InboxItem.fromMcp({
-        'ref': 'inbox:p1:failed:r1',
-        'kind': 'failed',
+        'ref': 'inbox:p1:stopped:12',
+        'kind': 'stopped',
         'project': 'shop',
         'projectId': 'p1',
         'projectName': 'Shop',
-        'title': 'Implement · #4',
-        'detail': 'failed',
+        'title': 'Dark mode',
+        'detail': 'The limit ran out.',
+        'rule': 'budget',
         'at': '2026-10-25T10:00:00Z',
-        'subject': 'run:shop/r1',
-        'diagnosis': {'kind': 'tests_failed', 'confidence': 'high', 'phase': 'test', 'rounds': 2, 'detail': 'x', 'remedies': ['retry']},
+        'subject': 'spec:shop/12',
+        'mission': 'mission:m7',
+        'stop': {'rule': 'budget', 'reason': 'The limit ran out.'},
         'state': {
-          'status': 'failed',
+          'status': 'needs_you',
           'version': 'abc123',
+          'hold': {'kind': 'stopped', 'reason': 'Stopped: the limit ran out.'},
           'offers': [
-            offer('remedy.open-logs', 'specrails_runs', {'action': 'get', 'ref': 'run:shop/r1'}, tier: 'read'),
-            offer('remedy.retry', 'specrails_runs', {'action': 'remedy', 'ref': 'run:shop/r1', 'choice': 'start_over'}, tier: 'ai-spawn'),
-            offer('diagnose', 'specrails_runs', {'action': 'diagnose', 'ref': 'run:shop/r1'}, tier: 'read'),
+            offer('build.alone', 'specrails_specs', {'action': 'record', 'ref': 'spec:shop/12', 'options': {'op': 'start', 'mode': 'alone'}}, tier: 'ai-spawn'),
+            offer('limit.raise', 'specrails_specs', {'action': 'record', 'ref': 'spec:shop/12', 'options': {'op': 'rule', 'rule': 'budget'}}, needs: ['options.value']),
+            offer('open', 'specrails_specs', {'action': 'record', 'ref': 'spec:shop/12'}, tier: 'read'),
           ],
         },
       })!;
-      expect(item.id, 'p1:failed:r1');
-      expect(item.ref, 'inbox:p1:failed:r1');
+      expect(item.id, 'p1:stopped:12');
+      expect(item.ref, 'inbox:p1:stopped:12');
       expect((item.projectId, item.projectName), ('p1', 'Shop'));
-      expect(item.kind, InboxKind.failed);
+      expect(item.kind, InboxKind.stopped);
       expect(item.version, 'abc123');
-      expect(item.actions.map((a) => a.id), [InboxActionId.retry], reason: 'logs need the desk: the next remedy is the one');
-      expect(item.primary!.enabled, isTrue);
-      expect(item.primary!.offer!.args, {'action': 'remedy', 'ref': 'run:shop/r1', 'choice': 'start_over'});
-      expect(item.diagnosis!.kind, 'tests_failed');
-      expect(item.diagnosis!.confident, isTrue);
-      expect((item.diagnosis!.phase, item.diagnosis!.rounds), ('test', 2));
+      expect(item.why, 'Stopped: the limit ran out.', reason: 'Desktop\'s own reason, over the short detail');
+      expect(item.rule, 'budget');
+      expect(item.specId, 12);
+      expect(item.mission, 'm7', reason: 'the mission building its Spec');
+      expect(item.offers.map((o) => o.id), ['build.alone', 'limit.raise', 'open']);
+      expect(item.offers[1].needs, ['options.value']);
+      expect(item.primary, isNull, reason: 'Desktop recommends nothing for a stopped Spec');
       expect(item.at.toUtc(), DateTime.utc(2026, 10, 25, 10));
     });
 
-    test('a tier switched off on Desktop is kept so the button can explain itself', () {
-      final item = InboxItem.fromMcp({
-        'ref': 'inbox:p1:question:r1', 'kind': 'question', 'title': 't', 'at': 'x',
-        'state': {'version': 'v', 'offers': [offer('answer', 'specrails_inbox', {'action': 'answer', 'ref': 'inbox:p1:question:r1'}, off: true)]},
+    test('every kind Desktop sends is read; a mission row is about its mission, a limit row carries its limit', () {
+      InboxKind kindOf(String kind) => InboxItem.fromMcp({'ref': 'inbox:p:$kind:x', 'kind': kind})!.kind;
+      expect(['stopped', 'amendment', 'delivery', 'chain', 'limit', 'jira', 'mission'].map(kindOf), [
+        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.chain, InboxKind.limit, InboxKind.jira, InboxKind.mission,
+      ]);
+      final mission = InboxItem.fromMcp({
+        'ref': 'inbox:p1:mission:m:network-wait:0', 'kind': 'mission', 'title': 'Overnight importer', 'subject': 'mission:m',
+        'state': {'version': 'v1', 'recommended': 'network.resume', 'offers': [offer('network.resume', 'specrails_missions', {'action': 'network_wait', 'ref': 'mission:m', 'options': {'op': 'resume'}})]},
       })!;
-      expect(item.primary!.id, InboxActionId.answer);
-      expect(item.primary!.enabled, isFalse);
+      expect((mission.mission, mission.specId), ('m', null));
+      expect(mission.primary!.args['options'], {'op': 'resume'});
+      final limit = InboxItem.fromMcp({
+        'ref': 'inbox:p1:limit:project-day', 'kind': 'limit',
+        'limit': {'scope': 'project', 'period': 'day', 'limitUsd': 20, 'spentUsd': 21.5, 'resetsAt': '2026-10-26T00:00:00Z'},
+      })!.limit!;
+      expect((limit.scope, limit.period, limit.limitUsd, limit.spentUsd), ('project', 'day', 20.0, 21.5));
+      expect(InboxItem.fromMcp({'ref': 'inbox:p1:limit:app-week', 'kind': 'limit', 'limit': {'scope': 'desktop', 'period': 'week'}})!.limit!.scope, 'app');
     });
 
-    test('picks the action the phone always offered for each kind of row', () {
-      InboxAction? primary(String kind, List<Map<String, dynamic>> offers, {String? subject, String? decision}) => InboxItem.fromMcp({
-            'ref': 'inbox:p1:$kind:x', 'kind': kind, 'subject': ?subject, 'decision': ?decision,
-            'state': {'version': 'v', 'offers': offers},
-          })!.primary;
-      // An approval's one tap is Approve; Reject stays under "See options".
-      expect(primary('question', [offer('approve', 'specrails_inbox', {'action': 'approve'}), offer('reject', 'specrails_inbox', {'action': 'reject'})])?.id, InboxActionId.approve);
-      // A held run resumes; a budget hold resumes plainly (the run cap then asks how).
-      expect(primary('blocked', [offer('resume', 'specrails_runs', {'action': 'resume', 'ref': 'run:s/r'}), offer('recover', 'specrails_runs', {'action': 'resume', 'ref': 'run:s/r', 'options': {'mode': 'recover'}})])!.offer!.args,
-          {'action': 'resume', 'ref': 'run:s/r'});
-      final budget = primary('budget', [offer('budget.once', 'specrails_runs', {'action': 'resume', 'ref': 'run:s/r', 'options': {'runCap': 'once'}}, tier: 'ai-spawn', off: true)])!;
-      expect((budget.id, budget.enabled), (InboxActionId.resume, false));
-      expect(budget.offer!.args, {'action': 'resume', 'ref': 'run:s/r'});
-      // A usage limit resumes now.
-      expect(primary('budget', [offer('limit.resume_now', 'specrails_runs', {'action': 'limit', 'ref': 'run:s/r', 'choice': 'resume_now'})])!.id, InboxActionId.resume);
-      // A failed run's Continue resumes it; a failed delivery's does not (it is retried or decided on Desktop).
-      final cont = offer('remedy.continue', 'specrails_runs', {'action': 'remedy', 'ref': 'run:s/r', 'choice': 'continue'});
-      expect(primary('failed', [cont], subject: 'run:s/r')!.id, InboxActionId.resume);
-      expect(primary('failed', [cont], subject: 'delivery:s/d'), isNull);
-      // A top remedy the phone cannot run leaves the row to "See options".
-      expect(primary('failed', [offer('remedy.copy-env-files', 'specrails_runs', {'action': 'remedy'}), offer('remedy.retry', 'specrails_runs', {'action': 'remedy', 'choice': 'start_over'})], subject: 'run:s/r'), isNull);
-      // A draft PR only for a delivery on review.
-      final pr = offer('decide.create_pr', 'specrails_deliveries', {'action': 'decide', 'decision': 'create_pr'});
-      expect(primary('review', [pr], subject: 'delivery:s/d', decision: 'on_review')!.id, InboxActionId.createPr);
-      expect(primary('review', [pr], subject: 'delivery:s/d', decision: 'pr_draft'), isNull);
-      // Chains, mission cards and caps: nothing one-tap.
-      expect(primary('chain', [offer('chain.resume', 'specrails_blueprint', {'action': 'chain_resume'})]), isNull);
-    });
-
-    test('a mission that lost its provider\'s network is a lost connection, retried in one tap', () {
-      final resume = {'id': 'network.resume', 'label': 'Continue now', 'call': {'tool': 'specrails_missions', 'args': {'action': 'network_wait', 'ref': 'mission:m', 'options': {'op': 'resume'}}}};
-      final item = InboxItem.fromMcp({
-        'ref': 'inbox:p1:mission:network:m:1:network-wait:0', 'kind': 'mission', 'title': 'Overnight importer', 'detail': "API Error: Can't reach the API server",
-        'state': {'version': 'v1', 'offers': [resume, {'id': 'network.cancel', 'label': 'Stop waiting', 'call': {'tool': 'specrails_missions', 'args': {'action': 'network_wait', 'ref': 'mission:m', 'options': {'op': 'cancel'}}}}]},
-      })!;
-      expect(item.kind, InboxKind.connection);
-      expect(item.primary!.id, InboxActionId.retry);
-      expect(item.primary!.offer!.args['options'], {'op': 'resume'});
-      // Its notification says why the mission needs the person, in their language.
+    test('a lost connection is announced as one, in the person\'s language', () {
+      final item = inboxItem('p1:mission:m', kind: InboxKind.mission, title: 'Overnight importer', subject: 'mission:m');
       expect(inboxAnnouncementBody(item, 'es'), 'Conexión perdida · Overnight importer');
       expect(inboxAnnouncementBody(item, 'xx'), 'Connection lost · Overnight importer');
-      // Any other mission card stays a plain "needs you" row.
-      expect(InboxItem.fromMcp({'ref': 'inbox:p1:mission:m:rail-launch:0', 'kind': 'mission', 'state': {'offers': []}})!.kind, InboxKind.other);
+      expect(inboxAnnouncementBody(inboxItem('p1:stopped:12', title: 'Dark mode'), 'es'), 'Dark mode');
     });
 
     test('is tolerant: unknown kinds, missing fields and junk never throw', () {
@@ -105,31 +81,36 @@ void main() {
       final item = InboxItem.fromMcp({'ref': 'inbox:p:from-the-future:x', 'kind': 'from-the-future', 'state': 'junk'})!;
       expect(item.kind, InboxKind.other);
       expect(item.title, 'p:from-the-future:x');
-      expect(item.actions, isEmpty);
+      expect(item.offers, isEmpty);
       expect(item.primary, isNull);
-      expect((item.projectId, item.projectName), ('p', 'p'), reason: 'an older Desktop: the id starts with the project');
+      expect((item.projectId, item.projectName), ('p', 'p'), reason: 'the id starts with the project');
     });
+  });
 
-    test('a spend-cap row is flagged: raising it stays on Desktop', () {
-      final item = InboxItem.fromMcp({'ref': 'inbox:p:budget:cap-day', 'kind': 'budget', 'cap': {'scope': 'project'}, 'state': {'offers': []}})!;
-      expect(item.isCap, isTrue);
-      expect(item.primary, isNull);
-    });
-
-    test('a review row names its delivery', () {
-      expect(InboxItem.fromMcp({'ref': 'inbox:p:review:d9', 'kind': 'review', 'subject': 'delivery:shop/d9'})!.deliveryId, 'd9');
+  group('what an offer does on the phone', () {
+    test('reads open what they read; moves run; what the phone cannot give stays on Desktop', () {
+      InboxOfferUse use(String tool, Map<String, dynamic> args, {bool served = true, List<String> needs = const []}) =>
+          inboxOfferUse(offerOf('x', 'x', tool, args, needs: needs), served: served);
+      expect(use('specrails_specs', {'action': 'record', 'ref': 'spec:s/1'}), InboxOfferUse.openSpec);
+      expect(use('specrails_missions', {'action': 'get', 'ref': 'mission:m'}), InboxOfferUse.openMission);
+      expect(use('specrails_insights', {'action': 'limits', 'scope': 'app'}), InboxOfferUse.openLimits);
+      expect(use('specrails_insights', {'action': 'limits_set', 'scope': 'app'}, needs: ['options.limits']), InboxOfferUse.raiseLimit);
+      expect(use('specrails_specs', {'action': 'record', 'ref': 'spec:s/1', 'options': {'op': 'start', 'mode': 'alone'}}), InboxOfferUse.run);
+      expect(use('specrails_specs', {'action': 'record', 'ref': 'spec:s/1', 'options': {'op': 'rule', 'rule': 'budget'}}, needs: ['options.value']), InboxOfferUse.desktop);
+      expect(use('specrails_integrations', {'action': 'jira_retry'}, served: false), InboxOfferUse.desktop);
+      expect(use('specrails_insights', {'action': 'limits'}, served: false), InboxOfferUse.desktop);
     });
   });
 
   group('InboxSnapshot', () {
     test('skips malformed rows and lists newest first, as the phone always did', () {
       final snap = InboxSnapshot.fromMcp([
-        {'ref': 'inbox:p:review:a', 'kind': 'review', 'at': '2026-10-25T09:00:00Z'},
+        {'ref': 'inbox:p:delivery:a', 'kind': 'delivery', 'at': '2026-10-25T09:00:00Z'},
         7,
         {'ref': ''},
-        {'ref': 'inbox:p:question:b', 'kind': 'question', 'at': '2026-10-25T10:00:00Z'},
+        {'ref': 'inbox:p:stopped:b', 'kind': 'stopped', 'at': '2026-10-25T10:00:00Z'},
       ]);
-      expect(snap.items.map((i) => i.id), ['p:question:b', 'p:review:a']);
+      expect(snap.items.map((i) => i.id), ['p:stopped:b', 'p:delivery:a']);
       expect(InboxSnapshot.fromMcp(const []).items, isEmpty);
     });
   });
@@ -146,5 +127,12 @@ void main() {
 
   test('a snooze key moves with the state version', () {
     expect(snoozeKey(inboxItem('x', version: 'a')), isNot(snoozeKey(inboxItem('x', version: 'b'))));
+  });
+
+  test('refs: an id with characters MCP escapes round-trips', () {
+    expect(inboxRefOf('p1:stopped:12'), 'inbox:p1:stopped:12');
+    expect(inboxIdOf(inboxRefOf('p 1/x')), 'p 1/x');
+    expect(refIdOf('spec:shop/12'), '12');
+    expect(refIdOf('mission:m1'), 'm1');
   });
 }

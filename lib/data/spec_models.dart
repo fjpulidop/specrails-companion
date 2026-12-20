@@ -1,0 +1,886 @@
+// The Spec of a card as Desktop holds it (`specrails_specs(record)`): what is
+// being defined (an Intent), what was saved, how its build stands and what
+// waits for the person. The phone shows it and asks Desktop for every change;
+// nothing here decides anything Desktop does not.
+
+Map<String, dynamic> _map(Object? raw) => raw is Map ? Map<String, dynamic>.from(raw) : const {};
+List<Map<String, dynamic>> _maps(Object? raw) => [for (final e in (raw is List ? raw : const [])) if (e is Map) Map<String, dynamic>.from(e)];
+List<String> _strings(Object? raw) => [for (final e in (raw is List ? raw : const [])) '$e'];
+String? _text(Object? raw) => raw is String && raw.isNotEmpty ? raw : null;
+int _int(Object? raw) => raw is num ? raw.toInt() : 0;
+double? _double(Object? raw) => raw is num ? raw.toDouble() : null;
+
+/// Whether [text] reached the phone with something taken out of it: Desktop
+/// never tells a phone a path of the computer, and writes this in its place.
+/// Such a text is not the whole text, so the phone does not edit it.
+bool holdsRedaction(String text) => text.contains('[path]');
+
+/// `intent` (being defined), `saved`, `building`, `stopped`, `delivered`,
+/// `closed` or `discarded`.
+typedef SpecState = String;
+
+const specStates = ['intent', 'saved', 'building', 'stopped', 'delivered', 'closed', 'discarded'];
+
+/// Whether the Spec is over: nothing more is built or decided on it.
+bool specIsOver(SpecState state) => state == 'closed' || state == 'discarded';
+
+/// The order a list of Specs is read in: what is being built or stopped first,
+/// then what was delivered, what is saved, and what is still an Intent.
+int specStateRank(SpecState state) => switch (state) {
+  'building' || 'stopped' => 0,
+  'delivered' => 1,
+  'saved' => 2,
+  'intent' => 3,
+  _ => 4,
+};
+
+class SpecCriterion {
+  final String id, text;
+
+  /// `judgement`: only the person can say whether it is met.
+  final bool judgement;
+  final bool accepted;
+
+  /// Worded by the agent: it waits for the person to accept it.
+  final bool byAgent;
+  final bool retired;
+  const SpecCriterion({required this.id, required this.text, this.judgement = false, this.accepted = false, this.byAgent = false, this.retired = false});
+
+  factory SpecCriterion.fromJson(Map<String, dynamic> j) => SpecCriterion(
+    id: '${j['id'] ?? ''}',
+    text: '${j['text'] ?? ''}',
+    judgement: j['kind'] == 'judgement',
+    accepted: j['accepted'] == true,
+    byAgent: j['proposedBy'] == 'agent',
+    retired: _text(j['retiredBy']) != null,
+  );
+}
+
+class SpecQuestion {
+  final String question;
+  final String? answer;
+
+  /// Left for the agent to decide.
+  final bool delegated;
+  const SpecQuestion({required this.question, this.answer, this.delegated = false});
+
+  bool get settled => answer != null || delegated;
+
+  factory SpecQuestion.fromJson(Map<String, dynamic> j) => SpecQuestion(question: '${j['question'] ?? ''}', answer: _text(j['answer']), delegated: j['delegated'] == true);
+}
+
+/// What the fresh reader marked in an Intent.
+class ReaderMark {
+  final String id, text;
+
+  /// `criterion` (it cannot be observed), `coverage` (nothing covers it) or
+  /// `question` (it would have to be guessed).
+  final String about;
+  final String? criterionId, suggestion;
+  final bool open;
+  const ReaderMark({required this.id, required this.text, this.about = 'question', this.criterionId, this.suggestion, this.open = true});
+
+  factory ReaderMark.fromJson(Map<String, dynamic> j) => ReaderMark(
+    id: '${j['id'] ?? ''}',
+    text: '${j['text'] ?? ''}',
+    about: '${j['about'] ?? 'question'}',
+    criterionId: _text(j['criterionId']),
+    suggestion: _text(j['suggestion']),
+    open: (j['state'] ?? 'open') == 'open',
+  );
+}
+
+class SpecDecision {
+  final String id, text, reason;
+  final bool byAgent, outsideSpec;
+  const SpecDecision({required this.id, required this.text, this.reason = '', this.byAgent = true, this.outsideSpec = false});
+
+  factory SpecDecision.fromJson(Map<String, dynamic> j) =>
+      SpecDecision(id: '${j['id'] ?? ''}', text: '${j['text'] ?? ''}', reason: '${j['reason'] ?? ''}', byAgent: j['by'] != 'person', outsideSpec: j['outsideSpec'] == true);
+}
+
+/// A criterion that somebody asked to add, change or retire after the Spec was saved.
+class SpecAmendment {
+  final String id, criterionId, reason;
+
+  /// `added`, `changed` or `retired`.
+  final String change;
+  final String? before, after;
+
+  /// `pending` (it waits for the person), `applied` or `rejected`.
+  final String state;
+  final bool byAgent;
+  const SpecAmendment({required this.id, required this.change, required this.criterionId, this.reason = '', this.before, this.after, this.state = 'applied', this.byAgent = true});
+
+  bool get pending => state == 'pending';
+
+  factory SpecAmendment.fromJson(Map<String, dynamic> j) => SpecAmendment(
+    id: '${j['id'] ?? ''}',
+    change: '${j['change'] ?? 'changed'}',
+    criterionId: '${j['criterionId'] ?? ''}',
+    reason: '${j['reason'] ?? ''}',
+    before: _text(j['before']),
+    after: _text(j['after']),
+    state: '${j['state'] ?? 'applied'}',
+    byAgent: j['by'] != 'person',
+  );
+}
+
+/// How a criterion is shown to be met.
+class SpecProof {
+  final String criterionId;
+
+  /// `test`, `evidence` or `note`.
+  final String kind;
+
+  /// The command line that runs it, when it runs something.
+  final String command;
+  final String? artifact, note;
+
+  /// The content it last passed on.
+  final String? passedOn;
+  const SpecProof({required this.criterionId, this.kind = 'test', this.command = '', this.artifact, this.note, this.passedOn});
+
+  factory SpecProof.fromJson(Map<String, dynamic> j) {
+    final command = _map(j['command']);
+    return SpecProof(
+      criterionId: '${j['criterionId'] ?? ''}',
+      kind: '${j['kind'] ?? 'test'}',
+      command: command.isEmpty ? '' : ['${command['command'] ?? ''}', ..._strings(command['args'])].join(' ').trim(),
+      artifact: _text(j['artifact']),
+      note: _text(j['note']),
+      passedOn: _text(j['passedOn']),
+    );
+  }
+}
+
+class ReviewFinding {
+  final String id, text, about;
+  final bool blocking, open;
+  final String? file;
+  final int? line;
+  const ReviewFinding({required this.id, required this.text, this.about = '', this.blocking = false, this.open = true, this.file, this.line});
+
+  factory ReviewFinding.fromJson(Map<String, dynamic> j) => ReviewFinding(
+    id: '${j['id'] ?? ''}',
+    text: '${j['text'] ?? ''}',
+    about: '${j['about'] ?? ''}',
+    blocking: j['blocking'] == true,
+    open: (j['state'] ?? 'open') == 'open',
+    file: _text(j['file']),
+    line: j['line'] is num ? (j['line'] as num).toInt() : null,
+  );
+}
+
+class ReviewRound {
+  final int round;
+
+  /// `full`, or `check` (it only looks at what was open).
+  final bool full;
+  final bool approved;
+  final String summary;
+  const ReviewRound({required this.round, this.full = true, this.approved = false, this.summary = ''});
+
+  factory ReviewRound.fromJson(Map<String, dynamic> j) => ReviewRound(round: _int(j['round']), full: j['kind'] != 'check', approved: j['approved'] == true, summary: '${j['summary'] ?? ''}');
+}
+
+/// Why a Spec stopped: the rule (`budget`, `noProgress`, `specrailsFailure`,
+/// `machine`, `keepTheBar`, `personOnly`) or `person`, and what was written.
+class SpecStop {
+  final String rule, reason;
+  const SpecStop({required this.rule, this.reason = ''});
+
+  static SpecStop? fromJson(Object? raw) => raw is Map ? SpecStop(rule: '${raw['rule'] ?? 'person'}', reason: '${raw['reason'] ?? ''}') : null;
+
+  /// The agent and the person write their own reason; the supervisor's are
+  /// worded by the app.
+  bool get written => const {'personOnly', 'person', 'machine', 'keepTheBar'}.contains(rule);
+}
+
+class SpecDelivery {
+  final List<String> pullRequests;
+
+  /// Branches that stayed on the machine: their repository has no remote.
+  final List<String> localBranches;
+  final bool withOpenFindings, unreviewedChanges;
+  const SpecDelivery({this.pullRequests = const [], this.localBranches = const [], this.withOpenFindings = false, this.unreviewedChanges = false});
+
+  static SpecDelivery? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final each = _maps(raw['pullRequests']);
+    return SpecDelivery(
+      pullRequests: {?_text(raw['prUrl']), for (final p in each) ?_text(p['prUrl'])}.toList(),
+      localBranches: [for (final p in each) if (p['local'] == true) '${p['branch'] ?? ''}'],
+      withOpenFindings: raw['withOpenFindings'] == true,
+      unreviewedChanges: raw['unreviewedChanges'] == true,
+    );
+  }
+}
+
+/// The rules a Spec is built under when nobody is present. Only the person
+/// changes them, on Desktop or here.
+class SpecRules {
+  final bool machineStrict;
+  final List<String> machineAllow;
+  final bool keepTheBar;
+
+  /// Null: no limit.
+  final double? minutes, spendUsd;
+  final List<String> provided;
+
+  /// Null: the rule is off.
+  final ({int warnAt, int stopAt})? noProgress;
+  final int retries;
+  const SpecRules({this.machineStrict = true, this.machineAllow = const [], this.keepTheBar = true, this.minutes = 240, this.spendUsd, this.provided = const [], this.noProgress = (warnAt: 3, stopAt: 6), this.retries = 1});
+
+  factory SpecRules.fromJson(Object? raw) {
+    final j = _map(raw), machine = _map(j['machine']), budget = _map(j['budget']), progress = j['noProgress'];
+    return SpecRules(
+      machineStrict: machine['strict'] != false,
+      machineAllow: _strings(machine['allow']),
+      keepTheBar: j['keepTheBar'] != false,
+      minutes: _double(budget['minutes']),
+      spendUsd: _double(budget['spendUsd']),
+      provided: _strings(_map(j['personOnly'])['provided']),
+      noProgress: progress is Map ? (warnAt: _int(progress['warnAt']), stopAt: _int(progress['stopAt'])) : null,
+      retries: _int(_map(j['specrailsFailure'])['retries']),
+    );
+  }
+
+  SpecRules copyWith({Object? minutes = _keep, Object? spendUsd = _keep, bool? keepTheBar, Object? noProgress = _keep, int? retries}) => SpecRules(
+    machineStrict: machineStrict,
+    machineAllow: machineAllow,
+    keepTheBar: keepTheBar ?? this.keepTheBar,
+    minutes: identical(minutes, _keep) ? this.minutes : minutes as double?,
+    spendUsd: identical(spendUsd, _keep) ? this.spendUsd : spendUsd as double?,
+    provided: provided,
+    noProgress: identical(noProgress, _keep) ? this.noProgress : noProgress as ({int warnAt, int stopAt})?,
+    retries: retries ?? this.retries,
+  );
+
+  /// The rules the phone changes, as Desktop takes each (`options.value`).
+  /// The two lists of free text (what the machine may do, what was handed
+  /// over) stay Desktop's: the phone reads them with the machine's paths
+  /// taken out, so writing them back would lose those.
+  Map<String, Object?> get editable => {
+    'budget': {'minutes': minutes, 'spendUsd': spendUsd},
+    'keepTheBar': keepTheBar,
+    'noProgress': noProgress == null ? null : {'warnAt': noProgress!.warnAt, 'stopAt': noProgress!.stopAt},
+    'specrailsFailure': {'retries': retries},
+  };
+
+  /// Whether every figure is one Desktop takes.
+  bool get valid {
+    bool positive(double? v) => v == null || (v.isFinite && v > 0);
+    final p = noProgress;
+    return positive(minutes) && positive(spendUsd) && (p == null || (p.warnAt >= 1 && p.stopAt > p.warnAt)) && retries >= 0 && retries <= 10;
+  }
+}
+
+const Object _keep = Object();
+
+class SpecRecord {
+  final int id;
+  final SpecState state;
+
+  /// `live` (the person is present) or `alone` (on a rail).
+  final String? mode;
+  final String title, problem, outcome;
+  final List<SpecCriterion> criteria;
+  final List<String> constraints, outOfScope;
+  final List<SpecQuestion> openQuestions;
+  final List<ReaderMark> marks;
+  final List<SpecDecision> decisions;
+  final List<SpecAmendment> amendments;
+  final List<SpecProof> proofs;
+  final List<ReviewFinding> findings;
+  final List<ReviewRound> reviews;
+  final SpecStop? stop;
+  final SpecDelivery? delivery;
+  final String? conversationId;
+
+  /// A fresh reader has read it at least once.
+  final bool read;
+  const SpecRecord({
+    required this.id,
+    this.state = 'intent',
+    this.mode,
+    this.title = '',
+    this.problem = '',
+    this.outcome = '',
+    this.criteria = const [],
+    this.constraints = const [],
+    this.outOfScope = const [],
+    this.openQuestions = const [],
+    this.marks = const [],
+    this.decisions = const [],
+    this.amendments = const [],
+    this.proofs = const [],
+    this.findings = const [],
+    this.reviews = const [],
+    this.stop,
+    this.delivery,
+    this.conversationId,
+    this.read = false,
+  });
+
+  factory SpecRecord.fromJson(Object? raw) {
+    final j = _map(raw);
+    return SpecRecord(
+      id: _int(j['id']),
+      state: '${j['state'] ?? 'intent'}',
+      mode: _text(j['mode']),
+      title: '${j['title'] ?? ''}',
+      problem: '${j['problem'] ?? ''}',
+      outcome: '${j['outcome'] ?? ''}',
+      criteria: _maps(j['criteria']).map(SpecCriterion.fromJson).toList(),
+      constraints: _strings(j['constraints']),
+      outOfScope: _strings(j['outOfScope']),
+      openQuestions: _maps(j['openQuestions']).map(SpecQuestion.fromJson).toList(),
+      marks: _maps(j['marks']).map(ReaderMark.fromJson).toList(),
+      decisions: _maps(j['decisions']).map(SpecDecision.fromJson).toList(),
+      amendments: _maps(j['amendments']).map(SpecAmendment.fromJson).toList(),
+      proofs: _maps(j['proofs']).map(SpecProof.fromJson).toList(),
+      findings: _maps(j['findings']).map(ReviewFinding.fromJson).toList(),
+      reviews: _maps(j['reviews']).map(ReviewRound.fromJson).toList(),
+      stop: SpecStop.fromJson(j['stop']),
+      delivery: SpecDelivery.fromJson(j['delivery']),
+      conversationId: _text(j['conversationId']),
+      read: j['readerSeen'] != null,
+    );
+  }
+
+  bool get alone => mode == 'alone';
+
+  /// The criteria that count: a retired one is history.
+  List<SpecCriterion> get activeCriteria => [for (final c in criteria) if (!c.retired) c];
+  List<ReaderMark> get openMarks => [for (final m in marks) if (m.open) m];
+  List<SpecAmendment> get pendingAmendments => [for (final a in amendments) if (a.pending) a];
+  SpecProof? proofOf(String criterionId) => proofs.where((p) => p.criterionId == criterionId).firstOrNull;
+
+  /// One full review and at most two that only check: after that none is left.
+  bool get reviewsExhausted {
+    final lastFull = reviews.lastIndexWhere((r) => r.full);
+    return lastFull != -1 && reviews.length - 1 - lastFull >= 2;
+  }
+}
+
+/// What an Intent still lacks before it can be saved.
+class IntentGap {
+  /// `title`, `problem`, `outcome`, `criteria`, `acceptance`, `questions` or `marks`.
+  final String kind;
+  final List<String> ids;
+  final int count;
+  const IntentGap(this.kind, {this.ids = const [], this.count = 0});
+}
+
+List<IntentGap> intentGaps(SpecRecord record) {
+  final criteria = record.activeCriteria;
+  final pending = [for (final c in criteria) if (!c.accepted) c.id];
+  final unanswered = record.openQuestions.where((q) => !q.settled).length;
+  final marks = record.openMarks.length;
+  return [
+    if (record.title.trim().isEmpty) const IntentGap('title'),
+    if (record.problem.trim().isEmpty) const IntentGap('problem'),
+    if (record.outcome.trim().isEmpty) const IntentGap('outcome'),
+    if (criteria.isEmpty) const IntentGap('criteria'),
+    if (pending.isNotEmpty) IntentGap('acceptance', ids: pending, count: pending.length),
+    if (unanswered > 0) IntentGap('questions', count: unanswered),
+    if (marks > 0) IntentGap('marks', count: marks),
+  ];
+}
+
+/// One Spec at a glance: what a board card, a list row and the pill of its
+/// mission show.
+class SpecSummary {
+  final int id;
+  final String? ref;
+  final SpecState state;
+  final String? mode, conversationId;
+  final String title;
+  final int criteria, accepted, proven, judgement, pendingAmendments, marks, openFindings, blockingFindings;
+  final SpecStop? stop;
+  final String? prUrl;
+
+  /// What an Intent lacks, in Desktop's words.
+  final List<String> missing;
+  const SpecSummary({
+    required this.id,
+    this.ref,
+    this.state = 'intent',
+    this.mode,
+    this.conversationId,
+    this.title = '',
+    this.criteria = 0,
+    this.accepted = 0,
+    this.proven = 0,
+    this.judgement = 0,
+    this.pendingAmendments = 0,
+    this.marks = 0,
+    this.openFindings = 0,
+    this.blockingFindings = 0,
+    this.stop,
+    this.prUrl,
+    this.missing = const [],
+  });
+
+  factory SpecSummary.fromJson(Object? raw) {
+    final j = _map(raw), criteria = _map(j['criteria']), findings = _map(j['findings']);
+    return SpecSummary(
+      id: _int(j['id']),
+      ref: _text(j['ref']),
+      state: '${j['state'] ?? 'intent'}',
+      mode: _text(j['mode']),
+      conversationId: _text(j['conversationId']),
+      title: '${j['title'] ?? ''}',
+      criteria: _int(criteria['total']),
+      accepted: _int(criteria['accepted']),
+      proven: _int(criteria['proven']),
+      judgement: _int(criteria['judgement']),
+      pendingAmendments: _int(_map(j['amendments'])['pending']),
+      marks: _int(j['marks']),
+      openFindings: _int(findings['open']),
+      blockingFindings: _int(findings['blocking']),
+      stop: SpecStop.fromJson(j['stop']),
+      prUrl: _text(_map(j['delivery'])['prUrl']),
+      missing: _strings(j['missing']),
+    );
+  }
+
+  bool get alone => mode == 'alone';
+  bool get over => specIsOver(state);
+
+  /// Something on it waits for the person: it stopped, or an amendment asks.
+  bool get needsPerson => state == 'stopped' || pendingAmendments > 0;
+}
+
+/// What stands between a Spec and its delivery.
+class DeliveryGap {
+  /// `proof`, `amendment`, `verification`, `review` or `findings`.
+  final String kind;
+  final List<String> refs;
+  const DeliveryGap(this.kind, {this.refs = const []});
+
+  factory DeliveryGap.fromJson(Map<String, dynamic> j) => DeliveryGap('${j['kind'] ?? ''}', refs: _strings(j['refs']));
+}
+
+class VerificationCheck {
+  final String? criterion;
+  final String command, repository;
+
+  /// `passed`, `new` (the change broke it), `preexisting` (it already
+  /// failed), `flaky`, `environment` or `not-run`.
+  final String outcome;
+  final String? detail;
+  const VerificationCheck({this.criterion, this.command = '', this.repository = '', this.outcome = 'passed', this.detail});
+
+  factory VerificationCheck.fromJson(Map<String, dynamic> j) =>
+      VerificationCheck(criterion: _text(j['criterion']), command: '${j['command'] ?? ''}', repository: '${j['repository'] ?? ''}', outcome: '${j['class'] ?? 'passed'}', detail: _text(j['detail']));
+}
+
+class LastVerification {
+  final String status, candidateHash;
+  final bool deliverable;
+  final DateTime? at;
+  final List<VerificationCheck> checks;
+  const LastVerification({this.status = '', this.candidateHash = '', this.deliverable = false, this.at, this.checks = const []});
+
+  static LastVerification? fromJson(Object? raw) => raw is! Map
+      ? null
+      : LastVerification(
+          status: '${raw['status'] ?? ''}',
+          candidateHash: '${raw['candidateHash'] ?? ''}',
+          deliverable: raw['deliverable'] == true,
+          at: DateTime.tryParse('${raw['at'] ?? ''}'),
+          checks: _maps(raw['checks']).map(VerificationCheck.fromJson).toList(),
+        );
+}
+
+/// What a Spec has worked and spent.
+class SpecUsage {
+  final int workedMs, turns;
+
+  /// Null: the provider does not say what it costs.
+  final double? spentUsd;
+  final bool turnLive;
+  const SpecUsage({this.workedMs = 0, this.turns = 0, this.spentUsd, this.turnLive = false});
+
+  static SpecUsage? fromJson(Object? raw) => raw is! Map ? null : SpecUsage(workedMs: _int(raw['workedMs']), turns: _int(raw['turns']), spentUsd: _double(raw['spentUsd']), turnLive: raw['turnLive'] == true);
+}
+
+/// One thing the supervisor of a rail did.
+class RailLogLine {
+  /// `started`, `continued`, `warned-budget`, `warned-no-progress`, `woken-ci`,
+  /// `woken-conflict`, `stopped`, `finished`, `ended-budget`, `ended-failure`,
+  /// `waiting-quota`, `waiting-network`, `waiting-limit`, `waiting-ci` or `waiting-queue`.
+  final String code;
+  final DateTime? at;
+  const RailLogLine({required this.code, this.at});
+
+  static RailLogLine? fromJson(Object? raw) => raw is! Map ? null : RailLogLine(code: '${raw['code'] ?? ''}', at: DateTime.tryParse('${raw['at'] ?? ''}'));
+}
+
+/// What waits for the person on a Spec, in the order it is shown.
+class PersonTask {
+  /// `amendment`, `deliver`, `stopped` or `findings`.
+  final String kind;
+  final SpecAmendment? amendment;
+  final SpecStop? stop;
+
+  /// The findings that still block (`findings`).
+  final List<String> refs;
+  const PersonTask(this.kind, {this.amendment, this.stop, this.refs = const []});
+
+  /// What tells one task from another when a new one arrives.
+  String get key => amendment?.id ?? kind;
+}
+
+/// Everything the panel shows of one Spec (`options.op: "state"`).
+class SpecStanding {
+  final SpecRecord record;
+  final SpecSummary summary;
+  final SpecRules rules;
+
+  /// The rules this Spec has of its own (the rest are the project's).
+  final Set<String> changedRules;
+  final List<DeliveryGap> gaps;
+  final SpecUsage? usage;
+  final LastVerification? lastVerification;
+
+  /// The content as it is now, named: a verification of the same content is current.
+  final String? candidateHash;
+
+  /// How its rail stands (`working`, `delivering`, `paused-quota`,
+  /// `paused-network`, `paused-limit`, `queued`, `watching-ci`, `stopped`, `delivered`); null
+  /// when it is not on one.
+  final String? standing;
+  final bool delivering;
+
+  /// An Intent: something in it has not been read by the fresh reader.
+  final bool unread;
+  final List<RailLogLine> log;
+  final String? branch;
+  const SpecStanding({
+    required this.record,
+    required this.summary,
+    this.rules = const SpecRules(),
+    this.changedRules = const {},
+    this.gaps = const [],
+    this.usage,
+    this.lastVerification,
+    this.candidateHash,
+    this.standing,
+    this.delivering = false,
+    this.unread = false,
+    this.log = const [],
+    this.branch,
+  });
+
+  factory SpecStanding.fromJson(Map<String, dynamic> j) {
+    final record = SpecRecord.fromJson(j['record']);
+    final repositories = _maps(_map(j['workspace'])['repositories']);
+    return SpecStanding(
+      record: record,
+      summary: SpecSummary.fromJson(j['summary'] is Map ? {..._map(j['summary']), 'ref': ?_text(j['ref'])} : {'id': record.id, 'state': record.state, 'title': record.title}),
+      rules: SpecRules.fromJson(j['rules']),
+      changedRules: _map(_map(j['record'])['rules']).keys.toSet(),
+      gaps: _maps(j['gaps']).map(DeliveryGap.fromJson).toList(),
+      usage: SpecUsage.fromJson(j['usage']),
+      lastVerification: LastVerification.fromJson(j['lastVerification']),
+      candidateHash: _text(j['candidateHash']),
+      standing: _text(j['standing']),
+      delivering: j['delivering'] == true,
+      unread: j['unread'] == true,
+      log: [for (final l in _maps(_map(j['supervisor'])['log'])) ?RailLogLine.fromJson(l)],
+      branch: repositories.isEmpty ? null : _text(repositories.first['branch']),
+    );
+  }
+
+  /// Whether the last verification describes the content as it is now.
+  bool get verificationCurrent => lastVerification != null && candidateHash != null && lastVerification!.candidateHash == candidateHash;
+
+  /// How a criterion stands: `unproven`, `proven`, `verified` (it passed on
+  /// the content as it is now), `judgement` or `retired`.
+  String criterionStanding(SpecCriterion criterion) {
+    if (criterion.retired) return 'retired';
+    if (criterion.judgement) return 'judgement';
+    final proof = record.proofOf(criterion.id);
+    if (proof == null) return 'unproven';
+    return candidateHash != null && proof.passedOn == candidateHash ? 'verified' : 'proven';
+  }
+
+  List<PersonTask> get personTasks => [
+    for (final a in record.pendingAmendments) PersonTask('amendment', amendment: a),
+    if (record.state == 'stopped' && record.stop != null) PersonTask('stopped', stop: record.stop),
+    // With the person present the gate checks everything and then waits for their word.
+    if (record.state == 'building' && !record.alone && gaps.isEmpty) const PersonTask('deliver'),
+    // The reviews ran out and findings still block: only the person can say it goes out as it is.
+    if (record.state == 'building' && !record.alone && gaps.isNotEmpty && record.reviewsExhausted && gaps.every((g) => g.kind == 'findings'))
+      PersonTask('findings', refs: [for (final g in gaps) ...g.refs]),
+  ];
+
+  /// How much of each limit is used, 0 to 1; null where there is no limit or
+  /// the figure is not known.
+  ({double? time, double? spend}) get limitUsed {
+    final u = usage;
+    final minutes = rules.minutes, spend = rules.spendUsd;
+    double clamp(double v) => v < 0 ? 0 : (v > 1 ? 1 : v);
+    return (
+      time: u != null && minutes != null && minutes > 0 ? clamp(u.workedMs / (minutes * 60000)) : null,
+      spend: u != null && spend != null && spend > 0 && u.spentUsd != null ? clamp(u.spentUsd! / spend) : null,
+    );
+  }
+}
+
+/// A Spec the agent builds with nobody present, as one row of the rails list.
+class RailRow {
+  final int id;
+  final String? ref;
+  final String title;
+
+  /// `stopped`, `working`, `delivering`, `paused-quota`, `paused-network`, `paused-limit`,
+  /// `queued`, `watching-ci` or `delivered`.
+  final String standing;
+  final String? conversationId;
+  final SpecStop? stop;
+  final int workedMs;
+  final double? spentUsd, limitMinutes, limitUsd;
+  final int criteria, proven;
+  final RailLogLine? last;
+  final String? prUrl;
+  const RailRow({
+    required this.id,
+    this.ref,
+    this.title = '',
+    this.standing = 'queued',
+    this.conversationId,
+    this.stop,
+    this.workedMs = 0,
+    this.spentUsd,
+    this.limitMinutes,
+    this.limitUsd,
+    this.criteria = 0,
+    this.proven = 0,
+    this.last,
+    this.prUrl,
+  });
+
+  factory RailRow.fromJson(Map<String, dynamic> j) {
+    final limit = _map(j['limit']), criteria = _map(j['criteria']);
+    return RailRow(
+      id: _int(j['id']),
+      ref: _text(j['ref']),
+      title: '${j['title'] ?? ''}',
+      standing: '${j['standing'] ?? 'queued'}',
+      conversationId: _text(j['conversationId']),
+      stop: SpecStop.fromJson(j['stop']),
+      workedMs: _int(j['workedMs']),
+      spentUsd: _double(j['spentUsd']),
+      limitMinutes: _double(limit['minutes']),
+      limitUsd: _double(limit['spendUsd']),
+      criteria: _int(criteria['total']),
+      proven: _int(criteria['proven']),
+      last: RailLogLine.fromJson(j['last']),
+      prUrl: _text(j['prUrl']),
+    );
+  }
+
+  /// Whether it still moves by itself (the list keeps reading it).
+  bool get moving => standing != 'stopped' && standing != 'delivered';
+}
+
+/// A project's rails and how many may work at once.
+class SpecRails {
+  final List<RailRow> rails;
+  final int capacity;
+  const SpecRails({this.rails = const [], this.capacity = 0});
+
+  int get working => rails.where((r) => r.standing == 'working' || r.standing == 'delivering').length;
+}
+
+/// One Spec of a chain, as the chain's card shows it.
+class ChainMember {
+  final int id;
+  final String title;
+  final SpecState state;
+  final String? mode, conversationId;
+  final int criteria, proven;
+  final SpecStop? stop;
+
+  /// Nothing is left to do on it before the next one starts.
+  final bool finished;
+
+  /// The chain was launched and this Spec waits for that one.
+  final int? waitsFor;
+
+  /// How its rail stands, while it is on one: a delivered Spec still watching its checks is not done.
+  final String? standing;
+  const ChainMember({required this.id, this.title = '', this.state = 'intent', this.mode, this.conversationId, this.criteria = 0, this.proven = 0, this.stop, this.finished = false, this.waitsFor, this.standing});
+
+  factory ChainMember.fromJson(Map<String, dynamic> j) {
+    final criteria = _map(j['criteria']);
+    return ChainMember(
+      id: _int(j['id']),
+      title: '${j['title'] ?? ''}',
+      state: '${j['state'] ?? 'intent'}',
+      mode: _text(j['mode']),
+      conversationId: _text(j['conversationId']),
+      criteria: _int(criteria['total']),
+      proven: _int(criteria['proven']),
+      stop: SpecStop.fromJson(j['stop']),
+      finished: j['finished'] == true,
+      waitsFor: j['waitsFor'] is num ? (j['waitsFor'] as num).toInt() : null,
+      standing: _text(j['standing']),
+    );
+  }
+}
+
+/// A chain: several saved Specs in order, launched at once and built one
+/// after another on one branch, ending in one pull request.
+class SpecChain {
+  final String id, name;
+
+  /// `draft` (being put together), `running`, `held` or `done`.
+  final String state;
+
+  /// `plan` (something is still an Intent), `ready`, `working`, `checks`
+  /// (the last delivery waits for its checks), `stopped` (a Spec stopped and
+  /// waits for the person), `held` or `done`.
+  final String standing;
+  final int total, done;
+
+  /// The Spec being built, waited for or next to start.
+  final int? current;
+
+  /// The mission whose plan it is.
+  final String? conversationId;
+
+  /// Why Desktop itself held it.
+  final String? heldReason;
+  final String? branch, prUrl;
+
+  /// Who builds its Specs: the agent the person chose, else the one of the
+  /// mission that planned it, else the project's (`provider`, `model`, `effort`).
+  final ({String provider, String? model, String? effort})? builtBy;
+  final List<ChainMember> members;
+  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.branch, this.builtBy, this.prUrl, this.members = const []});
+
+  factory SpecChain.fromJson(Map<String, dynamic> j) => SpecChain(
+    id: '${j['id'] ?? ''}',
+    name: '${j['name'] ?? ''}',
+    state: '${j['state'] ?? 'draft'}',
+    standing: '${j['standing'] ?? 'plan'}',
+    total: _int(j['total']),
+    done: _int(j['done']),
+    current: j['current'] is num ? (j['current'] as num).toInt() : null,
+    conversationId: _text(j['conversationId']),
+    heldReason: _text(j['heldReason']),
+    branch: _text(j['branch']),
+    prUrl: _text(j['prUrl']),
+    builtBy: _text(_map(j['builtBy'])['provider']) == null ? null : (provider: _text(_map(j['builtBy'])['provider'])!, model: _text(_map(j['builtBy'])['model']), effort: _text(_map(j['builtBy'])['effort'])),
+    members: [for (final e in (j['members'] is List ? j['members'] as List : const [])) if (e is Map) ChainMember.fromJson(Map<String, dynamic>.from(e))],
+  );
+
+  bool get launched => state != 'draft';
+  /// Nothing is left to do on it: closed, or every Spec finished and Desktop has not closed it yet.
+  bool get over => state == 'done' || standing == 'done';
+
+  /// Something on it waits for the person: a Spec stopped, or Desktop held it and says why.
+  bool get needsPerson => standing == 'stopped' || (standing == 'held' && heldReason != null);
+
+  /// Intents of it that are not saved yet.
+  int get unsaved => members.where((m) => m.state == 'intent').length;
+
+  /// The place of a Spec in it, from 1; null when it is not in it.
+  int? placeOf(int specId) {
+    final index = members.indexWhere((m) => m.id == specId);
+    return index == -1 ? null : index + 1;
+  }
+}
+
+/// The chain a Spec is in, if any.
+SpecChain? chainOfSpec(Iterable<SpecChain> chains, int specId) {
+  for (final chain in chains) {
+    if (chain.placeOf(specId) != null) return chain;
+  }
+  return null;
+}
+
+/// The plan a mission holds: its newest chain that is not finished, else its newest one.
+SpecChain? planOfMission(Iterable<SpecChain> chains, String missionId) {
+  final own = [for (final chain in chains) if (chain.conversationId == missionId) chain];
+  if (own.isEmpty) return null;
+  final open = [for (final chain in own) if (!chain.over) chain];
+  return open.isNotEmpty ? open.last : own.last;
+}
+
+/// The Spec a board card shows when it has no record: a spec from before
+/// Specs had criteria reads as an Intent to complete, unless its card is
+/// already done or cancelled.
+SpecState cardSpecState(String cardStatus, SpecSummary? summary) => summary?.state ?? (cardStatus == 'done' ? 'closed' : cardStatus == 'cancelled' ? 'discarded' : 'intent');
+
+/// One pull request of a delivery, and whether GitHub lets it be merged now.
+class MergePr {
+  final String url;
+  final int? number;
+
+  /// ready, checks-pending, checks-failing, conflict, needs-review, behind,
+  /// blocked, checking, merged, closed or unknown.
+  final String state;
+  final bool draft;
+
+  /// The branch it merges into.
+  final String? base;
+  const MergePr({required this.url, this.number, this.state = 'unknown', this.draft = false, this.base});
+
+  /// `#28`, or its address when it has no number.
+  String get name => number != null ? '#$number' : url;
+
+  factory MergePr.fromJson(Map<String, dynamic> j) => MergePr(
+    url: '${j['url'] ?? ''}',
+    number: j['number'] is num ? (j['number'] as num).toInt() : null,
+    state: '${j['state'] ?? 'unknown'}',
+    draft: j['draft'] == true,
+    base: _text(j['base']),
+  );
+}
+
+/// What a Spec, or a chain, delivered, and whether the person can merge it
+/// now: Desktop reads it from GitHub, and merges it itself when asked.
+class MergeView {
+  /// ready: every open pull request can be merged now. waiting: one cannot
+  /// yet ([reason]). merged: all are in. none: nothing to merge here.
+  final String state;
+  final String? reason;
+  final List<MergePr> pullRequests;
+  final String? chain;
+
+  /// The Spec whose agent can put right what holds it back ([reason]
+  /// conflict, checks-failing or behind).
+  final int? resolver;
+
+  /// What that agent was asked to put right and is at: the pull request has
+  /// not moved since.
+  final String? resolving;
+  const MergeView({this.state = 'none', this.reason, this.pullRequests = const [], this.chain, this.resolver, this.resolving});
+
+  /// Its agent can be asked to put it right now.
+  bool get resolvable => !ready && resolving == null && resolver != null && const {'conflict', 'checks-failing', 'behind'}.contains(reason);
+
+  bool get ready => state == 'ready';
+
+  /// Nothing will change here by itself: no need to read it again.
+  bool get settled => state == 'merged' || state == 'none';
+  List<MergePr> get open => [for (final pr in pullRequests) if (pr.state != 'merged') pr];
+  String get base => open.map((pr) => pr.base).whereType<String>().firstOrNull ?? 'main';
+  String get names => open.map((pr) => pr.name).join(', ');
+
+  factory MergeView.fromJson(Map<String, dynamic> j) => MergeView(
+    state: '${j['state'] ?? 'none'}',
+    reason: _text(j['reason']),
+    pullRequests: [for (final p in (j['pullRequests'] is List ? j['pullRequests'] as List : const [])) if (p is Map) MergePr.fromJson(Map<String, dynamic>.from(p))],
+    chain: _text(j['chain']),
+    resolver: j['resolver'] is num ? (j['resolver'] as num).toInt() : null,
+    resolving: _text(_map(j['resolving'])['reason']),
+  );
+}

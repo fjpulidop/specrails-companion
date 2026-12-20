@@ -35,7 +35,6 @@ class _Repository extends MissionRepository {
   int processCalls = 0;
   String? steered, removed;
   String? createdProvider, createdModel;
-  int? createdTier;
   @override
   Future<Map<String, dynamic>> models(String provider, {String? model}) async => {
     'models': [
@@ -47,10 +46,8 @@ class _Repository extends MissionRepository {
     String pid, {
     required String provider,
     String? model,
-    int tier = 0,
     String? effort,
   }) async {
-    createdTier = tier;
     createdProvider = provider;
     createdModel = model;
     return 'a';
@@ -286,9 +283,28 @@ void main() {
     await rest(tester);
     expect(repository.createdProvider, 'claude');
     expect(repository.createdModel, 'claude-custom');
-    expect(repository.createdTier, 3);
+    // No permission level to pick: live or alone is the person's, on the Spec.
+    expect(find.textContaining('Autonomous'), findsNothing);
     expect(find.text('Answer for a'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('"+" on the board of the project opens its New mission sheet, once', (tester) async {
+    await size(tester, const Size(390, 844));
+    final repository = _Repository();
+    await tester.pumpWidget(app(repository));
+    await settle(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MissionsScreen)));
+    container.read(newMissionRequestProvider.notifier).request('other-project');
+    await rest(tester);
+    expect(find.text('Create'), findsNothing, reason: 'another project\'s request is not this list\'s');
+    container.read(newMissionRequestProvider.notifier).request('p');
+    await rest(tester);
+    expect(find.text('Create'), findsOneWidget);
+    expect(container.read(newMissionRequestProvider), isNull, reason: 'taken: it does not open again');
+    await tester.tap(find.text('Create'));
+    await rest(tester);
+    expect(repository.createdProvider, 'claude');
   });
 
   testWidgets(
@@ -832,17 +848,16 @@ void main() {
     await tester.drag(list, const Offset(0, 2000));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byTooltip('Message read'), findsOneWidget);
+    // What Desktop wrote into the mission on its own: the app's tests, as a card.
     await tester.scrollUntilVisible(
-      find.text('Checkout API').last,
+      find.text('App tests: all 42 pass'),
       180,
       scrollable: find
           .descendant(of: list, matching: find.byType(Scrollable))
           .first,
     );
-    expect(find.text('In progress'), findsWidgets);
-    expect(find.text('Checkout API'), findsWidgets);
-    expect(find.text('Ready for review'), findsOneWidget);
-    expect(find.textContaining('on_review'), findsNothing);
+    expect(find.text('App tests: all 42 pass'), findsOneWidget);
+    expect(find.text('Ready for review'), findsNothing, reason: 'no delivery card: deliveries are the Spec\'s');
     expect(tester.takeException(), isNull);
   });
   test('Desktop timestamps read as local time', () {

@@ -142,7 +142,7 @@ class MissionContent extends StatelessWidget {
             // Cards are the conversation's documents: full width, outside the bubble.
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: cardBuilder?.call(part) ?? MissionCard(part: part, onChoose: live ? null : onChoose),
+              child: cardBuilder?.call(part) ?? MissionCard(part: part),
             ),
         if (showOptions && parsed.options.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -308,6 +308,12 @@ class _CopyTurnButtonState extends State<CopyTurnButton> {
 /// button on top, the code below in mono, scrolling sideways instead of
 /// wrapping (a command stays one line you can read and copy as it is).
 class _CodeBlockBuilder extends MarkdownElementBuilder {
+  // The block's text is drawn by [MissionCodeBlock]. Answering nothing here would leave an
+  // empty run of inline text pending, which flutter_markdown only flushes when it holds
+  // something: a message ending with a code block then failed (`_inlines.isEmpty`).
+  @override
+  Widget? visitText(md.Text text, TextStyle? preferredStyle) => const SizedBox.shrink();
+
   @override
   Widget? visitElementAfterWithContext(BuildContext context, md.Element element, TextStyle? preferredStyle, TextStyle? parentStyle) {
     final code = element.children?.whereType<md.Element>().where((e) => e.tag == 'code').firstOrNull;

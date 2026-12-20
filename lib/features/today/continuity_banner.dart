@@ -7,28 +7,23 @@ import '../../core/theme.dart';
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../../data/models.dart' show refId;
-import '../../widgets/adaptive.dart' show pushScreen;
-import '../deliveries/decision_flow.dart' show runMcpOffer;
-import '../jobs/job_detail_screen.dart';
+import '../../widgets/decision_flow.dart' show runMcpOffer;
 
 /// What a Desktop restart left waiting (`specrails_system(continuity)`): the
-/// mission turns it interrupted and the runs it paused.
+/// mission turns it interrupted.
 class ContinuityState {
   /// The interrupted missions' titles, and their ids (what Dismiss settles).
   final List<String> missions;
   final List<String> missionIds;
-  final List<String> pausedRuns;
-  const ContinuityState({this.missions = const [], this.missionIds = const [], this.pausedRuns = const []});
-  bool get isEmpty => missions.isEmpty && pausedRuns.isEmpty;
+  const ContinuityState({this.missions = const [], this.missionIds = const []});
+  bool get isEmpty => missions.isEmpty;
 
   factory ContinuityState.of(McpEnvelope env) {
     if (!env.ok) return const ContinuityState();
     final offers = env.data['offers'] is List ? env.data['offers'] as List : const [];
-    final runs = env.data['pausedRuns'] is List ? env.data['pausedRuns'] as List : const [];
     return ContinuityState(
       missions: [for (final o in offers) if (o is Map) '${o['title'] ?? o['mission'] ?? ''}'],
       missionIds: [for (final o in offers) if (o is Map && o['mission'] is String) refId(o['mission'])],
-      pausedRuns: [for (final r in runs) if (r is String && r.startsWith('run:')) r],
     );
   }
 }
@@ -51,24 +46,14 @@ class ContinuityBanner extends ConsumerWidget {
     if (env != null && env.ok) ref.invalidate(continuityProvider);
   }
 
-  /// `run:<project>/<id>` → its run screen.
-  void _openRun(BuildContext context, String ref) {
-    final body = ref.substring(ref.indexOf(':') + 1);
-    final slash = body.lastIndexOf('/');
-    if (slash <= 0) return;
-    pushScreen(context, (_) => JobDetailScreen(projectId: body.substring(0, slash), jobId: body.substring(slash + 1)));
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(continuityProvider).asData?.value;
     if (state == null || state.isEmpty) return const SizedBox.shrink();
     final c = context.colors;
     final apple = isApple(context);
-    final n = state.missions.length, runs = state.pausedRuns.length;
-    final title = n > 0
-        ? context.trf(n == 1 ? 'Desktop restarted: 1 mission was interrupted' : 'Desktop restarted: {n} missions were interrupted', {'n': n})
-        : context.trf(runs == 1 ? 'Desktop restarted: 1 run was interrupted' : 'Desktop restarted: {n} runs were interrupted', {'n': runs});
+    final n = state.missions.length;
+    final title = context.trf(n == 1 ? 'Desktop restarted: 1 mission was interrupted' : 'Desktop restarted: {n} missions were interrupted', {'n': n});
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Container(
@@ -85,29 +70,19 @@ class ContinuityBanner extends ConsumerWidget {
             const SizedBox(width: 10),
             Expanded(child: Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: c.textPrimary))),
           ]),
-          if (n > 0)
-            Padding(
+          Padding(
               padding: const EdgeInsets.only(top: 6, left: 30),
               child: Text(state.missions.take(3).join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textMuted)),
             ),
           Wrap(spacing: 8, children: [
-            if (n > 0)
-              TextButton(
+            TextButton(
                 key: const ValueKey('continuity-resume'),
                 onPressed: () => _run(context, ref, McpOffer(id: 'continuity.resume', label: context.tr('Resume missions'), tier: 'ai-spawn', needsConfirm: true, tool: 'specrails_system', args: {'action': 'continuity', 'op': 'resume'})),
                 child: AppText('Resume missions'),
               ),
-            // A run opens on its own screen, with what it can do now (resume
-            // a held one, recover one the restart ended).
-            for (final run in state.pausedRuns.take(3))
-              TextButton(
-                key: ValueKey('continuity-run-$run'),
-                onPressed: () => _openRun(context, run),
-                child: AppText(runs == 1 ? 'Open the run' : 'Open a run'),
-              ),
             TextButton(
               key: const ValueKey('continuity-settle'),
-              onPressed: () => _run(context, ref, McpOffer(id: 'continuity.settle', label: context.tr('Dismiss'), tool: 'specrails_system', args: {'action': 'continuity', 'op': 'settle', 'options': {'ids': state.missionIds, 'runs': true}})),
+              onPressed: () => _run(context, ref, McpOffer(id: 'continuity.settle', label: context.tr('Dismiss'), tool: 'specrails_system', args: {'action': 'continuity', 'op': 'settle', 'options': {'ids': state.missionIds}})),
               child: AppText('Dismiss', style: TextStyle(color: c.textMuted)),
             ),
           ]),

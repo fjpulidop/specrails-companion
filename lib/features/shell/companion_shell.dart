@@ -26,9 +26,8 @@ import '../../widgets/splash_mark.dart';
 import '../inbox/inbox_format.dart';
 import '../today/continuity_banner.dart';
 import '../inbox/inbox_screen.dart';
-import '../board/spec_detail_screen.dart';
+import '../specs/spec_screen.dart';
 import '../code/code_explorer_screen.dart';
-import '../jobs/job_detail_screen.dart';
 import '../missions/all_missions_screen.dart';
 import '../search/global_search.dart';
 import '../missions/missions_screen.dart';
@@ -635,7 +634,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       case _Kind.inbox:
         return Scaffold(
           appBar: AppNavBar(floating: true, title: AppText('Inbox'), leading: menu, actions: const [LinkPill()]),
-          body: const InboxScreen(),
+          body: InboxScreen(onOpenMission: _openMission),
         );
       case _Kind.all:
         return Scaffold(
@@ -1108,14 +1107,12 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
           SearchKind.project => apple ? CupertinoIcons.folder : Icons.folder_outlined,
           SearchKind.mission => apple ? CupertinoIcons.chat_bubble_2 : Icons.forum_outlined,
           SearchKind.spec => apple ? CupertinoIcons.doc_text : Icons.description_outlined,
-          SearchKind.run => apple ? CupertinoIcons.bolt : Icons.bolt_outlined,
           SearchKind.file => apple ? CupertinoIcons.chevron_left_slash_chevron_right : Icons.code,
         };
     String title(SearchKind kind) => context.tr(switch (kind) {
           SearchKind.project => 'Projects',
           SearchKind.mission => 'Missions',
           SearchKind.spec => 'Specs',
-          SearchKind.run => 'Runs',
           SearchKind.file => 'Files',
         });
     return [
@@ -1164,10 +1161,14 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
         final number = int.tryParse(hit.id ?? '');
         if (pid == null || number == null) return;
         final name = hit.title.contains(' · ') ? hit.title.substring(hit.title.indexOf(' · ') + 3) : hit.title;
-        pushScreen(context, (_) => SpecDetailScreen(projectId: pid, ticket: Ticket(id: number, title: name, description: '', status: hit.status ?? 'todo', labels: const [])));
-      case SearchKind.run:
-        if (pid == null || hit.id == null) return;
-        pushScreen(context, (_) => JobDetailScreen(projectId: pid, jobId: hit.id!));
+        final project = hit.projectName ?? '';
+        openSpecScreen(
+          context,
+          projectId: pid,
+          specId: number,
+          ticket: Ticket(id: number, title: name, description: '', status: hit.status ?? 'todo', labels: const []),
+          onOpenMission: (id) => widget.onMission(_Recent(id, '', pid, project, false)),
+        );
       case SearchKind.file:
         if (pid == null || hit.id == null) return;
         pushScreen(

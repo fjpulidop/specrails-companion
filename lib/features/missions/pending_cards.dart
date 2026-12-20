@@ -6,10 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../widgets/adaptive.dart';
+import '../../data/inbox_models.dart' show openedSpecId;
 import '../../data/mcp_client.dart';
 import '../../data/mission_models.dart' show MobileCapabilities;
 import '../../data/mission_providers.dart';
-import '../deliveries/decision_flow.dart';
+import '../../widgets/decision_flow.dart';
 
 /// A mission card that waits for the person (`specrails_missions(get)`'s
 /// `pendingCards`): its id, kind and the decisions Desktop accepts now.
@@ -26,39 +27,22 @@ class PendingCard {
   }
 }
 
-/// Kinds the phone decides from this panel. Rail launches keep their own
-/// editor card; option lists are answered from the composer.
-const decidableCardKinds = {'spec-draft', 'spec-created', 'intent-draft', 'flow-offer', 'pr-ci-offer', 'workspace-plan'};
+/// Kinds the phone decides from a card: a workspace plan (option lists are
+/// answered from the composer).
+const decidableCardKinds = {'workspace-plan'};
 
 /// Interface key for a card kind.
 String cardKindTitle(String kind) => switch (kind) {
-  'spec-draft' => 'Spec draft',
-  'spec-created' => 'Spec created',
-  'intent-draft' => 'Intent draft',
-  'flow-offer' => 'How to build it',
-  'pr-ci-offer' => 'Fix the PR\'s CI',
   'workspace-plan' => 'Workspace plan',
   _ => 'Decision',
 };
 
 /// Interface key for a card decision.
 String cardDecisionLabel(String kind, String decision) => switch ((kind, decision)) {
-  ('spec-draft', 'create') => 'Create the spec',
-  ('spec-created', 'assign') => 'Assign to a rail',
-  ('intent-draft', 'restated') => 'Go with the restated intent',
-  ('intent-draft', 'alternative') => 'Go with the alternative',
-  ('intent-draft', 'explore') => 'Explore it in Intent',
-  ('intent-draft', 'delegate') => 'Delegate: the agent writes the spec',
-  ('flow-offer', 'intent') => 'Build it in Intent',
-  ('flow-offer', 'implement') => 'Implement on a rail',
-  ('pr-ci-offer', 'start') => 'Fix CI',
   ('workspace-plan', 'approve') => 'Approve the plan',
   (_, 'dismiss') => 'Dismiss',
   _ => decision,
 };
-
-/// Whether [offer] hands the open Intent off.
-bool isHandOff(McpOffer offer) => offer.tool == 'specrails_missions' && offer.args['action'] == 'intent_hand_off';
 
 /// The mission's cards that wait for a decision, decided through Desktop's
 /// MCP surface (same policies, costs and confirmations as any MCP client).
@@ -72,31 +56,28 @@ class PendingCardsPanel extends ConsumerStatefulWidget {
   /// False where the chat shows each card's decisions on the card itself.
   final bool showCards;
 
-  /// The open Intent's state (`paused`…, null without one) and its destructive
-  /// moves (discard…), which belong in the chat's "…" menu, not in this row.
-  final void Function(String? intentState, List<McpOffer> menuOffers)? onIntent;
+  /// The mission's destructive moves, which belong in the chat's "…" menu, not in this row.
+  final void Function(List<McpOffer> menuOffers)? onMenuOffers;
 
   /// The next steps, when the conversation's own read brought them: nothing
   /// is asked of Desktop then. Null: the panel reads them itself.
   final List<McpOffer>? offers;
 
-  /// The agent's own check before the hand-off is still running (the Scribe
-  /// pill says so): Hand off waits for it, and the person may hand off anyway.
-  final bool holdHandOff;
-  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true, this.onIntent, this.offers, this.holdHandOff = false});
+  /// Opens a Spec of this mission's project: an offer that reads one ("Open its Spec") opens it.
+  final ValueChanged<int>? onOpenSpec;
+  const PendingCardsPanel({super.key, required this.missionId, required this.revision, this.enabled = true, this.onDecided, this.showCards = true, this.onMenuOffers, this.offers, this.onOpenSpec});
   @override
   ConsumerState<PendingCardsPanel> createState() => _PendingCardsPanelState();
 }
 
 /// Mission offers the composer and header already cover.
-const _offersElsewhere = {'send', 'abort', 'interrupt', 'intent'};
+const _offersElsewhere = {'send', 'abort', 'interrupt'};
 
 class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
   List<PendingCard> _cards = const [];
 
-  /// Desktop's own next steps for the mission and its Intent (continue after a
-  /// usage limit, pause/resume/hand off/close the Intent…), already labelled
-  /// in the app language.
+  /// Desktop's own next steps for the mission (continue after a usage
+  /// limit…), already labelled in the app language.
   List<McpOffer> _offers = const [];
   String? _busy;
 
@@ -164,22 +145,20 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
     final client = ref.read(mcpClientProvider);
     if (client == null) return;
     final missionId = widget.missionId;
-    final env = await client.call('specrails_missions', {'action': 'get', 'ref': _ref, 'fields': ['cards', 'intent']});
+    final env = await client.call('specrails_missions', {'action': 'get', 'ref': _ref, 'fields': ['cards']});
     if (!mounted || missionId != widget.missionId || !env.ok) return;
     final raw = env.data['pendingCards'] is List ? env.data['pendingCards'] as List : const [];
     final caps = await ref.read(mobileCapabilitiesProvider.future).catchError((_) => null);
     if (!mounted || missionId != widget.missionId) return;
     bool runnable(McpOffer o) => _runnable(o, caps);
-    // With the `intent` section, an open Intent's own moves (pause, hand off,
-    // discard…) come in the same answer: each shows once.
+    // Each move shows once.
     final seen = <String>{};
     // Reply options already sit under the agent's message as quick replies.
     final offers = [
       for (final o in env.offers.where(runnable))
         if (!o.id.startsWith('option.') && seen.add('${o.tool}:${o.args['action']}')) o,
     ];
-    final intent = env.data['intent'] is Map ? env.data['intent'] as Map : null;
-    widget.onIntent?.call(intent?['state'] is String ? intent!['state'] as String : null, [for (final o in offers) if (o.weighty) o]);
+    widget.onMenuOffers?.call([for (final o in offers) if (o.weighty) o]);
     setState(() {
       _offers = [for (final o in offers) if (!o.weighty) o];
       _cards = [
@@ -222,6 +201,9 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
   }
 
   Future<void> _runOffer(McpOffer offer) async {
+    // A read of the mission's Spec is a way to it: open it, the way the inbox does.
+    final spec = openedSpecId(offer);
+    if (spec != null && widget.onOpenSpec != null) return widget.onOpenSpec!(spec);
     setState(() {
       _busy = offer.id;
       _failure = null;
@@ -286,15 +268,12 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
                 enabled ? () => _decide(card, decision) : null,
                 primary: i == 0,
               ),
-          for (final offer in _offers) ...[
-            // Handing off now would repeat the checks the agent has not finished: say so, and let the person choose.
-            if (widget.holdHandOff && isHandOff(offer)) chip(const ValueKey('mission-offer-hand-off-held'), context.tr('Checking before the hand-off…'), null),
+          for (final offer in _offers)
             chip(
               ValueKey('mission-offer-${offer.id}'),
-              widget.holdHandOff && isHandOff(offer) ? context.tr('Hand off anyway') : offer.label,
+              offer.label,
               enabled ? () => _runOffer(offer) : null,
             ),
-          ],
         ],
       ),
     );

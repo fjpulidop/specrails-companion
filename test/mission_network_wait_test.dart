@@ -138,8 +138,12 @@ void main() {
         _row('h1', {'kind': 'mission-healed', 'action': 'delivered-queue', 'at': '2026-12-13T10:01:00.000Z'}),
       ], more: [
         {'id': 'u2', 'role': 'user', 'content': '[Specrails] Your turn stopped…', 'automatic': 'network'},
+        // What the supervisor of a rail told the agent is named as that, not as a return to the Intent.
+        {'id': 'u3', 'role': 'user', 'content': 'Build this Spec alone…', 'automatic': 'rail'},
       ]));
     await _open(tester, desktop, _Tools());
+    expect(find.text("Automatic turn · The rail's supervisor"), findsOneWidget);
+    expect(find.text('Automatic turn · Back to Intent'), findsNothing);
     expect(find.text('Connection to Claude lost'), findsOneWidget);
     expect(find.text('Connection back · continued'), findsOneWidget);
     expect(find.text('Continued on its own (1 of 6 today)'), findsOneWidget);

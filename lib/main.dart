@@ -13,7 +13,7 @@ import 'core/theme_preference.dart';
 import 'core/theme_store.dart';
 import 'core/notifications.dart';
 import 'data/prefs_cache.dart';
-import 'data/outcome_notifications.dart';
+import 'data/spec_notifications.dart';
 import 'data/providers.dart';
 import 'data/rpc_channel.dart';
 import 'features/welcome/welcome_flow.dart';
@@ -98,7 +98,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
   @override
   Widget build(BuildContext context) {
     ref.watch(reconnectControllerProvider);
-    ref.watch(jobOutcomeAnnouncerProvider);
+    ref.watch(specNewsAnnouncerProvider);
     return MaterialApp(
       title: 'Specrails Companion',
       locale: Locale(ref.watch(languageProvider)),

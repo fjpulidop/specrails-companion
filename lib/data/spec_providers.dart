@@ -1,0 +1,63 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'mission_providers.dart';
+import 'spec_models.dart';
+import 'spec_repository.dart';
+
+/// The Spec of a card through Desktop; null while unpaired, or when this
+/// Desktop does not serve it to the phone yet (an older Desktop: the screens
+/// then show what they showed before).
+final specRepositoryProvider = Provider<SpecRepository?>((ref) {
+  final mcp = ref.watch(mcpClientProvider);
+  if (mcp == null) return null;
+  final caps = ref.watch(mobileCapabilitiesProvider).value;
+  if (caps == null || !caps.canMcp(SpecRepository.tool, 'record')) return null;
+  return SpecRepository(mcp);
+});
+
+/// One summary per Spec of a project, by spec id. Empty when Desktop serves none.
+/// Re-read when a `spec_record_updated` arrives (see `ProjectLive`).
+final specSummariesProvider = FutureProvider.family<Map<int, SpecSummary>, String>((ref, pid) async {
+  final repo = ref.watch(specRepositoryProvider);
+  if (repo == null) return const {};
+  return repo.summaries(pid);
+});
+
+/// The Spec a mission is defining, has saved or is building; null when none.
+final missionSpecProvider = FutureProvider.autoDispose.family<SpecSummary?, ({String pid, String mission})>((ref, key) async {
+  final repo = ref.watch(specRepositoryProvider);
+  if (repo == null) return null;
+  return repo.ofMission(key.pid, key.mission);
+});
+
+/// Everything the panel shows of one Spec.
+final specStandingProvider = FutureProvider.autoDispose.family<SpecStanding, ({String pid, int id})>((ref, key) async {
+  final repo = ref.watch(specRepositoryProvider);
+  if (repo == null) throw StateError('Desktop does not serve Specs to this phone');
+  return repo.standing(key.pid, key.id);
+});
+
+/// The Specs of a project that the agent builds with nobody present.
+final specRailsProvider = FutureProvider.family<SpecRails, String>((ref, pid) async {
+  final repo = ref.watch(specRepositoryProvider);
+  if (repo == null) return const SpecRails();
+  return repo.rails(pid);
+});
+
+/// The chains of a project: several Specs in order, launched at once.
+final specChainsProvider = FutureProvider.family<List<SpecChain>, String>((ref, pid) async {
+  final repo = ref.watch(specRepositoryProvider);
+  if (repo == null) return const [];
+  return repo.chains(pid);
+});
+
+/// A Spec of [pid] changed (Desktop said so, or the person just changed it
+/// here): everything that shows it reads again.
+void refreshSpecs(WidgetRef ref, String pid) {
+  ref.invalidate(specSummariesProvider(pid));
+  ref.invalidate(specRailsProvider(pid));
+  // A chain says how each of its Specs stands.
+  ref.invalidate(specChainsProvider(pid));
+  // One project's Specs are few: every open panel and pill of it reads again.
+  ref.invalidate(specStandingProvider);
+  ref.invalidate(missionSpecProvider);
+}

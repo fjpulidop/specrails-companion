@@ -79,6 +79,15 @@ void main() {
     expect(tester.getSize(find.byType(MissionCodeBlock)).width, 358); // the full width inside its 1px border
     expect(find.byType(CopyTurnButton), findsOneWidget);
   });
+  testWidgets('a message that ends with a code block, or is one, draws it whole', (tester) async {
+    for (final text in ['Here it is:\n\n```js\nconst a = 1\n```', '```\nnpm test\n```']) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 360, child: MissionMarkdown(text: text)))));
+      expect(tester.takeException(), isNull, reason: text);
+      expect(find.byType(MissionCodeBlock), findsOneWidget, reason: text);
+    }
+    expect(find.text('npm test'), findsOneWidget);
+  });
+
   testWidgets('a message selects natively; a streaming one does not', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: MissionContent(text: 'Hello there'))));
     expect(find.byType(SelectionArea), findsOneWidget);
