@@ -60,6 +60,8 @@ void main() {
     expect(find.text('Left to the agent: it will decide and record why.'), findsOneWidget);
     expect(find.byKey(const ValueKey('spec-intent-ready')), findsOneWidget);
     expect(find.text('Nothing is missing. Saving it first shows it to a fresh reader, who has not seen this conversation.'), findsOneWidget);
+    // Before Save as Spec the reader has not read it: the check is not offered yet.
+    expect(find.byKey(const ValueKey('spec-intent-check')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('spec-intent-save')));
     await _settle(tester);
     expect(find.byKey(const ValueKey('spec-panel-saved')), findsOneWidget);
@@ -202,6 +204,21 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('spec-intent-check')));
     await _settle(tester);
     expect(find.text('Nothing is missing and a fresh reader has read it.'), findsOneWidget);
+  });
+
+  testWidgets('the check with a fresh reader appears once Save as Spec has had it read', (tester) async {
+    final settled = _intent(over: {'criteria': [criterionJson('C1', 'A.')]});
+    final desk = await _panel(tester, standingJson(settled));
+    expect(find.byKey(const ValueKey('spec-intent-check')), findsNothing);
+    desk.onChange = (op, args) {
+      if (op == 'save') desk.now = standingJson(_intent(over: {'criteria': [criterionJson('C1', 'A.')], 'readerSeen': {'body': 'x'}}));
+      return {};
+    };
+    await tester.ensureVisible(find.byKey(const ValueKey('spec-intent-save')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('spec-intent-save')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('spec-intent-check')), findsOneWidget);
   });
 
   testWidgets('a saved Spec is built live, or launched on a rail with its limit', (tester) async {
