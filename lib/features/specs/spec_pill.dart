@@ -36,7 +36,7 @@ import 'spec_words.dart';
   } else if (summary.state != 'saved') {
     meta = [
       context.trf('{proven}/{total} shown', {'proven': summary.proven, 'total': summary.criteria}),
-      if (known?.usage != null && summary.state == 'building') workedWords(known!.usage!.workedMs),
+      if (known?.usage?.workedMs != null && summary.state == 'building') workedWords(known!.usage!.workedMs!),
     ].join(' · ');
   }
   return (headline: headline, meta: meta);

@@ -51,12 +51,13 @@ String stopHeadline(BuildContext context, SpecStop stop) => context.trf('Stopped
 
 /// Why it stopped: what was written about it when somebody wrote it, else the
 /// app's own words for the rule.
-String stopDetail(BuildContext context, SpecStop stop) => stop.written
+String stopDetail(BuildContext context, SpecStop stop) => stop.written && stop.reason.trim().isNotEmpty
     ? stop.reason
     : context.tr(switch (stop.rule) {
         'budget' => 'The time or the spend set for this Spec is used up. Its work is where it was.',
         'noProgress' => 'The same failure kept coming back and nothing moved.',
-        _ => 'Specrails itself kept failing. The agent does not work around that.',
+        'specrailsFailure' => 'Specrails itself kept failing. The agent does not work around that.',
+        _ => 'unknown',
       });
 
 String intentGapText(BuildContext context, IntentGap gap) => switch (gap.kind) {

@@ -150,6 +150,9 @@ void main() {
     // Held outside the list that scrolls, and only once.
     expect(find.descendant(of: find.byKey(const ValueKey('spec-screen')), matching: find.byKey(const ValueKey('spec-merge-action'))), findsNothing);
     expect(find.byKey(const ValueKey('spec-merge-action')), findsOneWidget);
+    final visual = find.descendant(of: dock, matching: find.byType(AnimatedContainer)).first;
+    final expanded = tester.getSize(visual).height;
+    expect(find.descendant(of: dock, matching: find.byKey(const ValueKey('spec-merge-action'))), findsOneWidget);
     final before = tester.getTopLeft(dock);
     expect(tester.getBottomLeft(dock).dy, 900);
     // A band at the foot, not a screen of its own.
@@ -157,6 +160,13 @@ void main() {
     await tester.drag(find.byKey(const ValueKey('spec-screen')), const Offset(0, -600));
     await _settle(tester);
     expect(tester.getTopLeft(dock), before);
+    expect(tester.getSize(visual).height, lessThan(expanded));
+    expect(find.descendant(of: dock, matching: find.text('#28 can be merged into main')), findsOneWidget);
+    expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('dock-summary')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('spec-merge-action')), findsOneWidget);
+    expect(mcp.changes, isEmpty, reason: 'expanding is never consent');
     expect(find.text('#28 can be merged into main'), findsOneWidget);
   });
 }

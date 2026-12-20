@@ -9,6 +9,9 @@ import 'model_picker.dart';
 import 'mission_actions.dart';
 import 'pending_cards.dart';
 import '../../widgets/decision_flow.dart';
+import '../../widgets/action_dock.dart';
+import '../../widgets/common.dart' show formatUsd;
+import '../specs/spec_words.dart' show workedWords;
 import '../../data/mcp_client.dart';
 import '../../data/demo_mcp_client.dart';
 import '../../widgets/edge_navigation.dart';
@@ -250,7 +253,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// What the agent did this turn, as this screen heard of it.
   final _activity = ValueNotifier<List<ActivityEntry>>(const []);
 
+  int _toolRevision = 0;
+
   void _noteTool(String tool) {
+    _toolRevision++;
     _tool = tool;
     final a = agentActivity(tool, agent: _snapshot?.subagents.where((s) => s.running).lastOrNull?.description);
     final label = context.trf(a.key, a.values);
@@ -334,7 +340,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   String? _readingFor;
   bool _readAgain = false;
   String? _forwardMission;
-  final _attempts = <String, ({String id, String text, String mode})>{};
+  final _attempts = <String, ({String id, String text, String mode, String? questionId})>{};
   bool _loading = true, _acting = false;
   final _drafts = <String, String>{};
   int _epoch = 0, _snapshotVersion = 0;
@@ -603,6 +609,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (repository == null || _capabilities?.missions != true) return;
     final processErrorPrefix = context.tr('Process history could not refresh');
     final version = ++_snapshotVersion, selected = _selected;
+    final toolRevision = _toolRevision;
     _requesting = true;
     _sinceRequest = '';
     // The list shows beside the conversation, or tells the shell what there is.
@@ -670,7 +677,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         }
         _snapshot = snapshot;
         _live.value = snapshot;
-        _stirring = false;
+        if (toolRevision == _toolRevision) _stirring = false;
         if (snapshot != null && selected != null) _keepShot(_seen(_repo), widget.projectId, selected, snapshot);
         if (processes != null || selected == null) _processes = processes ?? const [];
         if (selected != null && processes != null) _seen(_repo).processes[_shotKey(widget.projectId, selected)] = processes;
@@ -679,10 +686,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         // snapshot; keep only what it does not end with.
         final said = snapshot == null ? '' : snapshot.running ? snapshot.streamingText : snapshot.live.background;
         _liveDelta = said == null ? '' : liveTextAfterSnapshot(said, _sinceRequest);
-        if (snapshot == null || (!snapshot.running && snapshot.live.background == null)) {
-          _tool = null;
-        } else {
-          _tool ??= snapshot.live.tool;
+        // A tool event received during the read is newer than its snapshot.
+        if (toolRevision == _toolRevision) {
+          _tool = snapshot == null || (!snapshot.running && snapshot.live.background == null) ? null : snapshot.live.tool ?? _tool;
         }
         if (snapshot != null && snapshot.whole) {
           _pending = const {};
@@ -844,6 +850,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _newTurn();
     setState(() {
       _selected = id;
+      _inline = null;
       _stirring = false;
       _live.value = shot;
       _snapshot = shot;
@@ -983,7 +990,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ),
         quiet: true,
         onFailure: (message, retry) {
-          if (mounted) setState(() => _inline = (message: message, retry: retry == null ? null : () => _decideCard(card, decision)));
+          _decisionFailure(message);
         },
       );
       if (env?.ok == true && mounted) {
@@ -1013,7 +1020,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               key: ValueKey('detached-${card.id}'),
               part: MissionPart(card.kind),
               title: cardKindTitle(card.kind),
-              actions: _cardActions(message.id, card.kind, int.tryParse(card.id.split(':').last) ?? 0),
             ),
       ];
     }
@@ -1026,7 +1032,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               key: ValueKey('detached-${card.id}'),
               part: MissionPart(card.kind, data: card.data),
               title: cardKindTitle(card.kind),
-              actions: _cardActions(message.id, card.kind, card.index),
             ),
     ];
   }
@@ -1034,21 +1039,22 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The last message somebody said (Desktop's own rows do not count).
   MissionMessage? get _lastSpoken => _snapshot?.messages.where((m) => m.role != 'system').lastOrNull;
 
-  /// Sends a tapped option (or reading) as the person's reply; a draft in
-  /// the composer stays untouched.
-  Future<void> _sendChoice(String choice) => _send(choice: choice);
+  Future<void> _sendChoice(String choice, String questionId) async {
+    if (!_canControl || _lastSpoken?.id != questionId || _working) return;
+    await _send(choice: choice, questionId: questionId);
+  }
 
-  Future<void> _send({String? choice}) async {
+  Future<void> _send({String? choice, String? questionId}) async {
     final cid = _selected;
     final attachments = choice != null ? <PendingAttachment>[] : [...?_attachments[cid]];
     // A message with only attachments names them (Desktop needs some text).
     final typed = choice?.trim() ?? _draft.text.trim();
     final text = typed.isNotEmpty ? typed : attachments.map((a) => '📎 ${a.name}').join('\n');
     if (cid == null || text.isEmpty || !_canSend) return;
-    // A timeout is ambiguous. Keep the same key when retrying identical text so
-    // the durable Desktop inbox can acknowledge it without a second AI turn.
+    // A timeout is ambiguous. A second tap on the same answer retries it,
+    // but identical answers to different questions are separate turns.
     var attempt = _attempts[cid];
-    if (attempt == null || attempt.text != text) {
+    if (attempt == null || attempt.text != text || attempt.questionId != questionId) {
       attempt = (
         id: List.generate(
           16,
@@ -1056,6 +1062,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ).join(),
         text: text,
         mode: _mode,
+        questionId: questionId,
       );
       _attempts[cid] = attempt;
     }
@@ -1102,7 +1109,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           outbox.remove(message);
           if (mounted) setState(() {});
         } catch (error) {
-          if (error is MissionRequestException && error.unreachable) {
+          if (!message.choice && error is MissionRequestException && error.unreachable) {
             message.waiting = true;
             if (mounted) setState(() {});
             return;
@@ -1114,17 +1121,25 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             return;
           }
           final friendly = friendlyError(context, error);
-          setState(() {
-            if (!message.choice) {
-              if (message.mission == _selected && _draft.text.isEmpty) {
-                _draft.text = message.text;
-              } else if (message.mission != _selected) {
-                _drafts[message.mission] ??= message.text;
-              }
-              if (message.attachments.isNotEmpty) _attachments[message.mission] ??= [...message.attachments];
-            }
+          if (message.choice) {
+            // A quick reply belongs to one assistant turn. Neither the outbox
+            // nor an error button may replay it after another device answers.
             if (message.mission == _selected) {
-              _inline = (message: friendly.message, retry: friendly.retryable ? () => _send(choice: message.choice ? message.text : null) : null);
+              _decisionFailure(friendly.message);
+              setState(() {});
+              await _refresh();
+            }
+            return;
+          }
+          setState(() {
+            if (message.mission == _selected && _draft.text.isEmpty) {
+              _draft.text = message.text;
+            } else if (message.mission != _selected) {
+              _drafts[message.mission] ??= message.text;
+            }
+            if (message.attachments.isNotEmpty) _attachments[message.mission] ??= [...message.attachments];
+            if (message.mission == _selected) {
+              _inline = (message: friendly.message, retry: friendly.retryable ? () => _send() : null);
             }
           });
           return;
@@ -1196,6 +1211,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _epoch++;
     _manager?.watchMission(this, null);
     _live.dispose();
+    _dock.dispose();
     _activity.dispose();
     _messages?.cancel();
     _link?.cancel();
@@ -1581,6 +1597,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           child: Stack(children: [Positioned.fill(child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
               if (notification is ScrollUpdateNotification && !_ownScroll && notification.depth == 0) {
+                _dock.onScroll(notification);
                 _followLatest = notification.metrics.extentAfter < 80;
               }
               // Far from the latest message: offer the way back down.
@@ -1647,8 +1664,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     onDoubleTap: _canControl && message.mode != 'steer' ? () => _steerNow(message) : null,
                   ),
                 ),
-                if (_inline case final failed?)
-                  _ErrorLine(key: const ValueKey('mission-inline-error'), message: failed.message, onRetry: failed.retry),
                 // The chat says it too, as a system line, where the work is happening.
                 for (final process in running)
                   _SystemLine(
@@ -1722,17 +1737,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                   const SizedBox(height: 14),
                   if (_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)
                     PendingCardsPanel(
-                      // Card decisions sit on the cards in the chat; this keeps the mission's own next steps.
+                      // Decisions use the dock below. Keep the remaining mission offers here.
                       showCards: false,
                       missionId: _selected!,
                       revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
                       // A Desktop that says them with the conversation is not asked again.
-                      offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
+                      offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && o.id != 'retry' && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
                       enabled: _canControl,
                       onDecided: _refresh,
                       onOpenSpec: _openSpec,
                     ),
-                  _statusPills(snapshot),
+                  _missionDock(snapshot),
                   _composer(snapshot),
                 ],
               ),
@@ -1758,6 +1773,98 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   /// The Spec of the open mission, as Desktop last said it; null when it has none.
   SpecSummary? get _missionSpec => _selected == null ? null : ref.watch(missionSpecProvider((pid: widget.projectId, mission: _selected!))).value;
+
+  Widget _missionDock(MissionSnapshot snapshot) {
+    final c = context.colors;
+    final last = _lastSpoken;
+    final options = last?.role == 'assistant' && !_working && last?.status != 'failed' && !_outgoing.any((m) => m.choice)
+        ? parseMissionOptions(last!.content).options
+        : const <String>[];
+    final plan = _cards.where((card) => card.pending && decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty).firstOrNull;
+    final older = _pending.values.firstOrNull;
+    final decisions = _capabilities?.canMcp('specrails_missions', 'card_decide') != true
+        ? const <CardAction>[]
+        : plan != null
+        ? _cardActions(plan.messageId, plan.kind, plan.index)
+        : older != null
+        ? _cardActions(older.id.split(':${older.kind}:').first, older.kind, int.tryParse(older.id.split(':').last) ?? 0)
+        : const <CardAction>[];
+    final failed = _inline;
+    final stopped = !_working && last?.status == 'failed';
+    final active = _working || snapshot.live.background != null;
+    final enabled = snapshot.offers.where(
+      (o) => !o.off && !o.weighty && o.needs.isEmpty && (_capabilities?.canMcp(o.tool, '${o.args['action']}') ?? false),
+    );
+    final retry = stopped && _canControl
+        ? enabled.where((o) => o.id == 'retry' && o.args['ref'] == 'mission:$_selected').firstOrNull
+        : null;
+    final continuations = enabled.where((o) => (o.id == 'network.resume' && snapshot.networkWait != null || o.id == 'limit.continue'));
+    final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty;
+    if (failed == null && !stopped && !pending && !active) return _statusPills(snapshot);
+    final error = failed != null || stopped;
+    final reason = failed?.message ?? (last?.role == 'assistant' ? last?.content.trim() : null);
+    final activity = agentActivity(_tool);
+    final spec = _missionSpec;
+    final usage = spec == null ? null : ref.watch(specStandingProvider((pid: widget.projectId, id: spec.id))).value?.usage;
+    final summary = error
+        ? "${context.tr('Failed')} · ${reason == null || reason.isEmpty ? context.tr('unknown') : reason}"
+        : pending
+        ? "${context.tr('Decision')} · ${decisions.isNotEmpty ? context.tr('Workspace plan') : snapshot.mission.title}"
+        : [
+            context.tr('Working'),
+            context.trf(activity.key, activity.values),
+            if (usage?.workedMs case final ms?) workedWords(ms),
+            if (snapshot.usage?.costUsd ?? usage?.spentUsd case final cost?) formatUsd(context, cost),
+          ].join(' · ');
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _measureDock();
+        });
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(
+        child: ActionDock(
+          controller: _dock,
+          embedded: true,
+          summary: error ? context.tr('Failed') : summary,
+          compactSummary: summary,
+          tone: error
+              ? c.danger
+              : pending
+              ? c.warning
+              : c.success,
+          icon: error
+              ? Icons.error_outline
+              : pending
+              ? Icons.question_answer_outlined
+              : Icons.bolt,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (failed != null)
+                _ErrorLine(key: const ValueKey('mission-inline-error'), message: failed.message, onRetry: _canControl ? failed.retry : null)
+              else if (stopped)
+                Text(reason == null || reason.isEmpty ? context.tr('unknown') : reason),
+              if (retry != null && failed == null) FilledButton(onPressed: () => _runOffer(retry), child: Text(retry.label)),
+              if (pending)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final offer in continuations)
+                      FilledButton(onPressed: _canControl ? () => _runOffer(offer) : null, child: Text(offer.label)),
+                    for (final decision in decisions) TextButton(onPressed: decision.onTap, child: Text(decision.label)),
+                    for (final option in options)
+                      OutlinedButton(onPressed: _canControl ? () => _sendChoice(option, last!.id) : null, child: Text(option)),
+                  ],
+                ),
+              if (!error) _statusPills(snapshot),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   /// The row above the message box: what the agent is doing, its sub-agents,
   /// its plan and the Spec.
@@ -1844,6 +1951,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// floating header, so the conversation needs no room for it.
   bool _insetTaken = false;
   final _dockKey = GlobalKey();
+  final _dock = DockController();
   double _dockHeight = 72;
 
   void _measureDock() {
@@ -2300,9 +2408,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           message.content,
           message: message,
           user: message.role == 'user',
-          actionable:
-              message.role == 'assistant' &&
-              _lastSpoken?.id == message.id,
         ),
         if (message.attachments.isNotEmpty && _repo != null && _selected != null)
           MissionImages(
@@ -2393,18 +2498,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       actions: [
         // Waiting for the network: continue now, pause or wait again, stop waiting (Desktop's own moves).
         if (kind == 'mission-network-wait') ...[
-          for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('network.')))
+          for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('network.') && o.id != 'network.resume'))
             CardAction(
               offer.label,
               _canControl ? () => _runOffer(offer) : null,
-              primary: offer.id == 'network.resume' && (_snapshot?.networkWait?.asksPerson ?? false),
               quiet: offer.id == 'network.cancel' || offer.id == 'network.pause',
             ),
         ],
         // Only the newest limit can still be acted on.
         if (kind == 'usage-limit' && latest) ...[
-          for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('limit.')))
-            CardAction(offer.label, _canControl ? () => _runOffer(offer) : null, primary: offer.id == 'limit.continue', quiet: offer.id == 'limit.cancel'),
+          for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('limit.') && o.id != 'limit.continue'))
+            CardAction(offer.label, _canControl ? () => _runOffer(offer) : null, quiet: offer.id == 'limit.cancel'),
           for (final provider in _otherProviders('${card['provider'] ?? ''}'))
             CardAction(context.trf('Continue now with {provider}', {'provider': providerLabel(provider)}), _canControl ? () => _continueWith(provider) : null),
         ],
@@ -2412,12 +2516,33 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     );
   }
 
+  // A decision may be resolved elsewhere. Only the current snapshot can
+  // offer another attempt, never a callback captured by an earlier error.
+  void _decisionFailure(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _runOffer(McpOffer offer) async {
-    setState(() => _inline = null);
-    await runMcpOffer(context, ref, offer, quiet: true, onFailure: (message, retry) {
-      if (mounted) setState(() => _inline = (message: message, retry: retry == null ? null : () => _runOffer(offer)));
+    if (!_canControl) return;
+    setState(() {
+      _acting = true;
+      _inline = null;
     });
-    if (mounted) await _refresh();
+    try {
+      await runMcpOffer(
+        context,
+        ref,
+        offer,
+        quiet: true,
+        onFailure: (message, retry) {
+          _decisionFailure(message);
+        },
+      );
+      if (mounted) await _refresh();
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
   }
 
   /// The project's providers other than the one at its limit.
@@ -2471,7 +2596,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     String text, {
     bool user = false,
     bool live = false,
-    bool actionable = false,
     MissionMessage? message,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
@@ -2483,12 +2607,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         live: live,
         cardBuilder: (part) => MissionCard(
           part: part,
-          actions: live || message == null ? const [] : _cardActions(message.id, part.kind, 0),
           outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
         ),
-        showOptions: actionable && !live,
-        // A quick reply, as in any chat: the choice is sent as the person's answer.
-        onChoose: actionable && _canControl && !_acting ? _sendChoice : null,
+        showOptions: false,
       ),
     ),
   );

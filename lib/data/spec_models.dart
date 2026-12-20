@@ -516,14 +516,15 @@ class LastVerification {
 
 /// What a Spec has worked and spent.
 class SpecUsage {
-  final int workedMs, turns;
+  final int? workedMs;
+  final int turns;
 
   /// Null: the provider does not say what it costs.
   final double? spentUsd;
   final bool turnLive;
-  const SpecUsage({this.workedMs = 0, this.turns = 0, this.spentUsd, this.turnLive = false});
+  const SpecUsage({this.workedMs, this.turns = 0, this.spentUsd, this.turnLive = false});
 
-  static SpecUsage? fromJson(Object? raw) => raw is! Map ? null : SpecUsage(workedMs: _int(raw['workedMs']), turns: _int(raw['turns']), spentUsd: _double(raw['spentUsd']), turnLive: raw['turnLive'] == true);
+  static SpecUsage? fromJson(Object? raw) => raw is! Map ? null : SpecUsage(workedMs: raw['workedMs'] is num ? _int(raw['workedMs']) : null, turns: _int(raw['turns']), spentUsd: _double(raw['spentUsd']), turnLive: raw['turnLive'] == true);
 }
 
 /// One thing the supervisor of a rail did.
@@ -649,7 +650,7 @@ class SpecStanding {
     final minutes = rules.minutes, spend = rules.spendUsd;
     double clamp(double v) => v < 0 ? 0 : (v > 1 ? 1 : v);
     return (
-      time: u != null && minutes != null && minutes > 0 ? clamp(u.workedMs / (minutes * 60000)) : null,
+      time: u?.workedMs != null && minutes != null && minutes > 0 ? clamp(u!.workedMs! / (minutes * 60000)) : null,
       spend: u != null && spend != null && spend > 0 && u.spentUsd != null ? clamp(u.spentUsd! / spend) : null,
     );
   }
