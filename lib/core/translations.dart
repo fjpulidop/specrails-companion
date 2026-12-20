@@ -940,6 +940,8 @@ const translations = <String, Map<String, String>>{
     "{prs} cannot be merged yet": "{prs} cannot be merged yet",
     "Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.": "Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.",
     "Merge|pull request": "Merge",
+    "With its chain «{name}»: one pull request for all its Specs.": "With its chain «{name}»: one pull request for all its Specs.",
+    "It is merged with its chain «{name}» once every Spec of it has finished.": "It is merged with its chain «{name}» once every Spec of it has finished.",
   },
   "es": {
     "Amendment asked": "Enmienda pedida",
@@ -1881,6 +1883,8 @@ const translations = <String, Map<String, String>>{
     "{prs} cannot be merged yet": "{prs} todavía no se puede fusionar",
     "Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.": "Sus comprobaciones pasan y GitHub la deja entrar. Specrails la fusiona tal como pasaron; si es un borrador, antes la marca como lista.",
     "Merge|pull request": "Fusionar",
+    "With its chain «{name}»: one pull request for all its Specs.": "Con su cadena «{name}»: una sola pull request para todas sus Specs.",
+    "It is merged with its chain «{name}» once every Spec of it has finished.": "Se fusiona con su cadena «{name}» cuando terminen todas sus Specs.",
   },
   "fr": {
     "Amendment asked": "Amendement demandé",
@@ -2822,6 +2826,8 @@ const translations = <String, Map<String, String>>{
     "{prs} cannot be merged yet": "{prs} ne peut pas encore être fusionnée",
     "Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.": "Ses vérifications passent et GitHub l’accepte. Specrails la fusionne telle qu’elles sont passées ; un brouillon est d’abord marqué prêt.",
     "Merge|pull request": "Fusionner",
+    "With its chain «{name}»: one pull request for all its Specs.": "Avec sa chaîne « {name} » : une seule pull request pour toutes ses Specs.",
+    "It is merged with its chain «{name}» once every Spec of it has finished.": "Elle est fusionnée avec sa chaîne « {name} » une fois toutes ses Specs terminées.",
   },
   "de": {
     "Amendment asked": "Änderung erbeten",
@@ -3764,6 +3770,8 @@ const translations = <String, Map<String, String>>{
     "{prs} cannot be merged yet": "{prs} kann noch nicht gemergt werden",
     "Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.": "Die Prüfungen bestehen und GitHub lässt ihn zu. Specrails mergt ihn genau so, wie sie bestanden haben; ein Entwurf wird vorher als bereit markiert.",
     "Merge|pull request": "Mergen",
+    "With its chain «{name}»: one pull request for all its Specs.": "Mit ihrer Kette «{name}»: ein Pull-Request für alle ihre Specs.",
+    "It is merged with its chain «{name}» once every Spec of it has finished.": "Sie wird mit ihrer Kette «{name}» gemergt, sobald alle ihre Specs fertig sind.",
   },
   "pt": {
     "Amendment asked": "Emenda pedida",
@@ -4705,6 +4713,8 @@ const translations = <String, Map<String, String>>{
     "{prs} cannot be merged yet": "{prs} ainda não pode ser integrado",
     "Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.": "As verificações passam e o GitHub aceita-o. O Specrails integra-o tal como passaram; um rascunho é marcado como pronto antes.",
     "Merge|pull request": "Integrar",
+    "With its chain «{name}»: one pull request for all its Specs.": "Com a sua cadeia «{name}»: um só pull request para todas as suas Specs.",
+    "It is merged with its chain «{name}» once every Spec of it has finished.": "É integrada com a sua cadeia «{name}» quando todas as suas Specs terminarem.",
   },
   "it": {
     "Amendment asked": "Emendamento richiesto",
@@ -5646,6 +5656,8 @@ const translations = <String, Map<String, String>>{
     "{prs} cannot be merged yet": "{prs} non si può ancora unire",
     "Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.": "I controlli passano e GitHub la accetta. Specrails la unisce così come sono passati; una bozza viene prima segnata come pronta.",
     "Merge|pull request": "Unisci",
+    "With its chain «{name}»: one pull request for all its Specs.": "Con la sua catena «{name}»: una sola pull request per tutte le sue Spec.",
+    "It is merged with its chain «{name}» once every Spec of it has finished.": "Viene unita con la sua catena «{name}» quando tutte le sue Spec sono finite.",
   },
   "zh": {
     "Amendment asked": "请求修订",
@@ -6577,6 +6589,8 @@ const translations = <String, Map<String, String>>{
     "{prs} cannot be merged yet": "{prs} 暂时还不能合并",
     "Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.": "检查已通过,GitHub 允许合并。Specrails 会按检查通过时的状态合并;草稿会先标记为就绪。",
     "Merge|pull request": "合并",
+    "With its chain «{name}»: one pull request for all its Specs.": "随所在的链「{name}」一起:所有 Spec 共用一个拉取请求。",
+    "It is merged with its chain «{name}» once every Spec of it has finished.": "待链「{name}」的所有 Spec 完成后,会随链一起合并。",
   },
   "ja": {
     "Amendment asked": "修正の依頼",
@@ -7510,5 +7524,7 @@ const translations = <String, Map<String, String>>{
     "{prs} cannot be merged yet": "{prs} はまだマージできません",
     "Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.": "チェックが通り、GitHub がマージを受け付けています。Specrails はチェックが通った状態のままマージします(下書きは先に準備完了にします)。",
     "Merge|pull request": "マージ",
+    "With its chain «{name}»: one pull request for all its Specs.": "チェーン「{name}」と一緒に:すべての Spec でひとつのプルリクエストです。",
+    "It is merged with its chain «{name}» once every Spec of it has finished.": "チェーン「{name}」のすべての Spec が終わったら、チェーンと一緒にマージされます。",
   },
 };

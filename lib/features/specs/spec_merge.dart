@@ -39,7 +39,10 @@ class SpecMergeRow extends ConsumerStatefulWidget {
 
   /// Read again when this changes (the Spec or the chain moved).
   final Object? refreshKey;
-  const SpecMergeRow({super.key, required this.projectId, this.specId, this.chainId, this.refreshKey});
+
+  /// Shown on a Spec of a chain: what is merged is the chain's pull request, for all its Specs.
+  final String? chainName;
+  const SpecMergeRow({super.key, required this.projectId, this.specId, this.chainId, this.refreshKey, this.chainName});
 
   @override
   ConsumerState<SpecMergeRow> createState() => _SpecMergeRowState();
@@ -145,6 +148,11 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
           const SizedBox(width: 8),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (widget.chainName case final name?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(context.trf('With its chain «{name}»: one pull request for all its Specs.', {'name': name}), key: const ValueKey('spec-merge-chain'), style: TextStyle(fontSize: 12, color: c.textMuted)),
+                ),
               Text(
                 ready ? context.trf('{prs} can be merged into {base}', {'prs': view.names, 'base': view.base}) : context.trf('{prs} cannot be merged yet', {'prs': view.names}),
                 style: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textPrimary),

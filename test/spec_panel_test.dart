@@ -412,6 +412,40 @@ void main() {
     expect(find.text('I need the API key of the staging account.'), findsOneWidget);
   });
 
+  testWidgets('a delivered Spec of a chain is merged with its chain: from its own panel once all finished, saying so until then', (tester) async {
+    const url = 'https://github.com/acme/app/pull/28';
+    final delivered = recordJson(state: 'delivered', over: {'mode': 'alone', 'delivery': {'prUrl': url, 'pullRequests': [{'repositoryId': 'app', 'branch': 'feat/k1', 'prUrl': url}]}});
+    Map<String, dynamic> chain(String state, String standing) => {
+      'id': 'K1', 'name': 'Synthwave', 'state': state, 'standing': standing, 'total': 2, 'done': standing == 'done' ? 2 : 1, 'prUrl': url,
+      'members': [
+        {'id': 6, 'title': 'First', 'state': 'delivered', 'criteria': {'total': 1, 'proven': 1}, 'finished': true},
+        {'id': 7, 'title': 'Second', 'state': 'delivered', 'criteria': {'total': 2, 'proven': 2}, 'finished': standing == 'done'},
+      ],
+    };
+    for (final (state, standing) in [('running', 'checks'), ('done', 'done')]) {
+      tester.view.physicalSize = const Size(430, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final desk = _Desk(standingJson(delivered, over: {'standing': 'delivered'}))
+        ..onChange = (op, args) => switch (op) {
+          'chains' => {'chains': [chain(state, standing)]},
+          'merge_state' => {'merge': (args['options'] as Map)['chain'] == 'K1' ? {'state': 'ready', 'chain': 'K1', 'pullRequests': [{'url': url, 'number': 28, 'state': 'ready', 'draft': true, 'base': 'main'}]} : {'state': 'none', 'reason': 'in-chain', 'pullRequests': []}},
+          _ => {},
+        };
+      await tester.pumpWidget(specApp(desk.mcp, SpecPanel(key: ValueKey(state), projectId: 'p1', specId: 7)));
+      await _settle(tester);
+      if (standing == 'done') {
+        expect(find.text('With its chain «Synthwave»: one pull request for all its Specs.'), findsOneWidget);
+        expect(find.text('#28 can be merged into main'), findsOneWidget);
+        expect(find.byKey(const ValueKey('spec-merge-with-chain')), findsNothing);
+        expect([for (final c in desk.mcp.calls) if ((c['options'] as Map?)?['op'] == 'merge_state') (c['options'] as Map)['chain']], everyElement('K1'));
+      } else {
+        expect(find.text('It is merged with its chain «Synthwave» once every Spec of it has finished.'), findsOneWidget);
+        expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
+      }
+    }
+  });
+
   testWidgets('a delivered Spec links its pull request, and can be closed or taken back', (tester) async {
     final delivered = recordJson(state: 'delivered', over: {
       'mode': 'alone',
