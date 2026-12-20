@@ -159,6 +159,10 @@ class SpecRepository {
   /// answer carries the confirmation to show); [confirm] sends that yes.
   Future<McpEnvelope> merge(String pid, {int? id, String? chainId}) => _change(pid, id, 'merge', options: {'chain': ?chainId});
 
+  /// The person asks the Spec's agent (or the chain's last one) to put right
+  /// what holds the merge back: a conflict, failing checks, a branch behind.
+  Future<McpEnvelope> resolve(String pid, {int? id, String? chainId}) => _change(pid, id, 'resolve', options: {'chain': ?chainId});
+
   /// Sends the person's yes to a call Desktop held for it.
   Future<McpEnvelope> confirm(McpConfirmation confirmation) => _mcp.confirm(confirmation);
 

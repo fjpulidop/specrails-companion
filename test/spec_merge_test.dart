@@ -41,6 +41,40 @@ void main() {
     expect(mcp.changes, isEmpty);
   });
 
+  testWidgets('asks its agent to put right what it can, and says it is at it', (tester) async {
+    var asked = false;
+    Map<String, dynamic> merge() => {'state': 'waiting', 'reason': 'conflict', 'resolver': 7, if (asked) 'resolving': {'reason': 'conflict', 'spec': 7}, 'pullRequests': [_pr('conflict')]};
+    final mcp = FakeSpecMcp((op, _) {
+      if (op == 'resolve') asked = true;
+      return op == 'merge_state' || op == 'resolve' ? {'merge': merge()} : {};
+    });
+    await tester.pumpWidget(specApp(mcp, const SpecMergeRow(projectId: 'p1', specId: 7)));
+    await _settle(tester);
+    expect(find.text('It conflicts with main.'), findsOneWidget);
+    expect(find.text('Resolve conflicts'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('spec-merge-action')));
+    await _settle(tester);
+    expect(mcp.changes, [{'op': 'resolve', 'ref': '7'}]);
+    expect(find.text('Asked its agent: you can follow it in its mission.'), findsOneWidget);
+    expect(find.text('Resolving conflicts…'), findsOneWidget);
+    expect(find.byKey(const ValueKey('spec-merge-resolving')), findsOneWidget);
+    // At it: tapping again asks nothing more.
+    await tester.tap(find.byKey(const ValueKey('spec-merge-action')));
+    await _settle(tester);
+    expect(mcp.changes, hasLength(1));
+  });
+
+  testWidgets('names what its agent will do for failing checks and a branch behind, and asks nothing for an approval', (tester) async {
+    for (final (reason, label, resolver) in [('checks-failing', 'Fix the checks', 7), ('behind', 'Bring up to date', 7), ('needs-review', 'Merge', null)]) {
+      final mcp = FakeSpecMcp((op, _) => op == 'merge_state' ? {'merge': {'state': 'waiting', 'reason': reason, 'resolver': ?resolver, 'pullRequests': [_pr(reason)]}} : {});
+      await tester.pumpWidget(specApp(mcp, SpecMergeRow(key: ValueKey(reason), projectId: 'p1', specId: 7)));
+      await _settle(tester);
+      expect(find.text(label), findsOneWidget, reason: reason);
+      final pressable = tester.widget<FilledButton>(find.descendant(of: find.byKey(const ValueKey('spec-merge-action')), matching: find.byType(FilledButton))).onPressed != null;
+      expect(pressable, resolver != null, reason: reason);
+    }
+  });
+
   testWidgets('merges after the person says yes to what Desktop will do, and says so', (tester) async {
     var merged = false;
     final mcp = FakeSpecMcp((op, args) {

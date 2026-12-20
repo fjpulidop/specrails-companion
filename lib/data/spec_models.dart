@@ -849,7 +849,18 @@ class MergeView {
   final String? reason;
   final List<MergePr> pullRequests;
   final String? chain;
-  const MergeView({this.state = 'none', this.reason, this.pullRequests = const [], this.chain});
+
+  /// The Spec whose agent can put right what holds it back ([reason]
+  /// conflict, checks-failing or behind).
+  final int? resolver;
+
+  /// What that agent was asked to put right and is at: the pull request has
+  /// not moved since.
+  final String? resolving;
+  const MergeView({this.state = 'none', this.reason, this.pullRequests = const [], this.chain, this.resolver, this.resolving});
+
+  /// Its agent can be asked to put it right now.
+  bool get resolvable => !ready && resolving == null && resolver != null && const {'conflict', 'checks-failing', 'behind'}.contains(reason);
 
   bool get ready => state == 'ready';
 
@@ -864,5 +875,7 @@ class MergeView {
     reason: _text(j['reason']),
     pullRequests: [for (final p in (j['pullRequests'] is List ? j['pullRequests'] as List : const [])) if (p is Map) MergePr.fromJson(Map<String, dynamic>.from(p))],
     chain: _text(j['chain']),
+    resolver: j['resolver'] is num ? (j['resolver'] as num).toInt() : null,
+    resolving: _text(_map(j['resolving'])['reason']),
   );
 }

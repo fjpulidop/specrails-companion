@@ -78,10 +78,25 @@ class SpecMergeDock extends ConsumerWidget {
   }
 }
 
+/// The button that asks the agent to put it right, and its words while it is at it.
+String resolveLabel(BuildContext context, String? reason) => switch (reason) {
+  'conflict' => context.tr('Resolve conflicts'),
+  'checks-failing' => context.tr('Fix the checks'),
+  _ => context.tr('Bring up to date'),
+};
+String resolvingLabel(BuildContext context, String? reason) => switch (reason) {
+  'conflict' => context.tr('Resolving conflicts…'),
+  'checks-failing' => context.tr('Fixing the checks…'),
+  _ => context.tr('Bringing it up to date…'),
+};
+
 /// Merging what a Spec ([specId]) or a chain ([chainId]) delivered: whether
 /// GitHub lets it in now, and a button for the person. Desktop merges it
 /// itself, exactly as its checks passed, after the person's yes; the agent
-/// never does. Nothing shows while there is nothing to merge here.
+/// never does. What its agent can put right (a conflict, failing checks, a
+/// branch behind) the button asks it to, in its own mission; the row then
+/// says it is at it until the pull request moves on. Nothing shows while
+/// there is nothing to merge here.
 class SpecMergeRow extends ConsumerStatefulWidget {
   final String projectId;
   final int? specId;
@@ -179,6 +194,17 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     }
   }
 
+  Future<void> _resolve(MergeView view) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final env = await runSpecAction(context, ref, widget.projectId, (repo) => repo.resolve(widget.projectId, id: widget.specId, chainId: widget.chainId), done: context.tr('Asked its agent: you can follow it in its mission.'));
+      if (env != null && mounted && env.data['merge'] is Map) setState(() => _view = MergeView.fromJson(Map<String, dynamic>.from(env.data['merge'] as Map)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final view = _view;
@@ -186,6 +212,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     final c = context.colors;
     final ready = view.ready;
     final waiting = view.reason == 'checks-pending' || view.reason == 'checking';
+    final resolving = view.resolving;
     final docked = widget.docked;
     final tone = ready ? c.primary : c.textMuted;
     // As tall as its lines: at the foot of the screen the room above is not its own.
@@ -213,16 +240,32 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         overflow: docked ? TextOverflow.ellipsis : null,
         style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted),
       ),
+      if (resolving != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text(
+            context.tr('Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.'),
+            key: const ValueKey('spec-merge-resolving'),
+            maxLines: docked ? 2 : null,
+            overflow: docked ? TextOverflow.ellipsis : null,
+            style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted),
+          ),
+        ),
     ]);
-    final button = SpecButton(
-      context.tr('Merge|pull request'),
-      key: const ValueKey('spec-merge-action'),
-      icon: Icons.merge,
-      filled: true,
-      busy: _busy,
-      onPressed: ready && !_busy ? () => _merge(view) : null,
-    );
-    final icon = Icon(ready ? Icons.merge : waiting ? Icons.hourglass_top : Icons.block, size: 18, color: tone);
+    // Merge when it can be merged; ask its agent when it can put it right; at it, say so.
+    final button = resolving != null
+        ? SpecButton(resolvingLabel(context, resolving), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, busy: true)
+        : view.resolvable
+            ? SpecButton(resolveLabel(context, view.reason), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, filled: true, busy: _busy, onPressed: _busy ? null : () => _resolve(view))
+            : SpecButton(
+                context.tr('Merge|pull request'),
+                key: const ValueKey('spec-merge-action'),
+                icon: Icons.merge,
+                filled: true,
+                busy: _busy,
+                onPressed: ready && !_busy ? () => _merge(view) : null,
+              );
+    final icon = Icon(ready ? Icons.merge : resolving != null ? Icons.build_outlined : waiting ? Icons.hourglass_top : Icons.block, size: 18, color: tone);
     final card = Container(
       key: ValueKey('spec-merge-${view.state}'),
       margin: docked ? EdgeInsets.zero : const EdgeInsets.only(top: 12),
