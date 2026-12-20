@@ -6,7 +6,8 @@ import '../../data/mcp_client.dart';
 import '../../data/spec_providers.dart';
 import '../../data/spec_repository.dart';
 import '../../widgets/common.dart';
-import '../../widgets/decision_flow.dart' show mcpFailureText;
+import '../../widgets/decision_flow.dart' show mcpFailureText, mcpPersonText;
+import 'spec_words.dart' show countWords;
 
 /// Runs something the person does to a Spec of [pid] and tells how it went:
 /// a refusal with Desktop's own reason, a failure in plain words, and on
@@ -41,13 +42,24 @@ Future<McpEnvelope?> runSpecAction(BuildContext context, WidgetRef ref, String p
     return env;
   }
   HapticFeedback.heavyImpact();
+  final text = specRefusalText(context, env) ?? mcpFailureText(context, env);
   if (onFailure != null) {
-    onFailure(mcpFailureText(context, env));
+    onFailure(text);
     return null;
   }
   messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env)), persist: false, duration: const Duration(seconds: 8)));
+  messenger.showSnackBar(SnackBar(content: Text(text), persist: false, duration: const Duration(seconds: 8)));
   return null;
+}
+
+/// A refusal of Desktop the phone words itself: a Spec that does not say which repositories it
+/// is built in (Desktop's text names them, `no-repository: Spec #16 does not say…`). Null for any other.
+String? specRefusalText(BuildContext context, McpEnvelope env) {
+  final text = mcpPersonText(env.errorMessage ?? env.summary);
+  if (!text.startsWith('no-repository:')) return null;
+  final specs = [for (final m in RegExp(r'#(\d+)').allMatches(text.split(' built in')[0])) '#${m.group(1)}'];
+  if (specs.isEmpty) return context.tr('This project has no Git repository to build in.');
+  return countWords(context, specs.length, '{specs} does not say which repositories it is built in. Choose them on the Spec.', '{specs} do not say which repositories they are built in. Choose them on each Spec.', {'specs': specs.join(', ')});
 }
 
 /// A yes or no before something that cannot be quietly undone.

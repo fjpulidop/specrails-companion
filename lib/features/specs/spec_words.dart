@@ -66,6 +66,7 @@ String intentGapText(BuildContext context, IntentGap gap) => switch (gap.kind) {
   'criteria' => context.tr('It needs at least one criterion.'),
   'acceptance' => countWords(context, gap.count, '{ids} is worded by the agent and waits for you to accept it.', '{ids} are worded by the agent and wait for you to accept them.', {'ids': gap.ids.join(', ')}),
   'questions' => countWords(context, gap.count, '{count} open question is neither answered nor left to the agent.', '{count} open questions are neither answered nor left to the agent.'),
+  'repositories' => context.tr('It does not say which repositories its work changes.'),
   _ => countWords(context, gap.count, '{count} mark of the reader is neither settled nor dismissed.', '{count} marks of the reader are neither settled nor dismissed.'),
 };
 

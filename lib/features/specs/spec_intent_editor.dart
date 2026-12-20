@@ -7,6 +7,7 @@ import '../../widgets/adaptive.dart';
 import 'spec_actions.dart';
 import 'spec_ui.dart';
 import 'spec_words.dart';
+import 'spec_repositories.dart';
 
 /// An Intent in the person's hands, before it is saved as a Spec: they correct
 /// it, accept each criterion the agent worded, answer the open questions or
@@ -244,7 +245,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
     final criteria = record.activeCriteria;
     final marks = record.openMarks;
     final loose = [for (final m in marks) if (m.criterionId == null || !criteria.any((cr) => cr.id == m.criterionId)) m];
-    final gaps = intentGaps(record);
+    final gaps = intentGaps(record, buildable: widget.standing.repositories.length);
     final pending = [for (final cr in criteria) if (!cr.accepted) cr.id];
     return Column(
       key: const ValueKey('spec-intent-editor'),
@@ -284,6 +285,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           for (final mark in loose) _mark(mark),
         ],
         const SizedBox(height: 8),
+        SpecRepositoriesSection(pid: _pid, standing: widget.standing),
         _field(context.tr('Constraints'), record.constraints.join('\n'), placeholder: context.tr('What has to be respected: technique, compatibility, style'), keyName: 'constraints', onTap: () => _editLines('constraints', context.tr('Constraints'), record.constraints, hint: context.tr('One per line'))),
         _field(context.tr('Out of scope'), record.outOfScope.join('\n'), placeholder: context.tr('What is not to be touched'), keyName: 'out-of-scope', onTap: () => _editLines('outOfScope', context.tr('Out of scope'), record.outOfScope, hint: context.tr('One per line'))),
         const Divider(height: 28),

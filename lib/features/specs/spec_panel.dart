@@ -15,6 +15,7 @@ import 'spec_state_pill.dart';
 import 'spec_tasks.dart';
 import 'spec_ui.dart';
 import 'spec_words.dart';
+import 'spec_repositories.dart';
 
 /// How often a Spec that is being built is read again: time, spend and what
 /// the supervisor last did move without Desktop saying so.
@@ -287,6 +288,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     return [
       if (record.problem.isNotEmpty) ...[SpecHeading(context.tr('Problem')), Text(record.problem, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
       if (record.outcome.isNotEmpty) ...[SpecHeading(context.tr('Outcome')), Text(record.outcome, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
+      SpecRepositoriesSection(pid: _pid, standing: standing),
       if (delivery != null) ...[
         const SizedBox(height: 12),
         for (final (index, url) in delivery.pullRequests.indexed)

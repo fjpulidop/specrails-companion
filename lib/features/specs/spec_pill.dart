@@ -30,7 +30,7 @@ import 'spec_words.dart';
   String? meta;
   if (summary.state == 'intent') {
     if (summary.criteria > 0) {
-      final left = known != null ? intentGaps(known.record).length : summary.missing.length + (summary.marks > 0 ? 1 : 0);
+      final left = known != null ? intentGaps(known.record, buildable: known.repositories.length).length : summary.missing.length + (summary.marks > 0 ? 1 : 0);
       meta = left == 0 ? context.tr('Ready to save') : countWords(context, left, '{count} thing left before saving', '{count} things left before saving');
     }
   } else if (summary.state != 'saved') {
