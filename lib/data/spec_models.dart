@@ -299,6 +299,9 @@ class SpecRecord {
   final SpecDelivery? delivery;
   final String? conversationId;
 
+  /// The repositories of the project it is built in, by id (none named: Desktop picks the only one there is).
+  final List<String> repositoryIds;
+
   /// A fresh reader has read it at least once.
   final bool read;
   const SpecRecord({
@@ -321,6 +324,7 @@ class SpecRecord {
     this.stop,
     this.delivery,
     this.conversationId,
+    this.repositoryIds = const [],
     this.read = false,
   });
 
@@ -346,6 +350,7 @@ class SpecRecord {
       stop: SpecStop.fromJson(j['stop']),
       delivery: SpecDelivery.fromJson(j['delivery']),
       conversationId: _text(j['conversationId']),
+      repositoryIds: _strings(j['repositoryIds']),
       read: j['readerSeen'] != null,
     );
   }
@@ -374,7 +379,9 @@ class IntentGap {
   const IntentGap(this.kind, {this.ids = const [], this.count = 0});
 }
 
-List<IntentGap> intentGaps(SpecRecord record) {
+/// [buildable]: how many repositories of the project a Spec can be built in; with several, the
+/// Intent names the ones its work changes.
+List<IntentGap> intentGaps(SpecRecord record, {int buildable = 0}) {
   final criteria = record.activeCriteria;
   final pending = [for (final c in criteria) if (!c.accepted) c.id];
   final unanswered = record.openQuestions.where((q) => !q.settled).length;
@@ -387,7 +394,18 @@ List<IntentGap> intentGaps(SpecRecord record) {
     if (pending.isNotEmpty) IntentGap('acceptance', ids: pending, count: pending.length),
     if (unanswered > 0) IntentGap('questions', count: unanswered),
     if (marks > 0) IntentGap('marks', count: marks),
+    if (buildable > 1 && record.repositoryIds.isEmpty) const IntentGap('repositories'),
   ];
+}
+
+/// A repository of the project a Spec can be built in: its id and the name people use.
+class SpecRepositoryRef {
+  final String id, name;
+  const SpecRepositoryRef(this.id, this.name);
+  static SpecRepositoryRef? fromJson(Map<String, dynamic> j) {
+    final id = _text(j['id']);
+    return id == null ? null : SpecRepositoryRef(id, _text(j['name']) ?? id);
+  }
 }
 
 /// One Spec at a glance: what a board card, a list row and the pill of its
@@ -560,6 +578,9 @@ class SpecStanding {
   final bool unread;
   final List<RailLogLine> log;
   final String? branch;
+
+  /// The project's repositories a Spec can be built in, when it has several (Desktop names them).
+  final List<SpecRepositoryRef> repositories;
   const SpecStanding({
     required this.record,
     required this.summary,
@@ -574,6 +595,7 @@ class SpecStanding {
     this.unread = false,
     this.log = const [],
     this.branch,
+    this.repositories = const [],
   });
 
   factory SpecStanding.fromJson(Map<String, dynamic> j) {
@@ -593,6 +615,7 @@ class SpecStanding {
       unread: j['unread'] == true,
       log: [for (final l in _maps(_map(j['supervisor'])['log'])) ?RailLogLine.fromJson(l)],
       branch: repositories.isEmpty ? null : _text(repositories.first['branch']),
+      repositories: [for (final r in _maps(j['repositories'])) ?SpecRepositoryRef.fromJson(r)],
     );
   }
 

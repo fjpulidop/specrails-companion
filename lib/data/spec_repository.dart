@@ -111,6 +111,9 @@ class SpecRepository {
   /// The Intent becomes a Spec (whatever was not read is read first).
   Future<McpEnvelope> save(String pid, int id) => _change(pid, id, 'save');
 
+  /// The repositories the Spec is built in (their ids), until its work starts.
+  Future<McpEnvelope> repositories(String pid, int id, List<String> repositories) => _change(pid, id, 'repositories', options: {'repositories': repositories});
+
   /// Starts building, or goes on: `live` with the person present, `alone` on a rail.
   Future<McpEnvelope> start(String pid, int id, String mode, {String? conversation}) => _change(pid, id, 'start', options: {'mode': mode, 'conversation': ?conversation});
 
