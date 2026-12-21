@@ -12,6 +12,7 @@ import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'connection_manager_test.dart' show FakeTransport;
+import 'support/quota_client.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/mission_actions.dart' show missionsGone;
 import 'package:specrails_companion/widgets/adaptive.dart';
@@ -35,7 +36,6 @@ class _Repository extends MissionRepository {
   int processCalls = 0;
   String? steered, removed;
   String? createdProvider, createdModel;
-  int? createdTier;
   @override
   Future<Map<String, dynamic>> models(String provider, {String? model}) async => {
     'models': [
@@ -47,10 +47,8 @@ class _Repository extends MissionRepository {
     String pid, {
     required String provider,
     String? model,
-    int tier = 0,
     String? effort,
   }) async {
-    createdTier = tier;
     createdProvider = provider;
     createdModel = model;
     return 'a';
@@ -96,9 +94,10 @@ class _Repository extends MissionRepository {
     return value(cid);
   }
 
+  String activeProvider = 'claude';
   String streamingText = '';
   MissionSnapshot value(String cid) => MissionSnapshot(
-    mission: Mission(id: cid, title: 'Mission ${cid.toUpperCase()}'),
+    mission: Mission(id: cid, title: 'Mission ${cid.toUpperCase()}', provider: activeProvider),
     running: true,
     streamingText: streamingText,
     messages: [
@@ -286,9 +285,28 @@ void main() {
     await rest(tester);
     expect(repository.createdProvider, 'claude');
     expect(repository.createdModel, 'claude-custom');
-    expect(repository.createdTier, 3);
+    // No permission level to pick: live or alone is the person's, on the Spec.
+    expect(find.textContaining('Autonomous'), findsNothing);
     expect(find.text('Answer for a'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('"+" on the board of the project opens its New mission sheet, once', (tester) async {
+    await size(tester, const Size(390, 844));
+    final repository = _Repository();
+    await tester.pumpWidget(app(repository));
+    await settle(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MissionsScreen)));
+    container.read(newMissionRequestProvider.notifier).request('other-project');
+    await rest(tester);
+    expect(find.text('Create'), findsNothing, reason: 'another project\'s request is not this list\'s');
+    container.read(newMissionRequestProvider.notifier).request('p');
+    await rest(tester);
+    expect(find.text('Create'), findsOneWidget);
+    expect(container.read(newMissionRequestProvider), isNull, reason: 'taken: it does not open again');
+    await tester.tap(find.text('Create'));
+    await rest(tester);
+    expect(repository.createdProvider, 'claude');
   });
 
   testWidgets(
@@ -723,6 +741,57 @@ void main() {
     ));
     expect(find.text('Answer for b'), findsNothing);
   });
+  testWidgets('AI quotas put the active provider first and preserve the reading position', (tester) async {
+    await size(tester, const Size(390, 844));
+    final repository = _Repository()
+      ..longTranscript = true
+      ..activeProvider = 'codex'
+      ..caps = quotaCapabilities;
+    final client = QuotaClient(usage: [
+      for (final (provider, percent) in [('claude', 79), ('codex', 12)])
+        {
+          'provider': provider,
+          'windows': [
+            {'id': '5h', 'label': '5-hour window', 'usedPct': percent},
+          ],
+        },
+    ]);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        missionRepositoryProvider.overrideWithValue(repository),
+        mcpClientProvider.overrideWithValue(client),
+      ],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: const MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, asPage: true),
+      ),
+    ));
+    await rest(tester);
+    final list = find.byKey(const ValueKey('mission-conversation'));
+    await tester.drag(list, const Offset(0, 300));
+    await rest(tester);
+    final controller = tester.widget<ListView>(list).controller!;
+    final offset = controller.offset;
+    expect(offset, greaterThan(0));
+    expect(controller.position.extentAfter, greaterThan(80));
+
+    final indicator = find.byKey(const ValueKey('ai-quotas'));
+    expect(find.descendant(of: indicator, matching: find.text('12%')), findsOneWidget);
+    await tester.tap(indicator);
+    await rest(tester);
+    final sheet = find.byType(BottomSheet);
+    Finder inSheet(String text) => find.descendant(of: sheet, matching: find.text(text));
+    expect(inSheet('AI quotas'), findsOneWidget);
+    expect(tester.getTopLeft(inSheet('Codex')).dy, lessThan(tester.getTopLeft(inSheet('Claude')).dy));
+    expect(inSheet('12%'), findsOneWidget);
+    expect(inSheet('79%'), findsOneWidget);
+
+    await tester.tapAt(const Offset(195, 32));
+    await rest(tester);
+    expect(sheet, findsNothing);
+    expect(tester.widget<ListView>(list).controller, same(controller));
+    expect(controller.offset, closeTo(offset, 1));
+  });
   testWidgets('a mission opened again lands where it was left, on the first frame', (tester) async {
     await size(tester, const Size(400, 800));
     final repository = _Repository()..longTranscript = true;
@@ -832,17 +901,16 @@ void main() {
     await tester.drag(list, const Offset(0, 2000));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byTooltip('Message read'), findsOneWidget);
+    // What Desktop wrote into the mission on its own: the app's tests, as a card.
     await tester.scrollUntilVisible(
-      find.text('Checkout API').last,
+      find.text('App tests: all 42 pass'),
       180,
       scrollable: find
           .descendant(of: list, matching: find.byType(Scrollable))
           .first,
     );
-    expect(find.text('In progress'), findsWidgets);
-    expect(find.text('Checkout API'), findsWidgets);
-    expect(find.text('Ready for review'), findsOneWidget);
-    expect(find.textContaining('on_review'), findsNothing);
+    expect(find.text('App tests: all 42 pass'), findsOneWidget);
+    expect(find.text('Ready for review'), findsNothing, reason: 'no delivery card: deliveries are the Spec\'s');
     expect(tester.takeException(), isNull);
   });
   test('Desktop timestamps read as local time', () {

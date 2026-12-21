@@ -23,22 +23,22 @@ class _Desktop extends MissionRepository {
     'snapshotId': 's1',
     'conversation': {'id': 'm', 'title': 'Checkout', 'provider': 'claude'},
     'messages': [
-      {'id': 'u1', 'role': 'user', 'content': 'Write the spec'},
-      {'id': 'a1', 'role': 'assistant', 'content': 'Here it is.\n```spec-draft\n{"title":"Dark mode","description":"Add it","acceptanceCriteria":["It is dark"]}\n```'},
+      {'id': 'u1', 'role': 'user', 'content': 'Set up the shop'},
+      {'id': 'a1', 'role': 'assistant', 'content': 'Here is the plan for its repositories.'},
     ],
     'live': {'isStreaming': false},
     'cards': <Map<String, dynamic>>[],
   };
+  bool allowNetwork = false;
+  List<McpOffer> offers = const [];
   int reads = 0;
   Duration? slow;
   final sends = <String>[];
   Object? sendError;
 
   @override
-  Future<MobileCapabilities> capabilities() async => const MobileCapabilities(version: 3, missions: true, control: true, processes: true, mcp: {
-    'specrails_missions': {'get', 'card_decide', 'subagents_stop'},
-    'specrails_deliveries': {'get', 'decide'},
-    'specrails_runs': {'get', 'remedy'},
+  Future<MobileCapabilities> capabilities() async => MobileCapabilities(version: 3, missions: true, control: true, processes: true, mcp: {
+    'specrails_missions': {'get', 'card_decide', 'subagents_stop', if (allowNetwork) 'network_wait'},
   });
   @override
   Future<List<Mission>> missions(String pid) async => const [Mission(id: 'm', title: 'Checkout')];
@@ -49,7 +49,7 @@ class _Desktop extends MissionRepository {
     reads++;
     final now = Map<String, dynamic>.from(json);
     if (slow != null) await Future<void>.delayed(slow!);
-    return MissionSnapshot.fromJson(now);
+    return MissionSnapshot.fromJson(now, offers: offers);
   }
 
   @override
@@ -108,6 +108,166 @@ Future<void> _rest(WidgetTester tester, [int ms = 1500]) async {
 Map<String, dynamic> _news(String event, [Map<String, dynamic> more = const {}]) => {'type': 'mission.updated', 'projectId': 'p', 'conversationId': 'm', 'event': event, ...more};
 
 void main() {
+  testWidgets('the dock answers only the latest options and leaves the composer draft alone', (tester) async {
+    final desktop = _Desktop();
+    desktop.json['messages'] = [
+      {'id': 'a1', 'role': 'assistant', 'content': 'Where?\n```options\n["North","South"]\n```'},
+    ];
+    final (transport, _) = await _open(tester, desktop);
+    final field = find.byKey(const ValueKey('mission-composer'));
+    await tester.enterText(field, 'My draft');
+    await _rest(tester);
+    expect(find.byKey(const ValueKey('dock-summary')), findsOneWidget);
+    desktop.json['messages'] = [
+      ...desktop.json['messages'] as List,
+      {'id': 'u1', 'role': 'user', 'content': 'North'},
+    ];
+    await tester.tap(find.widgetWithText(OutlinedButton, 'North'));
+    await _rest(tester);
+    expect(desktop.sends, hasLength(1));
+    transport.emit(_news('agent_done'));
+    await _rest(tester);
+    expect(find.text('South'), findsNothing);
+    expect(tester.widget<TextField>(field).controller!.text, 'My draft');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a timeout keeps the quick reply id only for the same question', (tester) async {
+    final desktop = _Desktop()..sendError = MissionRequestException(504, 'timeout');
+    Map<String, String> question(String id) => {
+      'id': id, 'role': 'assistant', 'content': 'Continue?\n```options\n["Yes","No"]\n```',
+    };
+    desktop.json['messages'] = [question('a1')];
+    final (transport, _) = await _open(tester, desktop);
+    final yes = find.widgetWithText(OutlinedButton, 'Yes');
+    await tester.tap(yes);
+    await _rest(tester, 5000);
+    await tester.tap(yes);
+    await _rest(tester, 5000);
+    expect(desktop.sends, hasLength(2));
+    expect(desktop.sends[1], desktop.sends.first);
+
+    desktop.sendError = null;
+    desktop.json['messages'] = [
+      question('a1'),
+      {'id': 'u1', 'role': 'user', 'content': 'Yes'},
+      question('a2'),
+    ];
+    transport.emit(_news('agent_done'));
+    await _rest(tester);
+    await tester.tap(yes);
+    await _rest(tester);
+    expect(desktop.sends, hasLength(3));
+    expect(desktop.sends.last, isNot(desktop.sends.first));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a quick reply that timed out cannot be retried after a remote answer', (tester) async {
+    final desktop = _Desktop()..sendError = MissionRequestException(504, 'timeout');
+    desktop.json['messages'] = [
+      {'id': 'a1', 'role': 'assistant', 'content': 'Where?\n```options\n["North","South"]\n```'},
+    ];
+    final (transport, _) = await _open(tester, desktop);
+    final field = find.byKey(const ValueKey('mission-composer'));
+    await tester.enterText(field, 'My draft');
+    await tester.tap(find.widgetWithText(OutlinedButton, 'North'));
+    await _rest(tester);
+    expect(desktop.sends, hasLength(1));
+    expect(find.widgetWithText(OutlinedButton, 'North'), findsOneWidget);
+    desktop.json['messages'] = [
+      ...desktop.json['messages'] as List,
+      {'id': 'u1', 'role': 'user', 'content': 'South'},
+    ];
+    transport.emit(_news('agent_done'));
+    await _rest(tester);
+    expect(find.byKey(const ValueKey('mission-retry')), findsNothing);
+    expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'North'), findsNothing);
+    expect(tester.widget<TextField>(field).controller!.text, 'My draft');
+    expect(desktop.sends, hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a failed turn replaces live activity with its reason and no invented retry', (tester) async {
+    final desktop = _Desktop();
+    desktop.json['live'] = {'isStreaming':true, 'tool':'Read'};
+    final (transport, _) = await _open(tester, desktop);
+    expect(find.textContaining('Working · Reading'), findsOneWidget);
+    desktop.json['live'] = {};
+    desktop.json['messages'] = [
+      {'id':'a2','role':'assistant','delivery_status':'failed','content':'Tool unavailable'},
+    ];
+    transport.emit(_news('agent_done'));
+    await _rest(tester);
+    expect(find.textContaining('Working · Reading'), findsNothing);
+    expect(find.text('Failed'), findsOneWidget);
+    expect(find.text('Tool unavailable'), findsWidgets);
+    expect(find.byKey(const ValueKey('mission-retry')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a retry must be offered for this mission and permitted by the phone', (tester) async {
+    final desktop = _Desktop();
+    desktop.json['messages'] = [
+      {'id':'a2','role':'assistant','delivery_status':'failed','content':''},
+    ];
+    McpOffer retry(String ref, {bool off = false}) => McpOffer(id: 'retry', label: 'Retry turn', tool: 'specrails_missions',
+      args: {'action': 'network_wait', 'ref': ref, 'options': {'op': 'resume'}}, off: off);
+    desktop.allowNetwork = true;
+    desktop.offers = [retry('mission:other'), retry('mission:m', off: true)];
+    final tools = _Tools((_, _) => _ok());
+    final (transport, _) = await _open(tester, desktop, tools: tools);
+    expect(find.text('unknown'), findsOneWidget);
+    expect(find.text('Retry turn'), findsNothing);
+    desktop.offers = [retry('mission:m')];
+    transport.emit(_news('agent_done'));
+    await _rest(tester);
+    await tester.tap(find.text('Retry turn'));
+    await _rest(tester);
+    expect(tools.calls.where((o) => o['action'] == 'network_wait').single, containsPair('ref', 'mission:m'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a valid retry without the mobile capability is hidden', (tester) async {
+    final desktop = _Desktop();
+    desktop.json['messages'] = [{'id':'a2','role':'assistant','delivery_status':'failed','content':'Failure'}];
+    desktop.offers = const [McpOffer(id:'retry', label:'Retry turn', tool:'specrails_missions', args:{'ref':'mission:m','action':'network_wait'})];
+    await _open(tester, desktop);
+    expect(find.text('Failed'), findsOneWidget);
+    expect(find.text('Retry turn'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a withdrawn retry cannot be replayed after a refusal', (tester) async {
+    final desktop = _Desktop()..allowNetwork = true;
+    desktop.json['messages'] = [{'id':'a2','role':'assistant','delivery_status':'failed','content':'Failure'}];
+    desktop.offers = const [McpOffer(id:'retry', label:'Retry turn', tool:'specrails_missions', args:{'ref':'mission:m','action':'network_wait'})];
+    final tools = _Tools((_, args) {
+      desktop.offers = [];
+      return {'v':2,'ok':false,'summary':'Expired','error':{'code':'conflict'}};
+    });
+    await _open(tester, desktop, tools:tools);
+    await tester.tap(find.text('Retry turn'));
+    await _rest(tester);
+    expect(find.text('Retry turn'), findsNothing);
+    expect(find.byKey(const ValueKey('mission-retry')), findsNothing);
+    expect(tools.calls.where((o) => o['action']=='network_wait'), hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a slow read cannot rewind a newer tool event', (tester) async {
+    final desktop = _Desktop();
+    desktop.json['live'] = {'isStreaming':true, 'tool':'Bash'};
+    final (transport, _) = await _open(tester, desktop);
+    desktop.slow = const Duration(milliseconds:900);
+    transport.emit(_news('agent_system_row'));
+    await _rest(tester, 500);
+    transport.emit(_news('agent_tool', {'tool':'Grep'}));
+    await _rest(tester, 1000);
+    expect(find.textContaining('Working · Searching'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   group('reading the mission', () {
     testWidgets('news that keeps coming faster than Desktop answers never hides what it says', (tester) async {
       final desktop = _Desktop();
@@ -138,17 +298,16 @@ void main() {
         ...desktop.json,
         'messages': [
           ...desktop.json['messages'] as List,
-          {'id': 'ci', 'role': 'system', 'content': '', 'card': {'kind': 'pr-ci-offer', 'state': 'offered', 'prNumber': 12, 'prUrl': 'https://example.com/pr/12'}},
-        ],
-        'cards': [
-          {'id': 'ci:pr-ci-offer:0', 'kind': 'pr-ci-offer', 'messageId': 'ci', 'pending': true, 'decisions': ['start', 'dismiss'], 'data': {}},
+          {'id': 't', 'role': 'system', 'content': '', 'card': {'kind': 'mobile-tests', 'state': 'failed', 'suites': [{'label': 'Unit', 'total': 3, 'passed': 2, 'failed': 1}]}},
+          // A card of before (a delivery) is no longer drawn.
+          {'id': 'd', 'role': 'system', 'content': '', 'card': {'kind': 'pr_decision', 'decision': 'on_review', 'ticketIds': [12]}},
         ],
       };
       transport.emit(_news('agent_system_row'));
       await _rest(tester);
-      expect(find.text('Watch and fix the CI of PR #12'), findsOneWidget);
-      expect(find.text('Start'), findsOneWidget);
-      expect(find.text('Not now'), findsOneWidget);
+      expect(find.text('App tests: 1 of 3 fail'), findsOneWidget);
+      expect(find.text('Unit · 2 of 3'), findsOneWidget);
+      expect(find.text('Implementation'), findsNothing);
     });
 
     test('a difference is laid over what the phone had', () {
@@ -177,186 +336,86 @@ void main() {
     });
   });
 
-  testWidgets('from draft to rail: each step\'s card follows the last, with nothing to write in between', (tester) async {
+  Map<String, dynamic> card(String kind, {bool pending = true, List<String> decisions = const [], String? decided, Map<String, dynamic> data = const {}}) =>
+      {'id': 'a1:$kind:0', 'kind': kind, 'messageId': 'a1', 'pending': pending, 'decisions': decisions, 'decided': ?decided, 'data': data};
+  const plan = {'project': {'name': 'Shop'}, 'repositories': [{'name': 'web'}]};
+
+  testWidgets('an approval resolved elsewhere has no stale retry after failure', (tester) async {
     final desktop = _Desktop();
-    Map<String, dynamic> card(String kind, {bool pending = true, List<String> decisions = const [], String? decided, Map<String, dynamic> data = const {}}) =>
-        {'id': 'a1:$kind:0', 'kind': kind, 'messageId': 'a1', 'pending': pending, 'decisions': decisions, 'decided': ?decided, 'data': data};
-    desktop.json = {...desktop.json, 'cards': [card('spec-draft', decisions: ['create'])]};
+    desktop.json['cards'] = [card('workspace-plan', decisions: ['approve'], data: plan)];
+    final tools = _Tools((_, args) {
+      desktop.json['cards'] = [];
+      return {'v':2,'ok':false,'summary':'Expired','error':{'code':'conflict'}};
+    });
+    await _open(tester, desktop, tools:tools);
+    await tester.tap(find.text('Approve the plan'));
+    await _rest(tester);
+    expect(find.text('Approve the plan'), findsNothing);
+    expect(find.byKey(const ValueKey('mission-retry')), findsNothing);
+    expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a workspace plan is decided on its card, and what became of it shows there', (tester) async {
+    final desktop = _Desktop();
+    desktop.json = {...desktop.json, 'cards': [card('workspace-plan', decisions: ['approve', 'dismiss'], data: plan)]};
     final tools = _Tools((tool, args) {
       if (tool == 'specrails_missions' && args['action'] == 'card_decide') {
-        desktop.json = {
-          ...desktop.json,
-          'cards': args['decision'] == 'create'
-              ? [card('spec-draft', pending: false, decided: 'created', data: {'specId': 12}), card('spec-created', decisions: ['assign', 'dismiss'], data: {'specId': 12})]
-              : [
-                  card('spec-draft', pending: false, decided: 'created', data: {'specId': 12}),
-                  card('spec-created', pending: false, decided: 'assigned', data: {'specId': 12}),
-                  card('rail-launch', decisions: ['launch', 'dismiss'], data: {'ticketIds': [12], 'mode': 'implement', 'fromSpecDraft': true}),
-                ],
-        };
+        desktop.json = {...desktop.json, 'cards': [card('workspace-plan', pending: false, decided: 'accepted', data: plan)]};
       }
       return _ok({'items': []});
     });
     await _open(tester, desktop, tools: tools);
-    await tester.tap(find.text('Create the spec'));
+    expect(find.text('Workspace plan'), findsOneWidget);
+    await tester.tap(find.text('Approve the plan'));
     await _rest(tester);
-    expect(tools.calls.last, allOf(containsPair('cardId', 'a1:spec-draft:0'), containsPair('decision', 'create')));
-    expect(find.text('Spec #12 created'), findsOneWidget);
-    expect(find.text('Assign spec #12 to a rail?'), findsOneWidget);
-    expect(find.text('Create the spec'), findsNothing);
-    await tester.tap(find.text('Assign to a rail'));
-    await _rest(tester);
-    expect(find.text('Implementation proposal'), findsOneWidget, reason: 'the launch that Desktop opens for the spec');
-    expect(find.text('Dismiss'), findsOneWidget);
-    expect(find.text('Assign spec #12 to a rail?'), findsNothing);
+    final decided = tools.calls.where((c) => c['action'] == 'card_decide').single;
+    expect((decided['cardId'], decided['decision']), ('a1:workspace-plan:0', 'approve'));
+    expect(find.text('Approve the plan'), findsNothing);
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 31)); // the rail editor's reads, unanswered here
   });
 
-  testWidgets('from draft to rail on an older Desktop, which tells its cards apart from the conversation', (tester) async {
+  testWidgets('on an older Desktop, which tells its cards apart from the conversation, a plan is decided the same way', (tester) async {
     final desktop = _Desktop();
     desktop.json = {...desktop.json}..remove('cards')..remove('snapshotId');
-    Map<String, dynamic> card(String kind, {List<String>? decisions, String? decided, Map<String, dynamic> data = const {}}) =>
-        {'id': 'a1:$kind:0', 'kind': kind, 'decisions': ?decisions, 'decided': ?decided, 'data': data};
-    var cards = [card('spec-draft', decisions: ['create'])];
+    var cards = [card('workspace-plan', decisions: ['approve', 'dismiss'], data: plan)..remove('pending')];
     final tools = _Tools((tool, args) {
-      if (tool == 'specrails_missions' && args['action'] == 'card_decide') {
-        final draft = card('spec-draft', decided: 'created', data: {'specId': 12});
-        cards = args['decision'] == 'create'
-            ? [draft, card('spec-created', decisions: ['assign', 'dismiss'], data: {'specId': 12})]
-            : [draft, card('spec-created', decided: 'assigned', data: {'specId': 12}), card('rail-launch', decisions: ['launch', 'dismiss'], data: {'ticketIds': [12], 'mode': 'implement'})];
-      }
-      // As 3.9 answers: what waits by id, and every card with what it holds.
+      if (tool == 'specrails_missions' && args['action'] == 'card_decide') cards = [];
       if (tool == 'specrails_missions' && args['action'] == 'get') {
-        return _ok({'pendingCards': [for (final c in cards) if (c['decisions'] != null) {...c}..remove('data')], 'cards': cards});
+        return _ok({'pendingCards': [for (final c in cards) {...c}..remove('data')], 'cards': cards});
       }
       return _ok({'items': []});
     });
     await _open(tester, desktop, tools: tools);
-    await tester.tap(find.text('Create the spec'));
+    expect(tools.calls.firstWhere((c) => c['action'] == 'get')['fields'], ['cards']);
+    await tester.tap(find.text('Dismiss'));
     await _rest(tester);
-    expect(find.text('Assign spec #12 to a rail?'), findsOneWidget);
-    await tester.tap(find.text('Assign to a rail'));
-    await _rest(tester);
-    expect(find.text('Implementation proposal'), findsOneWidget, reason: 'the launch card, with nothing to write for it');
-    expect(find.text('#12'), findsWidgets);
-    expect(find.text('Assign spec #12 to a rail?'), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 31));
-  });
-
-  testWidgets('a decision of another kind on the same message does not close a launch', (tester) async {
-    final desktop = _Desktop();
-    desktop.json = {
-      ...desktop.json,
-      'messages': [
-        {'id': 'a1', 'role': 'assistant', 'content': 'Go?\n```rail-launch\n{"ticketIds":[4],"railIndex":1,"mode":"implement"}\n```', 'intents': [{'kind': 'spec-draft-created', 'proposalIndex': 0, 'status': 'created'}]},
-      ],
-      'cards': [
-        {'id': 'a1:rail-launch:0', 'kind': 'rail-launch', 'messageId': 'a1', 'pending': true, 'decisions': ['launch', 'dismiss'], 'data': {'ticketIds': [4]}},
-      ],
-    };
-    await _open(tester, desktop, tools: _Tools((_, _) => _ok({'items': []})));
-    expect(find.text('Dismiss'), findsOneWidget);
-    expect(find.byKey(const ValueKey('card-outcome')), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 31));
-  });
-
-  testWidgets('a delivery on review takes every decision Desktop offers, on its card', (tester) async {
-    final desktop = _Desktop();
-    desktop.json = {
-      ...desktop.json,
-      'messages': [
-        {'id': 'd', 'role': 'system', 'content': '', 'card': {'kind': 'pr_decision', 'decision': 'on_review', 'prDeliveryId': 'del-1', 'ticketIds': [12], 'branch': 'feat/dark', 'baseBranch': 'main'}},
-      ],
-    };
-    Map<String, dynamic> offer(String decision, String label, [String tier = 'destructive']) => {'id': 'decide.$decision', 'label': label, 'tier': tier, 'call': {'tool': 'specrails_deliveries', 'args': {'action': 'decide', 'ref': 'delivery:p/del-1', 'decision': decision}}};
-    final tools = _Tools((tool, args) {
-      if (args['action'] == 'get' && tool == 'specrails_deliveries') {
-        return _ok({}, {'offers': [offer('merge_local', 'Merge into main'), offer('create_pr', 'Open a pull request'), offer('request_changes', 'Request changes', 'write'), offer('discard', 'Discard')]});
-      }
-      if (args['action'] == 'decide' && args['confirm'] == null) {
-        return {'v': 2, 'ok': false, 'summary': 'Confirm', 'error': {'code': 'confirmation_required', 'confirmToken': 'tok', 'preview': {'effect': 'Merges feat/dark into main.', 'reversible': false}, 'resend': {'tool': tool, 'args': args}}};
-      }
-      return _ok();
-    });
-    await _open(tester, desktop, tools: tools);
-    expect(find.text('Merge into main'), findsOneWidget);
-    expect(find.text('Request changes'), findsOneWidget);
-    await tester.tap(find.text('More options'));
-    await _rest(tester, 600);
-    expect(find.text('Open a pull request'), findsOneWidget);
-    expect(find.text('Discard'), findsOneWidget);
-    await tester.tapAt(const Offset(350, 40));
-    await _rest(tester, 600);
-    await tester.tap(find.text('Merge into main'));
-    await _rest(tester, 600);
-    // Desktop's own preview and yes, never skipped.
-    expect(find.text('Merges feat/dark into main.'), findsOneWidget);
-    expect(find.text('This cannot be undone.'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
-    await _rest(tester);
-    expect(tools.calls.where((c) => c['confirm'] == 'tok').single, containsPair('decision', 'merge_local'));
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('a run that failed offers the way on first, never only the bin', (tester) async {
-    final desktop = _Desktop();
-    desktop.json = {
-      ...desktop.json,
-      'messages': [
-        {'id': 'd', 'role': 'system', 'content': '', 'card': {'kind': 'pr_decision', 'decision': 'implementation_failed', 'statusCode': 'stalled', 'prDeliveryId': 'del-1', 'ticketIds': [12], 'runIds': ['run-1']}},
-        {'id': 'f', 'role': 'system', 'content': '', 'card': {'kind': 'run-failure', 'runId': 'run-1', 'railIndex': 1, 'code': 'stalled'}},
-      ],
-    };
-    final tools = _Tools((tool, args) => switch ((tool, args['action'])) {
-      ('specrails_runs', 'get') => _ok({}, {'offers': [
-        {'id': 'remedy.retry', 'label': 'Start over', 'call': {'tool': 'specrails_runs', 'args': {'action': 'remedy', 'ref': 'run:p/run-1', 'choice': 'start_over'}}},
-        {'id': 'limit.switch', 'label': 'Switch provider', 'needs': ['provider'], 'call': {'tool': 'specrails_runs', 'args': {'action': 'limit', 'ref': 'run:p/run-1'}}},
-      ]}),
-      ('specrails_deliveries', 'get') => _ok({}, {'offers': [
-        {'id': 'decide.discard', 'label': 'Discard', 'call': {'tool': 'specrails_deliveries', 'args': {'action': 'decide', 'ref': 'delivery:p/del-1', 'decision': 'discard'}}},
-      ]}),
-      _ => _ok(),
-    });
-    await _open(tester, desktop, tools: tools);
-    expect(find.widgetWithText(FilledButton, 'Start over'), findsOneWidget);
-    expect(find.text('Switch provider'), findsNothing, reason: 'it needs a word the button cannot take');
-    expect(find.text('The run stalled'), findsOneWidget);
-    expect(find.text('Rail 2 · The run stalled'), findsOneWidget, reason: 'one line says when, the card above says what now');
-    await tester.tap(find.text('More options'));
-    await _rest(tester, 600);
-    expect(find.text('Discard'), findsOneWidget);
-    await tester.tapAt(const Offset(350, 40));
-    await _rest(tester, 600);
-    await tester.tap(find.text('Start over'));
-    await _rest(tester);
-    expect(tools.calls.where((c) => c['action'] == 'remedy').single, containsPair('choice', 'start_over'));
+    expect(tools.calls.where((c) => c['action'] == 'card_decide').single, containsPair('decision', 'dismiss'));
+    expect(find.text('Approve the plan'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
   group('a card asks before it acts', () {
     Map<String, dynamic> held(String token, String effect, {String code = 'confirmation_required'}) =>
-        {'v': 2, 'ok': false, 'summary': 'Confirm', 'error': {'code': code, 'confirmToken': token, 'preview': {'effect': effect, 'reversible': true}, 'resend': {'tool': 'specrails_missions', 'args': {'action': 'card_decide', 'cardId': 'a1:spec-draft:0', 'decision': 'create'}}}};
+        {'v': 2, 'ok': false, 'summary': 'Confirm', 'error': {'code': code, 'confirmToken': token, 'preview': {'effect': effect, 'reversible': true}, 'resend': {'tool': 'specrails_missions', 'args': {'action': 'card_decide', 'cardId': 'a1:workspace-plan:0', 'decision': 'approve'}}}};
     _Desktop draft() {
       final desktop = _Desktop();
-      desktop.json = {...desktop.json, 'cards': [{'id': 'a1:spec-draft:0', 'kind': 'spec-draft', 'messageId': 'a1', 'pending': true, 'decisions': ['create'], 'data': {}}]};
+      desktop.json = {...desktop.json, 'cards': [{'id': 'a1:workspace-plan:0', 'kind': 'workspace-plan', 'messageId': 'a1', 'pending': true, 'decisions': ['approve'], 'data': plan}]};
       return desktop;
     }
 
     testWidgets('what changed on Desktop meanwhile is asked again, not thrown as an error', (tester) async {
       final tools = _Tools((_, args) => switch (args['confirm']) {
-        null => held('one', 'Creates the spec.'),
-        'one' => held('two', 'Creates the spec, now with a label.', code: 'stale'),
+        null => held('one', 'Clones web into the shop.'),
+        'one' => held('two', 'Clones web and api into the shop.', code: 'stale'),
         _ => _ok(),
       });
       await _open(tester, draft(), tools: tools);
-      await tester.tap(find.text('Create the spec'));
+      await tester.tap(find.text('Approve the plan'));
       await _rest(tester, 600);
       await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
       await _rest(tester, 600);
-      expect(find.text('Creates the spec, now with a label.'), findsOneWidget);
+      expect(find.text('Clones web and api into the shop.'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
       await _rest(tester);
       expect(tools.calls.last, containsPair('confirm', 'two'));
@@ -364,13 +423,13 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('an Intent nobody answered is said to the person, not in the agent\'s words', (tester) async {
-      final tools = _Tools((_, _) => {'v': 2, 'ok': false, 'summary': 'specrails_missions(card_decide): Refused. Emit ONE fenced block', 'error': {'code': 'invalid_input', 'backendCode': 'intent_incomplete', 'message': 'Refused. Emit ONE fenced block'}});
+    testWidgets('a refusal is said in Desktop\'s words for a person, where the card is', (tester) async {
+      final tools = _Tools((_, _) => {'v': 2, 'ok': false, 'summary': 'specrails_missions(card_decide): The folder web already exists.', 'error': {'code': 'conflict', 'message': 'The folder web already exists.'}});
       await _open(tester, draft(), tools: tools);
-      await tester.tap(find.text('Create the spec'));
+      await tester.tap(find.text('Approve the plan'));
       await _rest(tester, 600);
-      expect(find.textContaining('Answer the Intent before creating the spec'), findsOneWidget);
-      expect(find.textContaining('fenced'), findsNothing);
+      expect(find.textContaining('The folder web already exists.'), findsOneWidget);
+      expect(find.textContaining('specrails_missions('), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
   });
@@ -469,7 +528,7 @@ void main() {
 
       expect(say(null), 'Thinking…');
       expect([for (final t in ['Bash', 'Read', 'Grep', 'Edit', 'WebSearch', 'TodoWrite']) say(t)], ['Terminal', 'Reading', 'Searching', 'Editing', 'Web', 'Working']);
-      expect([for (final t in ['mcp__specrails__specrails_specs', 'mcp__specrails__specrails_runs', 'mcp__specrails__specrails_overview', 'mcp__linear__list_issues']) say(t)], ['Specs', 'Rails', 'Reading', 'MCP · list_issues']);
+      expect([for (final t in ['mcp__specrails__specrails_specs', 'mcp__specrails__specrails_overview', 'mcp__linear__list_issues']) say(t)], ['Specs', 'Reading', 'MCP · list_issues']);
       // Codex's own names.
       expect([for (final t in ['commandExecution', 'fileChange', 'webSearch', 'specrails.specrails_specs']) say(t)], ['Terminal', 'Editing', 'Web', 'Specs']);
       expect(say('Task', agent: 'Check the API'), 'Agent · Check the API');

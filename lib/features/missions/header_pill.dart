@@ -4,14 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/ai_quota_provider.dart';
 import '../../data/connection_manager.dart';
 import '../../data/mission_models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
+import 'ai_quota_button.dart';
 import 'context_ring.dart';
+import 'usage_pill.dart';
 import '../../widgets/menu_back_icon.dart';
 
-/// The header's actions in one pill holding the context ring and "…",
+/// The header's actions in one pill holding the context ring, AI quota and "…",
 /// wearing the link to Desktop as a halo.
 ///
 /// It is born from the status dot other screens show in the same corner: the
@@ -19,7 +22,12 @@ import '../../widgets/menu_back_icon.dart';
 /// then the buttons fade in. When the ring arrives later, the pill widens to
 /// make room and the ring scales in.
 class MissionHeaderPill extends ConsumerStatefulWidget {
+  final QuotaScope? quotaScope;
   final ContextUsage? usage;
+
+  /// What the agents processed or cost (a Desktop with consumption by agent):
+  /// replaces the context ring with the figure and a bar of who did the work.
+  final MissionUsageSummary? consumption;
   final VoidCallback? context, more;
 
   /// What the "…" opens, as spoken (a mission's actions; a project's options).
@@ -30,13 +38,13 @@ class MissionHeaderPill extends ConsumerStatefulWidget {
 
   /// The agent is at work: the green halo breathes.
   final bool working;
-  const MissionHeaderPill({super.key, required this.usage, required this.context, required this.more, this.working = false, this.moreLabel = 'Mission actions', this.born = false});
+  const MissionHeaderPill({super.key, this.quotaScope, required this.usage, this.consumption, required this.context, required this.more, this.working = false, this.moreLabel = 'Mission actions', this.born = false});
   @override
   ConsumerState<MissionHeaderPill> createState() => _HeaderPillState();
 }
 
 class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTickerProviderStateMixin {
-  static const _item = 44.0, _pad = 2.0, _dot = 10.0;
+  static const _pad = 2.0, _dot = 10.0;
   late final AnimationController _birth;
   bool _born = false;
 
@@ -56,6 +64,15 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
     super.dispose();
   }
 
+  /// What the usage slot says aloud: the figure, and the main agent's memory when it fills.
+  String _usageLabel(BuildContext ctx, MissionUsageSummary usage) {
+    final figure = usageFigure(ctx, usage) ?? '—';
+    final memory = usage.context;
+    return memory != null && memory.high && memory.percent != null
+        ? ctx.trf('Usage: {value}. The main agent\'s memory is {percent}% full', {'value': figure, 'percent': memory.percent!.round()})
+        : ctx.trf('Usage: {value}', {'value': figure});
+  }
+
   double _lerp(double a, double b, double t) => a + (b - a) * t;
   double _phase(double t, double from, double to) => ((t - from) / (to - from)).clamp(0.0, 1.0);
 
@@ -67,8 +84,24 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
     final link = ref.watch(demoModeProvider) || manager == null ? null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink);
     final c = ctx.colors;
     final apple = isApple(ctx);
+    final item = apple ? 44.0 : 48.0;
+    final scope = widget.quotaScope;
     final usage = widget.usage;
-    final ring = usage == null
+    final consumption = widget.consumption != null && widget.consumption!.shown ? widget.consumption : null;
+    final ring = consumption != null
+        ? Semantics(
+            key: const ValueKey('ring-slot'),
+            button: true,
+            label: _usageLabel(ctx, consumption),
+            excludeSemantics: true,
+            child: InkResponse(
+              key: const ValueKey('usage-slot'),
+              onTap: widget.context,
+              radius: 20,
+              child: SizedBox(width: item, height: item, child: Center(child: UsageSlot(usage: consumption))),
+            ),
+          )
+        : usage == null
         ? null
         : Semantics(
             key: const ValueKey('ring-slot'),
@@ -79,7 +112,7 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
               key: const ValueKey('context-ring'),
               onTap: widget.context,
               radius: 20,
-              child: SizedBox(width: _item, height: _item, child: Center(child: ContextRing(usage: usage, size: 20))),
+              child: SizedBox(width: item, height: item, child: Center(child: ContextRing(usage: usage, size: 20))),
             ),
           );
     final dots = widget.more == null
@@ -93,8 +126,8 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
               onTap: widget.more,
               radius: 20,
               child: SizedBox(
-                width: _item,
-                height: _item,
+                width: item,
+                height: item,
                 // A swipe Forward folds the dots into a forward chevron.
                 child: ValueListenableBuilder<double>(
                   valueListenable: navigationMorph,
@@ -106,7 +139,7 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
             ),
           );
     final count = (ring == null ? 0 : 1) + (dots == null ? 0 : 1);
-    if (count == 0) {
+    if (count == 0 && scope == null) {
       return link == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(right: 12), child: LinkIndicator(state: link));
     }
     if (!_born) {
@@ -123,7 +156,7 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
       LinkState.offline || LinkState.revoked => c.danger,
       null => c.textMuted,
     };
-    final target = count * _item + 2 * _pad;
+    final target = count * item + 2 * _pad + (scope == null ? 0 : AiQuotaButton.width);
     // The pill widens (or narrows) as the ring comes and goes.
     return Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -141,11 +174,11 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
             final stretch = Curves.easeOutCubic.transform(_phase(t, .38, .8));
             final fill = Curves.easeOut.transform(_phase(t, .1, .45));
             final show = Curves.easeOut.transform(_phase(t, .55, 1));
-            final h = _lerp(_dot, _item, grow);
-            final w = t < .38 ? h : _lerp(_item, width, stretch);
+            final h = _lerp(_dot, item, grow);
+            final w = t < .38 ? h : _lerp(item, width, stretch);
             return SizedBox(
               width: w,
-              height: _item,
+              height: item,
               child: Align(
                 alignment: Alignment.centerRight,
                 child: LinkHalo(
@@ -162,14 +195,14 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
                         shadows: [BoxShadow(color: Colors.black.withValues(alpha: .18 * fill), blurRadius: 10, offset: const Offset(0, 2))],
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(_item / 2),
+                        borderRadius: BorderRadius.circular(item / 2),
                         child: OverflowBox(
                           // The buttons keep their own width; the pill's edge reveals them.
                           alignment: Alignment.centerRight,
                           minWidth: 0,
                           maxWidth: double.infinity,
-                          minHeight: _item,
-                          maxHeight: _item,
+                          minHeight: item,
+                          maxHeight: item,
                           child: Opacity(
                             opacity: show,
                             child: Padding(
@@ -186,6 +219,7 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
                                     ),
                                     child: ring ?? const SizedBox.shrink(key: ValueKey('no-ring')),
                                   ),
+                                  if (scope != null) AiQuotaButton(scope),
                                   ?dots,
                                 ],
                               ),

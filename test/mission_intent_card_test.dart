@@ -2,71 +2,67 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
-import 'package:specrails_companion/features/deliveries/decision_flow.dart';
+import 'package:specrails_companion/widgets/decision_flow.dart';
 import 'package:specrails_companion/features/missions/mission_cards.dart';
 import 'package:specrails_companion/features/missions/mission_content.dart';
 import 'package:specrails_companion/features/missions/mission_protocol.dart';
 
-Map<String, dynamic> intent({bool ready = false}) => {
-  'title': 'Web de demo muy sencilla',
-  'problem': 'El proyecto no tiene ninguna web que enseñar.',
-  'outcome': 'Hay una web pequeña que se abre en el navegador.',
-  'successSignals': ['Se abre sin configuración'],
-  'affects': ['Quien vea la demo'],
-  'constraints': ['Muy pequeña'],
-  'openQuestions': ['Qué contenido debe mostrar', {'question': 'Para quién', 'answer': 'Para clientes'}],
-  'readings': {'restated': 'Una página genérica.', 'alternative': 'Una demo de un producto concreto.', 'discriminator': '¿Cualquier contenido o algo concreto?'},
-  'ready': ready,
+const plan = {
+  'project': {'name': 'Demo shop', 'slug': 'demo-shop'},
+  'repositories': [
+    {'name': 'web', 'url': 'https://example.com/web.git'},
+    {'url': 'https://example.com/api.git'},
+  ],
 };
 
 void main() {
   test('an MCP failure reads as plain text, without the tool call prefix', () {
-    expect(mcpPersonText('specrails_missions(card_decide): Intent needs Core agent sessions.'), 'Intent needs Core agent sessions.');
+    expect(mcpPersonText('specrails_missions(card_decide): The plan changed.'), 'The plan changed.');
     expect(mcpPersonText('Plain text stays.'), 'Plain text stays.');
   });
 
-  test('an intent-draft block becomes the Intent card, never raw JSON; generic json too', () {
-    for (final fence in ['intent-draft', 'json', '']) {
-      final parts = parseMissionProtocol('Esto entendí:\n\n```$fence\n${jsonEncode(intent())}\n```\n\n¿Cuál?');
-      expect(parts.map((p) => p.kind), ['markdown', 'intent-draft', 'markdown'], reason: fence);
-      expect(parts.any((p) => p.text.contains('"problem"')), isFalse);
+  test('a workspace plan becomes its card, tagged or as generic json, never raw JSON', () {
+    for (final fence in ['workspace-plan', 'json', '']) {
+      final parts = parseMissionProtocol('Esto propongo:\n\n```$fence\n${jsonEncode(plan)}\n```\n\n¿Sigo?');
+      expect(parts.map((p) => p.kind), ['markdown', 'workspace-plan', 'markdown'], reason: fence);
+      expect(parts.any((p) => p.text.contains('"repositories"')), isFalse);
     }
-    // Readings that are the same reading are not a choice: shown as unreadable, not as a card.
-    final same = intent()..['readings'] = {'restated': 'A', 'alternative': 'A', 'discriminator': '?'};
-    expect(parseMissionProtocol('```intent-draft\n${jsonEncode(same)}\n```').single.kind, 'invalid');
+    // A plan without its repositories is not a plan: shown as unreadable, not as a card.
+    expect(parseMissionProtocol('```workspace-plan\n{"project":{"name":"x"}}\n```').single.kind, 'invalid');
     // Streaming: the half-written block waits as a placeholder.
-    expect(parseMissionProtocol('```intent-draft\n{"title": "x", "readings"', live: true).single.kind, 'pending');
+    expect(parseMissionProtocol('```workspace-plan\n{"project": {"name": "x"}, "repositories"', live: true).single.kind, 'pending');
   });
 
-  test('flow offers and workspace plans are cards too', () {
-    expect(parseMissionProtocol('```flow-offer\n{"idea":"A web","reason":"Small"}\n```').single.kind, 'flow-offer');
-    expect(parseMissionProtocol('```json\n{"project":{"name":"Demo"},"repositories":[{"name":"web"}]}\n```').single.kind, 'workspace-plan');
+  test('the cards of before (an Intent draft, a rail launch) are no longer cards', () {
+    const intent = {'problem': 'p', 'outcome': 'o', 'readings': {'restated': 'a', 'alternative': 'b', 'discriminator': '?'}};
+    expect(parseMissionProtocol('```json\n${jsonEncode(intent)}\n```').single.kind, 'markdown');
+    expect(parseMissionProtocol('```rail-launch\n{"ticketIds":[1],"mode":"implement"}\n```').single.kind, 'markdown');
   });
 
-  testWidgets('the Intent card reads like Desktop and carries its own decisions', (tester) async {
+  testWidgets('the workspace plan card names the project and its repositories, and carries its own decisions', (tester) async {
     String? tapped;
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
       home: Scaffold(
         body: SingleChildScrollView(
           child: MissionCard(
-            part: MissionPart('intent-draft', data: intent()),
-            actions: [CardAction('Go with the restated intent', () => tapped = 'restated', primary: true), CardAction('Go with the alternative', () => tapped = 'alternative')],
+            part: const MissionPart('workspace-plan', data: plan),
+            actions: [CardAction('Approve the plan', () => tapped = 'approve', primary: true), CardAction('Dismiss', () => tapped = 'dismiss', quiet: true)],
           ),
         ),
       ),
     ));
-    for (final text in ['Intent', 'Web de demo muy sencilla', 'Problem', 'Outcome sought', 'Una página genérica.', 'Una demo de un producto concreto.', 'Which is it?', 'Qué contenido debe mostrar', '→ Para clientes']) {
-      expect(find.textContaining(text), findsWidgets, reason: text);
+    for (final text in ['Workspace plan', 'Demo shop', 'web', 'https://example.com/api.git']) {
+      expect(find.text(text), findsOneWidget, reason: text);
     }
-    await tester.ensureVisible(find.text('Go with the alternative'));
-    await tester.tap(find.text('Go with the alternative'));
-    expect(tapped, 'alternative');
+    await tester.tap(find.text('Dismiss'));
+    expect(tapped, 'dismiss');
+    await tester.tap(find.text('Approve the plan'));
+    expect(tapped, 'approve');
 
-    // Settled: the confirmed reading only, no choice between readings.
-    await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Scaffold(body: SingleChildScrollView(child: MissionCard(part: MissionPart('intent-draft', data: intent(ready: true)))))));
-    expect(find.text('What I understood'), findsNothing);
-    expect(find.textContaining('Una página genérica.'), findsOneWidget);
+    // Decided: what became of it shows under its body.
+    await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: const Scaffold(body: SingleChildScrollView(child: MissionCard(part: MissionPart('workspace-plan', data: plan), outcome: 'Approved')))));
+    expect(find.byKey(const ValueKey('card-outcome')), findsOneWidget);
   });
 
   testWidgets('reply options show once, on the newest reply, and answer at a tap', (tester) async {

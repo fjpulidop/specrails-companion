@@ -1,0 +1,334 @@
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
+import 'package:specrails_companion/data/mcp_client.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/demo_repository.dart';
+import 'package:specrails_companion/data/mission_models.dart';
+import 'package:specrails_companion/data/mission_providers.dart';
+import 'package:specrails_companion/data/models.dart';
+import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/data/spec_providers.dart';
+import 'package:specrails_companion/data/spec_repository.dart';
+import 'package:specrails_companion/features/board/spec_status_control.dart';
+import 'package:specrails_companion/features/specs/spec_screen.dart';
+import 'package:specrails_companion/widgets/action_dock.dart';
+import 'spec_test_support.dart';
+
+final class _File extends PlatformFile {
+  @override
+  String get name => 'notes.txt';
+  @override
+  Future<Uint8List> readAsBytes() async => Uint8List.fromList([65, 66, 67]);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Picker extends FilePickerPlatform {
+  @override
+  Future<List<PlatformFile>> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async => [_File()];
+}
+
+class _Uploads extends FakeSpecMcp {
+  _Uploads() : super((_, _) => {'attachmentId': 'A'});
+  String? destination;
+  @override
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) {
+    destination = tool;
+    return super.call(tool, args, timeout: timeout);
+  }
+}
+
+class _Tickets extends DemoRepository {
+  String name = 'Cart', state = 'todo';
+  @override
+  Future<List<Ticket>> tickets(String pid) async => [Ticket(id: 7, title: name, status: state, description: '', labels: [])];
+  @override
+  Future<bool> patchTicket(String pid, int tid, {String? title, String? status, String? priority}) async {
+    expect((pid, tid), ('p', 7));
+    name = title ?? name;
+    state = status ?? state;
+    return true;
+  }
+}
+
+final dock = find.byType(ActionDock);
+Finder inside(Finder finder) => find.descendant(of: dock, matching: finder);
+Finder key(String name) => find.byKey(ValueKey(name));
+
+Future<void> _open(WidgetTester tester, {FakeSpecMcp? mcp, _Uploads? uploads, _Tickets? tickets, Set<String> actions = const {}}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(390, 760);
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        specRepositoryProvider.overrideWithValue(mcp == null ? null : SpecRepository(mcp)),
+        mobileCapabilitiesProvider.overrideWith((ref) async => MobileCapabilities(mcp: {'specrails_specs': actions})),
+        if (uploads != null) mcpClientProvider.overrideWithValue(uploads),
+        if (tickets != null) repoProvider.overrideWithValue(tickets),
+      ],
+      child: MaterialApp(
+        theme: buildAppTheme(),
+        home: const SpecScreen(projectId: 'p', specId: 7),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Map<String, dynamic> state(String phase, {Map<String, dynamic> fields = const {}, Map<String, dynamic> extra = const {}}) => standingJson(
+  recordJson(state: phase, over: {'mode': 'alone', 'problem': 'A long description. ' * 150, ...fields}),
+  over: extra,
+);
+
+Future<void> fold(WidgetTester tester, String phase) async {
+  final surface = inside(find.byType(AnimatedContainer)).first;
+  void expectGap() {
+    expect(tester.getBottomLeft(dock).dy - tester.getBottomLeft(surface).dy, 6);
+    expect(tester.getSize(key('dock-summary')).height, greaterThanOrEqualTo(48));
+  }
+
+  expectGap();
+  final before = tester.getSize(dock).height;
+  await tester.drag(key('spec-screen'), const Offset(0, -400));
+  await tester.pumpAndSettle();
+  expectGap();
+  expect(tester.getSize(dock).height, lessThan(before));
+  final expected = switch (phase) {
+    'saved' => '#7 · Saved',
+    'building' => '#7 · Working alone · It gave the agent its first turn.',
+    'stopped' => '#7 · The Spec stopped · SDK',
+    _ => '#7 · Ready to deliver: it waits for your go-ahead',
+  };
+  expect(inside(find.text(expected)), findsOneWidget);
+  await tester.tap(key('dock-summary'));
+  await tester.pumpAndSettle();
+  expect(tester.getSize(dock).height, before);
+}
+
+void main() {
+  for (final (mode, target, navigate) in [('alone', 'current', false), ('alone', 'other', true), ('live', 'current', true)]) {
+    testWidgets('C3 stopped dock resumes $mode in $target', (tester) async {
+      final opened = <String>[];
+      final stopped = state('stopped', fields: {
+        'conversationId': target,
+        'stop': {'rule': 'budget', 'reason': 'Out of time.'},
+      });
+      final mcp = FakeSpecMcp((op, _) => op == 'state' ? stopped : {});
+      await tester.pumpWidget(ProviderScope(
+        overrides: [specRepositoryProvider.overrideWithValue(SpecRepository(mcp))],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: const Scaffold(),
+          initialRoute: '/detail',
+          routes: {'/detail': (_) => SpecScreen(projectId: 'p', specId: 7, missionId: 'current', onOpenMission: opened.add)},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      Future<void> press(String id) async {
+        await tester.ensureVisible(key(id));
+        await tester.pumpAndSettle();
+        await tester.tap(key(id));
+        await tester.pumpAndSettle();
+      }
+
+      if (mode == 'alone') {
+        await press('spec-stopped-relaunch');
+        await press('spec-launch-confirm');
+      } else {
+        await press('spec-stopped-resume');
+      }
+      expect(mcp.changes.last, {'op': 'start', 'mode': mode, 'conversation': target, 'ref': '7'});
+      expect(opened, [if (navigate) target]);
+      expect(find.byType(SpecScreen), navigate ? findsNothing : findsOneWidget);
+    });
+  }
+
+  testWidgets('C1 C6 edit over keyboard, attach through picker and change status', (tester) async {
+    final tickets = _Tickets();
+    final uploads = _Uploads();
+    final original = FilePickerPlatform.instance;
+    addTearDown(() => FilePickerPlatform.instance = original);
+    FilePickerPlatform.instance = _Picker();
+    await _open(tester, uploads: uploads, tickets: tickets, actions: {'update', 'attach'});
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 380);
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'Checkout');
+    await tester.pump();
+    expect(tester.getBottomLeft(key('spec-text-done')).dy, lessThan(380));
+    await tester.tap(key('spec-text-done'));
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(tickets.name, 'Checkout');
+    await tester.tap(key('dock-attach'));
+    await tester.pumpAndSettle();
+    expect(key('attach-file'), findsOneWidget);
+    await tester.tap(key('attach-file'));
+    await tester.pumpAndSettle();
+    expect(uploads.destination, 'specrails_specs');
+    expect(uploads.calls.single, {
+      'action': 'attach',
+      'project': 'p',
+      'ref': '7',
+      'options': {'file': 'notes.txt', 'base64': 'QUJD', 'mimeType': 'text/plain'},
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SpecStatusControl));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(tickets.state, 'done');
+  });
+
+  testWidgets('C1 an Intent uses the record editor without ticket update permission', (tester) async {
+    final mcp = FakeSpecMcp((op, _) => op == 'state' ? state('intent') : {});
+    await _open(tester, mcp: mcp);
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'New title');
+    await tester.pump();
+    await tester.tap(key('spec-text-done'));
+    await tester.pumpAndSettle();
+    expect(mcp.changes.single, {
+      'op': 'edit',
+      'ref': '7',
+      'patch': {'title': 'New title'},
+    });
+    expect(find.byType(SpecStatusControl), findsNothing);
+  });
+
+  testWidgets('C1 C5 no writes without the capability or through redacted text', (tester) async {
+    await _open(tester, tickets: _Tickets());
+    expect(dock, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, tickets: _Tickets()..name = '[path]', actions: {'update'});
+    expect(key('dock-edit'), findsNothing);
+    expect(key('dock-attach'), findsNothing);
+  });
+
+  testWidgets('C2 C3 a live refresh replaces activity, distinguishes missing usage and stops', (tester) async {
+    var now = state(
+      'building',
+      extra: {
+        'standing': 'working',
+        'usage': {'turns': 1},
+        'supervisor': {
+          'log': [
+            {'code': 'started'},
+          ],
+        },
+      },
+    );
+    await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? now : {}));
+    expect(inside(find.textContaining('first turn')), findsOneWidget);
+    expect(inside(find.textContaining('0 s')), findsNothing);
+    expect(inside(find.textContaining(r'$')), findsNothing);
+    Future<void> tick() async {
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pumpAndSettle();
+    }
+
+    now = state(
+      'building',
+      extra: {
+        'standing': 'paused-network',
+        'usage': {'workedMs': 61000, 'spentUsd': 1.23},
+        'supervisor': {
+          'log': [
+            {'code': 'waiting-network'},
+          ],
+        },
+      },
+    );
+    await tick();
+    expect(inside(find.textContaining('Paused: no connection')), findsOneWidget);
+    expect(inside(find.textContaining('connection to come back')), findsOneWidget);
+    expect(inside(find.textContaining(r'1 min · $1.23')), findsOneWidget);
+    now = state(
+      'stopped',
+      fields: {
+        'stop': {'rule': 'machine', 'reason': 'Missing SDK'},
+      },
+    );
+    await tick();
+    expect(inside(find.text('Missing SDK')), findsOneWidget);
+    expect(inside(find.textContaining('1 min')), findsNothing);
+    expect(inside(find.text('Retry')), findsNothing);
+  });
+
+  testWidgets('C3 a stop without a reason is explicitly unknown', (tester) async {
+    await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? state('stopped') : {}));
+    expect(inside(find.textContaining('unknown')), findsOneWidget);
+    expect(key('mission-retry'), findsNothing);
+  });
+
+  testWidgets('C4 amendment takes precedence and disappears when answered', (tester) async {
+    var waiting = true;
+    final mcp = FakeSpecMcp((op, args) {
+      if (op == 'answer') waiting = false;
+      return op == 'state'
+          ? state(
+              'building',
+              fields: {
+                'amendments': [
+                  if (waiting) {'id': 'A1', 'change': 'added', 'after': 'Export', 'state': 'pending', 'reason': 'Needed'},
+                ],
+              },
+            )
+          : {};
+    });
+    await _open(tester, mcp: mcp);
+    final accept = inside(key('spec-amendment-accept-A1'));
+    await tester.ensureVisible(accept);
+    await tester.pumpAndSettle();
+    await tester.tap(accept);
+    await tester.pumpAndSettle();
+    expect(mcp.changes.single, containsPair('accept', true));
+    expect(accept, findsNothing);
+    expect(inside(find.textContaining('Working alone')), findsOneWidget);
+  });
+
+  for (final phase in ['saved', 'building', 'stopped', 'decision']) {
+    testWidgets('C6 $phase folds, expands, and leaves room for the end', (tester) async {
+      final now = state(
+        phase == 'decision' ? 'building' : phase,
+        extra: {
+          if (phase == 'building')
+            'supervisor': {
+              'log': [
+                {'code': 'started'},
+              ],
+            },
+        },
+        fields: {
+          if (phase == 'decision') 'mode': 'live',
+          if (phase == 'stopped') 'stop': {'rule': 'machine', 'reason': 'SDK'},
+        },
+      );
+      await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? now : {}), actions: {'attach'});
+      await fold(tester, phase);
+      await tester.drag(key('spec-screen'), const Offset(0, -5000));
+      await tester.pumpAndSettle();
+      final scroll = tester.state<ScrollableState>(find.descendant(of: key('spec-screen'), matching: find.byType(Scrollable)).first);
+      expect(scroll.position.extentAfter, 0);
+      expect(tester.getBottomLeft(key('spec-screen')).dy, lessThanOrEqualTo(tester.getTopLeft(dock).dy));
+    });
+  }
+}

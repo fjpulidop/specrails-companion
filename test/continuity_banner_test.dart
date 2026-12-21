@@ -8,7 +8,7 @@ import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/features/today/continuity_banner.dart';
 
-/// Desktop just restarted: two missions interrupted, one run paused.
+/// Desktop just restarted: two missions interrupted.
 class _Restarted extends DemoMcpClient {
   _Restarted() : super(language: () => 'en');
   final calls = <Map<String, dynamic>>[];
@@ -21,12 +21,11 @@ class _Restarted extends DemoMcpClient {
         settled = true;
         return McpEnvelope.fromJson({'ok': true, 'summary': 'Dismissed.'});
       }
-      return McpEnvelope.fromJson({'ok': true, 'data': settled ? {'offers': [], 'pausedRuns': []} : {
+      return McpEnvelope.fromJson({'ok': true, 'data': settled ? {'offers': []} : {
         'offers': [
           {'mission': 'mission:m1', 'title': 'Checkout polish', 'trigger': 'update'},
           {'mission': 'mission:m2', 'title': 'Search fix', 'trigger': 'update'},
         ],
-        'pausedRuns': ['run:shop/r9'],
       }});
     }
     return super.call(tool, args, timeout: timeout);
@@ -39,7 +38,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         mcpClientProvider.overrideWithValue(client),
-        mobileCapabilitiesProvider.overrideWith((ref) async => const MobileCapabilities(version: 2, mcp: {'specrails_system': {'continuity'}, 'specrails_runs': {'resume'}})),
+        mobileCapabilitiesProvider.overrideWith((ref) async => const MobileCapabilities(version: 3, mcp: {'specrails_system': {'continuity'}})),
       ],
       child: MaterialApp(theme: buildAppTheme(), home: const Scaffold(body: ContinuityBanner())),
     ));
@@ -47,11 +46,10 @@ void main() {
     expect(find.text('Desktop restarted: 2 missions were interrupted'), findsOneWidget);
     expect(find.text('Checkout polish · Search fix'), findsOneWidget);
     expect(find.byKey(const ValueKey('continuity-resume')), findsOneWidget);
-    expect(find.byKey(const ValueKey('continuity-run-run:shop/r9')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('continuity-settle')));
     await tester.pumpAndSettle();
     final settle = client.calls.singleWhere((c) => c['op'] == 'settle');
-    expect(settle['options'], {'ids': ['m1', 'm2'], 'runs': true});
+    expect(settle['options'], {'ids': ['m1', 'm2']}, reason: 'missions only: Desktop has no runs to settle');
     expect(find.byKey(const ValueKey('continuity-banner')), findsNothing);
   });
 }

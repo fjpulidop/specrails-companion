@@ -6,13 +6,15 @@ import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/translations.dart';
 import 'package:specrails_companion/data/inbox_models.dart';
 import 'package:specrails_companion/data/inbox_providers.dart';
+import 'package:specrails_companion/data/mcp_client.dart';
+import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/features/inbox/inbox_screen.dart';
 
 import 'inbox_test_support.dart';
 
-Future<ProviderContainer> pumpInbox(WidgetTester tester, FakeInboxRepo repo, {String language = 'en', Size? size}) async {
+Future<ProviderContainer> pumpInbox(WidgetTester tester, FakeInboxRepo repo, {String language = 'en', Size? size, FakeInboxMcp? mcp, MobileCapabilities caps = phoneCaps, InboxScreen home = const InboxScreen()}) async {
   SharedPreferences.setMockInitialValues({});
-  await tester.pumpWidget(inboxApp(repo: repo, home: const InboxScreen(), language: language, size: size));
+  await tester.pumpWidget(inboxApp(repo: repo, home: home, language: language, size: size, mcp: mcp ?? FakeInboxMcp(), caps: caps));
   await tester.pump();
   await tester.pump();
   final container = ProviderScope.containerOf(tester.element(find.byType(InboxScreen)));
@@ -24,7 +26,7 @@ void main() {
   testWidgets('shows a spinner, then the empty state "Nothing needs you"', (tester) async {
     final repo = FakeInboxRepo();
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(inboxApp(repo: repo, home: const InboxScreen()));
+    await tester.pumpWidget(inboxApp(repo: repo, home: const InboxScreen(), caps: phoneCaps));
     expect(find.byKey(const ValueKey('inbox-loading')), findsOneWidget);
     await tester.pump();
     await tester.pump();
@@ -40,326 +42,228 @@ void main() {
     expect(find.byKey(const ValueKey('inbox-empty')), findsNothing);
     repo
       ..inboxError = null
-      ..items = [inboxItem('p1:question:r1')];
+      ..items = [inboxItem('p1:stopped:12')];
     await tester.tap(find.text('Retry'));
     await tester.pump();
     await tester.pump();
-    expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inbox-row-p1:stopped:12')), findsOneWidget);
   });
 
   testWidgets('when a refresh fails the last inbox stays, marked offline', (tester) async {
-    final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1')];
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:stopped:12')];
     final container = await pumpInbox(tester, repo);
     expect(find.byKey(const ValueKey('inbox-offline-banner')), findsNothing);
     repo.inboxError = Exception('down');
     await container.read(inboxProvider.notifier).refresh();
     await tester.pump();
     expect(find.byKey(const ValueKey('inbox-offline-banner')), findsOneWidget);
-    expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inbox-row-p1:stopped:12')), findsOneWidget);
   });
 
-  testWidgets('rows are grouped by project and show kind, age, headline and primary action', (tester) async {
+  testWidgets('rows are grouped by project and show kind, age, why and Desktop\'s recommended move', (tester) async {
+    final network = [
+      offerOf('network.resume', 'Retry now', 'specrails_missions', {'action': 'network_wait', 'ref': 'mission:m1', 'options': {'op': 'resume'}}, tier: 'ai-spawn'),
+      offerOf('open', 'Open the mission', 'specrails_missions', {'action': 'get', 'ref': 'mission:m1'}, tier: 'read'),
+    ];
     final repo = FakeInboxRepo()
       ..items = [
-        inboxItem('p1:question:r1', title: 'Add dark mode · #12'),
-        inboxItem('p2:failed:r2',
-            projectId: 'p2',
-            projectName: 'Project Two',
-            kind: InboxKind.failed,
-            title: 'Implement · #4',
-            age: const Duration(hours: 3),
-            diagnosis: const InboxDiagnosis(kind: 'provider_limit', confident: true),
-            actions: const [InboxAction(InboxActionId.retry)],
-            subject: 'run:two/r2'),
-        inboxItem('p2:review:d9',
-            projectId: 'p2', projectName: 'Project Two', kind: InboxKind.review, title: 'Rate limit · #14', actions: const [InboxAction(InboxActionId.createPr)], subject: 'delivery:two/d9'),
-        inboxItem('p2:budget:cap-day', projectId: 'p2', projectName: 'Project Two', kind: InboxKind.budget, title: 'Project daily budget reached', actions: const []),
+        inboxItem('p1:stopped:12', title: 'Add dark mode'),
+        inboxItem('p2:mission:m1', projectId: 'p2', projectName: 'Project Two', kind: InboxKind.mission, title: 'Checkout', why: 'Codex could not be reached.', age: const Duration(hours: 3), subject: 'mission:m1', offers: network, recommended: 'network.resume'),
+        inboxItem('p2:limit:day', projectId: 'p2', projectName: 'Project Two', kind: InboxKind.limit, title: 'Daily limit reached', why: 'The project spent \$20.00 of \$20.00 today.', subject: null, offers: const []),
       ];
     await pumpInbox(tester, repo);
     expect(find.byKey(const ValueKey('inbox-group-p1')), findsOneWidget);
     expect(find.byKey(const ValueKey('inbox-group-p2')), findsOneWidget);
-    expect(find.textContaining('Agent question', findRichText: true), findsOneWidget);
-    expect(find.textContaining('· 7 min ago', findRichText: true), findsWidgets);
-    expect(find.textContaining('· 3 h ago', findRichText: true), findsOneWidget);
-    expect(find.text("The AI provider's usage limit was reached"), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('inbox-primary-p1:question:r1')), matching: find.text('Answer')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('inbox-primary-p2:failed:r2')), matching: find.text('Retry')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('inbox-primary-p2:review:d9')), matching: find.text('Create draft PR')), findsOneWidget);
-    // A row with no safe action says where to decide, and never offers merge/discard.
-    expect(find.byKey(const ValueKey('inbox-desktop-only-p2:budget:cap-day')), findsOneWidget);
-    expect(find.text('Merge'), findsNothing);
-    expect(find.text('Discard'), findsNothing);
+    expect(find.textContaining('Spec stopped', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Connection lost', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Limit reached', findRichText: true), findsOneWidget);
+    expect(find.textContaining('3 h ago', findRichText: true), findsOneWidget);
+    expect(find.text('Codex could not be reached.'), findsOneWidget, reason: 'Desktop says why it waits');
+    // Desktop recommends no move for a stopped Spec: no one-tap button, its options instead.
+    expect(find.byKey(const ValueKey('inbox-primary-p1:stopped:12')), findsNothing);
+    expect(find.byKey(const ValueKey('inbox-options-p1:stopped:12')), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Retry now'), findsOneWidget);
   });
 
-  testWidgets('Answer opens the question, sends the answer and refreshes', (tester) async {
-    final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1')];
-    await pumpInbox(tester, repo);
-    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:question:r1')));
+  testWidgets('the recommended move runs its own call, then the inbox is read again', (tester) async {
+    final mcp = FakeInboxMcp();
+    final repo = FakeInboxRepo()
+      ..items = [
+        inboxItem('p1:mission:m1', kind: InboxKind.mission, subject: 'mission:m1', recommended: 'network.resume', offers: [
+          offerOf('network.resume', 'Retry now', 'specrails_missions', {'action': 'network_wait', 'ref': 'mission:m1', 'options': {'op': 'resume'}}, tier: 'ai-spawn'),
+        ]),
+      ];
+    await pumpInbox(tester, repo, mcp: mcp);
+    final reads = repo.calls.where((c) => c == 'inbox').length;
+    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:mission:m1')));
     await tester.pumpAndSettle();
-    expect(find.text('Which database should this use?'), findsOneWidget);
-    final send = find.byKey(const ValueKey('answer-send'));
-    expect(tester.widget<FilledButton>(send).onPressed, isNull, reason: 'empty answer cannot be sent');
-    await tester.enterText(find.byKey(const ValueKey('answer-field')), '  SQLite ');
+    expect(mcp.ran.single.$1, 'specrails_missions');
+    expect(mcp.ran.single.$2, containsPair('action', 'network_wait'));
+    expect(mcp.ran.single.$2['options'], {'op': 'resume'});
+    expect(repo.calls.where((c) => c == 'inbox').length, greaterThan(reads));
+  });
+
+  testWidgets('a move Desktop holds for a yes shows its preview, then runs once with the token; backing out runs nothing', (tester) async {
+    McpEnvelope held() => McpEnvelope.fromJson({
+      'v': 2,
+      'ok': false,
+      'summary': 'Confirm.',
+      'error': {
+        'code': 'confirmation_required',
+        'confirmToken': 'tok-1',
+        'preview': {'effect': 'Delivers the Spec: a commit, a push and a draft pull request.', 'reversible': false},
+        'resend': {'tool': 'specrails_specs', 'args': {'action': 'record', 'ref': 'spec:one/12', 'options': {'op': 'deliver'}}},
+      },
+    });
+    final mcp = FakeInboxMcp()..queued.add(held());
+    final repo = FakeInboxRepo()
+      ..items = [
+        inboxItem('p1:delivery:12', kind: InboxKind.delivery, recommended: 'deliver', offers: [
+          offerOf('deliver', 'Deliver', 'specrails_specs', {'action': 'record', 'ref': 'spec:one/12', 'options': {'op': 'deliver'}}, needsConfirm: true),
+        ]),
+      ];
+    await pumpInbox(tester, repo, mcp: mcp);
+    // The row's spinner turns while the sheet asks: pump, do not settle.
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:delivery:12')));
+    await settle();
+    expect(find.text('Delivers the Spec: a commit, a push and a draft pull request.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle();
+    expect(mcp.ran.length, 1, reason: 'only the first, held call');
+
+    mcp.queued.addAll([held(), const McpEnvelope(ok: true, summary: 'Delivered.')]);
+    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:delivery:12')));
+    await settle();
+    await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
+    await settle();
+    expect(mcp.ran.last.$2['confirm'], 'tok-1');
+    expect(mcp.ran.where((c) => c.$2['confirm'] != null).length, 1);
+  });
+
+  testWidgets('a move whose permission tier is off is disabled; one the phone may not make is left to the options', (tester) async {
+    final repo = FakeInboxRepo()
+      ..items = [
+        inboxItem('p1:delivery:12', kind: InboxKind.delivery, recommended: 'deliver', offers: [
+          offerOf('deliver', 'Deliver', 'specrails_specs', {'action': 'record', 'ref': 'spec:one/12', 'options': {'op': 'deliver'}}, off: true),
+        ]),
+        inboxItem('p1:jira:o1', kind: InboxKind.jira, subject: null, recommended: 'jira.retry', offers: [
+          offerOf('jira.retry', 'Retry the write', 'specrails_integrations', {'action': 'jira_retry', 'id': 'o1'}),
+        ]),
+      ];
+    await pumpInbox(tester, repo);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('inbox-primary-p1:delivery:12'))).onPressed, isNull);
+    expect(find.byKey(const ValueKey('inbox-primary-p1:jira:o1')), findsNothing, reason: 'jira_retry stays on Desktop');
+    expect(find.byKey(const ValueKey('inbox-options-p1:jira:o1')), findsOneWidget);
+  });
+
+  testWidgets('a move refused because a spend limit is used up says why and what to do', (tester) async {
+    final mcp = FakeInboxMcp()
+      ..next = McpEnvelope.fromJson({
+        'v': 2,
+        'ok': false,
+        'summary': 'The daily spend limit of the project is used up.',
+        'error': {
+          'code': 'budget_exceeded',
+          'message': 'The daily spend limit of the project is used up.',
+          'budget': {'scope': 'project', 'period': 'day', 'budgetUsd': 20, 'spentUsd': 21, 'action': 'Raise it in the spend limits, or wait until tomorrow.'},
+        },
+      });
+    final repo = FakeInboxRepo()
+      ..items = [
+        inboxItem('p1:stopped:12', recommended: 'build.alone', offers: stoppedOffers('spec:one/12')),
+      ];
+    await pumpInbox(tester, repo, mcp: mcp);
+    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:stopped:12')));
     await tester.pump();
-    repo.items = [];
-    await tester.tap(send);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('The daily spend limit of the project is used up. Raise it in the spend limits, or wait until tomorrow.'), findsOneWidget);
+  });
+
+  testWidgets('a row opens what it is about: its mission', (tester) async {
+    String? opened;
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:mission:m1', kind: InboxKind.mission, subject: 'mission:m1', offers: const [])];
+    await pumpInbox(tester, repo, home: InboxScreen(onOpenMission: (pid, name, mission) => opened = '$pid/$name/$mission'));
+    await tester.tap(find.byKey(const ValueKey('inbox-open-p1:mission:m1')));
     await tester.pumpAndSettle();
-    expect(repo.calls, contains('answer p1:question:r1 SQLite'));
-    expect(find.text('Answer sent'), findsOneWidget);
-    expect(find.byKey(const ValueKey('inbox-empty')), findsOneWidget);
+    expect(opened, 'p1/Project One/m1');
   });
 
-  testWidgets('the Answer sheet explains a question that is no longer pending', (tester) async {
-    final repo = FakeInboxRepo()
-      ..items = [inboxItem('p1:question:r1')]
-      ..question = null;
-    await pumpInbox(tester, repo);
-    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:question:r1')));
+  testWidgets('See options opens the item and runs the move picked there', (tester) async {
+    final mcp = FakeInboxMcp();
+    final offers = stoppedOffers('spec:one/12');
+    mcp.opened['inbox:p1:stopped:12'] = McpEnvelope(ok: true, summary: 'Stopped by its limit.', offers: offers);
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:stopped:12', offers: offers)];
+    await pumpInbox(tester, repo, mcp: mcp);
+    await tester.tap(find.byKey(const ValueKey('inbox-options-p1:stopped:12')));
     await tester.pumpAndSettle();
-    expect(find.text('Nothing is waiting for an answer any more.'), findsOneWidget);
-    expect(find.byKey(const ValueKey('answer-send')), findsNothing);
-  });
-
-  testWidgets('a failed answer stays in the sheet with its text intact', (tester) async {
-    final repo = FakeInboxRepo()
-      ..items = [inboxItem('p1:question:r1')]
-      ..nextOutcome = const InboxFailed('offline');
-    await pumpInbox(tester, repo);
-    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:question:r1')));
+    expect(find.text('Stopped by its limit.'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('inbox-offer-build.alone')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('answer-field')), 'yes');
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('answer-send')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('answer-error')), findsOneWidget);
-    expect(find.text('yes'), findsOneWidget);
-  });
-
-  group('Resume', () {
-    final paused = inboxItem('p1:budget:r5', kind: InboxKind.budget, actions: const [InboxAction(InboxActionId.resume)], subject: 'run:one/r5');
-
-    testWidgets('resumes in place', (tester) async {
-      final repo = FakeInboxRepo()..items = [paused];
-      await pumpInbox(tester, repo);
-      await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:budget:r5')));
-      await tester.pumpAndSettle();
-      expect(repo.calls, contains('resume p1:budget:r5 ignore=false raise=null'));
-      expect(find.text('Resumed'), findsOneWidget);
-    });
-
-    testWidgets('a run held at its cost cap asks Continue / Raise, then resumes with the choice', (tester) async {
-      final repo = FakeInboxRepo()
-        ..items = [paused]
-        ..queuedOutcomes.add(const InboxOverBudget(period: 'run', budgetUsd: 5, spentUsd: 5.4));
-      await pumpInbox(tester, repo);
-      await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:budget:r5')));
-      await tester.pumpAndSettle();
-      expect(find.text(r'$5.40 spent of a $5.00 cap.'), findsOneWidget);
-      // Suggested raise = spent + one more cap's worth.
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('runcap-amount'))).controller!.text, '10.40');
-      await tester.tap(find.byKey(const ValueKey('runcap-ignore')));
-      await tester.pumpAndSettle();
-      expect(repo.calls.where((c) => c.startsWith('resume')).toList(), ['resume p1:budget:r5 ignore=false raise=null', 'resume p1:budget:r5 ignore=true raise=null']);
-    });
-
-    testWidgets('Raise needs an amount above what the run already spent', (tester) async {
-      final repo = FakeInboxRepo()
-        ..items = [paused]
-        ..queuedOutcomes.add(const InboxOverBudget(period: 'run', budgetUsd: 5, spentUsd: 5.4));
-      await pumpInbox(tester, repo);
-      await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:budget:r5')));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const ValueKey('runcap-amount')), '5.40');
-      await tester.pump();
-      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('runcap-raise'))).onPressed, isNull);
-      await tester.enterText(find.byKey(const ValueKey('runcap-amount')), '8');
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('runcap-raise')));
-      await tester.pumpAndSettle();
-      expect(repo.calls.where((c) => c.startsWith('resume')).last, 'resume p1:budget:r5 ignore=false raise=8.0');
-    });
-
-    testWidgets('a resume Desktop holds for a yes shows its cost preview, then the cap choice still works', (tester) async {
-      final repo = FakeInboxRepo()
-        ..items = [paused]
-        ..queuedOutcomes.addAll([
-          heldFor('Continues Implement · #7. It starts AI work that costs money.', token: 'r-1'),
-          const InboxOverBudget(period: 'run', budgetUsd: 5, spentUsd: 5.4),
-          heldFor('Continues Implement · #7 without its cap.', token: 'r-2'),
-          const InboxDone(),
-        ]);
-      await pumpInbox(tester, repo);
-      await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:budget:r5')));
-      await tester.pumpAndSettle();
-      expect(find.text('Continues Implement · #7. It starts AI work that costs money.'), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const ValueKey('mcp-confirm-sheet')), matching: find.text('Resume')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('runcap-ignore')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
-      await tester.pumpAndSettle();
-      expect(repo.calls.where((c) => c.startsWith('resume') || c.startsWith('confirm')).toList(),
-          ['resume p1:budget:r5 ignore=false raise=null', 'confirm r-1', 'resume p1:budget:r5 ignore=true raise=null', 'confirm r-2']);
-      expect(find.text('Resumed'), findsOneWidget);
-    });
-
-    testWidgets('backing out of Desktop\'s preview runs nothing', (tester) async {
-      final repo = FakeInboxRepo()
-        ..items = [paused]
-        ..queuedOutcomes.add(heldFor('Continues Implement · #7.'));
-      await pumpInbox(tester, repo);
-      await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:budget:r5')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(repo.calls.where((c) => c.startsWith('confirm')), isEmpty);
-      expect(find.text('Resumed'), findsNothing);
-    });
-
-    testWidgets('a daily budget that still holds points to Desktop instead of looping', (tester) async {
-      final repo = FakeInboxRepo()
-        ..items = [paused]
-        ..nextOutcome = const InboxOverBudget(period: 'day', budgetUsd: 10, spentUsd: 11);
-      await pumpInbox(tester, repo);
-      await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:budget:r5')));
-      await tester.pumpAndSettle();
-      expect(find.text('A budget is still reached. Raise it on Desktop or wait for the reset.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('runcap-ignore')), findsNothing);
-    });
-  });
-
-  testWidgets('Retry relaunches the exact source on its rail', (tester) async {
-    final repo = FakeInboxRepo()
-      ..items = [inboxItem('p1:failed:r2', kind: InboxKind.failed, actions: const [InboxAction(InboxActionId.retry)], subject: 'run:one/r2')];
-    await pumpInbox(tester, repo);
-    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:failed:r2')));
-    await tester.pumpAndSettle();
-    expect(repo.calls, contains('retry p1:failed:r2'));
-    expect(find.text('Retry started'), findsOneWidget);
-  });
-
-  group('Create draft PR', () {
-    final review = inboxItem('p1:review:d9', kind: InboxKind.review, actions: const [InboxAction(InboxActionId.createPr)], subject: 'delivery:one/d9', decision: 'on_review');
-
-    testWidgets('Desktop asks first (its own preview), and Cancel does nothing', (tester) async {
-      final repo = FakeInboxRepo()
-        ..items = [review]
-        ..queuedOutcomes.add(heldFor('Create the pull request: pushes the branch. It changes an external system.'));
-      await pumpInbox(tester, repo);
-      await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:review:d9')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('mcp-confirm-sheet')), findsOneWidget);
-      expect(find.text('Create a draft PR?'), findsOneWidget);
-      expect(find.text('Create the pull request: pushes the branch. It changes an external system.'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(repo.calls.where((c) => c.startsWith('confirm')), isEmpty);
-      expect(find.text('Draft PR created'), findsNothing);
-    });
-
-    testWidgets('confirming creates it once', (tester) async {
-      final repo = FakeInboxRepo()
-        ..items = [review]
-        ..queuedOutcomes.add(heldFor('Create the pull request.', token: 'pr-1'));
-      await pumpInbox(tester, repo);
-      await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:review:d9')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
-      await tester.pumpAndSettle();
-      expect(repo.calls.where((c) => c.startsWith('create-pr') || c.startsWith('confirm')), ['create-pr p1:review:d9', 'confirm pr-1']);
-      expect(find.text('Draft PR created'), findsOneWidget);
-    });
-  });
-
-  testWidgets('a turned-off permission tier disables the button and says why', (tester) async {
-    final repo = FakeInboxRepo()
-      ..items = [inboxItem('p1:question:r1', actions: const [InboxAction(InboxActionId.answer, enabled: false)])];
-    await pumpInbox(tester, repo);
-    final button = tester.widget<FilledButton>(find.byKey(const ValueKey('inbox-primary-p1:question:r1')));
-    expect(button.onPressed, isNull);
-    expect(find.byTooltip('Turned off in Desktop settings (Settings ▸ MCP)'), findsOneWidget);
-  });
-
-  testWidgets('a tier switched off after the list loaded is reported, not retried', (tester) async {
-    final repo = FakeInboxRepo()
-      ..items = [inboxItem('p1:failed:r2', kind: InboxKind.failed, actions: const [InboxAction(InboxActionId.retry)], subject: 'run:one/r2')]
-      ..nextOutcome = const InboxTierOff();
-    await pumpInbox(tester, repo);
-    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:failed:r2')));
-    await tester.pumpAndSettle();
-    expect(find.text('This action is turned off in Desktop settings (Settings ▸ MCP).'), findsOneWidget);
-  });
-
-  testWidgets('state that moved on Desktop refreshes the list with a note', (tester) async {
-    final repo = FakeInboxRepo()
-      ..items = [inboxItem('p1:failed:r2', kind: InboxKind.failed, actions: const [InboxAction(InboxActionId.retry)], subject: 'run:one/r2')]
-      ..nextOutcome = const InboxStale();
-    await pumpInbox(tester, repo);
-    repo.items = [];
-    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:failed:r2')));
-    await tester.pumpAndSettle();
-    expect(find.text('That changed on Desktop. Refreshing.'), findsOneWidget);
-    expect(find.byKey(const ValueKey('inbox-empty')), findsOneWidget);
+    expect(mcp.ran.single.$2, {'action': 'record', 'ref': 'spec:one/12', 'options': {'op': 'start', 'mode': 'alone'}});
+    expect(find.byKey(const ValueKey('inbox-offer-build.alone')), findsNothing, reason: 'the sheet closes once the move ran');
   });
 
   testWidgets('Snooze hides the row at once, records it on Desktop, and Undo restores it there', (tester) async {
-    final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1'), inboxItem('p1:question:r2', title: 'Other')];
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:stopped:12'), inboxItem('p1:stopped:14', title: 'Other', subject: 'spec:one/14')];
     final container = await pumpInbox(tester, repo);
-    await tester.tap(find.byKey(const ValueKey('inbox-more-p1:question:r1')));
+    await tester.tap(find.byKey(const ValueKey('inbox-more-p1:stopped:12')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Snooze for 1 hour'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsNothing);
-    expect(find.byKey(const ValueKey('inbox-row-p1:question:r2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inbox-row-p1:stopped:12')), findsNothing);
+    expect(find.byKey(const ValueKey('inbox-row-p1:stopped:14')), findsOneWidget);
     expect(container.read(inboxCountProvider), 1);
-    expect(repo.calls.where((c) => c.startsWith('answer')), isEmpty, reason: 'snooze is not a decision');
-    expect(repo.calls, contains('snooze p1:question:r1 v1'), reason: 'shared with Desktop and MCP');
+    expect(repo.calls, contains('snooze p1:stopped:12 v1'), reason: 'shared with Desktop and MCP');
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inbox-row-p1:stopped:12')), findsOneWidget);
     expect(container.read(inboxCountProvider), 2);
-    expect(repo.calls, contains('restore p1:question:r1'));
+    expect(repo.calls, contains('restore p1:stopped:12'));
   });
 
   testWidgets('Mark as done hides the row and records Done on Desktop', (tester) async {
-    final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1'), inboxItem('p1:question:r2', title: 'Other')];
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:stopped:12'), inboxItem('p1:stopped:14', title: 'Other', subject: 'spec:one/14')];
     final container = await pumpInbox(tester, repo);
-    await tester.tap(find.byKey(const ValueKey('inbox-more-p1:question:r1')));
+    await tester.tap(find.byKey(const ValueKey('inbox-more-p1:stopped:12')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mark as done'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsNothing);
+    expect(find.byKey(const ValueKey('inbox-row-p1:stopped:12')), findsNothing);
     expect(container.read(inboxCountProvider), 1);
-    expect(repo.calls, contains('done p1:question:r1 v1'));
+    expect(repo.calls, contains('done p1:stopped:12 v1'));
     expect(find.text('Marked as done'), findsOneWidget);
   });
 
   testWidgets('against a Desktop without shared dismissals the snooze still holds on the phone', (tester) async {
     final repo = FakeInboxRepo()
-      ..items = [inboxItem('p1:question:r1')]
+      ..items = [inboxItem('p1:stopped:12')]
       ..dismissalsSupported = false;
     final container = await pumpInbox(tester, repo);
     final ok = await container.read(inboxSnoozeProvider.notifier).snooze(repo.items.first, DateTime.now().add(const Duration(hours: 1)));
     await tester.pump();
     expect(ok, isFalse);
-    expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsNothing);
+    expect(find.byKey(const ValueKey('inbox-row-p1:stopped:12')), findsNothing);
   });
 
   testWidgets('a snoozed row returns when its state version changes', (tester) async {
-    final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1', version: 'a')];
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:stopped:12', version: 'a')];
     final container = await pumpInbox(tester, repo);
     container.read(inboxSnoozeProvider.notifier).snooze(repo.items.first, DateTime.now().add(const Duration(hours: 1)));
     await tester.pump();
-    expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsNothing);
-    repo.items = [inboxItem('p1:question:r1', version: 'b')];
+    expect(find.byKey(const ValueKey('inbox-row-p1:stopped:12')), findsNothing);
+    repo.items = [inboxItem('p1:stopped:12', version: 'b')];
     await container.read(inboxProvider.notifier).refresh();
     await tester.pump();
-    expect(find.byKey(const ValueKey('inbox-row-p1:question:r1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inbox-row-p1:stopped:12')), findsOneWidget);
   });
 
   testWidgets('pull to refresh re-reads the inbox', (tester) async {
-    final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1')];
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:stopped:12')];
     await pumpInbox(tester, repo);
     final before = repo.calls.where((c) => c == 'inbox').length;
     await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1000);
@@ -368,12 +272,12 @@ void main() {
   });
 
   testWidgets('a focus request (notification tap) highlights that row', (tester) async {
-    final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1'), inboxItem('p1:question:r2', title: 'Other')];
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:stopped:12'), inboxItem('p1:stopped:14', title: 'Other', subject: 'spec:one/14')];
     final container = await pumpInbox(tester, repo);
-    container.read(inboxFocusProvider.notifier).focus('p1:question:r2');
+    container.read(inboxFocusProvider.notifier).focus('p1:stopped:14');
     await tester.pump();
     await tester.pump();
-    final row = tester.widget<AnimatedContainer>(find.byKey(const ValueKey('inbox-row-p1:question:r2')));
+    final row = tester.widget<AnimatedContainer>(find.byKey(const ValueKey('inbox-row-p1:stopped:14')));
     expect((row.decoration as BoxDecoration).border!.top.color, isNot(equals(Theme.of(tester.element(find.byType(InboxScreen))).colorScheme.outline)));
     await tester.pump(const Duration(seconds: 2));
     expect(container.read(inboxFocusProvider), isNull);
@@ -381,32 +285,33 @@ void main() {
 
   for (final language in languageNames.keys) {
     testWidgets('the inbox renders in $language', (tester) async {
-      final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1')];
+      final repo = FakeInboxRepo()..items = [inboxItem('p1:stopped:12')];
       await pumpInbox(tester, repo, language: language);
-      expect(find.text(translations[language]!['Answer']!), findsOneWidget);
-      expect(find.textContaining(translations[language]!['Agent question']!, findRichText: true), findsOneWidget);
+      expect(find.text(translations[language]!['See options']!), findsOneWidget);
+      expect(find.textContaining(translations[language]!['Spec stopped']!, findRichText: true), findsOneWidget);
     });
   }
 
   testWidgets('the layout holds on a narrow phone in light theme without overflow', (tester) async {
     final repo = FakeInboxRepo()
       ..items = [
-        inboxItem('p1:failed:r2',
-            kind: InboxKind.failed,
-            title: 'A very long spec title that has to wrap onto a second line without breaking the layout · #4321',
-            diagnosis: const InboxDiagnosis(kind: 'tests_failed', confident: true),
-            actions: const [InboxAction(InboxActionId.retry)],
-            subject: 'run:one/r2'),
+        inboxItem('p1:mission:m2',
+            kind: InboxKind.mission,
+            title: 'A very long mission title that has to wrap onto a second line without breaking the layout · #4321',
+            why: 'Waiting for the network ended: the provider could not be reached for thirty minutes.',
+            subject: 'mission:m2',
+            recommended: 'network.resume',
+            offers: [offerOf('network.resume', 'Retry now and continue where it stopped', 'specrails_missions', {'action': 'network_wait', 'ref': 'mission:m2', 'options': {'op': 'resume'}})]),
       ];
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(inboxApp(repo: repo, home: const InboxScreen(), brightness: Brightness.light));
+    await tester.pumpWidget(inboxApp(repo: repo, home: const InboxScreen(), brightness: Brightness.light, caps: phoneCaps));
     await tester.pump();
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const ValueKey('inbox-row-p1:failed:r2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inbox-row-p1:mission:m2')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

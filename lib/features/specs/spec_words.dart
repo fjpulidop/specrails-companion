@@ -1,0 +1,168 @@
+// The person's words for what a Spec holds. Desktop answers in codes; what
+// the phone shows is worded here, in the app's language, the way the Desktop
+// window words it.
+import 'package:flutter/material.dart';
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../data/spec_models.dart';
+import '../../widgets/common.dart' show formatUsd;
+
+/// The singular or the plural wording of a count.
+String countWords(BuildContext context, int count, String one, String other, [Map<String, Object?> values = const {}]) =>
+    context.trf(count == 1 ? one : other, {'count': count, ...values});
+
+String specStateLabel(BuildContext context, SpecState state) => context.tr(switch (state) {
+  'intent' => 'Intent',
+  'saved' => 'Saved|spec',
+  'building' => 'Being built',
+  'stopped' => 'Stopped|spec',
+  'delivered' => 'Delivered|spec',
+  'closed' => 'Closed|spec',
+  'discarded' => 'Discarded|spec',
+  _ => state,
+});
+
+/// How a rail stands, in words.
+String railStandingLabel(BuildContext context, String standing) => context.tr(switch (standing) {
+  'queued' => 'Waiting to start',
+  'working' => 'Working alone',
+  'delivering' => 'Delivering',
+  'paused-quota' => 'Paused: usage limit',
+  'paused-network' => 'Paused: no connection',
+  'paused-limit' => 'Paused: spend limit reached',
+  'watching-ci' => 'Watching the checks',
+  'delivered' => 'Delivered|spec',
+  'stopped' => 'Stopped|spec',
+  _ => standing,
+});
+
+String ruleLabel(BuildContext context, String rule) => context.tr(switch (rule) {
+  'budget' => 'Limit',
+  'machine' => 'The machine',
+  'keepTheBar' => 'Keep the bar',
+  'personOnly' => 'What only a person has',
+  'noProgress' => 'No progress',
+  'specrailsFailure' => 'Failure of Specrails',
+  'person' => 'your own decision',
+  _ => rule,
+});
+
+String stopHeadline(BuildContext context, SpecStop stop) => context.trf('Stopped by: {rule}', {'rule': ruleLabel(context, stop.rule)});
+
+/// Why it stopped: what was written about it when somebody wrote it, else the
+/// app's own words for the rule.
+String stopDetail(BuildContext context, SpecStop stop) => stop.written && stop.reason.trim().isNotEmpty
+    ? stop.reason
+    : context.tr(switch (stop.rule) {
+        'budget' => 'The time or the spend set for this Spec is used up. Its work is where it was.',
+        'noProgress' => 'The same failure kept coming back and nothing moved.',
+        'specrailsFailure' => 'Specrails itself kept failing. The agent does not work around that.',
+        _ => 'unknown',
+      });
+
+String intentGapText(BuildContext context, IntentGap gap) => switch (gap.kind) {
+  'title' => context.tr('It has no title.'),
+  'problem' => context.tr('It does not say what problem it solves.'),
+  'outcome' => context.tr('It does not say what will be true when it is done.'),
+  'criteria' => context.tr('It needs at least one criterion.'),
+  'acceptance' => countWords(context, gap.count, '{ids} is worded by the agent and waits for you to accept it.', '{ids} are worded by the agent and wait for you to accept them.', {'ids': gap.ids.join(', ')}),
+  'questions' => countWords(context, gap.count, '{count} open question is neither answered nor left to the agent.', '{count} open questions are neither answered nor left to the agent.'),
+  'repositories' => context.tr('It does not say which repositories its work changes.'),
+  _ => countWords(context, gap.count, '{count} mark of the reader is neither settled nor dismissed.', '{count} marks of the reader are neither settled nor dismissed.'),
+};
+
+String deliveryGapText(BuildContext context, DeliveryGap gap, SpecStanding standing) {
+  final refs = {'refs': gap.refs.join(', ')};
+  return switch (gap.kind) {
+    'proof' => countWords(context, gap.refs.length, '{refs} has no proof yet.', '{refs} have no proof yet.', refs),
+    'amendment' => countWords(context, gap.refs.length, '{refs} waits for your answer.', '{refs} wait for your answer.', refs),
+    'findings' => countWords(context, gap.refs.length, '{refs} is a review finding that blocks.', '{refs} are review findings that block.', refs),
+    'review' => context.tr(standing.record.reviews.isEmpty ? 'It has not been reviewed yet.' : 'The content changed after the last review.'),
+    _ => context.tr(standing.verificationCurrent ? 'The last verification of this content did not pass.' : 'The current content has not been verified.'),
+  };
+}
+
+String logLineText(BuildContext context, RailLogLine line) => context.tr(switch (line.code) {
+  'started' => 'It gave the agent its first turn.',
+  'continued' => 'A turn ended without a delivery: it told the agent to go on.',
+  'warned-budget' => 'Most of the limit is used: it told the agent to get to a delivery.',
+  'warned-no-progress' => 'The same failure keeps coming back: it told the agent to change approach.',
+  'woken-ci' => 'The checks of the pull request failed: it woke the agent to fix them.',
+  'woken-conflict' => 'The pull request no longer merges cleanly: it woke the agent to resolve it.',
+  'stopped' => 'It stopped the work.',
+  'finished' => 'Delivered and its checks pass: the rail is over.',
+  'ended-budget' => 'Its limit ran out after the delivery: the rail is over and the delivery stands.',
+  'ended-failure' => 'Specrails itself kept failing after the delivery: the rail is over and the delivery stands.',
+  'waiting-quota' => "Waiting for the provider's usage limit to reset.",
+  'waiting-network' => 'Waiting for the connection to come back.',
+  'waiting-limit' => 'Waiting: a spend limit of the project or the app is used up.',
+  'waiting-ci' => 'Waiting for the checks of the pull request.',
+  'waiting-queue' => 'Waiting for a place: other rails are working.',
+  _ => line.code,
+});
+
+/// Time worked or allowed: `45 s`, `18 min`, `4 h`, `1 h 20 min`.
+String workedWords(int ms) {
+  final d = Duration(milliseconds: ms < 0 ? 0 : ms);
+  if (d.inMinutes < 1) return '${d.inSeconds} s';
+  if (d.inHours < 1) return '${d.inMinutes} min';
+  final minutes = d.inMinutes % 60;
+  return minutes == 0 ? '${d.inHours} h' : '${d.inHours} h $minutes min';
+}
+
+String minutesWords(double minutes) => workedWords((minutes * 60000).round());
+
+/// What it has spent, or that the provider does not say.
+String spentWords(BuildContext context, double? usd) => usd == null ? context.tr('Not reported') : formatUsd(context, usd);
+
+/// What a rail has done, on one line: criteria shown, time worked and money
+/// spent, each against its limit when it has one. The rails list and a
+/// chain's rows say it the same way, each once per Spec.
+String railFactsText(BuildContext context, RailRow rail) {
+  final time = rail.limitMinutes == null ? workedWords(rail.workedMs) : context.trf('{used} of {limit}', {'used': workedWords(rail.workedMs), 'limit': minutesWords(rail.limitMinutes!)});
+  final spend = rail.limitUsd == null ? spentWords(context, rail.spentUsd) : context.trf('{used} of {limit}', {'used': spentWords(context, rail.spentUsd), 'limit': formatUsd(context, rail.limitUsd!)});
+  return [context.trf('{proven}/{total} shown', {'proven': rail.proven, 'total': rail.criteria}), time, spend].join(' · ');
+}
+
+/// The last thing a rail's supervisor did, or why it stopped.
+String railLastText(BuildContext context, RailRow rail) =>
+    rail.stop != null ? stopDetail(context, rail.stop!) : rail.last == null ? context.tr('Not started yet') : logLineText(context, rail.last!);
+
+/// One line per rule, as it stands.
+List<String> ruleSummary(BuildContext context, SpecRules rules) {
+  final time = rules.minutes, spend = rules.spendUsd;
+  final values = {'time': time == null ? '' : minutesWords(time), 'spend': spend == null ? '' : formatUsd(context, spend)};
+  return [
+    context.trf(
+      time != null && spend != null
+          ? 'Limit: {time} of work and {spend}.'
+          : time != null
+          ? 'Limit: {time} of work. No limit on spend.'
+          : spend != null
+          ? 'Limit: {spend}. No limit on time.'
+          : 'No limit on time or spend.',
+      values,
+    ),
+    rules.machineAllow.isNotEmpty
+        ? context.trf('The machine: strict, allowing {allowed}.', {'allowed': rules.machineAllow.join('; ')})
+        : context.tr(rules.machineStrict ? 'The machine: strict.' : 'The machine: relaxed.'),
+    context.tr(rules.keepTheBar ? 'Keep the bar: tests are never removed or relaxed to pass.' : 'Keep the bar: off, tests may be removed.'),
+    rules.provided.isNotEmpty
+        ? context.trf('What only a person has: handed over ({provided}).', {'provided': rules.provided.join('; ')})
+        : context.tr('What only a person has: it stops and says so.'),
+    rules.noProgress == null
+        ? context.tr('No progress: off.')
+        : context.trf('No progress: a warning at {warnAt} repeats, a stop at {stopAt}.', {'warnAt': rules.noProgress!.warnAt, 'stopAt': rules.noProgress!.stopAt}),
+    countWords(context, rules.retries, 'Failure of Specrails: {count} retry, then it stops.', 'Failure of Specrails: {count} retries, then it stops.'),
+  ];
+}
+
+/// The colour a Spec's state speaks in: live work, something that waits for
+/// the person, work that is out; null for one at rest.
+Color? specTone(BuildContext context, SpecState state, {String? standing, bool waits = false}) {
+  final c = context.colors;
+  if (waits || state == 'stopped' || standing == 'paused-quota' || standing == 'paused-network' || standing == 'paused-limit') return c.warning;
+  if (state == 'building') return c.info;
+  if (state == 'delivered') return standing == 'watching-ci' ? c.info : c.success;
+  return null;
+}

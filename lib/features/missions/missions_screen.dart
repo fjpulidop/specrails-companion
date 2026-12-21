@@ -1,4 +1,4 @@
-import '../../data/models.dart' show Ticket, refId;
+import '../../data/models.dart' show refId;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
@@ -8,21 +8,20 @@ import 'mission_images.dart';
 import 'model_picker.dart';
 import 'mission_actions.dart';
 import 'pending_cards.dart';
-import '../deliveries/decision_flow.dart';
+import '../../widgets/decision_flow.dart';
+import '../../widgets/action_dock.dart';
+import '../../widgets/common.dart' show formatUsd;
+import '../specs/spec_words.dart' show workedWords;
 import '../../data/mcp_client.dart';
 import '../../data/demo_mcp_client.dart';
-import '../deliveries/deliveries_screen.dart';
 import '../../widgets/edge_navigation.dart';
-import 'mission_rail_card.dart';
 import 'agent_activity.dart';
 import 'composer_halo.dart';
 import 'mission_event_cards.dart';
-import 'run_strip.dart';
 import 'status_pills.dart';
-import '../board/spec_detail_screen.dart';
-import '../deliveries/delivery_decisions.dart';
-import '../jobs/job_detail_screen.dart';
 import 'context_ring.dart';
+import 'usage_pill.dart';
+import 'ai_quota_button.dart';
 import 'header_pill.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
@@ -42,6 +41,11 @@ import '../../data/mission_models.dart';
 import '../../data/mission_providers.dart';
 import '../../data/mission_repository.dart';
 import '../../data/providers.dart';
+import '../../data/spec_models.dart';
+import '../../data/spec_providers.dart';
+import '../specs/spec_chain.dart';
+import '../specs/spec_pill.dart';
+import '../specs/spec_screen.dart';
 
 /// Snapshot-driven mission workspace. Events invalidate the current view;
 
@@ -249,7 +253,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// What the agent did this turn, as this screen heard of it.
   final _activity = ValueNotifier<List<ActivityEntry>>(const []);
 
+  int _toolRevision = 0;
+
   void _noteTool(String tool) {
+    _toolRevision++;
     _tool = tool;
     final a = agentActivity(tool, agent: _snapshot?.subagents.where((s) => s.running).lastOrNull?.description);
     final label = context.trf(a.key, a.values);
@@ -333,7 +340,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   String? _readingFor;
   bool _readAgain = false;
   String? _forwardMission;
-  final _attempts = <String, ({String id, String text, String mode})>{};
+  final _attempts = <String, ({String id, String text, String mode, String? questionId})>{};
   bool _loading = true, _acting = false;
   final _drafts = <String, String>{};
   int _epoch = 0, _snapshotVersion = 0;
@@ -408,7 +415,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   /// Mission news that only adds to what is on screen (the pill already says
   /// which tool): worth a fresh read, but not one each.
-  static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_input_receipt'};
+  static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_usage', 'agent_input_receipt'};
 
   void _wire() {
     final manager = _manager = ref.read(connectionManagerProvider);
@@ -423,11 +430,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         if (process is! Map || process['chatId'] != _selected) return;
         _processesStale = true;
         return _schedule();
-      }
-      // A run or a delivery moved: what the mission's cards say may have too.
-      if (type.startsWith('rail.') || (type.startsWith('loop.') && type != 'loop.run_progress')) {
-        if (_selected != null) _schedule(after: const Duration(milliseconds: 900));
-        return;
       }
       if (type != 'mission.updated') return;
       final news = '${event['event'] ?? ''}';
@@ -607,6 +609,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (repository == null || _capabilities?.missions != true) return;
     final processErrorPrefix = context.tr('Process history could not refresh');
     final version = ++_snapshotVersion, selected = _selected;
+    final toolRevision = _toolRevision;
     _requesting = true;
     _sinceRequest = '';
     // The list shows beside the conversation, or tells the shell what there is.
@@ -674,7 +677,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         }
         _snapshot = snapshot;
         _live.value = snapshot;
-        _stirring = false;
+        if (toolRevision == _toolRevision) _stirring = false;
         if (snapshot != null && selected != null) _keepShot(_seen(_repo), widget.projectId, selected, snapshot);
         if (processes != null || selected == null) _processes = processes ?? const [];
         if (selected != null && processes != null) _seen(_repo).processes[_shotKey(widget.projectId, selected)] = processes;
@@ -683,17 +686,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         // snapshot; keep only what it does not end with.
         final said = snapshot == null ? '' : snapshot.running ? snapshot.streamingText : snapshot.live.background;
         _liveDelta = said == null ? '' : liveTextAfterSnapshot(said, _sinceRequest);
-        if (snapshot == null || (!snapshot.running && snapshot.live.background == null)) {
-          _tool = null;
-        } else {
-          _tool ??= snapshot.live.tool;
+        // A tool event received during the read is newer than its snapshot.
+        if (toolRevision == _toolRevision) {
+          _tool = snapshot == null || (!snapshot.running && snapshot.live.background == null) ? null : snapshot.live.tool ?? _tool;
         }
         if (snapshot != null && snapshot.whole) {
           _pending = const {};
           _olderCards = const [];
         }
       });
-      if (snapshot != null && snapshot.whole) _onIntent(snapshot.intent, [for (final o in snapshot.offers) if (o.weighty && !_decidedOnCards(o)) o]);
+      if (snapshot != null && snapshot.whole) _onMenuOffers([for (final o in snapshot.offers) if (o.weighty && !_decidedOnCards(o)) o]);
       // An older Desktop tells its cards apart.
       if (snapshot == null || !snapshot.whole) unawaited(_loadPending());
     } catch (error) {
@@ -712,9 +714,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
   }
 
-  /// An offer that a card of the conversation already makes (its launch, its
-  /// reading, its delivery).
-  static bool _decidedOnCards(McpOffer o) => '${o.args['action']}' == 'card_decide' || o.tool == 'specrails_deliveries';
+  /// An offer that a card of the conversation already makes.
+  static bool _decidedOnCards(McpOffer o) => '${o.args['action']}' == 'card_decide';
 
   void _forgetMission(String reason) {
     _epoch++;
@@ -753,18 +754,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
   }
 
-  /// The open Intent's state (`paused`…), and its destructive moves for the
-  /// "…" menu: both from the row of next steps above the composer.
-  String? _intentState;
-  List<McpOffer> _intentMenuOffers = const [];
-  bool get _intentPaused => _intentState == 'paused';
+  /// The mission's destructive moves, for the "…" menu (from the row of next
+  /// steps above the composer).
+  List<McpOffer> _menuOffers = const [];
 
-  void _onIntent(String? state, List<McpOffer> menuOffers) {
-    if (!mounted || (state == _intentState && listEquals(menuOffers.map((o) => o.id).toList(), _intentMenuOffers.map((o) => o.id).toList()))) return;
-    setState(() {
-      _intentState = state;
-      _intentMenuOffers = menuOffers;
-    });
+  void _onMenuOffers(List<McpOffer> menuOffers) {
+    if (!mounted || listEquals(menuOffers.map((o) => o.id).toList(), _menuOffers.map((o) => o.id).toList())) return;
+    setState(() => _menuOffers = menuOffers);
   }
 
   /// Rename, favorite, archive or trash missions (Desktop's MCP surface).
@@ -778,13 +774,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       title: title,
       onOpenBeside: widget.onOpenBeside == null || id == _selected ? null : () => widget.onOpenBeside!(id),
       onBranch: id == _selected ? () => _branch(null) : null,
-      intentOffers: id == _selected ? _intentMenuOffers : const [],
+      menuOffers: id == _selected ? _menuOffers : const [],
       onUndone: () { if (mounted) _refresh(); },
+      onOpenSpec: id == _selected ? _openSpec : null,
     );
     if (!mounted || result == null) return;
     if ((result == MissionActionResult.archived || result == MissionActionResult.trashed) && _selected == id) _select(null);
     await _refresh();
   }
+
+  /// Opens a Spec of this mission's project, as its card does.
+  void _openSpec(int specId) => openSpecScreen(context, projectId: widget.projectId, specId: specId, missionId: _selected, onOpenMission: _open);
 
   bool get _canBranch => _capabilities?.canMcp('specrails_missions', 'branch') == true && _online;
 
@@ -850,6 +850,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _newTurn();
     setState(() {
       _selected = id;
+      _inline = null;
       _stirring = false;
       _live.value = shot;
       _snapshot = shot;
@@ -917,7 +918,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (_pending.isNotEmpty && mounted) setState(() => _pending = const {});
       return;
     }
-    final env = await client.call('specrails_missions', {'action': 'get', 'ref': 'mission:$cid', 'fields': ['cards', 'intent']});
+    final env = await client.call('specrails_missions', {'action': 'get', 'ref': 'mission:$cid', 'fields': ['cards']});
     if (!mounted || cid != _selected || !env.ok) return;
     final raw = env.data['pendingCards'] is List ? env.data['pendingCards'] as List : const [];
     final waiting = {for (final c in raw) if (c is Map) c['id']};
@@ -962,13 +963,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final card = _card(messageId, kind, index);
     if (card == null || card.pending || card.decided == null) return null;
     return switch ((kind, card.decided)) {
-      ('spec-draft', 'created') => context.trf('Spec #{id} created', {'id': card.data['specId'] ?? ''}),
-      ('spec-draft', 'superseded') => context.tr('A newer draft replaced this one.'),
-      ('spec-created', 'assigned') => context.trf('Spec #{id} created', {'id': card.data['specId'] ?? ''}),
-      ('rail-launch', 'launched') => context.tr('Launched'),
       (_, 'dismissed') => context.tr('Dismissed'),
-      ('flow-offer', 'flow' || 'intent') => context.tr('Build it in Intent'),
-      ('flow-offer', 'implement') => context.tr('Implement on a rail'),
       ('workspace-plan', 'accepted') => context.tr('Approved'),
       _ => null,
     };
@@ -995,7 +990,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ),
         quiet: true,
         onFailure: (message, retry) {
-          if (mounted) setState(() => _inline = (message: message, retry: retry == null ? null : () => _decideCard(card, decision)));
+          _decisionFailure(message);
         },
       );
       if (env?.ok == true && mounted) {
@@ -1025,87 +1020,41 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               key: ValueKey('detached-${card.id}'),
               part: MissionPart(card.kind),
               title: cardKindTitle(card.kind),
-              actions: _cardActions(message.id, card.kind, int.tryParse(card.id.split(':').last) ?? 0),
             ),
       ];
     }
-    final blocks = {for (final p in shown) '${p.kind}:${p.kind == 'rail-launch' ? p.proposalIndex : 0}'};
+    final blocks = {for (final p in shown) '${p.kind}:0'};
     return [
       for (final card in _cards)
         if (card.messageId == message.id && !blocks.contains('${card.kind}:${card.index}'))
-          if (card.kind == 'rail-launch')
-            _railCard(message, MissionPart('rail-launch', data: card.data, proposalIndex: card.index), live: false)
-          else if (card.kind == 'spec-created' && card.pending)
-            MissionCard(
-              key: ValueKey('detached-${card.id}'),
-              part: MissionPart(card.kind, data: card.data),
-              actions: [
-                if (card.data['specId'] case final num id) CardAction(context.tr('Open the spec'), () => _openSpec(id.toInt())),
-                ..._cardActions(message.id, card.kind, card.index),
-              ],
-            )
-          else if (card.pending && decidableCardKinds.contains(card.kind) && card.kind != 'spec-created' && message.role != 'system')
+          if (card.pending && decidableCardKinds.contains(card.kind) && message.role != 'system')
             MissionCard(
               key: ValueKey('detached-${card.id}'),
               part: MissionPart(card.kind, data: card.data),
               title: cardKindTitle(card.kind),
-              actions: _cardActions(message.id, card.kind, card.index),
             ),
     ];
-  }
-
-  Future<void> _openSpec(int id) async {
-    final tickets = await ref.read(ticketsProvider(widget.projectId).future).catchError((_) => const <Ticket>[]);
-    final ticket = tickets.where((t) => t.id == id).firstOrNull;
-    if (!mounted) return;
-    if (ticket == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText('Could not load the spec text.')));
-      return;
-    }
-    await pushScreen(context, (_) => SpecDetailScreen(projectId: widget.projectId, ticket: ticket));
-    if (mounted) await _refresh();
-  }
-
-  /// A launch proposal: the rail's editor while it waits, what became of it after.
-  Widget _railCard(MissionMessage? message, MissionPart part, {required bool live}) {
-    final state = message == null ? null : _card(message.id, 'rail-launch', part.proposalIndex);
-    final whole = _snapshot?.whole ?? false;
-    final intent = message?.intents.where((i) => i['proposalIndex'] == part.proposalIndex && (i['kind'] == null || i['kind'] == 'rail-launch')).firstOrNull;
-    final waiting = message == null ? null : _waiting(message.id, 'rail-launch', part.proposalIndex);
-    return MissionRailCard(
-      part: part,
-      projectId: widget.projectId,
-      conversationId: _selected ?? '',
-      enabled: _canControl && !live,
-      // Open as long as Desktop says it waits, however old its message.
-      canLaunch: whole || state != null ? (state?.pending ?? false) : message != null && message.id == _lastSpoken?.id,
-      key: ValueKey('proposal:$_selected:${message?.id}:${part.proposalIndex}'),
-      messageId: message?.id,
-      intent: intent,
-      outcome: message == null ? null : _cardOutcome(message.id, 'rail-launch', part.proposalIndex),
-      onDismiss: waiting != null && waiting.decisions.contains('dismiss') ? () => _decideCard(waiting, 'dismiss') : null,
-      onLaunched: _refresh,
-    );
   }
 
   /// The last message somebody said (Desktop's own rows do not count).
   MissionMessage? get _lastSpoken => _snapshot?.messages.where((m) => m.role != 'system').lastOrNull;
 
-  /// Sends a tapped option (or reading) as the person's reply; a draft in
-  /// the composer stays untouched.
-  Future<void> _sendChoice(String choice) => _send(choice: choice);
+  Future<void> _sendChoice(String choice, String questionId) async {
+    if (!_canControl || _lastSpoken?.id != questionId || _working) return;
+    await _send(choice: choice, questionId: questionId);
+  }
 
-  Future<void> _send({String? choice}) async {
+  Future<void> _send({String? choice, String? questionId}) async {
     final cid = _selected;
     final attachments = choice != null ? <PendingAttachment>[] : [...?_attachments[cid]];
     // A message with only attachments names them (Desktop needs some text).
     final typed = choice?.trim() ?? _draft.text.trim();
     final text = typed.isNotEmpty ? typed : attachments.map((a) => '📎 ${a.name}').join('\n');
     if (cid == null || text.isEmpty || !_canSend) return;
-    // A timeout is ambiguous. Keep the same key when retrying identical text so
-    // the durable Desktop inbox can acknowledge it without a second AI turn.
+    // A timeout is ambiguous. A second tap on the same answer retries it,
+    // but identical answers to different questions are separate turns.
     var attempt = _attempts[cid];
-    if (attempt == null || attempt.text != text) {
+    if (attempt == null || attempt.text != text || attempt.questionId != questionId) {
       attempt = (
         id: List.generate(
           16,
@@ -1113,6 +1062,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ).join(),
         text: text,
         mode: _mode,
+        questionId: questionId,
       );
       _attempts[cid] = attempt;
     }
@@ -1159,7 +1109,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           outbox.remove(message);
           if (mounted) setState(() {});
         } catch (error) {
-          if (error is MissionRequestException && error.unreachable) {
+          if (!message.choice && error is MissionRequestException && error.unreachable) {
             message.waiting = true;
             if (mounted) setState(() {});
             return;
@@ -1171,17 +1121,25 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             return;
           }
           final friendly = friendlyError(context, error);
-          setState(() {
-            if (!message.choice) {
-              if (message.mission == _selected && _draft.text.isEmpty) {
-                _draft.text = message.text;
-              } else if (message.mission != _selected) {
-                _drafts[message.mission] ??= message.text;
-              }
-              if (message.attachments.isNotEmpty) _attachments[message.mission] ??= [...message.attachments];
-            }
+          if (message.choice) {
+            // A quick reply belongs to one assistant turn. Neither the outbox
+            // nor an error button may replay it after another device answers.
             if (message.mission == _selected) {
-              _inline = (message: friendly.message, retry: friendly.retryable ? () => _send(choice: message.choice ? message.text : null) : null);
+              _decisionFailure(friendly.message);
+              setState(() {});
+              await _refresh();
+            }
+            return;
+          }
+          setState(() {
+            if (message.mission == _selected && _draft.text.isEmpty) {
+              _draft.text = message.text;
+            } else if (message.mission != _selected) {
+              _drafts[message.mission] ??= message.text;
+            }
+            if (message.attachments.isNotEmpty) _attachments[message.mission] ??= [...message.attachments];
+            if (message.mission == _selected) {
+              _inline = (message: friendly.message, retry: friendly.retryable ? () => _send() : null);
             }
           });
           return;
@@ -1204,7 +1162,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             ?.providers ??
         ['claude', 'codex'];
     final choice =
-        await showDialog<({String provider, String? model, int tier, String? effort})>(
+        await showDialog<({String provider, String? model, String? effort})>(
           context: context,
           builder: (context) => _NewMissionDialog(
             repository: _repo!,
@@ -1218,7 +1176,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         projectId,
         provider: choice.provider,
         model: choice.model,
-        tier: choice.tier,
         effort: choice.effort,
       );
       if (mounted && widget.projectId == projectId) unawaited(_open(id));
@@ -1254,6 +1211,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _epoch++;
     _manager?.watchMission(this, null);
     _live.dispose();
+    _dock.dispose();
     _activity.dispose();
     _messages?.cancel();
     _link?.cancel();
@@ -1274,6 +1232,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   @override
   Widget build(BuildContext context) {
+    // "+" on the board asked for a new mission of this project: the list opens its sheet.
+    if (!widget.detailOnly) {
+      ref.listen<String?>(newMissionRequestProvider, (_, pid) {
+        if (pid != widget.projectId) return;
+        ref.read(newMissionRequestProvider.notifier).clear();
+        _newMission();
+      });
+    }
     ref.listen(desktopProvider, (previous, next) {
       if (previous?.hubInstanceId != next?.hubInstanceId ||
           previous?.deviceId != next?.deviceId ||
@@ -1397,11 +1363,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // above the composer); the bar keeps the mission's place and engine.
     final status = snapshot == null
         ? null
-        : _intentPaused
-        // A paused Intent stays said where the eye goes first, not only on a button.
-        ? '${context.tr('Intent paused')} · ${widget.projectName}'
         : '${widget.projectName} · ${modelChipLabel(context, ModelChoice(snapshot.mission.provider, model: snapshot.mission.model))}';
     final usage = snapshot?.mission.context;
+    final consumption = snapshot?.usage;
     return AppNavBar(
       floating: true,
       title: Text(snapshot?.mission.title ?? context.tr('Mission')),
@@ -1412,11 +1376,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onSubtitleTap: snapshot == null || !_canChangeModel ? null : _changeModel,
       actions: [
         MissionHeaderPill(
+          quotaScope: (project: widget.projectId, active: snapshot?.mission.activeProvider),
           born: _shown,
-          context: usage == null || _selected == null
+          context: _selected == null
+              ? null
+              : consumption != null && consumption.shown
+              ? () => showUsageSheet(context, usage: consumption, load: () => _repo?.usage(widget.projectId, _selected!) ?? Future.error(StateError('Desktop is not connected')))
+              : usage == null
               ? null
               : () => showContextSheet(context, usage: usage),
           usage: usage,
+          consumption: consumption,
           working: snapshot != null && _working,
           more: _canOrganize && _selected != null ? () => _organize(_selected!, snapshot?.mission.title ?? '') : null,
         ),
@@ -1608,6 +1578,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 onPressed: _showInfo,
                 icon: Icon(isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline),
               ),
+              AiQuotaButton((project: widget.projectId, active: snapshot.mission.activeProvider)),
               if (_canOrganize)
                 IconButton(
                   key: const ValueKey('mission-actions'),
@@ -1626,6 +1597,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           child: Stack(children: [Positioned.fill(child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
               if (notification is ScrollUpdateNotification && !_ownScroll && notification.depth == 0) {
+                _dock.onScroll(notification);
                 _followLatest = notification.metrics.extentAfter < 80;
               }
               // Far from the latest message: offer the way back down.
@@ -1692,8 +1664,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     onDoubleTap: _canControl && message.mode != 'steer' ? () => _steerNow(message) : null,
                   ),
                 ),
-                if (_inline case final failed?)
-                  _ErrorLine(key: const ValueKey('mission-inline-error'), message: failed.message, onRetry: failed.retry),
                 // The chat says it too, as a system line, where the work is happening.
                 for (final process in running)
                   _SystemLine(
@@ -1767,17 +1737,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                   const SizedBox(height: 14),
                   if (_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)
                     PendingCardsPanel(
-                      // Card decisions sit on the cards in the chat; this keeps the mission's own next steps.
+                      // Decisions use the dock below. Keep the remaining mission offers here.
                       showCards: false,
                       missionId: _selected!,
                       revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
                       // A Desktop that says them with the conversation is not asked again.
-                      offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && !o.id.startsWith('limit.')) o] : null,
+                      offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && o.id != 'retry' && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
                       enabled: _canControl,
                       onDecided: _refresh,
-                      onIntent: _onIntent,
+                      onOpenSpec: _openSpec,
                     ),
-                  _statusPills(snapshot),
+                  _missionDock(snapshot),
                   _composer(snapshot),
                 ],
               ),
@@ -1793,10 +1763,112 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   String _saying(MissionSnapshot snapshot) =>
       (snapshot.running ? snapshot.streamingText : snapshot.live.background ?? '') + _liveDelta;
 
+  /// The plan the open mission holds (several Specs in order), while it is not finished.
+  SpecChain? get _missionPlan {
+    final mission = _selected;
+    if (mission == null) return null;
+    final plan = planOfMission(ref.watch(specChainsProvider(widget.projectId)).value ?? const [], mission);
+    return plan == null || plan.over ? null : plan;
+  }
+
+  /// The Spec of the open mission, as Desktop last said it; null when it has none.
+  SpecSummary? get _missionSpec => _selected == null ? null : ref.watch(missionSpecProvider((pid: widget.projectId, mission: _selected!))).value;
+
+  Widget _missionDock(MissionSnapshot snapshot) {
+    final c = context.colors;
+    final last = _lastSpoken;
+    final options = last?.role == 'assistant' && !_working && last?.status != 'failed' && !_outgoing.any((m) => m.choice)
+        ? parseMissionOptions(last!.content).options
+        : const <String>[];
+    final plan = _cards.where((card) => card.pending && decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty).firstOrNull;
+    final older = _pending.values.firstOrNull;
+    final decisions = _capabilities?.canMcp('specrails_missions', 'card_decide') != true
+        ? const <CardAction>[]
+        : plan != null
+        ? _cardActions(plan.messageId, plan.kind, plan.index)
+        : older != null
+        ? _cardActions(older.id.split(':${older.kind}:').first, older.kind, int.tryParse(older.id.split(':').last) ?? 0)
+        : const <CardAction>[];
+    final failed = _inline;
+    final stopped = !_working && last?.status == 'failed';
+    final active = _working || snapshot.live.background != null;
+    final enabled = snapshot.offers.where(
+      (o) => !o.off && !o.weighty && o.needs.isEmpty && (_capabilities?.canMcp(o.tool, '${o.args['action']}') ?? false),
+    );
+    final retry = stopped && _canControl
+        ? enabled.where((o) => o.id == 'retry' && o.args['ref'] == 'mission:$_selected').firstOrNull
+        : null;
+    final continuations = enabled.where((o) => (o.id == 'network.resume' && snapshot.networkWait != null || o.id == 'limit.continue'));
+    final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty;
+    if (failed == null && !stopped && !pending && !active) return _statusPills(snapshot);
+    final error = failed != null || stopped;
+    final reason = failed?.message ?? (last?.role == 'assistant' ? last?.content.trim() : null);
+    final activity = agentActivity(_tool);
+    final spec = _missionSpec;
+    final usage = spec == null ? null : ref.watch(specStandingProvider((pid: widget.projectId, id: spec.id))).value?.usage;
+    final summary = error
+        ? "${context.tr('Failed')} · ${reason == null || reason.isEmpty ? context.tr('unknown') : reason}"
+        : pending
+        ? "${context.tr('Decision')} · ${decisions.isNotEmpty ? context.tr('Workspace plan') : snapshot.mission.title}"
+        : [
+            context.tr('Working'),
+            context.trf(activity.key, activity.values),
+            if (usage?.workedMs case final ms?) workedWords(ms),
+            if (snapshot.usage?.costUsd ?? usage?.spentUsd case final cost?) formatUsd(context, cost),
+          ].join(' · ');
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _measureDock();
+        });
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(
+        child: ActionDock(
+          controller: _dock,
+          embedded: true,
+          summary: error ? context.tr('Failed') : summary,
+          compactSummary: summary,
+          tone: error
+              ? c.danger
+              : pending
+              ? c.warning
+              : c.success,
+          icon: error
+              ? Icons.error_outline
+              : pending
+              ? Icons.question_answer_outlined
+              : Icons.bolt,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (failed != null)
+                _ErrorLine(key: const ValueKey('mission-inline-error'), message: failed.message, onRetry: _canControl ? failed.retry : null)
+              else if (stopped)
+                Text(reason == null || reason.isEmpty ? context.tr('unknown') : reason),
+              if (retry != null && failed == null) FilledButton(onPressed: () => _runOffer(retry), child: Text(retry.label)),
+              if (pending)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final offer in continuations)
+                      FilledButton(onPressed: _canControl ? () => _runOffer(offer) : null, child: Text(offer.label)),
+                    for (final decision in decisions) TextButton(onPressed: decision.onTap, child: Text(decision.label)),
+                    for (final option in options)
+                      OutlinedButton(onPressed: _canControl ? () => _sendChoice(option, last!.id) : null, child: Text(option)),
+                  ],
+                ),
+              if (!error) _statusPills(snapshot),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// The row above the message box: what the agent is doing, its sub-agents,
-  /// its plan, and the work in flight.
+  /// its plan and the Spec.
   Widget _statusPills(MissionSnapshot snapshot) {
-    final work = snapshot.whole ? workInFlight(context, snapshot) : const <WorkInFlight>[];
     return MissionStatusPills(
       working: _working,
       tool: _tool,
@@ -1806,7 +1878,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onActivity: _showActivity,
       onAgents: _showAgents,
       onPlan: _showPlan,
-      more: [for (final w in work) WorkPill(key: ValueKey('work-${w.key}'), work: w, onTap: () => _showWork(w))],
+      lead: [
+        // A mission that holds a plan shows the plan: its first step is the mission's own Spec, and it is in there.
+        if (_missionPlan case final plan?)
+          PlanPill(key: const ValueKey('pill-plan'), chain: plan, onTap: () => openChainScreen(context, projectId: widget.projectId, chainId: plan.id, onOpenMission: _open))
+        // The Spec this mission is defining or building, and where it stands.
+        else if (_missionSpec case final spec? when !spec.over)
+          SpecPill(
+            key: const ValueKey('pill-spec'),
+            summary: spec,
+            standing: ref.watch(specStandingProvider((pid: widget.projectId, id: spec.id))).value,
+            working: _working,
+            onTap: () => openSpecScreen(context, projectId: widget.projectId, specId: spec.id, missionId: _selected, onOpenMission: _open),
+          ),
+      ],
     );
   }
 
@@ -1820,7 +1905,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   );
 
   Future<void> _showActivity() => _sheet(
-    title: context.tr('Run log'),
+    title: context.tr('Activity'),
     builder: (ctx) => ValueListenableBuilder<List<ActivityEntry>>(
       valueListenable: _activity,
       builder: (_, entries, _) => ActivityList(entries: entries, working: _working),
@@ -1835,26 +1920,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Future<void> _showPlan() => _liveSheet(
     title: _snapshot?.plan?.title ?? context.tr('Work plan'),
     builder: (snapshot) => snapshot.plan == null ? null : PlanList(plan: snapshot.plan!),
-  );
-
-  /// The card of a piece of work in flight, wherever it is in the conversation.
-  Future<void> _showWork(WorkInFlight work) => _liveSheet(
-    title: work.label,
-    builder: (snapshot) {
-      final message = snapshot.messages.where((m) => m.id == work.message?.id).firstOrNull;
-      if (message == null) return null;
-      final card = work.card == null ? null : snapshot.card(message.id, work.card!.kind, work.card!.index);
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: work.card == null
-            ? _deliveryCard(message, message.card!)
-            : _railCard(
-                message,
-                parseMissionProtocol(message.content).where((p) => p.kind == 'rail-launch' && p.proposalIndex == work.card!.index).firstOrNull ?? MissionPart('rail-launch', data: card?.data ?? work.card!.data, proposalIndex: work.card!.index),
-                live: false,
-              ),
-      );
-    },
   );
 
   bool get _canStopAgents => _canControl && (_capabilities?.canMcp('specrails_missions', 'subagents_stop') ?? false);
@@ -1886,6 +1951,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// floating header, so the conversation needs no room for it.
   bool _insetTaken = false;
   final _dockKey = GlobalKey();
+  final _dock = DockController();
   double _dockHeight = 72;
 
   void _measureDock() {
@@ -2001,7 +2067,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                         textCapitalization: TextCapitalization.sentences,
                         style: TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0),
                         decoration: InputDecoration(
-                          hintText: context.tr(_intentPaused ? 'Intent paused: resume it to continue' : 'Message the mission…'),
+                          hintText: context.tr('Message the mission…'),
                           counterText: '',
                           isDense: true,
                           // The pill around it is the field's shape.
@@ -2297,40 +2363,39 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (message.role == 'system') {
       final card = message.card;
       if (card == null) return const SizedBox.shrink();
-      if (card['kind'] == 'flow-boundary') {
-        final line = intentBoundaryLine(card);
-        if (line == null) return const SizedBox.shrink();
-        return _SystemLine(
-          key: ValueKey('intent-line-${message.id}'),
-          icon: line.icon(isApple(context)),
-          text: message.at == null ? context.tr(line.text) : '${context.tr(line.text)} · ${_clock(message.at!)}',
-        );
-      }
       if (card['kind'] == 'session-summary') {
         return AutomaticTurnLine(key: ValueKey('summary-${message.id}'), label: 'Session renewed · summary', text: cardString(card['summary']));
       }
+      // The mission waits for its provider's network now: this outage's card, live, with its actions,
+      // on its last "lost" row (a resume that failed the same way leaves another after its turn).
+      final wait = _snapshot?.networkWait;
+      if (card['kind'] == 'mission-network-wait' && card['status'] == 'lost' && wait != null && wait.key == card['key'] && _lastLostRow(wait.key) == message.id) {
+        return _eventCard(message, {...card, 'live': {'mode': wait.mode, 'paused': wait.paused, 'nextProbeAt': wait.nextProbeAt?.toUtc().toIso8601String(), 'queued': wait.queued}});
+      }
       if (missionEventLine(context, card) case final line?) {
-        final run = cardString(card['runId']);
         return _SystemLine(
           key: ValueKey('event-line-${message.id}'),
           icon: line.icon(isApple(context)),
           text: line.text,
           alert: line.alert,
-          onTap: run.isEmpty ? null : () => pushScreen(context, (_) => JobDetailScreen(projectId: widget.projectId, jobId: run)),
         );
       }
       if (MissionEventCard.kinds.contains(card['kind'])) return _eventCard(message, card);
-      if (card['kind'] != 'pr_decision') return const SizedBox.shrink();
-      return _deliveryCard(message, card);
+      return const SizedBox.shrink();
     }
-    // A turn Desktop wrote for the agent is not the person speaking: the
-    // Intent's opening turn is already the "Intent started" line; the others
-    // read as a quiet line that opens what the agent was told.
+    // A turn Desktop wrote for the agent is not the person speaking: it reads
+    // as a quiet line that opens what the agent was told.
     if (message.role == 'user' && message.automatic != null) {
       if (message.automatic == 'opening') return const SizedBox.shrink();
       return AutomaticTurnLine(
         key: ValueKey('automatic-${message.id}'),
-        label: message.automatic == 'briefing' ? 'Run failure briefing' : 'Automatic turn · Back to Intent',
+        label: switch (message.automatic) {
+          'briefing' => 'Briefing from Specrails',
+          'network' => 'Automatic turn · Resumes after the outage',
+          'continued' => 'Automatic turn · Continued on its own',
+          'rail' => "Automatic turn · The rail's supervisor",
+          _ => 'Automatic turn',
+        },
         text: message.content,
       );
     }
@@ -2343,9 +2408,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           message.content,
           message: message,
           user: message.role == 'user',
-          actionable:
-              message.role == 'assistant' &&
-              _lastSpoken?.id == message.id,
         ),
         if (message.attachments.isNotEmpty && _repo != null && _selected != null)
           MissionImages(
@@ -2417,76 +2479,70 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     );
   }
 
-  /// A run or delivery of the mission: where it stands and, once it waits for
-  /// the person, everything Desktop lets them do with it.
-  Widget _deliveryCard(MissionMessage message, Map<String, dynamic> card) {
-    final id = card['prDeliveryId'];
-    final decidable = id is String && id.isNotEmpty && card['hasDelivery'] != false && deliveryAwaits.contains(card['decision']) && (_capabilities?.canMcp('specrails_deliveries', 'decide') ?? false);
-    return MissionRailCard(
-      key: ValueKey('delivery:${widget.projectId}:$_selected:${message.id}'),
-      part: MissionPart('delivery', data: card),
-      projectId: widget.projectId,
-      conversationId: _selected ?? '',
-      enabled: _canControl,
-      onReview: _reviewOf(card),
-      decisions: !decidable
-          ? null
-          : DeliveryDecisions(
-              key: ValueKey('decisions-$id'),
-              deliveryRef: id,
-              projectId: widget.projectId,
-              revision: Object.hash(card['decision'], card['operation'], card['prUrl'], card['statusCode'], card['updatedAt']),
-              enabled: _canControl,
-              // A run that failed goes on from its own card: run it again,
-              // continue it, change its model; not only throw it away.
-              runRef: card['decision'] == 'implementation_failed' && (_capabilities?.canMcp('specrails_runs', 'get') ?? false) ? cardStrings(card['runIds']).lastOrNull : null,
-              onDecided: _refresh,
-            ),
-      onHeld: !(_capabilities?.canMcp('specrails_runs', 'get') ?? false)
-          ? null
-          : (run, hold) => DeliveryDecisions(
-              key: ValueKey('held-$run'),
-              runRef: run,
-              projectId: widget.projectId,
-              revision: hold,
-              enabled: _canControl,
-              onDecided: _refresh,
-            ),
-    );
+  /// A card Desktop wrote into the mission on its own, with its decisions.
+  /// The id of the last "lost" row of the outage [key]: the one its live card sits on.
+  String? _lastLostRow(String key) {
+    for (final message in (_snapshot?.messages ?? const <MissionMessage>[]).reversed) {
+      final card = message.card;
+      if (message.role == 'system' && card?['kind'] == 'mission-network-wait' && card?['status'] == 'lost' && card?['key'] == key) return message.id;
+    }
+    return null;
   }
 
-  /// A card Desktop wrote into the mission on its own, with its decisions.
   Widget _eventCard(MissionMessage message, Map<String, dynamic> card) {
     final kind = '${card['kind']}';
     final latest = _snapshot?.messages.where((m) => m.card?['kind'] == kind).lastOrNull?.id == message.id;
-    final ci = kind == 'pr-ci-offer' ? _waiting(message.id, kind, 0) : null;
     return MissionEventCard(
       key: ValueKey('event-${message.id}'),
       card: card,
       actions: [
-        if (ci != null) ...[
-          CardAction(context.tr('Start'), _canControl && _deciding == null ? () => _decideCard(ci, 'start') : null, primary: true),
-          CardAction(context.tr('Not now'), _canControl && _deciding == null ? () => _decideCard(ci, 'dismiss') : null, quiet: true),
+        // Waiting for the network: continue now, pause or wait again, stop waiting (Desktop's own moves).
+        if (kind == 'mission-network-wait') ...[
+          for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('network.') && o.id != 'network.resume'))
+            CardAction(
+              offer.label,
+              _canControl ? () => _runOffer(offer) : null,
+              quiet: offer.id == 'network.cancel' || offer.id == 'network.pause',
+            ),
         ],
         // Only the newest limit can still be acted on.
         if (kind == 'usage-limit' && latest) ...[
-          for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('limit.')))
-            CardAction(offer.label, _canControl ? () => _runOffer(offer) : null, primary: offer.id == 'limit.continue', quiet: offer.id == 'limit.cancel'),
+          for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('limit.') && o.id != 'limit.continue'))
+            CardAction(offer.label, _canControl ? () => _runOffer(offer) : null, quiet: offer.id == 'limit.cancel'),
           for (final provider in _otherProviders('${card['provider'] ?? ''}'))
             CardAction(context.trf('Continue now with {provider}', {'provider': providerLabel(provider)}), _canControl ? () => _continueWith(provider) : null),
         ],
       ],
-      onOpenSpec: _openSpec,
-      onReview: card['deliveryId'] is String ? _reviewOf({'prDeliveryId': card['deliveryId']}) : null,
     );
   }
 
+  // A decision may be resolved elsewhere. Only the current snapshot can
+  // offer another attempt, never a callback captured by an earlier error.
+  void _decisionFailure(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _runOffer(McpOffer offer) async {
-    setState(() => _inline = null);
-    await runMcpOffer(context, ref, offer, quiet: true, onFailure: (message, retry) {
-      if (mounted) setState(() => _inline = (message: message, retry: retry == null ? null : () => _runOffer(offer)));
+    if (!_canControl) return;
+    setState(() {
+      _acting = true;
+      _inline = null;
     });
-    if (mounted) await _refresh();
+    try {
+      await runMcpOffer(
+        context,
+        ref,
+        offer,
+        quiet: true,
+        onFailure: (message, retry) {
+          _decisionFailure(message);
+        },
+      );
+      if (mounted) await _refresh();
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
   }
 
   /// The project's providers other than the one at its limit.
@@ -2507,17 +2563,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       return;
     }
     await _send(choice: word);
-  }
-
-  /// The delivery a card speaks of, reviewed and decided on the phone (when
-  /// Desktop lets the phone read deliveries); back in the chat, it refreshes.
-  VoidCallback? _reviewOf(Map<String, dynamic> card) {
-    final id = card['prDeliveryId'];
-    if (id is! String || id.isEmpty || !(_capabilities?.canMcp('specrails_deliveries', 'get') ?? false)) return null;
-    return () async {
-      await pushScreen(context, (_) => DeliveryScreen(deliveryRef: id, projectId: widget.projectId));
-      if (mounted) await _refresh();
-    };
   }
 
   /// "22:43" in the person's locale.
@@ -2551,7 +2596,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     String text, {
     bool user = false,
     bool live = false,
-    bool actionable = false,
     MissionMessage? message,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
@@ -2561,18 +2605,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         text: text,
         user: user,
         live: live,
-        cardBuilder: (part) => part.kind == 'rail-launch'
-            ? _railCard(message, part, live: live)
-            : MissionCard(
-                part: part,
-                actions: live || message == null ? const [] : _cardActions(message.id, part.kind, 0),
-                outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
-                onChoose: actionable && _canControl && !live ? _sendChoice : null,
-                onReview: part.kind == 'delivery' ? _reviewOf(part.data) : null,
-              ),
-        showOptions: actionable && !live,
-        // A quick reply, as in any chat: the choice is sent as the person's answer.
-        onChoose: actionable && _canControl && !_acting ? _sendChoice : null,
+        cardBuilder: (part) => MissionCard(
+          part: part,
+          outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
+        ),
+        showOptions: false,
       ),
     ),
   );
@@ -2620,7 +2657,6 @@ class _NewMissionDialog extends StatefulWidget {
 
 class _NewMissionDialogState extends State<_NewMissionDialog> {
   late String provider = widget.providers.first;
-  int tier = 3;
   String? model, modelError, effort;
   List<Map<String, dynamic>> models = [];
 
@@ -2728,30 +2764,6 @@ class _NewMissionDialogState extends State<_NewMissionDialog> {
             ),
           ],
           const SizedBox(height: 12),
-          DropdownButton<int>(
-            isExpanded: true,
-            value: tier,
-            items: const [
-              DropdownMenuItem(
-                value: 0,
-                child: AppText('Observe · read project context'),
-              ),
-              DropdownMenuItem(
-                value: 1,
-                child: AppText('Edit · create and refine specs'),
-              ),
-              DropdownMenuItem(
-                value: 2,
-                child: AppText('Operate · launch implementations'),
-              ),
-              DropdownMenuItem(
-                value: 3,
-                child: AppText('Autonomous · all agent actions'),
-              ),
-            ],
-            onChanged: (value) => setState(() => tier = value!),
-          ),
-          const SizedBox(height: 12),
           AppText(
             'Work starts only after you send a message.',
             style: TextStyle(fontSize: 12, color: context.colors.textMuted),
@@ -2768,7 +2780,6 @@ class _NewMissionDialogState extends State<_NewMissionDialog> {
         onPressed: () => Navigator.pop(context, (
           provider: provider,
           model: model,
-          tier: tier,
           effort: effort,
         )),
         child: const AppText('Create'),
@@ -3585,19 +3596,4 @@ class NewMissionButton extends StatelessWidget {
   }
 }
 
-/// How an Intent boundary row reads in the chat: a centred system line in
-/// plain words ("Intent paused · 13:34"). Null for Back to Intent, which its
-/// own briefing already tells.
-({String text, IconData Function(bool apple) icon})? intentBoundaryLine(Map<String, dynamic> card) {
-  final reason = '${card['reason'] ?? ''}';
-  return switch (('${card['event'] ?? ''}', reason)) {
-    ('entered', 'started') => (text: 'Intent started', icon: (a) => a ? CupertinoIcons.play_circle : Icons.play_circle_outline),
-    ('paused', _) => (text: 'Intent paused', icon: (a) => a ? CupertinoIcons.pause_circle : Icons.pause_circle_outline),
-    ('resumed', _) => (text: 'Intent resumed', icon: (a) => a ? CupertinoIcons.play_circle : Icons.play_circle_outline),
-    ('left', 'handed_off') => (text: 'Handed off to a rail', icon: (a) => a ? CupertinoIcons.arrow_right_circle : Icons.arrow_circle_right_outlined),
-    ('left', 'discarded') => (text: 'Intent discarded', icon: (a) => a ? CupertinoIcons.trash : Icons.delete_outline),
-    ('left', 'closed') => (text: 'Intent closed, branch kept', icon: (a) => a ? CupertinoIcons.checkmark_circle : Icons.check_circle_outline),
-    _ => null,
-  };
-}
 

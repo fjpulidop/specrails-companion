@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/breakpoints.dart';
 import '../core/device.dart';
 import '../core/theme.dart';
 import 'edge_navigation.dart' show SwipeFixed;
@@ -149,6 +150,13 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
     if (!apple) {
       final appBar = AppBar(
         leading: leading,
+        // A split chat has only a small inset here. Material otherwise
+        // reserves a full menu button even when it lives in the next pane.
+        leadingWidth: switch (leading) {
+          SizedBox(:final width) when floating => width,
+          _ => null,
+        },
+        titleSpacing: floating ? 8 : null,
         title: floating ? SwipeFixed(fade: true, child: _title(context, apple: false)) : _title(context, apple: false),
         actions: actions,
         bottom: bottom,
@@ -171,11 +179,16 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
           middleSpacing: 8,
           leading: leading ??
               (canPop
-                  ? CupertinoNavigationBarBackButton(
-                      color: c.primary,
-                      previousPageTitle: previousTitle,
-                      onPressed: () => Navigator.maybePop(context),
-                    )
+                  ? LayoutBuilder(builder: (context, box) {
+                      // The toolbar measures Back before it reserves the pill.
+                      // A wide project name can otherwise leave no title at all.
+                      final compact = floating && actions.isNotEmpty && box.maxWidth < Breakpoints.tabletShortestSide;
+                      return CupertinoNavigationBarBackButton(
+                        color: c.primary,
+                        previousPageTitle: compact ? null : previousTitle,
+                        onPressed: () => Navigator.maybePop(context),
+                      );
+                    })
                   : null),
           middle: floating ? SwipeFixed(fade: true, child: _title(context, apple: true)) : _title(context, apple: true),
           trailing: actions.isEmpty

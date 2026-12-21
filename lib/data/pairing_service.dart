@@ -68,6 +68,7 @@ class PairingSession {
               hubInstanceId: (m['hubInstanceId'] ?? offer.hubInstanceId).toString(),
               deviceId: (m['deviceId'] ?? '').toString(),
               secret: offer.secret,
+              verifies: m['features'] is List && (m['features'] as List).contains('auth'),
             ));
           }
         case 'pair_denied':

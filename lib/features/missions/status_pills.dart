@@ -28,13 +28,18 @@ class MissionStatusPills extends StatelessWidget {
 
   /// More pills after these (the work in flight).
   final List<Widget> more;
-  const MissionStatusPills({super.key, required this.working, this.tool, this.background = false, this.agents = const [], this.plan, this.onActivity, this.onAgents, this.onPlan, this.more = const []});
+
+  /// Pills before these: what the mission is about (its Spec), which must be
+  /// in sight on the narrowest phone without sliding the row.
+  final List<Widget> lead;
+  const MissionStatusPills({super.key, required this.working, this.tool, this.background = false, this.agents = const [], this.plan, this.onActivity, this.onAgents, this.onPlan, this.more = const [], this.lead = const []});
 
   @override
   Widget build(BuildContext context) {
     final running = agents.where((a) => a.running).toList();
     final plan = this.plan;
     final pills = [
+      ...lead,
       if (working || background)
         ActivityPill(
           key: const ValueKey('pill-activity'),
@@ -244,17 +249,34 @@ class _PlanPill extends StatelessWidget {
   const _PlanPill({super.key, required this.plan, this.onTap});
 
   @override
-  Widget build(BuildContext context) => MissionPill(
-    semantics: context.trf('Work plan: {done} of {total} steps done', {'done': plan.done, 'total': plan.steps.length}),
-    onTap: onTap,
-    children: [
-      _PlanRing(plan: plan),
-      const SizedBox(width: 7),
-      Text(context.tr('Plan'), style: _pillText(context)),
-      const SizedBox(width: 6),
-      Text('${plan.done}/${plan.steps.length}', style: _pillText(context, muted: true).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    // What a glance needs beyond the count: a step that is stuck, else work going on in parallel.
+    final extra = plan.blocked > 0
+        ? context.trf(plan.blocked == 1 ? '{n} step blocked' : '{n} steps blocked', {'n': plan.blocked})
+        : plan.running > 1
+        ? context.trf('{n} at once', {'n': plan.running})
+        : null;
+    return MissionPill(
+      semantics: [
+        context.trf('Work plan: {done} of {total} steps done', {'done': plan.done, 'total': plan.steps.length}),
+        ?extra,
+      ].join(', '),
+      onTap: onTap,
+      children: [
+        _PlanRing(plan: plan),
+        const SizedBox(width: 7),
+        Text(context.tr('Plan'), style: _pillText(context)),
+        const SizedBox(width: 6),
+        Text('${plan.done}/${plan.steps.length}', style: _pillText(context, muted: true).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+        if (extra != null) ...[
+          const SizedBox(width: 6),
+          if (plan.blocked > 0) ...[Icon(Icons.report_outlined, size: 13, color: c.warning), const SizedBox(width: 3)],
+          Text(extra, style: _pillText(context, muted: plan.blocked == 0).copyWith(color: plan.blocked > 0 ? c.warning : null)),
+        ],
+      ],
+    );
+  }
 }
 
 /// How far the plan got, as a ring that fills from the top; green when done.
@@ -516,6 +538,10 @@ class PlanList extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: step.done
                           ? (plan.finished ? c.success : c.primary)
+                          : step.blocked
+                          ? c.warning
+                          : step.review
+                          ? c.info.withValues(alpha: .55)
                           : step.now
                           ? c.primary.withValues(alpha: .4)
                           : c.surfaceAlt,
@@ -526,10 +552,18 @@ class PlanList extends StatelessWidget {
               ],
             ],
           ),
+          if (plan.stale) ...[
+            const SizedBox(height: 12),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.update, size: 15, color: c.textMuted),
+              const SizedBox(width: 8),
+              Expanded(child: AppText('The plan may be behind the work: the agent was reminded to update it.', style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted))),
+            ]),
+          ],
           const SizedBox(height: 14),
           for (final step in plan.steps)
             Semantics(
-              label: '${context.tr(step.done ? 'Done' : step.now ? 'In progress' : 'Pending')}: ${step.text}',
+              label: '${context.tr(step.done ? 'Done' : step.blocked ? 'Blocked' : step.review ? 'Waiting for review' : step.now ? 'In progress' : 'Pending')}: ${step.text}',
               excludeSemantics: true,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -539,16 +573,31 @@ class PlanList extends StatelessWidget {
                     Padding(padding: const EdgeInsets.only(top: 2), child: _StepMark(step: step)),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        step.text,
-                        style: TextStyle(
-                          fontSize: 15,
-                          height: 1.3,
-                          color: step.now ? c.textPrimary : c.textMuted,
-                          fontWeight: step.now ? FontWeight.w600 : FontWeight.w400,
-                          decoration: step.done ? TextDecoration.lineThrough : null,
-                          decorationColor: c.textMuted,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            step.text,
+                            style: TextStyle(
+                              fontSize: 15,
+                              height: 1.3,
+                              color: step.now || step.blocked || step.review ? c.textPrimary : c.textMuted,
+                              fontWeight: step.now ? FontWeight.w600 : FontWeight.w400,
+                              decoration: step.done ? TextDecoration.lineThrough : null,
+                              decorationColor: c.textMuted,
+                            ),
+                          ),
+                          if (step.blocked || step.review)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: AppText(step.blocked ? 'Blocked' : 'Waiting for the agent to check it', style: TextStyle(fontSize: 12.5, color: step.blocked ? c.warning : c.info)),
+                            ),
+                          if (step.helpers.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Wrap(spacing: 6, runSpacing: 6, children: [for (final h in step.helpers) _HelperChip(helper: h)]),
+                            ),
+                        ],
                       ),
                     ),
                   ],
@@ -558,6 +607,8 @@ class PlanList extends StatelessWidget {
           const SizedBox(height: 10),
           if (plan.finished)
             AppText('All steps done.', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.success))
+          else if (plan.running > 1)
+            Text(context.trf('{n} steps under way at once', {'n': plan.running}), style: TextStyle(fontSize: 13, color: c.textMuted))
           else if (current != null)
             Text(context.trf('Now: {step}', {'step': current.text}), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textMuted)),
         ],
@@ -580,6 +631,8 @@ class _StepMark extends StatelessWidget {
         child: Icon(isApple(context) ? CupertinoIcons.checkmark_alt : Icons.check, size: 13, color: c.success),
       );
     }
+    if (step.blocked) return Icon(Icons.report_outlined, size: 18, color: c.warning);
+    if (step.review) return Icon(Icons.visibility_outlined, size: 18, color: c.info);
     if (step.now) {
       return Padding(
         padding: const EdgeInsets.all(1),
@@ -597,6 +650,39 @@ class _StepMark extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(1),
       child: CustomPaint(size: const Size.square(16), painter: _DashedCircle(c.textMuted.withValues(alpha: .6))),
+    );
+  }
+}
+
+/// Who works on a step for the agent (a sub-agent or a delegated step) and how it goes.
+class _HelperChip extends StatelessWidget {
+  final MissionPlanHelper helper;
+  const _HelperChip({required this.helper});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final tone = helper.running ? c.info : helper.stuck ? c.warning : helper.state == 'done' ? c.success : c.textMuted;
+    return Semantics(
+      label: '${helper.label}: ${context.tr(switch (helper.state) {
+        'running' => 'Working',
+        'done' => 'Done',
+        'failed' => 'Failed',
+        'blocked' => 'Blocked',
+        _ => 'Stopped',
+      })}',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(10)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 6, height: 6, decoration: BoxDecoration(color: tone, shape: BoxShape.circle)),
+          const SizedBox(width: 5),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220),
+            child: Text(helper.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textMuted)),
+          ),
+        ]),
+      ),
     );
   }
 }

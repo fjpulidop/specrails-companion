@@ -7,17 +7,24 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
 
-/// Surface → series colour. Graphite keeps the chrome hue-free, so the
-/// non-state surfaces step through grey levels; the remaining ones reuse the
-/// functional hues so every series stays distinguishable.
-Color _surfaceColor(BuildContext context, String s) => switch (s) {
-  'job' => context.colors.primary,
-  'quick-spec' => context.colors.secondary,
-  'explore-spec' => context.colors.textMuted,
-  'ai-edit' => context.colors.success,
-  'file-summary' => context.colors.warning,
-  'smash' => context.colors.danger,
+/// Spend category → series colour (the five categories Desktop reports).
+Color _categoryColor(BuildContext context, String category) => switch (category) {
+  'implementation' => context.colors.primary,
+  'missions' => context.colors.secondary,
+  'specs' => context.colors.success,
+  'code' => context.colors.warning,
+  'support' => context.colors.textMuted,
   _ => context.colors.textMuted.withValues(alpha: .55),
+};
+
+/// Interface key for a spend category; an unknown one shows as sent.
+String _categoryLabel(String category) => switch (category) {
+  'implementation' => 'Implementation',
+  'missions' => 'Missions',
+  'specs' => 'Specs',
+  'code' => 'Code',
+  'support' => 'Support',
+  _ => category,
 };
 
 String _compact(num n) {
@@ -115,23 +122,23 @@ class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
                     const Padding(
                       padding: EdgeInsets.all(24),
                       child: AppText(
-                        'Your activity will appear here after the first run.',
+                        'Spend will appear here once an agent works on this project.',
                         textAlign: TextAlign.center,
                       ),
                     ),
-                  if (s.bySurface.isNotEmpty)
+                  if (s.byCategory.isNotEmpty)
                     _Breakdown(
-                      title: 'By surface',
-                      items: s.bySurface,
+                      title: 'By category',
+                      items: s.byCategory,
                       total: s.totalCostUsd,
-                      colored: true,
+                      categories: true,
                     ),
                   if (s.byModel.isNotEmpty)
                     _Breakdown(
                       title: 'By model',
                       items: s.byModel,
                       total: s.totalCostUsd,
-                      colored: false,
+                      categories: false,
                     ),
                 ],
               ),
@@ -265,13 +272,6 @@ class _KpiRow extends StatelessWidget {
             runSpacing: 10,
             children: [
               kpi(
-                'Runs',
-                '${s.totalRuns}',
-                Icons.play_circle_outline,
-                c.primary,
-                width,
-              ),
-              kpi(
                 'Tokens',
                 _compact(s.totalTokens),
                 Icons.bolt_outlined,
@@ -279,19 +279,10 @@ class _KpiRow extends StatelessWidget {
                 width,
               ),
               kpi(
-                'Average per run',
-                formatUsd(context, s.avgCostPerRun),
+                'Estimated',
+                formatUsd(context, s.estimatedUsd),
                 Icons.toll_outlined,
                 c.primary,
-                width,
-              ),
-              kpi(
-                'Failure rate',
-                s.totalRuns == 0
-                    ? '—'
-                    : '${(s.failureRate * 100).toStringAsFixed(0)}%',
-                Icons.monitor_heart_outlined,
-                s.failureRate > 0 ? c.danger : c.success,
                 width,
               ),
             ],
@@ -427,12 +418,13 @@ class _Breakdown extends StatelessWidget {
   final String title;
   final List<SurfaceSpend> items;
   final double total;
-  final bool colored;
+  /// Category rows: coloured per category and labelled in the app language.
+  final bool categories;
   const _Breakdown({
     required this.title,
     required this.items,
     required this.total,
-    required this.colored,
+    required this.categories,
   });
   @override
   Widget build(BuildContext context) {
@@ -461,8 +453,8 @@ class _Breakdown extends StatelessWidget {
 
   Widget _row(BuildContext context, SurfaceSpend it) {
     final frac = total > 0 ? (it.costUsd / total).clamp(0.0, 1.0) : 0.0;
-    final c = colored
-        ? _surfaceColor(context, it.surface)
+    final c = categories
+        ? _categoryColor(context, it.surface)
         : context.colors.primary;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -472,7 +464,9 @@ class _Breakdown extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(it.surface, style: const TextStyle(fontSize: 13)),
+                child: categories
+                    ? AppText(_categoryLabel(it.surface), style: const TextStyle(fontSize: 13))
+                    : Text(it.surface, style: const TextStyle(fontSize: 13)),
               ),
               Text(
                 '${formatUsd(context, it.costUsd)} · ${(frac * 100).toStringAsFixed(0)}%',

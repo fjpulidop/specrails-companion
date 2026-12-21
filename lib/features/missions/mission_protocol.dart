@@ -19,104 +19,16 @@ List<String> cardStrings(dynamic value) =>
 String? _shape(dynamic v) {
   if (v is! Map<String, dynamic>) return null;
   // Same order as Desktop's agent-fence-promotion.ts.
-  if (v['problem'] is String && v['outcome'] is String && v['readings'] is Map) {
-    return 'intent-draft';
-  }
-  if (v['restated'] is Map &&
-      v['alternative'] is Map &&
-      v['discriminator'] is String) {
-    return 'problem-frame';
-  }
-  if (v['title'] is String &&
-      v['description'] is String &&
-      ['acceptanceCriteria', 'labels', 'priority'].any(v.containsKey)) {
-    return 'spec-draft';
-  }
   if (v['project'] is Map && v['repositories'] is List && !v.containsKey('ticketIds')) {
     return 'workspace-plan';
-  }
-  if (v['idea'] is String &&
-      !v.containsKey('description') &&
-      (v['ticketId'] is num || v['reason'] is String || v.containsKey('recommended'))) {
-    return 'flow-offer';
-  }
-  if ((v['ticketIds'] ?? v['specs'] ?? v['tickets']) is List &&
-      [
-        'railIndex',
-        'newRail',
-        'mode',
-        'loopId',
-        'aiEngine',
-        'railName',
-      ].any(v.containsKey)) {
-    return 'rail-launch';
   }
   return null;
 }
 
-bool _valid(String kind, Map<String, dynamic> v) {
-  switch (kind) {
-    case 'intent-draft':
-      final r = v['readings'];
-      if (r is! Map) return false;
-      final restated = cardString(r['restated']).trim(), alternative = cardString(r['alternative']).trim();
-      return cardString(v['problem']).trim().isNotEmpty &&
-          cardString(v['outcome']).trim().isNotEmpty &&
-          restated.isNotEmpty &&
-          alternative.isNotEmpty &&
-          restated != alternative &&
-          cardString(r['discriminator']).trim().isNotEmpty;
-    case 'flow-offer':
-      return cardString(v['idea']).trim().isNotEmpty;
-    case 'workspace-plan':
-      return v['project'] is Map && v['repositories'] is List;
-    case 'problem-frame':
-      final a = v['restated'], b = v['alternative'];
-      return a is Map &&
-          b is Map &&
-          cardString(a['reading']).trim().isNotEmpty &&
-          cardString(b['reading']).trim().isNotEmpty &&
-          cardString(a['reading']).trim() != cardString(b['reading']).trim() &&
-          cardString(v['discriminator']).trim().isNotEmpty;
-    case 'spec-draft':
-      return cardString(v['title']).trim().isNotEmpty ||
-          cardString(v['description']).trim().isNotEmpty;
-    case 'rail-launch':
-      final tickets = v['ticketIds'] ?? v['specs'] ?? v['tickets'];
-      final version = v['version'] ?? v['blueprintVersion'];
-      return (version == null || '$version' == '1') &&
-          tickets is List &&
-          tickets.any(
-            (id) => (int.tryParse('$id'.replaceFirst('#', '')) ?? 0) > 0,
-          ) &&
-          [
-            null,
-            'implement',
-            // Batch was removed; older mission messages may still carry it
-            // and are launched as Implement (see normalizeRailLaunchMode).
-            'batch',
-            'batch-implement',
-            'batch_implement',
-            // Freestyle is a gallery loop now; older messages fold to Implement.
-            'freestyle',
-            'ultracode',
-            'loop',
-          ].contains(v['mode']);
-    default:
-      return false;
-  }
-}
-
-/// Normalizes a rail-launch `mode` from a mission message. The Batch mode was
-/// removed (Implement runs every spec on the rail in one run), so its legacy
-/// spellings map to `implement`. Freestyle (formerly Ultracode) is no longer a
-/// built-in mode — Desktop refuses it and folds a stored one to Implement — so
-/// both spellings map to `implement` too; the person can still pick a loop.
-/// Unknown values fall back to `implement`.
-String normalizeRailLaunchMode(Object? mode) {
-  final value = (mode is String ? mode : '').trim().replaceAll('_', '-');
-  return const ['implement', 'loop'].contains(value) ? value : 'implement';
-}
+bool _valid(String kind, Map<String, dynamic> v) => switch (kind) {
+  'workspace-plan' => v['project'] is Map && v['repositories'] is List,
+  _ => false,
+};
 
 /// Fences are scanned as Markdown blocks, so quoted/long code examples are not
 /// accidentally promoted. Generic JSON is promoted only for a recognized shape.
@@ -149,14 +61,7 @@ List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
     }
     final closed = end < lines.length;
     final body = lines.sublist(i + 1, end).join('\n');
-    final explicit = [
-      'problem-frame',
-      'spec-draft',
-      'rail-launch',
-      'intent-draft',
-      'flow-offer',
-      'workspace-plan',
-    ].contains(tag);
+    final explicit = tag == 'workspace-plan';
     final generic = ['', 'json', 'jsonc', 'JSON'].contains(tag);
     dynamic decoded;
     if (marker == '```' && (explicit || generic)) {
@@ -178,7 +83,7 @@ List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
     final likely =
         marker == '```' &&
         generic &&
-        RegExp(r'"(restated|readings|acceptanceCriteria|ticketIds|idea)"\s*:').hasMatch(body);
+        RegExp(r'"(project|repositories)"\s*:').hasMatch(body);
     if (kind != null || (!closed && live && likely)) {
       flush();
       if (!closed && live) {
@@ -186,17 +91,9 @@ List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
       } else if (kind != null &&
           decoded is Map<String, dynamic> &&
           _valid(kind, decoded)) {
-        // Framing and draft blocks are snapshots; Desktop uses the last valid.
-        if (kind != 'rail-launch') {
-          parts.removeWhere((part) => part.kind == kind);
-        }
-        parts.add(
-          MissionPart(
-            kind,
-            data: decoded,
-            proposalIndex: parts.where((p) => p.kind == 'rail-launch').length,
-          ),
-        );
+        // A plan block is a snapshot; Desktop uses the last valid.
+        parts.removeWhere((part) => part.kind == kind);
+        parts.add(MissionPart(kind, data: decoded));
       } else {
         parts.add(MissionPart('invalid', text: body));
       }

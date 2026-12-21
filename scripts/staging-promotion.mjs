@@ -58,7 +58,6 @@ export function promotionBody({ commits, repository }) {
   lines.push(
     '### Before merging',
     '- [ ] Merge with a **merge commit** (not squash or rebase), so release-please lists every change in the changelog.',
-    '- [ ] Tried on the staging app: https://fjpulidop.github.io/specrails-companion/',
     '',
     'After the merge, release-please opens the release pull request on `main`, and `staging` gets `main` back automatically.',
   )

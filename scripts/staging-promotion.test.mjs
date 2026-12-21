@@ -38,7 +38,7 @@ test('the body lists every section, the merge-commit rule and where to try stagi
   assert.match(body, /### Fixes\n- fix\(x\): two/)
   assert.match(body, /### Other changes\n- chore: three/)
   assert.match(body, /merge commit\*\* \(not squash or rebase\)/)
-  assert.match(body, /github\.io\/specrails-companion/)
+  assert.doesNotMatch(body, /staging app|github\.io/)
   const many = Array.from({ length: MAX_LISTED_COMMITS + 5 }, (_, i) => ({ sha: String(i).padStart(40, '0'), subject: `fix: ${i}`, body: '' }))
   assert.match(promotionBody({ commits: many, repository: 'r' }), /…and 5 older commits\./)
 })

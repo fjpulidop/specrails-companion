@@ -14,7 +14,7 @@ const inboxPayloadPrefix = 'inbox:';
 /// reveals the row (null once consumed).
 final ValueNotifier<String?> tappedInboxItem = ValueNotifier<String?>(null);
 
-/// Payload prefix of a rail/loop outcome notification: `project:<project id>`.
+/// Payload prefix of a Spec outcome notification: `project:<project id>`.
 const projectPayloadPrefix = 'project:';
 
 /// The project a tapped outcome notification asked to open (null once consumed).
@@ -69,8 +69,8 @@ class NotificationService {
     }
   }
 
-  /// A rail or loop finished or failed; tapping it opens [projectId].
-  Future<void> jobOutcome({required String title, required String body, String? projectId}) async {
+  /// A Spec was delivered, stopped or asks something; tapping it opens [projectId].
+  Future<void> specOutcome({required String title, required String body, String? projectId}) async {
     if (!_ready) return;
     try {
       await _plugin.show(
@@ -80,9 +80,9 @@ class NotificationService {
         payload: projectId == null ? null : '$projectPayloadPrefix$projectId',
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
-            'job-outcomes',
-            'Job outcomes',
-            channelDescription: 'When a rail/job finishes or fails',
+            'spec-outcomes',
+            'Spec outcomes',
+            channelDescription: 'When a Spec is delivered, stops or asks you something',
             importance: Importance.high,
             priority: Priority.high,
           ),

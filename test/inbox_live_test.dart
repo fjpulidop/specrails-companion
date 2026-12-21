@@ -84,18 +84,18 @@ void main() {
     expect(announced, isEmpty, reason: 'the first read seeds silently');
     expect(repo.calls.where((c) => c == 'inbox').length, 1);
 
-    repo.items = [inboxItem('p1:question:r1'), inboxItem('p1:review:d2', kind: InboxKind.review)];
+    repo.items = [inboxItem('p1:question:r1'), inboxItem('p1:delivery:d2', kind: InboxKind.delivery)];
     for (var i = 0; i < 3; i++) {
       transport.emit({'type': 'inbox.changed', 'projectId': 'p1'});
     }
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
     expect(repo.calls.where((c) => c == 'inbox').length, 2, reason: 'three nudges, one read');
-    expect(announced, ['p1:review:d2']);
+    expect(announced, ['p1:delivery:d2']);
     expect(container.read(inboxCountProvider), 2);
 
     // An unrelated frame does nothing.
-    transport.emit({'type': 'queue', 'projectId': 'p1'});
+    transport.emit({'type': 'mission.updated', 'projectId': 'p1'});
     await tester.pump(const Duration(milliseconds: 500));
     expect(repo.calls.where((c) => c == 'inbox').length, 2);
     container.dispose();
@@ -148,14 +148,14 @@ void main() {
     });
 
     testWidgets('tapping an inbox notification opens the Inbox on that row', (tester) async {
-      final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1'), inboxItem('p1:review:d2', kind: InboxKind.review, actions: const [InboxAction(InboxActionId.createPr)])];
+      final repo = FakeInboxRepo()..items = [inboxItem('p1:question:r1'), inboxItem('p1:delivery:d2', kind: InboxKind.delivery)];
       await pumpHome(tester, repo);
-      expect(find.byKey(const ValueKey('inbox-more-p1:review:d2')).hitTestable(), findsNothing, reason: 'starts on Projects');
-      tappedInboxItem.value = 'p1:review:d2';
+      expect(find.byKey(const ValueKey('inbox-more-p1:delivery:d2')).hitTestable(), findsNothing, reason: 'starts on Projects');
+      tappedInboxItem.value = 'p1:delivery:d2';
       await tester.pump();
       await tester.pump();
       expect(tappedInboxItem.value, isNull, reason: 'consumed');
-      expect(find.byKey(const ValueKey('inbox-more-p1:review:d2')).hitTestable(), findsOneWidget);
+      expect(find.byKey(const ValueKey('inbox-more-p1:delivery:d2')).hitTestable(), findsOneWidget);
       final container = ProviderScope.containerOf(tester.element(find.byType(HomeScreen)));
       expect(container.read(homeTabProvider), 1);
       await tester.pump(const Duration(seconds: 2));

@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/localization.dart';
 import '../core/notifications.dart';
+import '../core/translations.dart';
 import 'connection_manager.dart';
 import 'desktop_repository.dart';
 import 'inbox_models.dart';
@@ -112,8 +114,16 @@ class InboxController extends Notifier<InboxState> {
 /// How a row that appeared since the last read is announced (a local
 /// notification whose tap reveals it). A provider so tests can observe it.
 final inboxAnnouncerProvider = Provider<void Function(InboxItem item)>(
-  (ref) => (item) => NotificationService.instance.inboxItem(itemId: item.id, title: item.projectName, body: item.title),
+  (ref) => (item) => NotificationService.instance.inboxItem(itemId: item.id, title: item.projectName, body: inboxAnnouncementBody(item, ref.read(languageProvider))),
 );
+
+/// What a new row's notification says: its title, and for a lost connection that it was
+/// lost (the mission's title alone would not tell why it needs the person).
+String inboxAnnouncementBody(InboxItem item, String language) {
+  if (item.kind != InboxKind.mission) return item.title;
+  final words = translations[language] ?? const <String, String>{};
+  return '${words['Connection lost'] ?? 'Connection lost'} · ${item.title}';
+}
 
 final inboxProvider = NotifierProvider<InboxController, InboxState>(InboxController.new);
 

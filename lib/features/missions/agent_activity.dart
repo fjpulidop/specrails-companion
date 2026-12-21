@@ -18,7 +18,6 @@
     return switch (area) {
       '' => say('MCP tool'),
       'specs' => say('Specs'),
-      'rails' || 'runs' || 'deliveries' || 'jobs' || 'loops' => say('Rails'),
       'overview' || 'integrations' || 'code' || 'context' => say('Reading'),
       'search' => say('Searching'),
       'git' => say('Git'),

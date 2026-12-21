@@ -6,21 +6,86 @@ import '../../data/inbox_models.dart';
 import '../../data/mcp_client.dart';
 import '../../data/mission_models.dart';
 import '../../data/mission_providers.dart';
-import '../deliveries/decision_flow.dart';
+import '../../widgets/common.dart' show formatUsd;
+import '../../widgets/decision_flow.dart';
 
-/// The offers Desktop makes for one inbox row (`specrails_inbox(open)`), as
-/// far as the phone may run them. Returns true when one ran.
-Future<bool> showInboxOptionsSheet(BuildContext context, WidgetRef ref, InboxItem item, MobileCapabilities caps) async {
+/// Where an inbox offer leads when it reads instead of changing something.
+class InboxDestinations {
+  final void Function(int specId)? spec;
+  final void Function(String missionId)? mission;
+
+  /// The spend limits of [scope] (`app` or `project`).
+  final void Function(String scope)? limits;
+  const InboxDestinations({this.spec, this.mission, this.limits});
+}
+
+/// One inbox row opened (`specrails_inbox(open)`): why it waits and every move
+/// Desktop offers, as far as the phone may make them. A move runs its own
+/// call (Desktop asks first when it must); a read opens what it reads.
+/// Returns true when a move ran.
+Future<bool> showInboxOptionsSheet(BuildContext context, WidgetRef ref, InboxItem item, MobileCapabilities caps, {InboxDestinations go = const InboxDestinations()}) async {
   final client = ref.read(mcpClientProvider);
   if (client == null) return false;
-  final ran = await showModalBottomSheet<bool>(
+  final picked = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
     backgroundColor: context.colors.surface,
     builder: (_) => _InboxOptions(item: item, caps: caps, client: client),
   );
-  return ran == true;
+  if (picked is McpOffer && context.mounted) openInboxOffer(picked, go);
+  return picked == true;
 }
+
+/// Opens what a read offer reads.
+void openInboxOffer(McpOffer offer, InboxDestinations go) {
+  final ref = '${offer.args['ref'] ?? ''}';
+  switch (inboxOfferUse(offer, served: true)) {
+    case InboxOfferUse.openSpec:
+      final id = int.tryParse(refIdOf(ref));
+      if (id != null) go.spec?.call(id);
+    case InboxOfferUse.openMission:
+      if (ref.startsWith('mission:')) go.mission?.call(refIdOf(ref));
+    case InboxOfferUse.openLimits:
+      go.limits?.call('${offer.args['scope'] ?? 'app'}');
+    default:
+      break;
+  }
+}
+
+/// Asks the new amount of a spend limit; null when the person backed out.
+/// [clearable]: an empty field clears the limit (answered as 0).
+Future<double?> askLimitAmount(BuildContext context, {required String period, double? current, bool clearable = false}) async {
+  final controller = TextEditingController(text: current == null ? '' : current.toStringAsFixed(2));
+  final value = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: AppText(limitPeriodLabel(period)),
+      content: TextField(
+        key: const ValueKey('limit-amount'),
+        controller: controller,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(prefixText: '\$ ', hintText: clearable ? ctx.tr('Empty: no limit') : null),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const AppText('Cancel')),
+        FilledButton(key: const ValueKey('limit-amount-save'), onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const AppText('Save')),
+      ],
+    ),
+  );
+  if (value == null) return null;
+  if (value.isEmpty) return clearable ? 0 : null;
+  final number = double.tryParse(value.replaceAll(',', '.'));
+  return number != null && number > 0 ? number : null;
+}
+
+/// Interface key for a spend limit's period.
+String limitPeriodLabel(String period) => switch (period) {
+  'day' => 'Per day',
+  'week' => 'Per week',
+  'month' => 'Per month',
+  _ => period,
+};
 
 class _InboxOptions extends ConsumerStatefulWidget {
   final InboxItem item;
@@ -39,88 +104,103 @@ class _InboxOptionsState extends ConsumerState<_InboxOptions> {
   void initState() {
     super.initState();
     Future.microtask(() async {
-      final env = await widget.client.call('specrails_inbox', {'action': 'open', 'ref': 'inbox:${widget.item.id}'});
+      final env = await widget.client.call('specrails_inbox', {'action': 'open', 'ref': widget.item.ref});
       if (mounted) setState(() => _env = env);
     });
   }
 
-  /// Cannot be undone, or reaches outside this machine (discard, merge…).
-  static bool _destructive(McpOffer o) => o.weighty || o.args['decision'] == 'discard';
-
-  /// Changes nothing: it reads (the logs, the delivery, why it failed).
-  static bool _readOnly(McpOffer o) {
-    final action = '${o.args['action'] ?? ''}';
-    return action == 'get' || action == 'open' || action == 'diagnose' || o.tier == 'read';
+  /// Cannot be undone, or drops something (discard, dissolve…).
+  static bool _destructive(McpOffer o) {
+    final options = o.args['options'] is Map ? o.args['options'] as Map : const {};
+    return o.weighty || const {'discard', 'dissolve_chain'}.contains(options['op']);
   }
 
-  static IconData _iconOf(McpOffer o) {
-    final action = '${o.args['action'] ?? ''}';
-    final choice = '${o.args['choice'] ?? o.args['decision'] ?? ''}';
+  static IconData _iconOf(McpOffer o, InboxOfferUse use) {
     if (_destructive(o)) return Icons.delete_outline;
-    if (action == 'diagnose') return Icons.auto_awesome_outlined;
-    if (action == 'get') return Icons.subject;
-    if (action == 'open' || o.tool == 'specrails_deliveries') return Icons.rate_review_outlined;
-    if (choice == 'start_over') return Icons.restart_alt;
-    if (choice == 'continue_to_review') return Icons.fact_check_outlined;
-    if (action == 'remedy' || action == 'resume' || action == 'limit') return Icons.play_arrow_rounded;
-    if (action == 'approve') return Icons.check;
-    if (action == 'reject') return Icons.close;
-    if (action == 'answer') return Icons.reply;
-    return Icons.arrow_forward;
+    return switch (use) {
+      InboxOfferUse.openSpec => Icons.description_outlined,
+      InboxOfferUse.openMission => Icons.forum_outlined,
+      InboxOfferUse.openLimits => Icons.savings_outlined,
+      InboxOfferUse.raiseLimit => Icons.trending_up,
+      _ => o.id == 'amendment.reject' ? Icons.close : (o.id == 'amendment.accept' ? Icons.check : Icons.play_arrow_rounded),
+    };
   }
 
-  /// Only what this Desktop lets the phone run; the rest stays on Desktop.
-  bool _runnable(McpOffer offer) => widget.caps.canMcp(offer.tool, '${offer.args['action'] ?? ''}');
+  InboxOfferUse _use(McpOffer o) => inboxOfferUse(o, served: widget.caps.canMcp(o.tool, '${o.args['action'] ?? ''}'));
+
+  Future<void> _tap(McpOffer offer) async {
+    final use = _use(offer);
+    if (use != InboxOfferUse.run && use != InboxOfferUse.raiseLimit) {
+      Navigator.pop(context, offer);
+      return;
+    }
+    var call = offer;
+    if (use == InboxOfferUse.raiseLimit) {
+      final limit = widget.item.limit;
+      final period = limit?.period ?? 'day';
+      final amount = await askLimitAmount(context, period: period, current: limit?.limitUsd);
+      if (amount == null || !mounted) return;
+      call = offer.withOptions({'limits': {period: amount}});
+    }
+    setState(() => _running = true);
+    final result = await runMcpOffer(context, ref, call);
+    if (!mounted) return;
+    setState(() => _running = false);
+    if (result?.ok == true) Navigator.pop(context, true);
+  }
 
   @override
   Widget build(BuildContext context) {
     final env = _env;
     final c = context.colors;
+    final limit = widget.item.limit;
     Widget body;
     if (env == null) {
       body = const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()));
     } else if (!env.ok) {
       body = Padding(padding: const EdgeInsets.all(20), child: Text(mcpFailureText(context, env)));
     } else {
-      final runnable = env.offers.where(_runnable).toList();
-      final elsewhere = env.offers.length - runnable.length;
-      // Desktop's recommendation first; reads (logs, explain, open) after the
-      // moves; what cannot be undone last, apart, in red.
-      final recommended = runnable.where((o) => o.id == env.recommended).toList();
-      final rest = runnable.where((o) => o.id != env.recommended).toList();
+      final usable = env.offers.where((o) => _use(o) != InboxOfferUse.desktop).toList();
+      final elsewhere = env.offers.length - usable.length;
+      // Desktop's recommendation first; reads after the moves; what drops
+      // something last, apart, in red.
+      final recommended = usable.where((o) => o.id == env.recommended).toList();
+      final rest = usable.where((o) => o.id != env.recommended).toList();
+      bool reads(McpOffer o) => const {InboxOfferUse.openSpec, InboxOfferUse.openMission, InboxOfferUse.openLimits}.contains(_use(o));
       final destructive = rest.where(_destructive).toList();
-      final reads = rest.where((o) => !_destructive(o) && _readOnly(o)).toList();
-      final moves = rest.where((o) => !_destructive(o) && !_readOnly(o)).toList();
+      final opens = rest.where((o) => !_destructive(o) && reads(o)).toList();
+      final moves = rest.where((o) => !_destructive(o) && !reads(o)).toList();
       Widget row(McpOffer offer, {bool primary = false}) => _OfferRow(
             key: ValueKey('inbox-offer-${offer.id}'),
             offer: offer,
-            icon: _iconOf(offer),
+            icon: _iconOf(offer, _use(offer)),
             primary: primary,
             danger: _destructive(offer),
-            onTap: _running
-                ? null
-                : () async {
-                    setState(() => _running = true);
-                    final result = await runMcpOffer(context, ref, offer);
-                    if (!context.mounted) return;
-                    setState(() => _running = false);
-                    if (result?.ok == true) Navigator.pop(context, true);
-                  },
+            onTap: _running ? null : () => _tap(offer),
           );
       body = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (env.summary.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text(env.summary, style: TextStyle(fontSize: 15, height: 1.35, color: c.textMuted))),
+          if (env.summary.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(mcpPersonText(env.summary), style: TextStyle(fontSize: 15, height: 1.35, color: c.textMuted))),
+          if (limit != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                context.trf('{spent} spent of {limit}.', {'spent': formatUsd(context, limit.spentUsd), 'limit': formatUsd(context, limit.limitUsd)}),
+                key: const ValueKey('inbox-limit-line'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
           for (final o in recommended) row(o, primary: true),
           for (final o in moves) row(o),
-          if (reads.isNotEmpty && (recommended.isNotEmpty || moves.isNotEmpty)) const SizedBox(height: 8),
-          for (final o in reads) row(o),
+          if (opens.isNotEmpty && (recommended.isNotEmpty || moves.isNotEmpty)) const SizedBox(height: 8),
+          for (final o in opens) row(o),
           if (destructive.isNotEmpty) ...[
             Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1, color: c.border)),
             for (final o in destructive) row(o),
           ],
-          if (runnable.isEmpty) AppText('Nothing to decide from the phone here.', style: TextStyle(color: c.textMuted)),
+          if (usable.isEmpty) AppText('Nothing to decide from the phone here.', style: TextStyle(color: c.textMuted)),
           if (elsewhere > 0)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -151,7 +231,7 @@ class _InboxOptionsState extends ConsumerState<_InboxOptions> {
 }
 
 /// One offer as a row: its icon, what it is and what it does, left-aligned.
-/// Desktop's recommendation is filled; what cannot be undone reads in red.
+/// Desktop's recommendation is filled; what drops something reads in red.
 class _OfferRow extends StatelessWidget {
   final McpOffer offer;
   final IconData icon;

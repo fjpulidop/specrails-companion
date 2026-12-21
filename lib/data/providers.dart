@@ -40,7 +40,7 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
 
   /// Complete a pairing: adopt the live WebRTC transport into the app session,
   /// persist the identity, and flip the app to paired.
-  Future<void> pair(DesktopConnection conn, WebRtcTransport transport) async {
+  Future<void> pair(DesktopConnection conn, PeerTransport transport) async {
     ref.read(reconnectControllerProvider)?.suspend();
     await _clearForIdentity(conn);
     ref.read(desktopSessionProvider).adopt(transport);
@@ -132,6 +132,14 @@ final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
         deviceName: deviceLabel(),
         platform: platformName(),
         token: conn.token,
+        requireProof: conn.verifies || verifiedDesktops.contains(conn.hubInstanceId),
+        onVerifies: () {
+          // Remembered without touching the active connection: changing it
+          // would restart this very reconnect.
+          if (verifiedDesktops.add(conn.hubInstanceId) && !conn.verifies) {
+            DesktopConnectionStore().remember(conn.copyWith(verifies: true)).ignore();
+          }
+        },
       );
       pending = attempt;
       try {
@@ -244,8 +252,7 @@ final activeProjectProvider = NotifierProvider<ActiveProjectNotifier, String?>(
   ActiveProjectNotifier.new,
 );
 
-/// The selected tab in ProjectShell (0=Specs, 1=Rails, 2=Analytics, 3=Missions). Lets the
-/// Specs board jump to Rails ("Go to Rail").
+/// The selected tab in ProjectShell (0=Specs, 1=Rails, 2=Analytics, 3=Missions).
 class ProjectTabNotifier extends Notifier<int> {
   @override
   int build() => 0;
@@ -258,9 +265,29 @@ final projectTabProvider = NotifierProvider<ProjectTabNotifier, int>(
 
 // ─── Data providers (REST snapshot; WS invalidation handled in widgets) ──────
 
+/// Desktop's frames that say its projects changed (a project added, removed, or the list itself).
+const projectListFrames = {'hub.project_added', 'hub.project_removed', 'hub.projects'};
+
 final projectsProvider = FutureProvider<List<Project>>((ref) async {
   final repo = ref.watch(repoProvider);
   if (repo == null) return const [];
+  // The list follows Desktop: a project added or removed there shows here at
+  // once, and the list is read again whenever the link comes back.
+  final mgr = ref.watch(connectionManagerProvider);
+  if (mgr != null) {
+    final messages = mgr.messages.listen((m) {
+      if (projectListFrames.contains(m['type'])) ref.invalidateSelf();
+    });
+    var last = mgr.currentLink;
+    final link = mgr.linkState.listen((s) {
+      if (s == LinkState.online && last != LinkState.online) ref.invalidateSelf();
+      last = s;
+    });
+    ref.onDispose(() {
+      messages.cancel();
+      link.cancel();
+    });
+  }
   return repo.listProjects();
 });
 
@@ -280,23 +307,6 @@ final specBodyProvider = FutureProvider.autoDispose.family<String, ({String pid,
   if (repo == null) return '';
   ref.watch(ticketsProvider(key.pid));
   return repo.specBody(key.pid, key.id);
-});
-
-final queueProvider = FutureProvider.family<QueueSnapshot, String>((
-  ref,
-  pid,
-) async {
-  final repo = ref.watch(repoProvider);
-  if (repo == null) {
-    return QueueSnapshot(jobs: const [], paused: false, activeJobId: null);
-  }
-  return repo.queue(pid);
-});
-
-final jobsProvider = FutureProvider.family<List<Job>, String>((ref, pid) async {
-  final repo = ref.watch(repoProvider);
-  if (repo == null) return const [];
-  return repo.jobs(pid);
 });
 
 final spendingProvider =
@@ -324,10 +334,14 @@ final projectProvidersProvider = FutureProvider.family<List<String>, String>((
   }
 });
 
-final railsProvider = FutureProvider.family<List<Map<String, dynamic>>, String>(
-  (ref, pid) async {
-    final repo = ref.watch(repoProvider);
-    if (repo == null) return const [];
-    return repo.rails(pid);
-  },
-);
+/// A new mission asked for from outside a project's missions list (the
+/// board's "+"): the project it is for. The missions list of that project
+/// opens its New mission sheet and clears it.
+class NewMissionRequestNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+  void request(String projectId) => state = projectId;
+  void clear() => state = null;
+}
+
+final newMissionRequestProvider = NotifierProvider<NewMissionRequestNotifier, String?>(NewMissionRequestNotifier.new);

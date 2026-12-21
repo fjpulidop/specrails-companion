@@ -10,7 +10,7 @@ import '../../data/mission_providers.dart';
 import '../../data/models.dart' show refId;
 import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
-import '../deliveries/decision_flow.dart' show mcpFailureText;
+import '../../widgets/decision_flow.dart' show mcpFailureText;
 
 /// Something in a project's trash: a mission or a spec, when it goes for good.
 class TrashItem {

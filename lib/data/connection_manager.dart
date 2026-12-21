@@ -12,8 +12,8 @@ enum LinkState { connecting, reconnecting, online, offline, revoked }
 /// survives the pairing→home transition. Exposes a broadcast stream of push
 /// frames, a stable [RpcChannel] for `/v1` request/response, and the link state
 /// the UI surfaces as a status pill. Keeps the same public surface the old
-/// WebSocket manager had (`messages`, `subscribe`, `watchJob`, `unwatchJob`,
-/// `currentLink`, `linkState`, `kick`) so the feature screens are unchanged.
+/// WebSocket manager had (`messages`, `subscribe`, `currentLink`,
+/// `linkState`, `kick`) so the feature screens are unchanged.
 class ConnectionManager {
   final RpcReadCache? _cache;
   // ignore: prefer_initializing_formals — keep the public named param `cache`.
@@ -41,7 +41,6 @@ class ConnectionManager {
   Set<String> _projects = {};
   Set<String> _topics = {};
   Set<String> _inboxProjects = {};
-  Map<String, String>? _watch;
 
   /// The missions on screen, per screen showing one (two in a split view).
   final _missions = <Object, String>{};
@@ -182,26 +181,12 @@ class ConnectionManager {
   }
 
   /// Keep the app-level topics flowing for [projects] whatever a project screen
-  /// subscribes to: the inbox nudge (`inbox.changed`) and rail/loop outcomes
-  /// (`rails`, for the finished/failed notifications) span every project, so
+  /// subscribes to: the inbox nudge (`inbox.changed`) and the Specs and chains
+  /// (`rails`, for the delivered/stopped notifications) span every project, so
   /// they are merged into, never replaced by, the per-project subscription.
   void subscribeInbox(Set<String> projects) {
     _inboxProjects = projects;
     _resubscribe();
-  }
-
-  void watchJob(String projectId, String jobId) {
-    _watch = {'projectId': projectId, 'jobId': jobId};
-    _transport?.send({
-      'type': 'watch_job',
-      'projectId': projectId,
-      'jobId': jobId,
-    });
-  }
-
-  void unwatchJob() {
-    _watch = null;
-    _transport?.send({'type': 'unwatch_job'});
   }
 
   /// Follow [missionId]'s reply word by word while [screen] shows it (null:
@@ -237,14 +222,6 @@ class ConnectionManager {
       t.send(subscription);
     }
     if (_missions.isNotEmpty) _sendWatchedMissions();
-    final w = _watch;
-    if (w != null) {
-      t.send({
-        'type': 'watch_job',
-        'projectId': w['projectId'],
-        'jobId': w['jobId'],
-      });
-    }
   }
 
   void dispose() {

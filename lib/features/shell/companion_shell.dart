@@ -26,9 +26,8 @@ import '../../widgets/splash_mark.dart';
 import '../inbox/inbox_format.dart';
 import '../today/continuity_banner.dart';
 import '../inbox/inbox_screen.dart';
-import '../board/spec_detail_screen.dart';
+import '../specs/spec_screen.dart';
 import '../code/code_explorer_screen.dart';
-import '../jobs/job_detail_screen.dart';
 import '../missions/all_missions_screen.dart';
 import '../search/global_search.dart';
 import '../missions/missions_screen.dart';
@@ -100,6 +99,11 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   bool _sidebar = true;
   static const _sidebarKey = 'shell.sidebar';
 
+  // In landscape the cutout and rounded corners can consume over 100 points.
+  // Choose the split layout by usable width, including during sidebar toggles.
+  double get _usableWidth => MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal;
+  static const _splitWidth = 900.0;
+
   /// Width under which opening a mission folds the side menu away.
   static const _roomForThree = 1280.0;
 
@@ -125,9 +129,9 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       return;
     }
     if (_emptyProjects.remove(projectId)) setState(() {});
-    if (!landing || MediaQuery.sizeOf(context).width < 900) return;
+    final width = _usableWidth;
+    if (!landing || width < _splitWidth) return;
     // In place of the landing, not after it: Back skips the empty step.
-    final width = MediaQuery.sizeOf(context).width;
     setState(() {
       _view = _View(_Kind.mission, projectId: projectId, projectName: projectName, missionId: missions.first.id);
       if (width < _roomForThree) _sidebar = false;
@@ -297,14 +301,14 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       if (_history.length > 40) _history.removeAt(0);
       _forward.clear();
     }
-    final width = MediaQuery.sizeOf(context).width;
+    final width = _usableWidth;
     setState(() {
       _goingBack = false;
       _goingForward = false;
       _swipedOut = false;
       _view = view;
       // A mission wants the room: list and chat, the menu folded (not remembered).
-      if (view.kind == _Kind.mission && width >= 900 && width < _roomForThree) _sidebar = false;
+      if (view.kind == _Kind.mission && width >= _splitWidth && width < _roomForThree) _sidebar = false;
     });
     _closeMenu();
   }
@@ -635,7 +639,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       case _Kind.inbox:
         return Scaffold(
           appBar: AppNavBar(floating: true, title: AppText('Inbox'), leading: menu, actions: const [LinkPill()]),
-          body: const InboxScreen(),
+          body: InboxScreen(onOpenMission: _openMission),
         );
       case _Kind.all:
         return Scaffold(
@@ -715,32 +719,35 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       }
     });
     final size = MediaQuery.sizeOf(context);
-    final wide = size.width >= 900;
-    if (wide) {
+    if (_usableWidth >= _splitWidth) {
       final reduce = MediaQuery.of(context).disableAnimations;
-      return Row(
-        children: [
-          // The menu folds away to the left (its button, top left, brings it
-          // back); laid out at its full width throughout, so nothing reflows.
-          AnimatedContainer(
-            key: const ValueKey('shell-sidebar'),
-            duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-            width: _sidebar ? 320.5 : 0,
-            child: ClipRect(
-              child: OverflowBox(
-                alignment: Alignment.centerRight,
-                minWidth: 320.5,
-                maxWidth: 320.5,
-                child: Row(children: [
-                  SizedBox(width: 320, child: ExcludeFocus(excluding: !_sidebar, child: _panel(wide: true))),
-                  VerticalDivider(width: 0.5, thickness: 0.5, color: context.colors.border),
-                ]),
+      return SafeArea(
+        top: false,
+        bottom: false,
+        child: Row(
+          children: [
+            // The menu folds away to the left (its button, top left, brings it
+            // back); laid out at its full width throughout, so nothing reflows.
+            AnimatedContainer(
+              key: const ValueKey('shell-sidebar'),
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+              width: _sidebar ? 320.5 : 0,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.centerRight,
+                  minWidth: 320.5,
+                  maxWidth: 320.5,
+                  child: Row(children: [
+                    SizedBox(width: 320, child: ExcludeFocus(excluding: !_sidebar, child: _panel(wide: true))),
+                    VerticalDivider(width: 0.5, thickness: 0.5, color: context.colors.border),
+                  ]),
+                ),
               ),
             ),
-          ),
-          Expanded(child: _stage(wide: true)),
-        ],
+            Expanded(child: _stage(wide: true)),
+          ],
+        ),
       );
     }
     final menuWidth = size.width * _menuFraction;
@@ -1108,14 +1115,12 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
           SearchKind.project => apple ? CupertinoIcons.folder : Icons.folder_outlined,
           SearchKind.mission => apple ? CupertinoIcons.chat_bubble_2 : Icons.forum_outlined,
           SearchKind.spec => apple ? CupertinoIcons.doc_text : Icons.description_outlined,
-          SearchKind.run => apple ? CupertinoIcons.bolt : Icons.bolt_outlined,
           SearchKind.file => apple ? CupertinoIcons.chevron_left_slash_chevron_right : Icons.code,
         };
     String title(SearchKind kind) => context.tr(switch (kind) {
           SearchKind.project => 'Projects',
           SearchKind.mission => 'Missions',
           SearchKind.spec => 'Specs',
-          SearchKind.run => 'Runs',
           SearchKind.file => 'Files',
         });
     return [
@@ -1164,10 +1169,14 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
         final number = int.tryParse(hit.id ?? '');
         if (pid == null || number == null) return;
         final name = hit.title.contains(' · ') ? hit.title.substring(hit.title.indexOf(' · ') + 3) : hit.title;
-        pushScreen(context, (_) => SpecDetailScreen(projectId: pid, ticket: Ticket(id: number, title: name, description: '', status: hit.status ?? 'todo', labels: const [])));
-      case SearchKind.run:
-        if (pid == null || hit.id == null) return;
-        pushScreen(context, (_) => JobDetailScreen(projectId: pid, jobId: hit.id!));
+        final project = hit.projectName ?? '';
+        openSpecScreen(
+          context,
+          projectId: pid,
+          specId: number,
+          ticket: Ticket(id: number, title: name, description: '', status: hit.status ?? 'todo', labels: const []),
+          onOpenMission: (id) => widget.onMission(_Recent(id, '', pid, project, false)),
+        );
       case SearchKind.file:
         if (pid == null || hit.id == null) return;
         pushScreen(

@@ -17,12 +17,14 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         final data = SpendingSummary(
           totalCostUsd: 24.7,
+          estimatedUsd: 2.5,
           totalRuns: 18,
           totalTokens: 1200000,
-          failureRate: 0.05,
-          avgCostPerRun: 1.37,
           deltaPct: -12,
-          bySurface: [],
+          byCategory: [
+            SurfaceSpend(surface: 'missions', count: 0, costUsd: 20),
+            SurfaceSpend(surface: 'specs', count: 0, costUsd: 4.7),
+          ],
           byModel: [],
           daily: [
             DailyPoint(date: '2026-09-21', costUsd: 5),
@@ -49,6 +51,12 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('\$24.70'), findsOneWidget);
+        // Spend only: tokens and the estimated part, no run count, per-run average or failure rate.
+        expect(find.text('Estimated'), findsOneWidget);
+        expect(find.text('\$2.50'), findsOneWidget);
+        for (final gone in ['Runs', 'Average per run', 'Failure rate']) {
+          expect(find.text(gone), findsNothing, reason: gone);
+        }
         await tester.scrollUntilVisible(
           find.byType(Slider),
           250,
@@ -60,6 +68,13 @@ void main() {
         await tester.pump();
         expect(find.text('2026-09-21'), findsOneWidget);
         expect(find.text('\$5.00'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Missions'),
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('By category'), findsOneWidget);
+        expect(find.text('Specs'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

@@ -157,6 +157,12 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
           projectId: widget.projectId,
           projectName: widget.projectName,
           embedded: true,
+          onOpenMission: widget.onOpenMission,
+          // "+" on the board: to the missions, where a new one opens.
+          onNewMission: () {
+            ref.read(newMissionRequestProvider.notifier).request(widget.projectId);
+            navigate(0);
+          },
         ),
         AnalyticsTab(projectId: widget.projectId),
       ],
@@ -173,6 +179,7 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
           Builder(
             builder: (ctx) => MissionHeaderPill(
               key: const ValueKey('project-header-pill'),
+              quotaScope: (project: widget.projectId, active: null),
               usage: null,
               context: null,
               more: () => Scaffold.of(ctx).openEndDrawer(),
