@@ -58,6 +58,12 @@ void main() {
   messages.where((message) => _text(message.type) == 'specrails-demo:theme').listen((message) {
     container.read(themeModeProvider.notifier).set(parseThemeMode(_text(message.theme)));
   });
+  // The page under the app is of the same colour; it takes the theme from its own address.
+  container.listen(themeModeProvider, (_, mode) {
+    final address = Uri.base.replace(queryParameters: {...Uri.base.queryParameters, 'theme': mode.name});
+    web.window.history.replaceState(null, '', '$address');
+    web.window.dispatchEvent(web.Event('companion-theme'));
+  });
   runApp(UncontrolledProviderScope(container: container, child: const CompanionApp(surround: touchedByMouse)));
   // The page can uncover it.
   WidgetsBinding.instance.addPostFrameCallback((_) => _post(_PageMessage(type: 'specrails-demo:ready', scene: 'phone')));
