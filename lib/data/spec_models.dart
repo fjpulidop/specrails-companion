@@ -174,14 +174,15 @@ class ReviewFinding {
 
 class ReviewRound {
   final int round;
+  final DateTime? at;
 
   /// `full`, or `check` (it only looks at what was open).
   final bool full;
   final bool approved;
   final String summary;
-  const ReviewRound({required this.round, this.full = true, this.approved = false, this.summary = ''});
+  const ReviewRound({required this.round, this.at, this.full = true, this.approved = false, this.summary = ''});
 
-  factory ReviewRound.fromJson(Map<String, dynamic> j) => ReviewRound(round: _int(j['round']), full: j['kind'] != 'check', approved: j['approved'] == true, summary: '${j['summary'] ?? ''}');
+  factory ReviewRound.fromJson(Map<String, dynamic> j) => ReviewRound(round: _int(j['round']), at: DateTime.tryParse('${j['at']}'), full: j['kind'] != 'check', approved: j['approved'] == true, summary: '${j['summary'] ?? ''}');
 }
 
 /// Why a Spec stopped: the rule (`budget`, `noProgress`, `specrailsFailure`,
@@ -203,12 +204,14 @@ class SpecDelivery {
   /// Branches that stayed on the machine: their repository has no remote.
   final List<String> localBranches;
   final bool withOpenFindings, unreviewedChanges;
-  const SpecDelivery({this.pullRequests = const [], this.localBranches = const [], this.withOpenFindings = false, this.unreviewedChanges = false});
+  final DateTime? deliveredAt;
+  const SpecDelivery({this.deliveredAt, this.pullRequests = const [], this.localBranches = const [], this.withOpenFindings = false, this.unreviewedChanges = false});
 
   static SpecDelivery? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final each = _maps(raw['pullRequests']);
     return SpecDelivery(
+      deliveredAt: DateTime.tryParse('${raw['deliveredAt']}'),
       pullRequests: {?_text(raw['prUrl']), for (final p in each) ?_text(p['prUrl'])}.toList(),
       localBranches: [for (final p in each) if (p['local'] == true) '${p['branch'] ?? ''}'],
       withOpenFindings: raw['withOpenFindings'] == true,
@@ -366,7 +369,10 @@ class SpecRecord {
   /// One full review and at most two that only check: after that none is left.
   bool get reviewsExhausted {
     final lastFull = reviews.lastIndexWhere((r) => r.full);
-    return lastFull != -1 && reviews.length - 1 - lastFull >= 2;
+    if (lastFull == -1 || reviews.length - 1 - lastFull < 2) return false;
+    // A delivery opens another check, even when it shares the last review's timestamp.
+    final sent = delivery?.deliveredAt, reviewed = reviews.last.at;
+    return sent == null || reviewed == null || sent.isBefore(reviewed);
   }
 }
 
@@ -541,7 +547,7 @@ class RailLogLine {
 
 /// What waits for the person on a Spec, in the order it is shown.
 class PersonTask {
-  /// `amendment`, `deliver`, `stopped` or `findings`.
+  /// `amendment`, `deliver`, `redeliver`, `stopped` or `findings`.
   final String kind;
   final SpecAmendment? amendment;
   final SpecStop? stop;
@@ -574,6 +580,7 @@ class SpecStanding {
   /// when it is not on one.
   final String? standing;
   final bool delivering;
+  final bool undelivered;
 
   /// An Intent: something in it has not been read by the fresh reader.
   final bool unread;
@@ -593,6 +600,7 @@ class SpecStanding {
     this.candidateHash,
     this.standing,
     this.delivering = false,
+    this.undelivered = false,
     this.unread = false,
     this.log = const [],
     this.branch,
@@ -613,6 +621,7 @@ class SpecStanding {
       candidateHash: _text(j['candidateHash']),
       standing: _text(j['standing']),
       delivering: j['delivering'] == true,
+      undelivered: j['undelivered'] == true,
       unread: j['unread'] == true,
       log: [for (final l in _maps(_map(j['supervisor'])['log'])) ?RailLogLine.fromJson(l)],
       branch: repositories.isEmpty ? null : _text(repositories.first['branch']),
@@ -633,14 +642,18 @@ class SpecStanding {
     return candidateHash != null && proof.passedOn == candidateHash ? 'verified' : 'proven';
   }
 
+  bool get pendingDelivery => record.state == 'delivered' && undelivered && (record.mode ?? 'live') == 'live';
+
   List<PersonTask> get personTasks => [
     for (final a in record.pendingAmendments) PersonTask('amendment', amendment: a),
     if (record.state == 'stopped' && record.stop != null) PersonTask('stopped', stop: record.stop),
     // With the person present the gate checks everything and then waits for their word.
     if (record.state == 'building' && !record.alone && gaps.isEmpty) const PersonTask('deliver'),
     // The reviews ran out and findings still block: only the person can say it goes out as it is.
-    if (record.state == 'building' && !record.alone && gaps.isNotEmpty && record.reviewsExhausted && gaps.every((g) => g.kind == 'findings'))
-      PersonTask('findings', refs: [for (final g in gaps) ...g.refs]),
+    if ((record.state == 'building' && !record.alone || pendingDelivery) && gaps.isNotEmpty && record.reviewsExhausted && gaps.every((g) => g.kind == 'findings'))
+      PersonTask('findings', refs: [for (final g in gaps) ...g.refs])
+    else if (pendingDelivery && record.pendingAmendments.isEmpty && !gaps.any((g) => g.kind == 'proof' || g.kind == 'amendment'))
+      const PersonTask('redeliver'),
   ];
 
   /// How much of each limit is used, 0 to 1; null where there is no limit or

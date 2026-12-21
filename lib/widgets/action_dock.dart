@@ -20,6 +20,9 @@ class DockController extends ValueNotifier<bool> {
 
 /// The summary stays anchored under the controls as they fold away.
 class ActionDock extends StatelessWidget {
+  // Leave room for the outside stroke and rounded corners above the viewport edge.
+  static const bottomGap = 6.0;
+
   final DockController controller;
   final String summary;
   final String? compactSummary;
@@ -52,7 +55,7 @@ class ActionDock extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 784),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, bottomGap),
           child: ValueListenableBuilder<bool>(
             valueListenable: controller,
             builder: (context, folded, content) {

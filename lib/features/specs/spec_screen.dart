@@ -53,9 +53,10 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
     final card = widget.ticket;
     final recorded = ref.watch(specSummariesProvider(projectId)).value?.containsKey(specId) ?? true;
     final standing = ref.watch(specStandingProvider((pid: projectId, id: specId))).value;
-    final target = standing == null || standing.personTasks.isNotEmpty
+    final target = standing == null || standing.personTasks.any((task) => task.kind == 'amendment')
         ? null
         : mergeTargetOf(standing, ref.watch(specChainsProvider(projectId)).value ?? const []);
+    final overlay = target != null && !standing!.pendingDelivery;
     final actions = SpecDock(
       projectId: projectId,
       specId: specId,
@@ -93,7 +94,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
                   child: ReadableWidth(
                     child: ListView(
                       key: const ValueKey('spec-screen'),
-                      padding: EdgeInsets.only(top: 12, bottom: 32 + (target == null ? 0 : mergeDockHeight)),
+                      padding: EdgeInsets.only(top: 12, bottom: 32 + (overlay ? mergeDockHeight : 0)),
                       children: [
                         SpecPanel(projectId: projectId, specId: specId, missionId: missionId, actionsDocked: true, onOpenMission: open),
                         if (card != null && !recorded)
@@ -114,10 +115,10 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
                   ),
                 ),
               ),
-              if (target == null) actions,
+              if (!overlay) actions,
             ],
           ),
-          if (target != null) Positioned(left: 0, right: 0, bottom: 0, child: actions),
+          if (overlay) Positioned(left: 0, right: 0, bottom: 0, child: actions),
         ],
       ),
     );

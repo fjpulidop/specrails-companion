@@ -60,7 +60,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     super.initState();
     _timer = Timer.periodic(specRefreshEvery, (_) {
       final standing = ref.read(specStandingProvider(_key)).value;
-      final moving = standing != null && (standing.record.state == 'building' || standing.standing == 'watching-ci');
+      final moving = standing != null && (standing.record.state == 'building' || standing.standing == 'watching-ci' || standing.record.state == 'delivered' && !standing.record.alone);
       if (moving && mounted) ref.invalidate(specStandingProvider(_key));
     });
   }

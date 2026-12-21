@@ -97,9 +97,17 @@ Map<String, dynamic> state(String phase, {Map<String, dynamic> fields = const {}
 );
 
 Future<void> fold(WidgetTester tester, String phase) async {
+  final surface = inside(find.byType(AnimatedContainer)).first;
+  void expectGap() {
+    expect(tester.getBottomLeft(dock).dy - tester.getBottomLeft(surface).dy, 6);
+    expect(tester.getSize(key('dock-summary')).height, greaterThanOrEqualTo(48));
+  }
+
+  expectGap();
   final before = tester.getSize(dock).height;
   await tester.drag(key('spec-screen'), const Offset(0, -400));
   await tester.pumpAndSettle();
+  expectGap();
   expect(tester.getSize(dock).height, lessThan(before));
   final expected = switch (phase) {
     'saved' => '#7 · Saved',
@@ -114,6 +122,43 @@ Future<void> fold(WidgetTester tester, String phase) async {
 }
 
 void main() {
+  for (final (mode, target, navigate) in [('alone', 'current', false), ('alone', 'other', true), ('live', 'current', true)]) {
+    testWidgets('C3 stopped dock resumes $mode in $target', (tester) async {
+      final opened = <String>[];
+      final stopped = state('stopped', fields: {
+        'conversationId': target,
+        'stop': {'rule': 'budget', 'reason': 'Out of time.'},
+      });
+      final mcp = FakeSpecMcp((op, _) => op == 'state' ? stopped : {});
+      await tester.pumpWidget(ProviderScope(
+        overrides: [specRepositoryProvider.overrideWithValue(SpecRepository(mcp))],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: const Scaffold(),
+          initialRoute: '/detail',
+          routes: {'/detail': (_) => SpecScreen(projectId: 'p', specId: 7, missionId: 'current', onOpenMission: opened.add)},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      Future<void> press(String id) async {
+        await tester.ensureVisible(key(id));
+        await tester.pumpAndSettle();
+        await tester.tap(key(id));
+        await tester.pumpAndSettle();
+      }
+
+      if (mode == 'alone') {
+        await press('spec-stopped-relaunch');
+        await press('spec-launch-confirm');
+      } else {
+        await press('spec-stopped-resume');
+      }
+      expect(mcp.changes.last, {'op': 'start', 'mode': mode, 'conversation': target, 'ref': '7'});
+      expect(opened, [if (navigate) target]);
+      expect(find.byType(SpecScreen), navigate ? findsNothing : findsOneWidget);
+    });
+  }
+
   testWidgets('C1 C6 edit over keyboard, attach through picker and change status', (tester) async {
     final tickets = _Tickets();
     final uploads = _Uploads();

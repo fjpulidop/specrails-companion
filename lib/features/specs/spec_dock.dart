@@ -122,6 +122,8 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         chainId: target.chainId,
         chainName: target.chainName,
         refreshKey: target.refreshKey,
+        pending: s != null && s.pendingDelivery ? s : null,
+        delivering: s?.delivering ?? false,
         controller: widget.controller,
         tools: actions.isEmpty ? null : tools,
       );
@@ -165,7 +167,15 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (task != null)
-            SpecTasks(projectId: pid, standing: s!, missionId: widget.missionId, onStarted: widget.onStarted)
+            SpecTasks(
+              projectId: pid,
+              standing: s!,
+              missionId: widget.missionId,
+              onStarted: (mission) {
+                if (mission != widget.missionId) widget.onStarted?.call(mission);
+              },
+              onLive: widget.onStarted,
+            )
           else if (running) ...[
             if (activity != null) Text(logLineText(context, activity)) else Text(title),
             if (metrics.isNotEmpty) Text(metrics.join(' · '), style: TextStyle(color: c.textMuted)),

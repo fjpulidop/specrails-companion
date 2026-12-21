@@ -5,10 +5,12 @@ import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/spec_providers.dart';
 import 'package:specrails_companion/data/spec_repository.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
+import 'package:specrails_companion/features/specs/spec_panel.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/spec_models.dart';
 import 'package:specrails_companion/features/specs/spec_merge.dart';
 
+import 'package:specrails_companion/widgets/action_dock.dart';
 import 'spec_test_support.dart';
 
 const _url = 'https://github.com/acme/app/pull/28';
@@ -21,6 +23,106 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
+  for (final blocked in [false, true]) {
+    testWidgets('C5 C6 pending changes share one dock with merge, findings=$blocked', (tester) async {
+      tester.view.physicalSize = const Size(390, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var pending = true;
+      var delivering = false;
+      final record = recordJson(state: 'delivered', over: {
+        'mode': 'live',
+        'problem': 'A long description. ' * 120,
+        'delivery': {'prUrl': _url, 'deliveredAt': '2026-12-20T08:00:00Z'},
+        if (blocked) 'reviews': [
+          {'kind': 'full'},
+          {'kind': 'check'},
+          {'kind': 'check', 'at': '2026-12-20T09:00:00Z'},
+        ],
+      });
+      final mcp = FakeSpecMcp((op, args) {
+        if (op == 'state') {
+          return standingJson(record, over: {
+            'undelivered': pending,
+            'delivering': delivering,
+            if (blocked && pending) 'gaps': [
+              {'kind': 'findings', 'refs': ['R11']},
+            ],
+          });
+        }
+        if (op == 'merge_state') return {'merge': {'state': 'ready', 'pullRequests': [_pr('ready')]}};
+        if (op == 'deliver') {
+          pending = false;
+          return {'delivered': true};
+        }
+        if (op == 'merge') {
+          return {
+            'error': {
+              'code': 'confirmation_required',
+              'message': 'Confirm',
+              'confirmToken': 'tok-2',
+              'preview': {'effect': 'Merge the published version.', 'class': 'irreversible', 'reversible': false},
+              'resend': {'tool': 'specrails_specs', 'args': args},
+            },
+          };
+        }
+        return {};
+      });
+      await tester.pumpWidget(ProviderScope(
+        overrides: [specRepositoryProvider.overrideWithValue(SpecRepository(mcp))],
+        child: MaterialApp(theme: buildAppTheme(), home: const SpecScreen(projectId: 'p1', specId: 7)),
+      ));
+      await _settle(tester);
+      Finder key(String value) => find.byKey(ValueKey(value));
+      final deliver = key(blocked ? 'spec-deliver-findings' : 'spec-redeliver');
+      final merge = key('spec-merge-action');
+      expect(find.byType(ActionDock), findsOneWidget);
+      expect(tester.getTopLeft(deliver).dy, lessThan(tester.getTopLeft(merge).dy));
+      expect(find.text('Merging now leaves out pending changes.'), findsOneWidget);
+      if (!blocked) {
+        delivering = true;
+        await tester.pump(const Duration(seconds: 16));
+        await _settle(tester);
+        expect(find.descendant(of: deliver, matching: find.text('Delivering')), findsOneWidget);
+        expect(find.textContaining('Delivering… 0 s'), findsNothing);
+        expect(tester.widget<OutlinedButton>(find.descendant(of: merge, matching: find.byType(OutlinedButton))).onPressed, isNull);
+        expect(tester.widget<FilledButton>(find.descendant(of: deliver, matching: find.byType(FilledButton))).onPressed, isNull);
+        delivering = false;
+        await tester.pump(const Duration(seconds: 16));
+        await _settle(tester);
+      }
+      await tester.drag(key('spec-screen'), const Offset(0, -350));
+      await _settle(tester);
+      expect(find.text('Pending changes · PR #28'), findsOneWidget);
+      expect(merge, findsNothing);
+      await tester.tap(key('dock-summary'));
+      await _settle(tester);
+      expect(mcp.changes, isEmpty);
+      if (!blocked) {
+        await tester.ensureVisible(merge);
+        await tester.tap(merge);
+        await _settle(tester);
+        expect(key('mcp-confirm-sheet'), findsOneWidget);
+        Navigator.of(tester.element(key('mcp-confirm-sheet'))).pop(false);
+        await _settle(tester);
+        expect(mcp.changes.single, {'op': 'merge', 'ref': '7'});
+        mcp.calls.clear();
+      }
+      await tester.ensureVisible(deliver);
+      await tester.tap(deliver);
+      await _settle(tester);
+      if (blocked) {
+        expect(mcp.changes, isEmpty);
+        await tester.tap(key('spec-confirm'));
+        await _settle(tester);
+      }
+      expect(mcp.changes.single, {'op': 'deliver', 'ref': '7', if (blocked) 'accept': true});
+      expect(deliver, findsNothing);
+      expect(find.text('Pending changes · PR #28'), findsNothing);
+      expect(merge, findsOneWidget);
+    });
+  }
+
   test('reads what Desktop says about merging, and only asks to merge as a change', () {
     final view = MergeView.fromJson({'state': 'waiting', 'reason': 'conflict', 'chain': 'K1', 'pullRequests': [_pr('conflict'), {..._pr('merged'), 'url': 'u2', 'number': 3}]});
     expect((view.state, view.reason, view.chain, view.ready, view.settled), ('waiting', 'conflict', 'K1', false, false));
@@ -155,11 +257,13 @@ void main() {
     expect(find.descendant(of: dock, matching: find.byKey(const ValueKey('spec-merge-action'))), findsOneWidget);
     final before = tester.getTopLeft(dock);
     expect(tester.getBottomLeft(dock).dy, 900);
+    expect(tester.getBottomLeft(visual).dy, 894);
     // A band at the foot, not a screen of its own.
     expect(tester.getSize(dock).height, lessThan(200));
     await tester.drag(find.byKey(const ValueKey('spec-screen')), const Offset(0, -600));
     await _settle(tester);
     expect(tester.getTopLeft(dock), before);
+    expect(tester.getBottomLeft(visual).dy, 894);
     expect(tester.getSize(visual).height, lessThan(expanded));
     expect(find.descendant(of: dock, matching: find.text('#28 can be merged into main')), findsOneWidget);
     expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
@@ -168,5 +272,16 @@ void main() {
     expect(find.byKey(const ValueKey('spec-merge-action')), findsOneWidget);
     expect(mcp.changes, isEmpty, reason: 'expanding is never consent');
     expect(find.text('#28 can be merged into main'), findsOneWidget);
+
+    final list = find.byKey(const ValueKey('spec-screen'));
+    await tester.drag(list, const Offset(0, -5000));
+    await tester.pumpAndSettle();
+    final scroll = tester.state<ScrollableState>(find.descendant(of: list, matching: find.byType(Scrollable)).first);
+    expect(scroll.position.extentAfter, 0);
+    // The entire panel, including the last rule, must clear the expanded overlay.
+    await tester.tap(find.byKey(const ValueKey('dock-summary')));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(visual).height, expanded);
+    expect(tester.getBottomLeft(find.byType(SpecPanel)).dy, lessThanOrEqualTo(tester.getTopLeft(visual).dy));
   });
 }

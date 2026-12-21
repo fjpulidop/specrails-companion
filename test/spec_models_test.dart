@@ -4,6 +4,34 @@ import 'package:specrails_companion/data/spec_models.dart';
 import 'spec_test_support.dart';
 
 void main() {
+  test('C5 only Desktop can flag new work and a delivery opens another review check', () {
+    List<String> tasks({bool? changed = true, String? gap, String mode = 'live', int sent = 2}) {
+      final record = recordJson(state: 'delivered', over: {
+        'mode': mode,
+        'delivery': {'deliveredAt': '2026-12-20T12:00:0${sent}Z'},
+        'reviews': [
+          {'kind': 'full'},
+          {'kind': 'check'},
+          {'kind': 'check', 'at': '2026-12-20T12:00:02Z'},
+        ],
+      });
+      return SpecStanding.fromJson(standingJson(record, over: {
+        'undelivered': ?changed,
+        'gaps': [if (gap != null) {'kind': gap}],
+      })).personTasks.map((task) => task.kind).toList();
+    }
+
+    expect(tasks(changed: null), isEmpty);
+    expect(tasks(changed: false), isEmpty);
+    expect(tasks(mode: 'alone'), isEmpty);
+    expect(tasks(gap: 'proof'), isEmpty);
+    expect(tasks(gap: 'amendment'), isEmpty);
+    expect(tasks(), ['redeliver']);
+    expect(tasks(gap: 'verification'), ['redeliver']);
+    expect(tasks(gap: 'findings'), ['redeliver']);
+    expect(tasks(gap: 'findings', sent: 1), ['findings']);
+  });
+
   test('reads a Spec as Desktop holds it, with what it needs of each part', () {
     final record = SpecRecord.fromJson(recordJson(state: 'building', over: {
       'mode': 'alone',

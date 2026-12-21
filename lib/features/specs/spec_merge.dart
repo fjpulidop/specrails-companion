@@ -11,10 +11,11 @@ import '../../widgets/action_dock.dart';
 import '../../widgets/decision_flow.dart' show mcpFailureText, showMcpConfirmSheet;
 import 'spec_actions.dart';
 import 'spec_ui.dart';
+import 'spec_tasks.dart';
 
 /// How often GitHub is read again while the row is in sight and the delivery
 /// is not in yet.
-const mergeDockHeight = 184.0;
+const mergeDockHeight = 184.0 + ActionDock.bottomGap;
 const mergeRefreshEvery = Duration(seconds: 30);
 
 /// Why a delivery cannot be merged yet, in the person's words.
@@ -50,7 +51,7 @@ MergeTarget? mergeTargetOf(SpecStanding standing, Iterable<SpecChain> chains) {
   final chain = chainOfSpec(chains, record.id);
   if (chain == null) {
     if (delivery == null || delivery.pullRequests.isEmpty) return null;
-    return MergeTarget(specId: record.id, refreshKey: '${standing.standing}:${delivery.pullRequests.join()}');
+    return MergeTarget(specId: record.id, refreshKey: '${standing.standing}:${delivery.deliveredAt}:${delivery.pullRequests.join()}');
   }
   if (chain.standing != 'done' || chain.prUrl == null) return null;
   return MergeTarget(chainId: chain.id, chainName: chain.name, refreshKey: chain.members.map((m) => m.state).join());
@@ -89,7 +90,9 @@ class SpecMergeRow extends ConsumerStatefulWidget {
   /// When present, the screen holds this row in its collapsible action dock.
   final DockController? controller;
   final Widget? tools;
-  const SpecMergeRow({super.key, required this.projectId, this.specId, this.chainId, this.refreshKey, this.chainName, this.controller, this.tools});
+  final SpecStanding? pending;
+  final bool delivering;
+  const SpecMergeRow({super.key, required this.projectId, this.specId, this.chainId, this.refreshKey, this.chainName, this.controller, this.tools, this.pending, this.delivering = false});
 
   @override
   ConsumerState<SpecMergeRow> createState() => _SpecMergeRowState();
@@ -99,6 +102,9 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   MergeView? _view;
   Timer? _timer;
   bool _busy = false;
+  bool _sending = false;
+  bool get _locked => _busy || _sending || widget.delivering;
+  int _request = 0;
 
   @override
   void initState() {
@@ -122,18 +128,19 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   }
 
   Future<void> _load() async {
+    final request = ++_request;
     final repo = ref.read(specRepositoryProvider);
     if (repo == null) return;
     try {
       final view = await repo.mergeState(widget.projectId, id: widget.specId, chainId: widget.chainId);
-      if (mounted && view != null) setState(() => _view = view);
+      if (mounted && request == _request && view != null) setState(() => _view = view);
     } catch (_) {
       // The row stays as it was; the next read may answer.
     }
   }
 
   Future<void> _merge(MergeView view) async {
-    if (_busy || demoGuard(context, ref)) return;
+    if (_locked || demoGuard(context, ref)) return;
     final repo = ref.read(specRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     if (repo == null) {
@@ -174,7 +181,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   }
 
   Future<void> _resolve(MergeView view) async {
-    if (_busy) return;
+    if (_locked) return;
     setState(() => _busy = true);
     try {
       final env = await runSpecAction(context, ref, widget.projectId, (repo) => repo.resolve(widget.projectId, id: widget.specId, chainId: widget.chainId), done: context.tr('Asked its agent: you can follow it in its mission.'));
@@ -187,7 +194,28 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   @override
   Widget build(BuildContext context) {
     final view = _view;
+    final pending = widget.pending;
+    final hasTask = pending != null && pending.personTasks.isNotEmpty;
+    final delivery = hasTask
+        ? SpecTasks(
+            projectId: widget.projectId,
+            standing: pending,
+            disabled: _busy,
+            onBusy: (value) {
+              if (mounted) setState(() => _sending = value);
+            },
+          )
+        : null;
     if (view == null || view.settled) {
+      if (delivery != null && widget.controller != null) {
+        return ActionDock(
+          controller: widget.controller!,
+          summary: context.tr('Pending changes'),
+          icon: Icons.upload_outlined,
+          tone: context.colors.warning,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [delivery, ?widget.tools]),
+        );
+      }
       if (widget.tools == null || widget.controller == null) return const SizedBox.shrink();
       return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.task_alt, tone: context.colors.success, child: widget.tools!);
     }
@@ -211,17 +239,21 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
             style: TextStyle(fontSize: 12, color: c.textMuted),
           ),
         ),
-      if (!docked) Text(
+      if (!docked || pending != null) Text(
         headline,
         style: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textPrimary),
       ),
       const SizedBox(height: 2),
       Text(
-        ready ? context.tr('Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.') : mergeReasonText(context, view.reason, view.base),
+        ready && pending != null
+            ? context.tr('Merging now leaves out pending changes.')
+            : ready
+            ? context.tr('Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.')
+            : mergeReasonText(context, view.reason, view.base),
         key: const ValueKey('spec-merge-detail'),
-        maxLines: docked ? 2 : null,
-        overflow: docked ? TextOverflow.ellipsis : null,
-        style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted),
+        maxLines: docked && pending == null ? 2 : null,
+        overflow: docked && pending == null ? TextOverflow.ellipsis : null,
+        style: TextStyle(fontSize: 13, height: 1.35, color: ready && pending != null ? c.warning : c.textMuted),
       ),
       if (resolving != null)
         Padding(
@@ -239,16 +271,36 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     final button = resolving != null
         ? SpecButton(resolvingLabel(context, resolving), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, busy: true)
         : view.resolvable
-            ? SpecButton(resolveLabel(context, view.reason), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, filled: true, busy: _busy, onPressed: _busy ? null : () => _resolve(view))
+            ? SpecButton(resolveLabel(context, view.reason), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, filled: pending == null, busy: _busy, onPressed: _locked ? null : () => _resolve(view))
             : SpecButton(
                 context.tr('Merge|pull request'),
                 key: const ValueKey('spec-merge-action'),
                 icon: Icons.merge,
-                filled: true,
+                filled: pending == null,
                 busy: _busy,
-                onPressed: ready && !_busy ? () => _merge(view) : null,
+                onPressed: ready && !_locked ? () => _merge(view) : null,
               );
     final icon = ready ? Icons.merge : resolving != null ? Icons.build_outlined : waiting ? Icons.hourglass_top : Icons.block;
+    if (docked && pending != null) {
+      return ActionDock(
+        controller: widget.controller!,
+        summary: "${context.tr('Pending changes')} · PR ${view.names}",
+        icon: Icons.upload_outlined,
+        tone: c.warning,
+        child: Column(
+          key: ValueKey('spec-merge-${view.state}'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (delivery != null) ...[delivery, const Divider(height: 16)],
+            words,
+            const SizedBox(height: 6),
+            button,
+            ?widget.tools,
+          ],
+        ),
+      );
+    }
     if (docked) {
       // A stable overlay contains the entire dock. When folded, drags in
       // the space it frees pass through to the reading surface below.
