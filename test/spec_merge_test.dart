@@ -190,6 +190,20 @@ void main() {
     expect(mcp.changes, isEmpty);
   });
 
+  testWidgets('says a pull request closed without being merged is final, and offers nothing to merge', (tester) async {
+    final mcp = FakeSpecMcp((op, _) => op == 'merge_state' ? {'merge': {'state': 'waiting', 'reason': 'closed', 'pullRequests': [_pr('closed')]}} : {});
+    await tester.pumpWidget(specApp(mcp, const SpecMergeRow(projectId: 'p1', specId: 7)));
+    await _settle(tester);
+    expect(find.text('#28 was closed without being merged'), findsOneWidget);
+    expect(find.textContaining('In a few minutes its Specs stop'), findsOneWidget);
+    expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
+  });
+
+  test('a Spec stopped because its pull request was closed is said in the person\'s words', () {
+    const stop = SpecStop(rule: 'prClosed', reason: 'Its pull request was closed without being merged.');
+    expect(stop.written, isFalse);
+  });
+
   testWidgets('asks its agent to put right what it can, and says it is at it', (tester) async {
     var asked = false;
     Map<String, dynamic> merge() => {'state': 'waiting', 'reason': 'conflict', 'resolver': 7, if (asked) 'resolving': {'reason': 'conflict', 'spec': 7}, 'pullRequests': [_pr('conflict')]};

@@ -43,6 +43,7 @@ String ruleLabel(BuildContext context, String rule) => context.tr(switch (rule) 
   'personOnly' => 'What only a person has',
   'noProgress' => 'No progress',
   'specrailsFailure' => 'Failure of Specrails',
+  'prClosed' => 'Pull request closed',
   'person' => 'your own decision',
   _ => rule,
 });
@@ -57,6 +58,7 @@ String stopDetail(BuildContext context, SpecStop stop) => stop.written && stop.r
         'budget' => 'The time or the spend set for this Spec is used up. Its work is where it was.',
         'noProgress' => 'The same failure kept coming back and nothing moved.',
         'specrailsFailure' => 'Specrails itself kept failing. The agent does not work around that.',
+        'prClosed' => 'Its pull request was closed without being merged, so the work did not go in. Launch it again to open a new one, or discard it.',
         _ => 'unknown',
       });
 
