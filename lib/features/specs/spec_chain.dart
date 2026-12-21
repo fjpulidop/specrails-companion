@@ -54,6 +54,7 @@ String chainProgressWords(BuildContext context, SpecChain chain) => chain.launch
 
 /// What the person has to know first about a chain, when there is something.
 String? chainNote(BuildContext context, SpecChain chain) {
+  if (chain.prClosed) return context.tr('Its pull request was closed without being merged. Launch it again to build its Specs again on a new one, or discard it.');
   if (chain.heldReason != null) return context.trf('Specrails held it: {reason}', {'reason': chain.heldReason!});
   if (chain.standing == 'stopped' && chain.current != null) return context.trf('#{id} stopped. The Specs behind it wait until it goes on.', {'id': chain.current!});
   if (chain.state == 'held') return context.tr('Nothing new starts until it is launched again. A Spec already at work goes on.');
@@ -113,6 +114,19 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
     }
   }
 
+  /// Gives the chain up, once the person says so: its Specs not closed are discarded and it leaves the rails.
+  Future<void> _discard(SpecChain chain) async {
+    final yes = await confirmSpecAction(
+      context,
+      title: context.trf('Discard the chain «{name}»?', {'name': chain.name}),
+      body: context.tr('Its Specs that are not closed are discarded and it leaves the rails. Their work stays on its branch, and each Spec can be restored.'),
+      action: context.tr('Discard the chain'),
+      danger: true,
+    );
+    if (!yes || !mounted) return;
+    await _run('discard', () => runSpecAction(context, ref, widget.projectId, (repo) => repo.discardChain(widget.projectId, chain.id)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -134,7 +148,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
               constraints: const BoxConstraints(maxWidth: 190),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(color: tone.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
-              child: Text(chainStandingLabel(context, chain.standing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: tone, fontSize: 11, fontWeight: FontWeight.w600)),
+              child: Text(chain.prClosed ? context.tr('Stopped · Pull request closed') : chainStandingLabel(context, chain.standing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: tone, fontSize: 11, fontWeight: FontWeight.w600)),
             ),
           ]),
           const SizedBox(height: 6),
@@ -145,7 +159,29 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           // Every Spec finished: the pull request they share is the person's to merge, once GitHub lets it in.
           if (chain.standing == 'done' && chain.prUrl != null) SpecMergeRow(projectId: pid, chainId: chain.id, refreshKey: chain.members.map((m) => m.state).join()),
           if (chain.members.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(context.tr('No Spec in this chain yet.'), style: TextStyle(fontSize: 13, color: c.textMuted))),
-          if (!chain.over)
+          // Its pull request was closed: two choices, side by side or one under the other on a narrow screen.
+          if (chain.prClosed)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 6),
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                SpecButton(
+                  context.tr('Launch the chain again'),
+                  key: ValueKey('chain-launch-again-${chain.id}'),
+                  icon: Icons.play_arrow,
+                  filled: true,
+                  busy: _busy == 'launch',
+                  onPressed: _busy == null ? () => _run('launch', () => runSpecAction(context, ref, pid, (repo) => repo.launchChain(pid, chain.id))) : null,
+                ),
+                SpecButton(
+                  context.tr('Discard the chain'),
+                  key: ValueKey('chain-discard-${chain.id}'),
+                  danger: true,
+                  busy: _busy == 'discard',
+                  onPressed: _busy == null ? () => _discard(chain) : null,
+                ),
+              ]),
+            )
+          else if (!chain.over)
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 6),
               child: Row(children: [
