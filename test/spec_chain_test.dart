@@ -98,6 +98,25 @@ void main() {
     await expectLater(SpecRepository(FakeSpecMcp((_, _) => {'error': {'code': 'offline', 'message': 'x'}})).chains('p1'), throwsException);
   });
 
+  testWidgets('a chain whose pull request was closed offers to launch it again or give it up, asking first', (tester) async {
+    tester.view.physicalSize = const Size(430, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final chain = SpecChain.fromJson(chainJson(state: 'held', standing: 'stopped', current: 12, heldReason: 'prClosed', members: [memberJson(12, 'stopped'), memberJson(13, 'stopped')]));
+    expect(chain.prClosed, isTrue);
+    final mcp = FakeSpecMcp((_, _) => {});
+    await tester.pumpWidget(specApp(mcp, SpecChainCard(projectId: 'p1', chain: chain)));
+    expect(find.text('Stopped · Pull request closed'), findsOneWidget);
+    expect(find.textContaining('Its pull request was closed without being merged.'), findsOneWidget);
+    expect(find.text('Launch the chain again'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chain-discard-K1')));
+    await tester.pumpAndSettle();
+    expect(mcp.changes, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('spec-confirm')));
+    await tester.pumpAndSettle();
+    expect(mcp.changes, [{'op': 'discard_chain', 'chain': 'K1'}]);
+  });
+
   testWidgets('a chain says its name, where it stands, how far it is and each Spec in order', (tester) async {
     final chain = SpecChain.fromJson(chainJson(
       state: 'running',

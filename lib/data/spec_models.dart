@@ -821,6 +821,9 @@ class SpecChain {
   );
 
   bool get launched => state != 'draft';
+
+  /// Its pull request was closed without being merged: launching it again builds its Specs again, or it is given up.
+  bool get prClosed => heldReason == 'prClosed';
   /// Nothing is left to do on it: closed, or every Spec finished and Desktop has not closed it yet.
   bool get over => state == 'done' || standing == 'done';
 
