@@ -174,17 +174,15 @@ class ReviewFinding {
 
 class ReviewRound {
   final int round;
+  final DateTime? at;
 
   /// `full`, or `check` (it only looks at what was open).
   final bool full;
   final bool approved;
   final String summary;
+  const ReviewRound({required this.round, this.at, this.full = true, this.approved = false, this.summary = ''});
 
-  /// When it was made (ISO 8601), so a later delivery can be told apart.
-  final String at;
-  const ReviewRound({required this.round, this.full = true, this.approved = false, this.summary = '', this.at = ''});
-
-  factory ReviewRound.fromJson(Map<String, dynamic> j) => ReviewRound(round: _int(j['round']), full: j['kind'] != 'check', approved: j['approved'] == true, summary: '${j['summary'] ?? ''}', at: '${j['at'] ?? ''}');
+  factory ReviewRound.fromJson(Map<String, dynamic> j) => ReviewRound(round: _int(j['round']), at: DateTime.tryParse('${j['at']}'), full: j['kind'] != 'check', approved: j['approved'] == true, summary: '${j['summary'] ?? ''}');
 }
 
 /// Why a Spec stopped: the rule (`budget`, `noProgress`, `specrailsFailure`,
@@ -206,20 +204,18 @@ class SpecDelivery {
   /// Branches that stayed on the machine: their repository has no remote.
   final List<String> localBranches;
   final bool withOpenFindings, unreviewedChanges;
-
-  /// When it went out (ISO 8601).
-  final String deliveredAt;
-  const SpecDelivery({this.pullRequests = const [], this.localBranches = const [], this.withOpenFindings = false, this.unreviewedChanges = false, this.deliveredAt = ''});
+  final DateTime? deliveredAt;
+  const SpecDelivery({this.deliveredAt, this.pullRequests = const [], this.localBranches = const [], this.withOpenFindings = false, this.unreviewedChanges = false});
 
   static SpecDelivery? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final each = _maps(raw['pullRequests']);
     return SpecDelivery(
+      deliveredAt: DateTime.tryParse('${raw['deliveredAt']}'),
       pullRequests: {?_text(raw['prUrl']), for (final p in each) ?_text(p['prUrl'])}.toList(),
       localBranches: [for (final p in each) if (p['local'] == true) '${p['branch'] ?? ''}'],
       withOpenFindings: raw['withOpenFindings'] == true,
       unreviewedChanges: raw['unreviewedChanges'] == true,
-      deliveredAt: '${raw['deliveredAt'] ?? ''}',
     );
   }
 }
@@ -370,13 +366,13 @@ class SpecRecord {
   List<SpecAmendment> get pendingAmendments => [for (final a in amendments) if (a.pending) a];
   SpecProof? proofOf(String criterionId) => proofs.where((p) => p.criterionId == criterionId).firstOrNull;
 
-  /// One full review and at most two that only check: after that none is left,
-  /// until a delivery opens one more check.
+  /// One full review and at most two that only check: a delivery opens one more check.
   bool get reviewsExhausted {
     final lastFull = reviews.lastIndexWhere((r) => r.full);
     if (lastFull == -1 || reviews.length - 1 - lastFull < 2) return false;
-    final delivered = delivery?.deliveredAt ?? '';
-    return !(delivered.isNotEmpty && delivered.compareTo(reviews.last.at) >= 0);
+    // A delivery opens another check, even when it shares the last review's timestamp.
+    final sent = delivery?.deliveredAt, reviewed = reviews.last.at;
+    return sent == null || reviewed == null || sent.isBefore(reviewed);
   }
 }
 
@@ -526,14 +522,15 @@ class LastVerification {
 
 /// What a Spec has worked and spent.
 class SpecUsage {
-  final int workedMs, turns;
+  final int? workedMs;
+  final int turns;
 
   /// Null: the provider does not say what it costs.
   final double? spentUsd;
   final bool turnLive;
-  const SpecUsage({this.workedMs = 0, this.turns = 0, this.spentUsd, this.turnLive = false});
+  const SpecUsage({this.workedMs, this.turns = 0, this.spentUsd, this.turnLive = false});
 
-  static SpecUsage? fromJson(Object? raw) => raw is! Map ? null : SpecUsage(workedMs: _int(raw['workedMs']), turns: _int(raw['turns']), spentUsd: _double(raw['spentUsd']), turnLive: raw['turnLive'] == true);
+  static SpecUsage? fromJson(Object? raw) => raw is! Map ? null : SpecUsage(workedMs: raw['workedMs'] is num ? _int(raw['workedMs']) : null, turns: _int(raw['turns']), spentUsd: _double(raw['spentUsd']), turnLive: raw['turnLive'] == true);
 }
 
 /// One thing the supervisor of a rail did.
@@ -550,7 +547,7 @@ class RailLogLine {
 
 /// What waits for the person on a Spec, in the order it is shown.
 class PersonTask {
-  /// `amendment`, `deliver`, `stopped` or `findings`.
+  /// `amendment`, `deliver`, `redeliver`, `stopped` or `findings`.
   final String kind;
   final SpecAmendment? amendment;
   final SpecStop? stop;
@@ -584,6 +581,9 @@ class SpecStanding {
   final String? standing;
   final bool delivering;
 
+  /// Desktop found work since the last delivery that is not in the pull request.
+  final bool undelivered;
+
   /// An Intent: something in it has not been read by the fresh reader.
   final bool unread;
   final List<RailLogLine> log;
@@ -591,9 +591,6 @@ class SpecStanding {
 
   /// The project's repositories a Spec can be built in, when it has several (Desktop names them).
   final List<SpecRepositoryRef> repositories;
-
-  /// Delivered, and the content now is not what went out: there is work to deliver again.
-  final bool undelivered;
   const SpecStanding({
     required this.record,
     required this.summary,
@@ -605,11 +602,11 @@ class SpecStanding {
     this.candidateHash,
     this.standing,
     this.delivering = false,
+    this.undelivered = false,
     this.unread = false,
     this.log = const [],
     this.branch,
     this.repositories = const [],
-    this.undelivered = false,
   });
 
   factory SpecStanding.fromJson(Map<String, dynamic> j) {
@@ -626,8 +623,8 @@ class SpecStanding {
       candidateHash: _text(j['candidateHash']),
       standing: _text(j['standing']),
       delivering: j['delivering'] == true,
-      unread: j['unread'] == true,
       undelivered: j['undelivered'] == true,
+      unread: j['unread'] == true,
       log: [for (final l in _maps(_map(j['supervisor'])['log'])) ?RailLogLine.fromJson(l)],
       branch: repositories.isEmpty ? null : _text(repositories.first['branch']),
       repositories: [for (final r in _maps(j['repositories'])) ?SpecRepositoryRef.fromJson(r)],
@@ -647,21 +644,18 @@ class SpecStanding {
     return candidateHash != null && proof.passedOn == candidateHash ? 'verified' : 'proven';
   }
 
+  bool get pendingDelivery => record.state == 'delivered' && undelivered && (record.mode ?? 'live') == 'live';
+
   List<PersonTask> get personTasks => [
     for (final a in record.pendingAmendments) PersonTask('amendment', amendment: a),
     if (record.state == 'stopped' && record.stop != null) PersonTask('stopped', stop: record.stop),
     // With the person present the gate checks everything and then waits for their word.
     if (record.state == 'building' && !record.alone && gaps.isEmpty) const PersonTask('deliver'),
     // The reviews ran out and findings still block: only the person can say it goes out as it is.
-    if (record.state == 'building' && !record.alone && gaps.isNotEmpty && record.reviewsExhausted && gaps.every((g) => g.kind == 'findings'))
-      PersonTask('findings', refs: [for (final g in gaps) ...g.refs]),
-    // Delivered, and what was put right since has not gone out: delivering again verifies it, reviews what is
-    // new and adds it to the same pull request.
-    if (record.state == 'delivered' && !record.alone && undelivered)
-      if (gaps.isNotEmpty && record.reviewsExhausted && gaps.every((g) => g.kind == 'findings'))
-        PersonTask('findings', refs: [for (final g in gaps) ...g.refs])
-      else if (!gaps.any((g) => g.kind == 'proof' || g.kind == 'amendment'))
-        const PersonTask('redeliver'),
+    if ((record.state == 'building' && !record.alone || pendingDelivery) && gaps.isNotEmpty && record.reviewsExhausted && gaps.every((g) => g.kind == 'findings'))
+      PersonTask('findings', refs: [for (final g in gaps) ...g.refs])
+    else if (pendingDelivery && record.pendingAmendments.isEmpty && !gaps.any((g) => g.kind == 'proof' || g.kind == 'amendment'))
+      const PersonTask('redeliver'),
   ];
 
   /// How much of each limit is used, 0 to 1; null where there is no limit or
@@ -671,7 +665,7 @@ class SpecStanding {
     final minutes = rules.minutes, spend = rules.spendUsd;
     double clamp(double v) => v < 0 ? 0 : (v > 1 ? 1 : v);
     return (
-      time: u != null && minutes != null && minutes > 0 ? clamp(u.workedMs / (minutes * 60000)) : null,
+      time: u?.workedMs != null && minutes != null && minutes > 0 ? clamp(u!.workedMs! / (minutes * 60000)) : null,
       spend: u != null && spend != null && spend > 0 && u.spentUsd != null ? clamp(u.spentUsd! / spend) : null,
     );
   }

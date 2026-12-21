@@ -7,12 +7,15 @@ import '../../data/mcp_client.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
+import '../../widgets/action_dock.dart';
 import '../../widgets/decision_flow.dart' show mcpFailureText, showMcpConfirmSheet;
 import 'spec_actions.dart';
 import 'spec_ui.dart';
+import 'spec_tasks.dart';
 
 /// How often GitHub is read again while the row is in sight and the delivery
 /// is not in yet.
+const mergeDockHeight = 184.0 + ActionDock.bottomGap;
 const mergeRefreshEvery = Duration(seconds: 30);
 
 /// Why a delivery cannot be merged yet, in the person's words.
@@ -48,34 +51,10 @@ MergeTarget? mergeTargetOf(SpecStanding standing, Iterable<SpecChain> chains) {
   final chain = chainOfSpec(chains, record.id);
   if (chain == null) {
     if (delivery == null || delivery.pullRequests.isEmpty) return null;
-    return MergeTarget(specId: record.id, refreshKey: '${standing.standing}:${delivery.pullRequests.join()}');
+    return MergeTarget(specId: record.id, refreshKey: '${standing.standing}:${delivery.deliveredAt}:${delivery.pullRequests.join()}');
   }
   if (chain.standing != 'done' || chain.prUrl == null) return null;
   return MergeTarget(chainId: chain.id, chainName: chain.name, refreshKey: chain.members.map((m) => m.state).join());
-}
-
-/// The merge of a Spec's screen, held at its foot while the Spec scrolls
-/// above it: nothing shows while there is nothing to merge.
-class SpecMergeDock extends ConsumerWidget {
-  final String projectId;
-  final int specId;
-  const SpecMergeDock({super.key, required this.projectId, required this.specId});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final standing = ref.watch(specStandingProvider((pid: projectId, id: specId))).value;
-    final target = standing == null ? null : mergeTargetOf(standing, ref.watch(specChainsProvider(projectId)).value ?? const []);
-    if (target == null) return const SizedBox.shrink();
-    return SpecMergeRow(
-      key: ValueKey('spec-merge-dock-${target.chainId ?? target.specId}'),
-      projectId: projectId,
-      specId: target.specId,
-      chainId: target.chainId,
-      chainName: target.chainName,
-      refreshKey: target.refreshKey,
-      docked: true,
-    );
-  }
 }
 
 /// The button that asks the agent to put it right, and its words while it is at it.
@@ -108,9 +87,12 @@ class SpecMergeRow extends ConsumerStatefulWidget {
   /// Shown on a Spec of a chain: what is merged is the chain's pull request, for all its Specs.
   final String? chainName;
 
-  /// Held at the foot of the screen: compact, the button beside the words, over the Spec that scrolls above.
-  final bool docked;
-  const SpecMergeRow({super.key, required this.projectId, this.specId, this.chainId, this.refreshKey, this.chainName, this.docked = false});
+  /// When present, the screen holds this row in its collapsible action dock.
+  final DockController? controller;
+  final Widget? tools;
+  final SpecStanding? pending;
+  final bool delivering;
+  const SpecMergeRow({super.key, required this.projectId, this.specId, this.chainId, this.refreshKey, this.chainName, this.controller, this.tools, this.pending, this.delivering = false});
 
   @override
   ConsumerState<SpecMergeRow> createState() => _SpecMergeRowState();
@@ -120,6 +102,9 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   MergeView? _view;
   Timer? _timer;
   bool _busy = false;
+  bool _sending = false;
+  bool get _locked => _busy || _sending || widget.delivering;
+  int _request = 0;
 
   @override
   void initState() {
@@ -143,18 +128,19 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   }
 
   Future<void> _load() async {
+    final request = ++_request;
     final repo = ref.read(specRepositoryProvider);
     if (repo == null) return;
     try {
       final view = await repo.mergeState(widget.projectId, id: widget.specId, chainId: widget.chainId);
-      if (mounted && view != null) setState(() => _view = view);
+      if (mounted && request == _request && view != null) setState(() => _view = view);
     } catch (_) {
       // The row stays as it was; the next read may answer.
     }
   }
 
   Future<void> _merge(MergeView view) async {
-    if (_busy || demoGuard(context, ref)) return;
+    if (_locked || demoGuard(context, ref)) return;
     final repo = ref.read(specRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     if (repo == null) {
@@ -195,7 +181,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   }
 
   Future<void> _resolve(MergeView view) async {
-    if (_busy) return;
+    if (_locked) return;
     setState(() => _busy = true);
     try {
       final env = await runSpecAction(context, ref, widget.projectId, (repo) => repo.resolve(widget.projectId, id: widget.specId, chainId: widget.chainId), done: context.tr('Asked its agent: you can follow it in its mission.'));
@@ -208,14 +194,40 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   @override
   Widget build(BuildContext context) {
     final view = _view;
-    if (view == null || view.settled) return const SizedBox.shrink();
+    final pending = widget.pending;
+    final hasTask = pending != null && pending.personTasks.isNotEmpty;
+    final delivery = hasTask
+        ? SpecTasks(
+            docked: true,
+            projectId: widget.projectId,
+            standing: pending,
+            disabled: _locked,
+            onBusy: (value) {
+              if (mounted) setState(() => _sending = value);
+            },
+          )
+        : null;
+    if (view == null || view.settled) {
+      if (delivery != null && widget.controller != null) {
+        return ActionDock(
+          controller: widget.controller!,
+          summary: context.tr('Pending changes'),
+          icon: Icons.upload_outlined,
+          tone: context.colors.warning,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [delivery, ?widget.tools]),
+        );
+      }
+      if (widget.tools == null || widget.controller == null) return const SizedBox.shrink();
+      return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.task_alt, tone: context.colors.success, child: widget.tools!);
+    }
     final c = context.colors;
     final ready = view.ready;
     final waiting = view.reason == 'checks-pending' || view.reason == 'checking';
     final resolving = view.resolving;
-    final docked = widget.docked;
+    final docked = widget.controller != null;
     final tone = ready ? c.primary : c.textMuted;
     // As tall as its lines: at the foot of the screen the room above is not its own.
+    final headline = ready ? context.trf('{prs} can be merged into {base}', {'prs': view.names, 'base': view.base}) : context.trf('{prs} cannot be merged yet', {'prs': view.names});
     final words = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (widget.chainName case final name?)
         Padding(
@@ -228,17 +240,21 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
             style: TextStyle(fontSize: 12, color: c.textMuted),
           ),
         ),
-      Text(
-        ready ? context.trf('{prs} can be merged into {base}', {'prs': view.names, 'base': view.base}) : context.trf('{prs} cannot be merged yet', {'prs': view.names}),
+      if (!docked || pending != null) Text(
+        headline,
         style: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textPrimary),
       ),
       const SizedBox(height: 2),
       Text(
-        ready ? context.tr('Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.') : mergeReasonText(context, view.reason, view.base),
+        ready && pending != null
+            ? context.tr('Merging now leaves out pending changes.')
+            : ready
+            ? context.tr('Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.')
+            : mergeReasonText(context, view.reason, view.base),
         key: const ValueKey('spec-merge-detail'),
-        maxLines: docked ? 2 : null,
-        overflow: docked ? TextOverflow.ellipsis : null,
-        style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted),
+        maxLines: docked && pending == null ? 2 : null,
+        overflow: docked && pending == null ? TextOverflow.ellipsis : null,
+        style: TextStyle(fontSize: 13, height: 1.35, color: ready && pending != null ? c.warning : c.textMuted),
       ),
       if (resolving != null)
         Padding(
@@ -256,43 +272,64 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     final button = resolving != null
         ? SpecButton(resolvingLabel(context, resolving), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, busy: true)
         : view.resolvable
-            ? SpecButton(resolveLabel(context, view.reason), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, filled: true, busy: _busy, onPressed: _busy ? null : () => _resolve(view))
+            ? SpecButton(resolveLabel(context, view.reason), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, filled: pending == null, busy: _busy, onPressed: _locked ? null : () => _resolve(view))
             : SpecButton(
                 context.tr('Merge|pull request'),
                 key: const ValueKey('spec-merge-action'),
                 icon: Icons.merge,
-                filled: true,
+                filled: pending == null,
                 busy: _busy,
-                onPressed: ready && !_busy ? () => _merge(view) : null,
+                onPressed: ready && !_locked ? () => _merge(view) : null,
               );
-    final icon = Icon(ready ? Icons.merge : resolving != null ? Icons.build_outlined : waiting ? Icons.hourglass_top : Icons.block, size: 18, color: tone);
-    final card = Container(
+    final icon = ready ? Icons.merge : resolving != null ? Icons.build_outlined : waiting ? Icons.hourglass_top : Icons.block;
+    if (docked && pending != null) {
+      return ActionDock(
+        controller: widget.controller!,
+        summary: "${context.tr('Pending changes')} · PR ${view.names}",
+        icon: Icons.upload_outlined,
+        tone: c.warning,
+        child: Column(
+          // Keep the delivery task mounted as GitHub reports new check states.
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (delivery != null) ...[delivery, const Divider(height: 16)],
+            words,
+            const SizedBox(height: 6),
+            button,
+            ?widget.tools,
+          ],
+        ),
+      );
+    }
+    if (docked) {
+      // A stable overlay contains the entire dock. When folded, drags in
+      // the space it frees pass through to the reading surface below.
+      return SizedBox(
+        key: const ValueKey('spec-merge-dock'),
+        height: mergeDockHeight,
+        child: Align(alignment: Alignment.bottomCenter, child: ActionDock(
+        controller: widget.controller!,
+        summary: headline,
+        icon: icon,
+        tone: tone,
+        child: Column(key: ValueKey('spec-merge-${view.state}'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [words, const SizedBox(height: 8), button, ?widget.tools]),
+      )));
+    }
+    return Container(
       key: ValueKey('spec-merge-${view.state}'),
-      margin: docked ? EdgeInsets.zero : const EdgeInsets.only(top: 12),
+      margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: tone.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: tone.withValues(alpha: 0.25)),
       ),
-      child: docked
-          // At the foot of the screen: one band, the button beside the words.
-          ? Row(children: [icon, const SizedBox(width: 8), Expanded(child: words), const SizedBox(width: 10), button])
-          : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [icon, const SizedBox(width: 8), Expanded(child: words)]),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(icon, size: 18, color: tone), const SizedBox(width: 8), Expanded(child: words)]),
               const SizedBox(height: 10),
               button,
             ]),
-    );
-    if (!docked) return card;
-    return DecoratedBox(
-      key: const ValueKey('spec-merge-dock'),
-      decoration: BoxDecoration(
-        color: c.background,
-        border: Border(top: BorderSide(color: c.border)),
-      ),
-      // As tall as the card, and as wide as the reading width on a tablet.
-      child: SafeArea(top: false, minimum: const EdgeInsets.fromLTRB(12, 10, 12, 10), child: Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: card))),
     );
   }
 }

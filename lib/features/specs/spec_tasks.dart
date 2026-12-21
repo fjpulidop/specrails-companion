@@ -23,7 +23,10 @@ class SpecTasks extends ConsumerStatefulWidget {
 
   /// The Spec went on live in [mission]: the person goes there to build it with the agent.
   final ValueChanged<String>? onLive;
-  const SpecTasks({super.key, required this.projectId, required this.standing, this.missionId, this.onStarted, this.onLive});
+  final bool disabled;
+  final bool docked;
+  final ValueChanged<bool>? onBusy;
+  const SpecTasks({super.key, required this.projectId, required this.standing, this.missionId, this.onStarted, this.onLive, this.disabled = false, this.docked = false, this.onBusy});
 
   @override
   ConsumerState<SpecTasks> createState() => _SpecTasksState();
@@ -38,7 +41,9 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
   int get _id => widget.standing.record.id;
 
   Future<void> _run(String name, Future<void> Function() action) async {
-    if (_busy != null) return;
+    if (_busy != null || widget.disabled) return;
+    final notify = widget.onBusy;
+    notify?.call(true);
     setState(() {
       _busy = name;
       _elapsed = Duration.zero;
@@ -46,6 +51,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
     try {
       await action();
     } finally {
+      notify?.call(false);
       if (mounted) setState(() => _busy = null);
     }
   }
@@ -77,7 +83,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
       body: context.tr('The pull request will say so at the top, and list each finding.'),
       action: context.tr('Deliver'),
     );
-    if (yes && mounted) await _deliver(acceptOpenFindings: true);
+    if (yes && mounted && widget.standing.personTasks.any((task) => task.kind == 'findings')) await _deliver(acceptOpenFindings: true);
   }
 
   Future<void> _resume() => _run('resume', () async {
@@ -150,7 +156,21 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
     final standing = widget.standing;
     final tasks = standing.personTasks;
     if (tasks.isEmpty) return const SizedBox.shrink();
-    final delivering = _busy == 'deliver';
+    final localDelivery = _busy == 'deliver';
+    final delivering = localDelivery || standing.delivering;
+    final deliveryLabel = localDelivery
+        ? context.trf('Delivering… {elapsed}', {'elapsed': workedWords(_elapsed.inMilliseconds)})
+        : standing.delivering
+        ? context.tr('Delivering')
+        : null;
+    final canDeliver = !widget.disabled && _busy == null && !standing.delivering;
+    late final redeliver = SpecButton(
+      deliveryLabel ?? context.tr('Deliver again'),
+      key: const ValueKey('spec-redeliver'),
+      filled: true,
+      busy: delivering,
+      onPressed: canDeliver ? _deliver : null,
+    );
     return Column(
       key: const ValueKey('spec-tasks'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -166,12 +186,20 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               body: [context.tr('Every criterion is shown, the checks pass and the review approves. Delivering commits the work and opens a draft pull request.')],
               actions: [
                 SpecButton(
-                  delivering ? context.trf('Delivering… {elapsed}', {'elapsed': workedWords(_elapsed.inMilliseconds)}) : context.tr('Deliver'),
+                  deliveryLabel ?? context.tr('Deliver'),
                   key: const ValueKey('spec-deliver'),
                   filled: true,
                   busy: delivering,
-                  onPressed: _busy == null ? _deliver : null,
+                  onPressed: canDeliver ? _deliver : null,
                 ),
+              ],
+            ),
+            'redeliver' when widget.docked => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(context.tr('Verify and review the changes before adding them to the same pull request.'), style: TextStyle(color: c.textMuted, fontSize: 13)),
+                const SizedBox(height: 6),
+                redeliver,
               ],
             ),
             'redeliver' => _card(
@@ -180,15 +208,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               tone: c.success,
               title: context.tr('There is work since the delivery that is not in the pull request yet.'),
               body: [context.tr('Delivering again verifies it, has the reviewer look at what is new and adds it to the same pull request.')],
-              actions: [
-                SpecButton(
-                  delivering ? context.trf('Delivering… {elapsed}', {'elapsed': workedWords(_elapsed.inMilliseconds)}) : context.tr('Deliver again'),
-                  key: const ValueKey('spec-redeliver'),
-                  filled: true,
-                  busy: delivering,
-                  onPressed: _busy == null ? _deliver : null,
-                ),
-              ],
+              actions: [redeliver],
             ),
             'findings' => _card(
               keyName: 'findings',
@@ -198,10 +218,10 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               body: [context.tr('No review is left to settle them. You can deliver with the findings in sight, or go on working with the agent.')],
               actions: [
                 SpecButton(
-                  delivering ? context.trf('Delivering… {elapsed}', {'elapsed': workedWords(_elapsed.inMilliseconds)}) : context.tr('Deliver with the findings in sight'),
+                  deliveryLabel ?? context.tr('Deliver with the findings in sight'),
                   key: const ValueKey('spec-deliver-findings'),
                   busy: delivering,
-                  onPressed: _busy == null ? _deliverWithFindings : null,
+                  onPressed: canDeliver ? _deliverWithFindings : null,
                 ),
               ],
             ),

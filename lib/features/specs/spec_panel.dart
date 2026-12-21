@@ -41,9 +41,9 @@ class SpecPanel extends ConsumerStatefulWidget {
   /// Shows the title: off where the host already does.
   final bool heading;
 
-  /// The host holds the merge at the foot of its screen ([SpecMergeDock]): the panel leaves it out.
-  final bool mergeDocked;
-  const SpecPanel({super.key, required this.projectId, required this.specId, this.missionId, this.onOpenMission, this.heading = true, this.mergeDocked = false});
+  /// The screen hosts pending tasks and the merge in its action dock.
+  final bool actionsDocked;
+  const SpecPanel({super.key, required this.projectId, required this.specId, this.missionId, this.onOpenMission, this.heading = true, this.actionsDocked = false});
 
   @override
   ConsumerState<SpecPanel> createState() => _SpecPanelState();
@@ -60,7 +60,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     super.initState();
     _timer = Timer.periodic(specRefreshEvery, (_) {
       final standing = ref.read(specStandingProvider(_key)).value;
-      final moving = standing != null && (standing.record.state == 'building' || standing.standing == 'watching-ci');
+      final moving = standing != null && (standing.record.state == 'building' || standing.standing == 'watching-ci' || standing.record.state == 'delivered' && !standing.record.alone);
       if (moving && mounted) ref.invalidate(specStandingProvider(_key));
     });
   }
@@ -251,7 +251,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               ]),
             ),
           const SizedBox(height: 4),
-          SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started, onLive: (mission) => _started(mission, live: true)),
+          if (!widget.actionsDocked) SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started, onLive: (mission) => _started(mission, live: true)),
           if (record.state == 'intent') SpecIntentEditor(projectId: _pid, standing: standing) else ..._built(standing),
         ],
       ),
@@ -421,7 +421,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       ],
       SpecHeading(context.tr('Rules and limit')),
       if (usage != null && (state == 'building' || state == 'stopped' || state == 'delivered')) ...[
-        _meter(context.tr('Time'), workedWords(usage.workedMs), standing.rules.minutes == null ? null : minutesWords(standing.rules.minutes!), used.time),
+        if (usage.workedMs != null) _meter(context.tr('Time'), workedWords(usage.workedMs!), standing.rules.minutes == null ? null : minutesWords(standing.rules.minutes!), used.time),
         _meter(context.tr('Spend'), spentWords(context, usage.spentUsd), standing.rules.spendUsd == null ? null : formatUsd(context, standing.rules.spendUsd!), used.spend),
         const SizedBox(height: 6),
       ],
@@ -468,7 +468,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       ],
       // Delivered: the person merges it once GitHub lets it in (its own pull requests, or its chain's once every
       // Spec of the chain finished). Here, unless the screen holds it at its foot.
-      if (merge != null && !widget.mergeDocked)
+      if (merge != null && !widget.actionsDocked)
         SpecMergeRow(projectId: _pid, specId: merge.specId, chainId: merge.chainId, chainName: merge.chainName, refreshKey: merge.refreshKey),
       // A Spec of a chain still at work: it is merged with its chain later, and says so.
       if (inChain != null && merge == null)

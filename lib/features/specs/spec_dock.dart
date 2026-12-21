@@ -1,0 +1,190 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../data/mission_providers.dart';
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../data/spec_models.dart';
+import '../../data/spec_providers.dart';
+import '../../widgets/action_dock.dart';
+import '../../widgets/common.dart';
+import '../board/spec_status_control.dart';
+import '../missions/mission_attachments.dart';
+import 'spec_merge.dart';
+import 'spec_actions.dart';
+import 'spec_pill.dart';
+import 'spec_tasks.dart';
+import 'spec_ui.dart';
+import 'spec_words.dart';
+
+class SpecDock extends ConsumerStatefulWidget {
+  final String projectId;
+  final int specId;
+  final Ticket? ticket;
+  final MergeTarget? target;
+  final String? missionId;
+  final ValueChanged<String>? onStarted;
+  final DockController controller;
+  const SpecDock({
+    super.key,
+    required this.projectId,
+    required this.specId,
+    required this.controller,
+    this.ticket,
+    this.target,
+    this.missionId,
+    this.onStarted,
+  });
+
+  @override
+  ConsumerState<SpecDock> createState() => _SpecDockState();
+}
+
+class _SpecDockState extends ConsumerState<SpecDock> {
+  bool busy = false;
+  String get pid => widget.projectId;
+  int get id => widget.specId;
+  bool allowed(String action) => action == 'edit'
+      ? ref.read(specRepositoryProvider) != null && ref.read(specStandingProvider((pid: pid, id: id))).value?.record.state == 'intent'
+      : ref.read(mobileCapabilitiesProvider).value?.canMcp('specrails_specs', action) == true;
+
+  Future<void> _act(String action, String title) async {
+    if (busy || !allowed(action) || demoGuard(context, ref)) return;
+    setState(() => busy = true);
+    try {
+      if (action == 'attach') {
+        final file = await pickAttachmentFile(context);
+        if (!mounted || file == null || !allowed(action)) return;
+        final result = await uploadAttachment(context, ref, file, tool: 'specrails_specs', target: {'project': pid, 'ref': '$id'});
+        if (result == null || !mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.name)));
+      } else {
+        final next = await askSpecText(context, title: context.tr('Title'), initial: title, action: context.tr('Save'), minLines: 1);
+        if (!mounted || next == null || next == title || !allowed(action)) return;
+        if (action == 'edit') {
+          await runSpecAction(context, ref, pid, (repo) => repo.edit(pid, id, {'title': next}));
+          return;
+        }
+        final ok = await ref.read(repoProvider)?.patchTicket(pid, id, title: next) ?? false;
+        if (!mounted) return;
+        if (!ok) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Update failed')));
+          return;
+        }
+      }
+      ref.invalidate(ticketsProvider(pid));
+      refreshSpecs(ref, pid);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Update failed')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(specStandingProvider((pid: pid, id: id))).value;
+    final record = s?.record;
+    final task = s?.personTasks.firstOrNull;
+    final c = context.colors;
+    final target = widget.target;
+    final caps = ref.watch(mobileCapabilitiesProvider).value;
+    final update = caps?.canMcp('specrails_specs', 'update') == true;
+    final attach = caps?.canMcp('specrails_specs', 'attach') == true;
+    final ticket = update ? ref.watch(ticketsProvider(pid)).value?.where((t) => t.id == id).firstOrNull ?? widget.ticket : widget.ticket;
+    final intent = record?.state == 'intent';
+    final title = intent ? record!.title : ticket?.title ?? record?.title ?? '';
+    final legacy = record == null && ref.watch(specRepositoryProvider) == null;
+    final actions = [
+      if ((intent || update && title.isNotEmpty) && !holdsRedaction(title))
+        IconButton(
+          key: const ValueKey('dock-edit'),
+          tooltip: context.tr('Edit'),
+          icon: const Icon(Icons.edit_outlined),
+          onPressed: busy ? null : () => _act(intent ? 'edit' : 'update', title),
+        ),
+      if (attach)
+        IconButton(
+          key: const ValueKey('dock-attach'),
+          tooltip: context.tr('Attach a photo or file'),
+          icon: const Icon(Icons.attach_file),
+          onPressed: busy ? null : () => _act('attach', title),
+        ),
+      if (update && legacy && ticket != null) SpecStatusControl(projectId: pid, ticketId: id, status: ticket.status),
+    ];
+    final tools = Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: actions);
+    if (target != null) {
+      return SpecMergeRow(
+        key: ValueKey('spec-merge-dock-${target.chainId ?? target.specId}'),
+        projectId: pid,
+        specId: target.specId,
+        chainId: target.chainId,
+        chainName: target.chainName,
+        refreshKey: target.refreshKey,
+        pending: s != null && s.pendingDelivery ? s : null,
+        delivering: s?.delivering ?? false,
+        controller: widget.controller,
+        tools: actions.isEmpty ? null : tools,
+      );
+    }
+    final stopped = record?.state == 'stopped' && (task == null || task.kind == 'stopped');
+    final running = record?.state == 'building' && task == null;
+    final stop = record?.stop;
+    final reason = stop == null ? '' : stopDetail(context, stop).trim();
+    final activity = s?.log.lastOrNull;
+    final label = s == null ? context.tr(specStatuses[ticket?.status] ?? 'Title') : specPillWords(context, s.summary, s).headline;
+    final summary = [
+      '#$id',
+      label,
+      if (stopped) reason.isEmpty ? context.tr('unknown') : reason,
+      if (running && activity != null) logLineText(context, activity),
+    ].join(' · ');
+    final metrics = [
+      if (s?.usage?.workedMs case final ms?) workedWords(ms),
+      if (s?.usage?.spentUsd case final cost?) formatUsd(context, cost),
+    ];
+    if (actions.isEmpty && task == null && !running && !stopped) return const SizedBox.shrink();
+    return ActionDock(
+      controller: widget.controller,
+      summary: running || (stopped && task != null) ? '#$id · $label' : summary,
+      compactSummary: summary,
+      icon: stopped
+          ? Icons.error_outline
+          : task != null
+          ? Icons.question_answer_outlined
+          : running
+          ? Icons.bolt
+          : Icons.description_outlined,
+      tone: stopped
+          ? c.danger
+          : task != null
+          ? c.warning
+          : running
+          ? c.success
+          : c.primary,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (task != null)
+            SpecTasks(
+              docked: true,
+              projectId: pid,
+              standing: s!,
+              missionId: widget.missionId,
+              onStarted: (mission) {
+                if (mission != widget.missionId) widget.onStarted?.call(mission);
+              },
+              onLive: widget.onStarted,
+            )
+          else if (running) ...[
+            if (activity != null) Text(logLineText(context, activity)) else Text(title),
+            if (metrics.isNotEmpty) Text(metrics.join(' · '), style: TextStyle(color: c.textMuted)),
+          ] else if (title.isNotEmpty)
+            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (actions.isNotEmpty) tools,
+        ],
+      ),
+    );
+  }
+}

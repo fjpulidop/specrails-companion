@@ -101,7 +101,7 @@ Future<String?> askSpecText(BuildContext context, {required String title, String
     builder: (ctx) => Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
       child: StatefulBuilder(
-        builder: (ctx, setState) => Column(
+        builder: (ctx, setState) => SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -126,7 +126,7 @@ Future<String?> askSpecText(BuildContext context, {required String title, String
               ),
             ]),
           ],
-        ),
+        )),
       ),
     ),
   );
