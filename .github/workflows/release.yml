@@ -80,16 +80,20 @@ jobs:
       - run: node scripts/build-web.mjs --channel production
       - name: Start it in a browser
         run: node scripts/smoke-web.mjs
-      - name: Pack it
+      # The demo specrails.dev shows: it pins a release and serves this build of it.
+      - run: node scripts/build-web.mjs --channel demo --out build/companion-demo
+      - run: node scripts/smoke-web.mjs build/companion-demo
+      - name: Pack them
         run: |
           mkdir release
           tar -czf release/specrails-companion-web.tar.gz -C build/companion-web .
-          cd release && sha256sum specrails-companion-web.tar.gz > specrails-companion-web.tar.gz.sha256
+          tar -czf release/specrails-companion-web-demo.tar.gz -C build/companion-demo .
+          cd release && for file in *.tar.gz; do sha256sum "$file" > "$file.sha256"; done
       - name: Sign where it was built
         if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
-          subject-path: release/specrails-companion-web.tar.gz
+          subject-path: release/*.tar.gz
       - name: Attach it to the release
         env:
           GH_TOKEN: ${{ github.token }}

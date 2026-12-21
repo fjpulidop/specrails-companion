@@ -77,12 +77,49 @@ Rect? findOnScreen(Element root, PageTarget target, String language) {
   return index >= 0 && index < places.length ? places[index] : null;
 }
 
-/// Scrolls until it is in sight, when it is further down.
+/// Scrolls until it is in sight, when it is further down. A list only builds
+/// what is near: while it has not built the target yet, it goes down a page.
 void revealOnScreen(Element root, PageTarget target, String language) {
   final found = _elements(root, target, language);
-  if (found.isEmpty) return;
+  if (found.isEmpty) return _pageDown(root);
   final element = found[target.nth < 0 ? found.length - 1 : target.nth.clamp(0, found.length - 1)];
+  // Asked again and again until it is there: what is already moving is left alone.
+  if (Scrollable.maybeOf(element)?.position.isScrollingNotifier.value ?? false) return;
   Scrollable.ensureVisible(element, alignment: .5, duration: const Duration(milliseconds: 500), curve: Curves.easeInOut);
+}
+
+void _pageDown(Element root) {
+  ScrollableState? front;
+  void visit(Element element) {
+    if (element is StatefulElement && element.state is ScrollableState) {
+      final list = element.state as ScrollableState;
+      final box = element.renderObject;
+      if (list.axisDirection == AxisDirection.down && box is RenderBox && box.attached && box.hasSize && _onScreen(element, box)) {
+        if (list.position.hasContentDimensions && list.position.extentAfter > 0) front = list;
+      }
+    }
+    element.visitChildren(visit);
+  }
+
+  visit(root);
+  final position = front?.position;
+  if (position == null || position.isScrollingNotifier.value) return;
+  final next = (position.pixels + position.viewportDimension * .7).clamp(position.minScrollExtent, position.maxScrollExtent);
+  position.animateTo(next, duration: const Duration(milliseconds: 500), curve: Curves.easeInOut);
+}
+
+/// Whether a finger in the middle of it would touch something of it.
+bool _onScreen(Element element, RenderBox box) {
+  final hit = HitTestResult();
+  WidgetsBinding.instance.hitTestInView(hit, (box.localToGlobal(Offset.zero) & box.size).center, View.of(element).viewId);
+  return hit.path.any((entry) => entry.target is RenderObject && _within(entry.target as RenderObject, box));
+}
+
+bool _within(RenderObject object, RenderObject parent) {
+  for (RenderObject? at = object; at != null; at = at.parent) {
+    if (identical(at, parent)) return true;
+  }
+  return false;
 }
 
 /// The field with the focus says [text], as if its last letter had just been typed.

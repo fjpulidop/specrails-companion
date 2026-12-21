@@ -105,6 +105,9 @@ jobs:
       - run: node scripts/build-web.mjs --channel production
       - name: Start it in a browser
         run: node scripts/smoke-web.mjs
+      # The app as specrails.dev shows it, inside its pages.
+      - run: node scripts/build-web.mjs --channel demo --out build/companion-demo
+      - run: node scripts/smoke-web.mjs build/companion-demo
 
   # The native apps are not released yet; this keeps them compiling. Not on pull
   # requests: they are slow and a web change rarely breaks them.

@@ -15,7 +15,7 @@ function flutterBuild(basePath) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
     fs.writeFileSync(path.join(dir, file), text)
   }
-  write('index.html', `<base href="${basePath}">\n<meta name="apple-mobile-web-app-title" content="Specrails">\n<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,${PRODUCTION_ICON.toString('base64')}"/>\n<title>Specrails Companion</title>\n<link rel="manifest" href="manifest.json">\n<style>html, body { margin: 0; }</style><script>localStorage.getItem('sr-theme')</script>\n<script src="flutter_bootstrap.js" async></script>\n`)
+  write('index.html', `<head>\n<base href="${basePath}">\n<meta name="apple-mobile-web-app-title" content="Specrails">\n<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,${PRODUCTION_ICON.toString('base64')}"/>\n<title>Specrails Companion</title>\n<link rel="manifest" href="manifest.json">\n<style>html, body { margin: 0; }</style><script>localStorage.getItem('sr-theme')</script>\n<script src="flutter_bootstrap.js" async></script>\n`)
   // The app's own icons, as Flutter copies them from web/.
   for (const icon of stagingIconFiles()) write(icon, PRODUCTION_ICON)
   write('flutter_bootstrap.js', '_flutter.buildConfig = {"builds":[{"mainJsPath":"main.dart.js"}]};\n_flutter.loader.load({\n  serviceWorkerSettings: {}\n});\n')
@@ -70,6 +70,8 @@ test('demo: a frame of a page, with nothing to install, to index or to pair with
   verifyPackage(dir, { channel: 'demo', basePath: '/companion-demo/' })
   const page = read(dir, 'index.html')
   assert.match(page, /noindex/)
+  // A page that plays it by itself gives it its clock, before any other script of the app.
+  assert.ok(page.indexOf('specrailsDemoClock?.install(window)') < page.indexOf('URLSearchParams'))
   // The page says the theme; the visitor's own app keeps its own.
   assert.match(page, /URLSearchParams\(location\.search\)\.get\('theme'\)/)
   assert.doesNotMatch(page, /localStorage|rel="manifest"|apple-touch-icon"/)
