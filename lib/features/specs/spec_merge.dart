@@ -198,9 +198,10 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     final hasTask = pending != null && pending.personTasks.isNotEmpty;
     final delivery = hasTask
         ? SpecTasks(
+            docked: true,
             projectId: widget.projectId,
             standing: pending,
-            disabled: _busy,
+            disabled: _locked,
             onBusy: (value) {
               if (mounted) setState(() => _sending = value);
             },
@@ -288,7 +289,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         icon: Icons.upload_outlined,
         tone: c.warning,
         child: Column(
-          key: ValueKey('spec-merge-${view.state}'),
+          // Keep the delivery task mounted as GitHub reports new check states.
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

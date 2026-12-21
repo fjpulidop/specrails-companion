@@ -366,7 +366,7 @@ class SpecRecord {
   List<SpecAmendment> get pendingAmendments => [for (final a in amendments) if (a.pending) a];
   SpecProof? proofOf(String criterionId) => proofs.where((p) => p.criterionId == criterionId).firstOrNull;
 
-  /// One full review and at most two that only check: after that none is left.
+  /// One full review and at most two that only check: a delivery opens one more check.
   bool get reviewsExhausted {
     final lastFull = reviews.lastIndexWhere((r) => r.full);
     if (lastFull == -1 || reviews.length - 1 - lastFull < 2) return false;
@@ -580,6 +580,8 @@ class SpecStanding {
   /// when it is not on one.
   final String? standing;
   final bool delivering;
+
+  /// Desktop found work since the last delivery that is not in the pull request.
   final bool undelivered;
 
   /// An Intent: something in it has not been read by the fresh reader.

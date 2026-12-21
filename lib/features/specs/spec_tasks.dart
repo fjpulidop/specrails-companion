@@ -24,8 +24,9 @@ class SpecTasks extends ConsumerStatefulWidget {
   /// The Spec went on live in [mission]: the person goes there to build it with the agent.
   final ValueChanged<String>? onLive;
   final bool disabled;
+  final bool docked;
   final ValueChanged<bool>? onBusy;
-  const SpecTasks({super.key, required this.projectId, required this.standing, this.missionId, this.onStarted, this.onLive, this.disabled = false, this.onBusy});
+  const SpecTasks({super.key, required this.projectId, required this.standing, this.missionId, this.onStarted, this.onLive, this.disabled = false, this.docked = false, this.onBusy});
 
   @override
   ConsumerState<SpecTasks> createState() => _SpecTasksState();
@@ -163,6 +164,13 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
         ? context.tr('Delivering')
         : null;
     final canDeliver = !widget.disabled && _busy == null && !standing.delivering;
+    late final redeliver = SpecButton(
+      deliveryLabel ?? context.tr('Deliver again'),
+      key: const ValueKey('spec-redeliver'),
+      filled: true,
+      busy: delivering,
+      onPressed: canDeliver ? _deliver : null,
+    );
     return Column(
       key: const ValueKey('spec-tasks'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -170,20 +178,6 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
         for (final task in tasks)
           switch (task.kind) {
             'amendment' => _amendment(task.amendment!),
-            'redeliver' => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(context.tr('Verify and review the changes before adding them to the same pull request.'), style: TextStyle(color: c.textMuted, fontSize: 13)),
-                const SizedBox(height: 6),
-                SpecButton(
-                  deliveryLabel ?? context.tr('Deliver again'),
-                  key: const ValueKey('spec-redeliver'),
-                  filled: true,
-                  busy: delivering,
-                  onPressed: canDeliver ? _deliver : null,
-                ),
-              ],
-            ),
             'deliver' => _card(
               keyName: 'deliver',
               icon: Icons.verified_outlined,
@@ -199,6 +193,22 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
                   onPressed: canDeliver ? _deliver : null,
                 ),
               ],
+            ),
+            'redeliver' when widget.docked => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(context.tr('Verify and review the changes before adding them to the same pull request.'), style: TextStyle(color: c.textMuted, fontSize: 13)),
+                const SizedBox(height: 6),
+                redeliver,
+              ],
+            ),
+            'redeliver' => _card(
+              keyName: 'redeliver',
+              icon: Icons.upload_outlined,
+              tone: c.success,
+              title: context.tr('There is work since the delivery that is not in the pull request yet.'),
+              body: [context.tr('Delivering again verifies it, has the reviewer look at what is new and adds it to the same pull request.')],
+              actions: [redeliver],
             ),
             'findings' => _card(
               keyName: 'findings',

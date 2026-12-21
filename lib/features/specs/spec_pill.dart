@@ -16,8 +16,8 @@ import 'spec_words.dart';
   if (task != null) {
     headline = context.tr(switch (task) {
       'amendment' => 'The agent asks to amend a criterion',
-      'redeliver' => 'Pending changes',
       'deliver' => 'Ready to deliver: it waits for your go-ahead',
+      'redeliver' => 'Work since the delivery waits to go out',
       'findings' => 'The reviews ran out with findings that block',
       _ => 'The Spec stopped',
     });

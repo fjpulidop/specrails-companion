@@ -168,6 +168,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         children: [
           if (task != null)
             SpecTasks(
+              docked: true,
               projectId: pid,
               standing: s!,
               missionId: widget.missionId,

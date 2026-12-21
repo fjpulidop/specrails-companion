@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,7 +23,53 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
+class _DelayedDelivery extends FakeSpecMcp {
+  final mergeRead = Completer<void>();
+  final delivery = Completer<void>();
+  int sends = 0;
+  _DelayedDelivery() : super((op, _) => switch (op) {
+    'merge_state' => {'merge': {'state': 'ready', 'pullRequests': [_pr('ready')]}},
+    'deliver' => {'delivered': true},
+    _ => {},
+  });
+
+  @override
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
+    final op = args['options']?['op'];
+    if (op == 'merge_state') await mergeRead.future;
+    if (op == 'deliver') {
+      sends++;
+      await delivery.future;
+    }
+    return super.call(tool, args, timeout: timeout);
+  }
+}
+
 void main() {
+  testWidgets('C5 a late merge status cannot unlock an in-flight redelivery', (tester) async {
+    final mcp = _DelayedDelivery();
+    final pending = SpecStanding.fromJson(standingJson(recordJson(state: 'delivered'), over: {'undelivered': true}));
+    final controller = DockController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(specApp(mcp, SpecMergeRow(projectId: 'p1', specId: 7, controller: controller, pending: pending)));
+    await _settle(tester);
+    final send = find.byKey(const ValueKey('spec-redeliver'));
+    await tester.tap(send);
+    await _settle(tester);
+    expect(mcp.sends, 1);
+    mcp.mergeRead.complete();
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('spec-merge-action')), findsOneWidget);
+    final button = find.descendant(of: send, matching: find.byType(FilledButton));
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(find.descendant(of: send, matching: find.byType(CircularProgressIndicator)), findsOneWidget);
+    await tester.tap(send);
+    expect(mcp.sends, 1);
+    mcp.delivery.complete();
+    await _settle(tester);
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+  });
+
   for (final blocked in [false, true]) {
     testWidgets('C5 C6 pending changes share one dock with merge, findings=$blocked', (tester) async {
       tester.view.physicalSize = const Size(390, 760);
