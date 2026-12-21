@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import '../core/translations.dart';
+
+/// What a page that shows the app doing something by itself asks for: where a
+/// thing is on the screen, and to write in the field that has the focus. It
+/// presses with pointer events, as any finger would.
+class PageTarget {
+  const PageTarget({this.key, this.text, this.match = 'exact', this.vars = const {}, this.nth = 0});
+
+  /// A label by its key in the app's translations, or the `ValueKey` of a widget.
+  final String? key;
+
+  /// A text as it is on the screen.
+  final String? text;
+
+  /// `exact`, `starts` or `has`.
+  final String match;
+  final Map<String, String> vars;
+
+  /// Which one, when there are several; -1 is the last.
+  final int nth;
+}
+
+String _label(PageTarget target, String language) {
+  var label = target.text ?? translations[language]?[target.key] ?? target.key ?? '';
+  target.vars.forEach((name, value) => label = label.replaceAll('{$name}', value));
+  return label;
+}
+
+/// What a widget says, to the eye or to a screen reader.
+Iterable<String> _says(Widget widget) => switch (widget) {
+      RichText(:final text) => [text.toPlainText(includePlaceholders: false)],
+      Tooltip(:final message?) => [message],
+      Semantics(properties: SemanticsProperties(:final label?)) => [label],
+      TextField(:final decoration?) => [?decoration.hintText, ?decoration.labelText],
+      _ => const [],
+    };
+
+List<Element> _elements(Element root, PageTarget target, String language) {
+  final wanted = _label(target, language);
+  bool matches(String text) => switch (target.match) {
+        'starts' => text.trim().startsWith(wanted),
+        'has' => text.contains(wanted),
+        _ => text.trim() == wanted,
+      };
+  final keyed = <Element>[], labelled = <Element>[];
+  void visit(Element element) {
+    final key = element.widget.key;
+    if (target.key != null && key is ValueKey<String> && key.value == target.key) keyed.add(element);
+    if (_says(element.widget).any(matches)) labelled.add(element);
+    element.visitChildren(visit);
+  }
+
+  visit(root);
+  return keyed.isEmpty ? labelled : keyed;
+}
+
+/// Its place on the screen, when a finger there would touch it: a page under another one is not found.
+Rect? _touchable(Element element) {
+  final box = element.renderObject;
+  if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) return null;
+  final place = box.localToGlobal(Offset.zero) & box.size;
+  final hit = HitTestResult();
+  WidgetsBinding.instance.hitTestInView(hit, place.center, View.of(element).viewId);
+  return hit.path.any((entry) => entry.target == box) ? place : null;
+}
+
+Rect? findOnScreen(Element root, PageTarget target, String language) {
+  final places = <Rect>[];
+  for (final element in _elements(root, target, language)) {
+    final place = _touchable(element);
+    // A button and the words in it are the same thing.
+    if (place != null && !places.any((other) => other.overlaps(place) && (other.center - place.center).distance < 12)) places.add(place);
+  }
+  final index = target.nth < 0 ? places.length + target.nth : target.nth;
+  return index >= 0 && index < places.length ? places[index] : null;
+}
+
+/// Scrolls until it is in sight, when it is further down.
+void revealOnScreen(Element root, PageTarget target, String language) {
+  final found = _elements(root, target, language);
+  if (found.isEmpty) return;
+  final element = found[target.nth < 0 ? found.length - 1 : target.nth.clamp(0, found.length - 1)];
+  Scrollable.ensureVisible(element, alignment: .5, duration: const Duration(milliseconds: 500), curve: Curves.easeInOut);
+}
+
+/// The field with the focus says [text], as if its last letter had just been typed.
+void writeInFocus(String text) {
+  final field = FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>();
+  field?.userUpdateTextEditingValue(
+    TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length)),
+    SelectionChangedCause.keyboard,
+  );
+}

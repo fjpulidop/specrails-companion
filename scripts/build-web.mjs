@@ -116,6 +116,8 @@ export function packageWeb(dir, { channel, basePath, version, commit, licence, n
       let page = replaceOrThrow(text, '<title>Specrails Companion</title>', '<title>Specrails Companion</title>\n  <meta name="robots" content="noindex">', 'the title in index.html')
       page = replaceOrThrow(page, "localStorage.getItem('sr-theme')", "new URLSearchParams(location.search).get('theme')", 'the saved theme in index.html')
       page = replaceOrThrow(page, 'html, body { margin: 0;', ':root { --companion-home-indicator: 34px; }\n    html, body { margin: 0;', 'the page styles in index.html')
+      // A page that plays the demo by itself gives it its clock, before anything of the app runs.
+      page = replaceOrThrow(page, '<head>', `<head>\n  <script>try { window.parent.specrailsDemoClock?.install(window) } catch { /* another site's page */ }</script>`, 'the head in index.html')
       return page.replace(/[ \t]*<link rel="(?:apple-touch-icon|icon|manifest)"[^>]*>\n/g, '')
     })
   }
@@ -146,6 +148,7 @@ export function verifyPackage(dir, { channel, basePath, stagingIcons = STAGING_I
   check(fs.existsSync(at(`build-${hash}`, 'assets', 'AssetManifest.bin.json')), 'the versioned assets are missing')
   check(fs.existsSync(at('.htaccess')), '.htaccess is missing')
   check(read('index.html').includes('noindex') === (channel !== 'production'), 'only the app itself is for search engines')
+  check(read('index.html').includes('specrailsDemoClock') === (channel === 'demo'), 'only the demo takes its clock from the page around it')
   if (channel === 'demo') for (const file of NOT_IN_THE_DEMO) check(!fs.existsSync(at(file)), `${file} does not belong in the demo`)
   else check(JSON.parse(read('manifest.json')).name.includes('(staging)') === (channel === 'staging'), 'the app name does not match the channel')
   // Staging icons on every icon of a staging build, and on none of a production one.
