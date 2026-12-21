@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the web app and packages it for hosting.
 //
-//   node scripts/build-web.mjs --channel production|staging [--base-path /companion-app/]
+//   node scripts/build-web.mjs --channel production|staging|demo [--base-path /companion-app/]
 //                              [--out build/companion-web] [--commit <sha>] [--skip-flutter]
 //
 // On top of `flutter build web` it adds what a static host needs:
@@ -13,7 +13,9 @@
 //   from the live site to prove what is being served;
 // - the licence texts;
 // - for staging, its own name, icons that say STAGING and no indexing: it
-//   installs as a separate app, told apart on the Home Screen and in a tab.
+//   installs as a separate app, told apart on the Home Screen and in a tab;
+// - for demo (`lib/main_demo.dart`, the app linked to the Desktop demo on the same
+//   page), only what a frame inside a page needs: nothing to install or to index.
 //
 // Pure helpers are exported for scripts/build-web.test.mjs.
 import { execFileSync } from 'node:child_process'
@@ -25,7 +27,12 @@ import { parseArgs } from 'node:util'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-export const CHANNELS = ['production', 'staging']
+export const CHANNELS = ['production', 'staging', 'demo']
+
+/** Where each channel is hosted when nothing else is said. */
+const BASE_PATHS = { production: '/companion-app/', staging: '/companion-app/', demo: '/companion-demo/' }
+/** What the demo leaves out: the installed app's own files, and the engine, which the browser gets from Flutter's CDN as in the app. */
+const NOT_IN_THE_DEMO = ['signal.php', 'manifest.json', 'canvaskit', 'assets', 'flutter_service_worker.js', 'apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'favicon.png', 'icons/Icon-512.png', 'icons/Icon-maskable-192.png', 'icons/Icon-maskable-512.png']
 
 /** The app's web icons with a STAGING band (made by tool/brand/staging-icons.py), laid out as in web/. */
 export const STAGING_ICONS = path.join(root, 'tool', 'brand', 'staging-web')
@@ -103,6 +110,16 @@ export function packageWeb(dir, { channel, basePath, version, commit, licence, n
     edit('index.html', text => replaceOrThrow(text, INLINE_TOUCH_ICON, `$1${touchIcon}$2`, 'the inline Home Screen icon in index.html'))
   }
 
+  if (channel === 'demo') {
+    for (const file of NOT_IN_THE_DEMO) fs.rmSync(at(file), { recursive: true, force: true })
+    edit('index.html', text => {
+      let page = replaceOrThrow(text, '<title>Specrails Companion</title>', '<title>Specrails Companion</title>\n  <meta name="robots" content="noindex">', 'the title in index.html')
+      page = replaceOrThrow(page, "localStorage.getItem('sr-theme')", "new URLSearchParams(location.search).get('theme')", 'the saved theme in index.html')
+      page = replaceOrThrow(page, 'html, body { margin: 0;', ':root { --companion-home-indicator: 34px; }\n    html, body { margin: 0;', 'the page styles in index.html')
+      return page.replace(/[ \t]*<link rel="(?:apple-touch-icon|icon|manifest)"[^>]*>\n/g, '')
+    })
+  }
+
   fs.writeFileSync(at('LICENSE.txt'), licence)
   fs.writeFileSync(at('NOTICES.txt'), notices)
   fs.writeFileSync(at('.htaccess'), HTACCESS)
@@ -128,7 +145,9 @@ export function verifyPackage(dir, { channel, basePath, stagingIcons = STAGING_I
   check(read('flutter_bootstrap.js').includes(`assetBase: "${basePath}build-${hash}/"`), 'the bootstrap does not use the versioned assets')
   check(fs.existsSync(at(`build-${hash}`, 'assets', 'AssetManifest.bin.json')), 'the versioned assets are missing')
   check(fs.existsSync(at('.htaccess')), '.htaccess is missing')
-  check(JSON.parse(read('manifest.json')).name.includes('(staging)') === (channel === 'staging'), 'the app name does not match the channel')
+  check(read('index.html').includes('noindex') === (channel !== 'production'), 'only the app itself is for search engines')
+  if (channel === 'demo') for (const file of NOT_IN_THE_DEMO) check(!fs.existsSync(at(file)), `${file} does not belong in the demo`)
+  else check(JSON.parse(read('manifest.json')).name.includes('(staging)') === (channel === 'staging'), 'the app name does not match the channel')
   // Staging icons on every icon of a staging build, and on none of a production one.
   const touchIcon = fs.readFileSync(path.join(stagingIcons, 'apple-touch-icon.png')).toString('base64')
   check(read('index.html').includes(touchIcon) === (channel === 'staging'), 'the inline Home Screen icon does not match the channel')
@@ -138,7 +157,8 @@ export function verifyPackage(dir, { channel, basePath, stagingIcons = STAGING_I
   }
   // Flutter bundles the root NOTICES instead of LICENSE, so NOTICES repeats it:
   // this fails when the two drift apart.
-  const bundled = read('assets/NOTICES')
+  const notices = `build-${info.bundleHash}/assets/NOTICES`
+  const bundled = fs.existsSync(at(notices)) ? read(notices) : ''
   check(bundled.includes(read('LICENSE.txt').trim()), "assets/NOTICES lacks the app's own licence: copy LICENSE into NOTICES")
   check(bundled.includes('SIL OPEN FONT LICENSE'), 'assets/NOTICES lacks the font licences')
   if (problems.length) throw new Error(`The web package is wrong:\n- ${problems.join('\n- ')}`)
@@ -149,7 +169,7 @@ function main() {
   const { values } = parseArgs({
     options: {
       channel: { type: 'string', default: 'production' },
-      'base-path': { type: 'string', default: '/companion-app/' },
+      'base-path': { type: 'string' },
       out: { type: 'string', default: 'build/companion-web' },
       commit: { type: 'string' },
       'skip-flutter': { type: 'boolean', default: false },
@@ -157,7 +177,7 @@ function main() {
   })
   const { channel } = values
   if (!CHANNELS.includes(channel)) throw new Error(`--channel must be one of ${CHANNELS.join(', ')}`)
-  const basePath = normalizeBasePath(values['base-path'])
+  const basePath = normalizeBasePath(values['base-path'] ?? BASE_PATHS[channel])
   const out = path.resolve(root, values.out)
   if (path.relative(path.join(root, 'build'), out).startsWith('..')) throw new Error('--out must be inside build/')
   const commit = values.commit ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
@@ -165,7 +185,7 @@ function main() {
 
   if (!values['skip-flutter']) {
     execFileSync('flutter', [
-      'build', 'web', '--release', '--base-href', basePath,
+      'build', 'web', '--release', '--base-href', basePath, ...(channel === 'demo' ? ['--target', 'lib/main_demo.dart'] : []),
       `--dart-define=COMPANION_CHANNEL=${channel}`,
       `--dart-define=COMPANION_VERSION=${version.name}`,
       `--dart-define=COMPANION_COMMIT=${commit.slice(0, 7)}`,

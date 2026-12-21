@@ -638,7 +638,7 @@ class _ComposerBottomGapState extends State<ComposerBottomGap> {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     // A phone with a field in focus has its on-screen keyboard up.
-    final keyboard = isApple(context) && (mq.viewInsets.bottom > 0 || (_focused && mq.size.shortestSide < 600));
+    final keyboard = isApple(context) && (mq.viewInsets.bottom > 0 || (_focused && hasScreenKeyboard && mq.size.shortestSide < 600));
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,

@@ -15,7 +15,7 @@ function flutterBuild(basePath) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
     fs.writeFileSync(path.join(dir, file), text)
   }
-  write('index.html', `<base href="${basePath}">\n<meta name="apple-mobile-web-app-title" content="Specrails">\n<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,${PRODUCTION_ICON.toString('base64')}"/>\n<title>Specrails Companion</title>\n<script src="flutter_bootstrap.js" async></script>\n`)
+  write('index.html', `<base href="${basePath}">\n<meta name="apple-mobile-web-app-title" content="Specrails">\n<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,${PRODUCTION_ICON.toString('base64')}"/>\n<title>Specrails Companion</title>\n<link rel="manifest" href="manifest.json">\n<style>html, body { margin: 0; }</style><script>localStorage.getItem('sr-theme')</script>\n<script src="flutter_bootstrap.js" async></script>\n`)
   // The app's own icons, as Flutter copies them from web/.
   for (const icon of stagingIconFiles()) write(icon, PRODUCTION_ICON)
   write('flutter_bootstrap.js', '_flutter.buildConfig = {"builds":[{"mainJsPath":"main.dart.js"}]};\n_flutter.loader.load({\n  serviceWorkerSettings: {}\n});\n')
@@ -24,6 +24,8 @@ function flutterBuild(basePath) {
   write('assets/AssetManifest.bin.json', '""')
   write('assets/NOTICES', 'FSL\nSIL OPEN FONT LICENSE\n')
   write('canvaskit/canvaskit.js.symbols', 'x')
+  write('canvaskit/canvaskit.wasm', 'x')
+  write('signal.php', 'x')
   write('.last_build_id', 'x')
   return dir
 }
@@ -62,6 +64,20 @@ test('staging: another name, no indexing and its own path', () => {
   assert.match(read(dir, 'index.html'), /noindex/)
 })
 
+test('demo: a frame of a page, with nothing to install, to index or to pair with', () => {
+  const dir = flutterBuild('/companion-demo/')
+  const { bundleHash } = packageWeb(dir, options('demo', '/companion-demo/'))
+  verifyPackage(dir, { channel: 'demo', basePath: '/companion-demo/' })
+  const page = read(dir, 'index.html')
+  assert.match(page, /noindex/)
+  // The page says the theme; the visitor's own app keeps its own.
+  assert.match(page, /URLSearchParams\(location\.search\)\.get\('theme'\)/)
+  assert.doesNotMatch(page, /localStorage|rel="manifest"|apple-touch-icon"/)
+  for (const file of ['signal.php', 'manifest.json', 'canvaskit', 'assets', 'favicon.png']) assert.equal(fs.existsSync(path.join(dir, file)), false, file)
+  assert.equal(fs.existsSync(path.join(dir, 'icons/Icon-192.png')), true)
+  assert.equal(fs.existsSync(path.join(dir, `build-${bundleHash}/assets/NOTICES`)), true)
+})
+
 test('a Flutter build whose files changed shape fails instead of shipping unversioned URLs', () => {
   const dir = flutterBuild('/companion-app/')
   fs.writeFileSync(path.join(dir, 'flutter_bootstrap.js'), 'something else')
@@ -70,9 +86,9 @@ test('a Flutter build whose files changed shape fails instead of shipping unvers
 
 test('verification names what is wrong', () => {
   const dir = flutterBuild('/companion-app/')
-  packageWeb(dir, options('production', '/companion-app/'))
+  const { bundleHash } = packageWeb(dir, options('production', '/companion-app/'))
   fs.appendFileSync(path.join(dir, 'main.dart.js'), '// tampered\n')
-  fs.writeFileSync(path.join(dir, 'assets/NOTICES'), 'MIT License\n')
+  fs.writeFileSync(path.join(dir, `build-${bundleHash}/assets/NOTICES`), 'MIT License\n')
   assert.throws(() => verifyPackage(dir, { channel: 'staging', basePath: '/other/' }), error => {
     for (const part of [/does not describe main\.dart\.js/, /says production, not staging/, /not based on \/other\//, /lacks the app's own licence/]) assert.match(error.message, part)
     return true
