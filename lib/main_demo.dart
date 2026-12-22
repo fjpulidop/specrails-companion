@@ -28,7 +28,7 @@ extension type _PageMessage._(JSObject _) implements JSObject {
 
 /// How a page that plays the demo by itself finds things in it and writes: `window.specrailsDemo`.
 extension type _PageHandle._(JSObject _) implements JSObject {
-  external factory _PageHandle({JSFunction find, JSFunction reveal, JSFunction write});
+  external factory _PageHandle({JSFunction find, JSFunction reveal, JSFunction write, JSFunction start});
 }
 
 extension type _PageRect._(JSObject _) implements JSObject {
@@ -65,6 +65,9 @@ void _lendHands(ProviderContainer container) {
       if (root() case final root?) revealOnScreen(root, _target(target), container.read(languageProvider));
     }).toJS,
     write: ((String text) => writeInFocus(text)).toJS,
+    start: (() {
+      if (root() case final root?) backToStart(root);
+    }).toJS,
   );
 }
 

@@ -40,6 +40,17 @@ void main() {
     expect(find(const PageTarget(text: 'More')), isNotNull);
   });
 
+  testWidgets('goes back to the start from whatever is open', (tester) async {
+    await page(tester, Builder(builder: (context) => FilledButton(key: const ValueKey('under'), onPressed: () => showDialog<void>(context: context, builder: (_) => const Dialog.fullscreen(child: Text('Over'))), child: const Text('Open'))));
+    await tester.tap(findKey('under'));
+    await tester.pumpAndSettle();
+    expect(find(const PageTarget(key: 'under')), isNull);
+    backToStart(root());
+    await tester.pumpAndSettle();
+    expect(find(const PageTarget(key: 'under')), isNotNull);
+    expect(find(const PageTarget(text: 'Over')), isNull);
+  });
+
   testWidgets('does not find what is under another page', (tester) async {
     await page(tester, Builder(builder: (context) => FilledButton(key: const ValueKey('under'), onPressed: () => showDialog<void>(context: context, builder: (_) => const Dialog.fullscreen(child: Text('Over'))), child: const Text('Open'))));
     expect(find(const PageTarget(key: 'under')), isNotNull);

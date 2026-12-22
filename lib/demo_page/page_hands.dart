@@ -130,3 +130,20 @@ void writeInFocus(String text) {
     SelectionChangedCause.keyboard,
   );
 }
+
+/// Closes every sheet, dialog and screen over the first one: from there the app
+/// starts any walk.
+void backToStart(Element root) {
+  NavigatorState? first;
+  void visit(Element element) {
+    if (first != null) return;
+    if (element is StatefulElement && element.state is NavigatorState) {
+      first = element.state as NavigatorState;
+      return;
+    }
+    element.visitChildren(visit);
+  }
+
+  visit(root);
+  first?.popUntil((route) => route.isFirst);
+}
