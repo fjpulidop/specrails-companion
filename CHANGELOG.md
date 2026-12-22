@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.1.0](https://github.com/fjpulidop/specrails-companion/compare/v2.0.0...v2.1.0) (2026-12-22)
+
+
+### Features
+
+* a web demo of Companion itself, paired with the Desktop demo ([a4ff11e](https://github.com/fjpulidop/specrails-companion/commit/a4ff11ec7c80d789d7f8779bad8e21a4cd56ca34))
+* **demo:** lend the page around it the clock and the hands ([ef2a276](https://github.com/fjpulidop/specrails-companion/commit/ef2a276e418779ed60b31b83ee2a2df4ebff910a))
+* **demo:** let the page that frames the demo take it back to the start ([9414b11](https://github.com/fjpulidop/specrails-companion/commit/9414b11c5ab2b92a5b416bd20636712019f4762f))
+* **specs:** a chain whose pull request was closed stops, and is launched again or given up ([3457fa9](https://github.com/fjpulidop/specrails-companion/commit/3457fa9b9b43b96ceb18c04edbc7a4b9feec7875))
+* **specs:** a chain whose pull request was closed stops, and is launched again or given up ([f48d4ed](https://github.com/fjpulidop/specrails-companion/commit/f48d4ed58dfe35378caef14d59140301df8f11f8))
+* **specs:** a pull request closed without being merged stops its Specs ([49c951d](https://github.com/fjpulidop/specrails-companion/commit/49c951d9c10501773e839785bab65cc3a3d54c79))
+* **specs:** a pull request closed without being merged stops its Specs ([ed1bf63](https://github.com/fjpulidop/specrails-companion/commit/ed1bf637dac3f2a888d61f096dfbe7de7a5444ef))
+* **web:** a demo build of the app, paired with the Desktop on the page ([42cdf5b](https://github.com/fjpulidop/specrails-companion/commit/42cdf5b173d70ca03ce7940af42850944b7380d8))
+
 ## [2.0.0](https://github.com/fjpulidop/specrails-companion/compare/v1.0.1...v2.0.0) (2026-12-21)
 
 
