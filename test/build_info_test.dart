@@ -9,6 +9,13 @@ void main() {
     );
   });
 
+  test('so does the demo on a web page', () {
+    expect(
+      BuildInfo.labelFor(channel: 'demo', version: '1.2.0', commit: '1a2b3c4'),
+      '1.2.0',
+    );
+  });
+
   test('staging shows its channel and commit', () {
     expect(
       BuildInfo.labelFor(channel: 'staging', version: '1.2.0', commit: '1a2b3c4'),

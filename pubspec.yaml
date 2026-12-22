@@ -55,6 +55,7 @@ dependencies:
   archive: ^4.0.9
   qr_flutter: ^4.1.0
   shared_preferences: ^2.5.5
+  shared_preferences_platform_interface: ^2.4.1
   web: ^1.1.1
   http: ^1.6.0
   image_picker: ^1.2.4

@@ -137,6 +137,9 @@ class SpecRepository {
   /// No further Spec of the chain starts until it is launched again.
   Future<McpEnvelope> holdChain(String pid, String chainId) => _change(pid, null, 'hold_chain', options: {'chain': chainId});
 
+  /// Gives the chain up: its Specs not closed are discarded and the chain is gone.
+  Future<McpEnvelope> discardChain(String pid, String chainId) => _change(pid, null, 'discard_chain', options: {'chain': chainId});
+
   /// Changes one rule for this Spec; [value] absent puts it back to the project's.
   Future<McpEnvelope> rule(String pid, int id, String rule, {Object? value, bool reset = false}) => _change(pid, id, 'rule', options: {'rule': rule, if (!reset) 'value': value});
 

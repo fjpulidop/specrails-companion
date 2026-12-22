@@ -222,12 +222,18 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     }
     final c = context.colors;
     final ready = view.ready;
+    // Closed without being merged: nothing can merge it any more; its Specs stop shortly.
+    final closed = view.reason == 'closed';
     final waiting = view.reason == 'checks-pending' || view.reason == 'checking';
     final resolving = view.resolving;
     final docked = widget.controller != null;
     final tone = ready ? c.primary : c.textMuted;
     // As tall as its lines: at the foot of the screen the room above is not its own.
-    final headline = ready ? context.trf('{prs} can be merged into {base}', {'prs': view.names, 'base': view.base}) : context.trf('{prs} cannot be merged yet', {'prs': view.names});
+    final headline = ready
+        ? context.trf('{prs} can be merged into {base}', {'prs': view.names, 'base': view.base})
+        : closed
+        ? context.trf('{prs} was closed without being merged', {'prs': view.names})
+        : context.trf('{prs} cannot be merged yet', {'prs': view.names});
     final words = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (widget.chainName case final name?)
         Padding(
@@ -250,6 +256,8 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
             ? context.tr('Merging now leaves out pending changes.')
             : ready
             ? context.tr('Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.')
+            : closed
+            ? context.tr('Its work did not go in. In a few minutes its Specs stop: then launch them again (a new pull request) or discard them.')
             : mergeReasonText(context, view.reason, view.base),
         key: const ValueKey('spec-merge-detail'),
         maxLines: docked && pending == null ? 2 : null,
@@ -269,7 +277,9 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         ),
     ]);
     // Merge when it can be merged; ask its agent when it can put it right; at it, say so.
-    final button = resolving != null
+    final Widget? button = closed
+        ? null
+        : resolving != null
         ? SpecButton(resolvingLabel(context, resolving), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, busy: true)
         : view.resolvable
             ? SpecButton(resolveLabel(context, view.reason), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, filled: pending == null, busy: _busy, onPressed: _locked ? null : () => _resolve(view))
@@ -296,7 +306,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
             if (delivery != null) ...[delivery, const Divider(height: 16)],
             words,
             const SizedBox(height: 6),
-            button,
+            ?button,
             ?widget.tools,
           ],
         ),
@@ -313,7 +323,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         summary: headline,
         icon: icon,
         tone: tone,
-        child: Column(key: ValueKey('spec-merge-${view.state}'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [words, const SizedBox(height: 8), button, ?widget.tools]),
+        child: Column(key: ValueKey('spec-merge-${view.state}'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [words, const SizedBox(height: 8), ?button, ?widget.tools]),
       )));
     }
     return Container(
@@ -327,8 +337,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
       ),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(icon, size: 18, color: tone), const SizedBox(width: 8), Expanded(child: words)]),
-              const SizedBox(height: 10),
-              button,
+              if (button != null) ...[const SizedBox(height: 10), button],
             ]),
     );
   }

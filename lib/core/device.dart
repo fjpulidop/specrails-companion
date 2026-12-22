@@ -2,19 +2,27 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb, TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/widgets.dart';
+import 'build_info.dart';
 import 'device_stub.dart' if (dart.library.js_interop) 'device_web.dart';
 
 /// True when the web app runs installed (from the Home Screen), not in a tab.
-bool get isInstalledWebApp => kIsWeb && browserStandaloneImpl();
+/// The demo on a web page shows the installed app.
+bool get isInstalledWebApp => BuildInfo.isPageDemo || (kIsWeb && browserStandaloneImpl());
 
 /// True for a desktop browser (a mouse, no touch). Phones and tablets report
 /// touch points → false. We use this to show the desktop explainer landing
 /// instead of the companion app: pairing only makes sense from a phone/tablet.
-bool get isDesktopWeb => kIsWeb && browserTouchPoints() == 0;
+bool get isDesktopWeb => !BuildInfo.isPageDemo && kIsWeb && browserTouchPoints() == 0;
+
+/// True where a field in focus brings an on-screen keyboard: not in a browser
+/// without a touch screen (the demo on a web page, opened on a computer).
+bool get hasScreenKeyboard => !kIsWeb || browserTouchPoints() > 0;
 
 /// The system whose conventions the app follows: the device's own on native,
-/// and on the web the phone or tablet the browser runs on.
-TargetPlatform get appPlatform => (kIsWeb ? browserPlatformImpl() : null) ?? defaultTargetPlatform;
+/// and on the web the phone or tablet the browser runs on. The demo on a web
+/// page is drawn in an iPhone, whatever the visitor's computer.
+TargetPlatform get appPlatform =>
+    BuildInfo.isPageDemo ? TargetPlatform.iOS : (kIsWeb ? browserPlatformImpl() : null) ?? defaultTargetPlatform;
 
 /// Opens [url] in a new browser tab (no-op off web).
 void openExternal(String url) => openUrl(url);

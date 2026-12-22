@@ -31,12 +31,13 @@ web.HTMLElement? _safeAreaProbe;
 /// The page's safe-area insets (status bar, home indicator, rounded corners),
 /// read from CSS `env(safe-area-inset-*)`: Flutter's web engine does not pass
 /// them to the app, so an installed web app would draw under the home
-/// indicator. Needs `viewport-fit=cover` in index.html.
+/// indicator. Needs `viewport-fit=cover` in index.html. A page that draws the
+/// phone around the app says how tall its home indicator is.
 EdgeInsets browserSafeAreaImpl() {
   final probe = _safeAreaProbe ??= () {
     final el = web.document.createElement('div') as web.HTMLElement;
     el.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'
-        'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+        'padding:env(safe-area-inset-top) env(safe-area-inset-right) var(--companion-home-indicator, env(safe-area-inset-bottom)) env(safe-area-inset-left)';
     web.document.body?.append(el);
     return el;
   }();

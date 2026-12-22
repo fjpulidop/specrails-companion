@@ -12,6 +12,8 @@ your branch ──PR──> staging ──PR (opened for you)──> main ──
 
 specrails-web takes no part: Companion uploads its own folder, and the website's deploy leaves that folder alone.
 
+The release also carries `specrails-companion-web-demo.tar.gz`: the app linked to the Desktop demo on the same page (`--channel demo`), which specrails-web pins by version and shows inside its pages.
+
 To try a change before it ships, run the app locally (`flutter run -d chrome`, or `node scripts/build-web.mjs --channel staging` for a build that says it is not the real app).
 
 ## Publish again, or go back

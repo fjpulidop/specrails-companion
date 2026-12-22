@@ -53,7 +53,10 @@ Future<void> main() async {
 }
 
 class CompanionApp extends ConsumerStatefulWidget {
-  const CompanionApp({super.key});
+  const CompanionApp({super.key, this.surround});
+
+  /// Wraps the whole app, inside its theme (the demo on a web page uses it).
+  final Widget Function(Widget app)? surround;
   @override
   ConsumerState<CompanionApp> createState() => _CompanionAppState();
 }
@@ -109,9 +112,10 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
       darkTheme: buildAppTheme(platform: appPlatform),
       themeMode: ref.watch(themeModeProvider),
       // The staging build looks like the real app, so it says what it is.
-      builder: (context, child) => BuildInfo.isStaging
-          ? Banner(message: 'STAGING', location: BannerLocation.topEnd, child: WebSafeArea(child: child!))
-          : WebSafeArea(child: child!),
+      builder: (context, child) {
+        final app = WebSafeArea(child: widget.surround?.call(child!) ?? child!);
+        return BuildInfo.isStaging ? Banner(message: 'STAGING', location: BannerLocation.topEnd, child: app) : app;
+      },
       // Splash (desktop loading animation) → Welcome (Pairing | Demo) / Home.
       home: const SplashGate(),
     );
