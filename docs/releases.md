@@ -22,6 +22,8 @@ Run **Actions ▸ Publish web app** on `main` with the version's tag. An older t
 
 Publishing checks that the FTP folder is the one specrails.dev serves before it uploads, and that the live app is the release after.
 
+The host sometimes does not answer GitHub's machines, or cuts the upload. *Deploy retry* then publishes again from another machine, up to three times. Any other failure, a wrong password included, is left for a person.
+
 ## One-time setup
 
 1. **Settings ▸ Actions ▸ General ▸ Workflow permissions:** allow GitHub Actions to create pull requests.
