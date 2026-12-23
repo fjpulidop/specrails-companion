@@ -383,9 +383,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (_aboutFor != id) {
       _aboutFor = id;
       _about = _offered = null;
-      _notAsked = null;
     }
-    // A message that could not be sent after its screen was closed goes back to the box on screen.
+    // A message that was not sent after its screen was closed, or was taken back, returns to the box on screen.
     if (id != null && _onlyReads && !_pushesChats && ref.watch(ordersAskedProvider.select((asked) => asked.unsent.containsKey(_missionItem)))) Future.microtask(_takeUnsent);
     final offered = id == null || !_onlyReads ? null : ref.watch(orderAboutProvider(_missionItem)).value;
     if (identical(offered, _offered)) return;
@@ -411,20 +410,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   void _takeUnsent() {
     if (!mounted || _selected == null) return;
     final text = ref.read(ordersAskedProvider.notifier).takeText(_missionItem);
-    if (text != null) _writeAgain(text);
+    if (text != null) setState(() => _draft.text = _draft.text.trim().isEmpty ? text : '${_draft.text}\n$text');
   }
 
-  void _writeAgain(String text) => setState(() => _draft.text = _draft.text.trim().isEmpty ? text : '${_draft.text}\n$text');
-
-  /// Why the last thing could not be asked: told over the message box, which it does not cover.
-  ({OrderAnswer answer, String computer})? _notAsked;
+  /// Why the last thing could not be asked, by mission: told over the message box, which it does not cover.
+  final _notAsked = <OrderItem, ({OrderAnswer answer, String computer})>{};
 
   Future<bool> _askIt(OrderCan can, OrderPlace at, [Map<String, Object?> says = const {}]) {
-    final cid = _selected;
-    setState(() => _notAsked = null);
-    return askComputer(context, ref, _missionItem, can, to: at, says: says, onRefused: (answer) {
-      if (_selected == cid) setState(() => _notAsked = (answer: answer, computer: at.name));
-    });
+    final item = _missionItem;
+    setState(() => _notAsked.remove(item));
+    return askComputer(context, ref, item, can, to: at, says: says, onRefused: (answer) => setState(() => _notAsked[item] = (answer: answer, computer: at.name)));
   }
 
   /// Sends what is written to the computer that has the mission. It stays in
@@ -438,13 +433,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       return;
     }
     if (!sent || cid == null) return;
-    setState(() {
-      if (_selected == cid) {
-        if (_draft.text == written) _draft.clear();
-      } else if (_drafts[cid] == written) {
-        _drafts.remove(cid);
-      }
-    });
+    // What was written while it left stays, without what already went.
+    final now = _selected == cid ? _draft.text : _drafts[cid] ?? '';
+    if (!now.startsWith(written)) return;
+    final rest = now.substring(written.length).trimLeft();
+    setState(() => _selected == cid ? _draft.value = TextEditingValue(text: rest, selection: TextSelection.collapsed(offset: rest.length)) : _drafts[cid] = rest);
   }
 
   Future<void> _askToInterrupt(OrderCan can, OrderPlace at) async {
@@ -1860,14 +1853,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       onOpenSpec: _openSpec,
                     ),
                   _missionDock(snapshot),
-                  if (_onlyReads && (_notAsked != null || ordersToTell(ref, _missionItem).isNotEmpty))
+                  if (_onlyReads && (_notAsked.containsKey(_missionItem) || ordersToTell(ref, _missionItem).isNotEmpty))
                     ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .3),
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          if (_notAsked case final no?) OrderRefusal(no.answer, computer: no.computer, onClose: () => setState(() => _notAsked = null)),
-                          OrderRows(_missionItem, onWriteAgain: _writeAgain),
+                          if (_notAsked[_missionItem] case final no?) OrderRefusal(no.answer, computer: no.computer, onClose: () => setState(() => _notAsked.remove(_missionItem))),
+                          OrderRows(_missionItem),
                         ]),
                       ),
                     ),
@@ -2003,13 +1996,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       _askIt(card, at, {'answer': answer});
     }
 
+    // Without options it is not answered from here: it can only be turned down.
+    final only = card.options.isEmpty, kind = _cards.where((one) => one.id == card.card).firstOrNull?.kind ?? '';
     return Column(key: ValueKey('order-card-${card.card}'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (only) ...[
+        Text(context.tr(cardKindTitle(kind)), style: TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w600, color: context.colors.textPrimary)),
+        Text(context.trf('It can only be approved on {computer}. From here you can reject it.', {'computer': orderComputer(context, at.name)}), key: const ValueKey('order-card-only-there'), style: TextStyle(fontSize: 13, height: 1.35, color: context.colors.textMuted)),
+        const SizedBox(height: 6),
+      ],
       GoesTo(at),
       const SizedBox(height: 6),
       Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
         for (final (index, option) in card.options.indexed)
           OutlinedButton(key: ValueKey('order-answer-$index'), onPressed: open ? () => answer(index) : null, child: Text(option, textAlign: TextAlign.center)),
-        if (card.dismiss) TextButton(key: const ValueKey('order-answer-dismiss'), onPressed: open ? () => answer('dismiss') : null, child: Text(context.tr('None of these'))),
+        if (card.dismiss) TextButton(key: const ValueKey('order-answer-dismiss'), onPressed: open ? () => answer('dismiss') : null, child: Text(context.tr(only ? 'Reject' : 'None of these'))),
       ]),
     ]);
   }

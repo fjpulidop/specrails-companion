@@ -29,25 +29,29 @@ class OrderAboutNotifier extends AsyncNotifier<OrderAbout?> {
   final OrderItem item;
   OrderAboutNotifier(this.item);
 
-  bool _reading = false, _more = false;
+  /// The readings of the source in use.
+  _Readings? _readings;
 
   @override
   Future<OrderAbout?> build() async {
     final orders = ref.watch(cloudOrdersProvider);
+    _readings = null;
     if (orders == null || !orders.kinds.any((kind) => kind.startsWith('${item.item.split('/').first}.'))) return null;
+    OrderAbout? shown;
+    late final _Readings readings;
+    readings = _readings = _Readings(() async {
+      final next = await _look(orders, shown);
+      // Signed out meanwhile, or another way of asking: it says nothing about now.
+      if (ref.mounted && identical(_readings, readings)) state = AsyncData(shown = next);
+    });
     final news = orders.news.listen((frame) {
       if (_concerns(frame)) again();
     });
     ref.onDispose(news.cancel);
     // Who is there, what takes orders and which letters are compared come with the state.
     ref.listen(cloudProvider.select((view) => view.state), (_, _) => again());
-    _reading = true;
-    try {
-      return await _look(orders, null);
-    } finally {
-      _reading = false;
-      if (_more && ref.mounted) scheduleMicrotask(again);
-    }
+    await readings.again();
+    return shown;
   }
 
   /// Reads again what is on screen of it.
@@ -74,26 +78,8 @@ class OrderAboutNotifier extends AsyncNotifier<OrderAbout?> {
         };
   }
 
-  /// Reads it again. One read at a time; news that comes meanwhile brings one more.
-  Future<void> again() async {
-    if (_reading) {
-      _more = true;
-      return;
-    }
-    _reading = true;
-    try {
-      do {
-        _more = false;
-        final orders = ref.read(cloudOrdersProvider);
-        if (orders == null) return;
-        final next = await _look(orders, state.value);
-        if (!ref.mounted) return;
-        state = AsyncData(next);
-      } while (_more);
-    } finally {
-      _reading = false;
-    }
-  }
+  /// Reads it again. Done once it was read from now on: what is offered then is not from before.
+  Future<void> again() async => _readings?.again();
 
   Future<OrderAbout> _look(CloudOrders orders, OrderAbout? shown) async {
     final OrderAbout next;
@@ -109,6 +95,31 @@ class OrderAboutNotifier extends AsyncNotifier<OrderAbout?> {
       return shown ?? OrderAbout.unread;
     }
     return next;
+  }
+}
+
+/// One reading at a time. Whoever asks for one waits for one that began after.
+class _Readings {
+  final Future<void> Function() _read;
+  _Readings(this._read);
+
+  Future<void>? _now;
+  bool _more = false;
+
+  Future<void> again() {
+    _more = true;
+    return _now ??= _on();
+  }
+
+  Future<void> _on() async {
+    try {
+      while (_more) {
+        _more = false;
+        await _read();
+      }
+    } finally {
+      _now = null;
+    }
   }
 }
 
@@ -149,7 +160,7 @@ class OrdersAsked {
   /// The messages, by the order that took them.
   final Map<String, String> texts;
 
-  /// Messages that could not be sent after their screen was closed, for when it is open again.
+  /// Messages that were not sent, or were taken back, on their way to their message box.
   final Map<OrderItem, String> unsent;
 
   /// Ended ones the person has put away.
@@ -184,25 +195,42 @@ class OrdersAsked {
   /// Something is being done about it, or is done and on its way here: there is nothing to decide meanwhile.
   bool isUnderWay(OrderAbout about) => about.orders.any((order) => order.isOpen || arriving.containsKey(order.id));
 
+  /// [newer] asks again for what [order] asked for. A message whose words can still be put back is not replaced by another one.
+  bool _asksAgain(CloudOrder newer, CloudOrder order) {
+    final thing = things[order.id], newerThing = things[newer.id];
+    return newer.kind == order.kind && !texts.containsKey(order.id) && (thing == null || newerThing == null || thing == newerThing);
+  }
+
+  /// One of days ago says nothing of how the thing is now. The list in the settings has it.
+  static bool _isRecent(CloudOrder order) => order.at == null || DateTime.now().difference(order.at!) < const Duration(days: 1);
+
   /// What is said of [orders] where they were asked: what goes on, what is done
-  /// until it shows, and what did not work until something of the same kind is asked again.
+  /// until it shows, and what did not work, for a day or until it is asked for again.
   List<CloudOrder> toTell(List<CloudOrder> orders) => [
     for (final (index, order) in orders.indexed)
       if (order.isOpen ||
           order.state == 'done' && arriving.containsKey(order.id) ||
-          const {'refused', 'failed', 'unknown', 'expired'}.contains(order.state) && !away.contains(order.id) && !orders.take(index).any((newer) => newer.kind == order.kind))
+          const {'refused', 'failed', 'unknown', 'expired'}.contains(order.state) && _isRecent(order) && !away.contains(order.id) && !orders.take(index).any((newer) => _asksAgain(newer, order)))
         order,
   ];
 }
 
 class OrdersAskedNotifier extends Notifier<OrdersAsked> {
+  /// What was last heard of each one, which may come before it is known to be ours.
+  final _heard = <String, CloudOrder>{};
+
   @override
   OrdersAsked build() {
-    final orders = ref.watch(cloudOrdersProvider);
-    // Signed out, or another source: what was asked is not kept.
-    if (orders == null) return const OrdersAsked();
-    final news = orders.news.listen(_heard);
-    ref.onDispose(news.cancel);
+    _heard.clear();
+    // Signed out, or another source: what was asked is not kept. While a key
+    // changes nothing can be asked, and the messages of the person stay.
+    if (ref.watch(sourceProvider) != DataSource.cloud || !ref.watch(cloudProvider.select((view) => view.state.signedIn))) return const OrdersAsked();
+    StreamSubscription<Map<String, dynamic>>? news;
+    ref.listen(cloudOrdersProvider, (_, orders) {
+      news?.cancel();
+      news = orders?.news.listen(_hear);
+    }, fireImmediately: true);
+    ref.onDispose(() => news?.cancel());
     ref.listen(cloudProvider.select((view) => view.state.syncedAt), (_, at) {
       // Looked at for a while since: whatever it changed is here, or never will be news.
       if (at != null) _arrived((id, since) => at.difference(since) > const Duration(minutes: 1));
@@ -210,24 +238,28 @@ class OrdersAskedNotifier extends Notifier<OrdersAsked> {
     return const OrdersAsked();
   }
 
-  void _heard(Map<String, dynamic> frame) {
+  void _hear(Map<String, dynamic> frame) {
     final type = frame['type'];
     if (type == 'cloud.order') {
       final order = CloudOrder.fromJson(frame['order']);
-      if (order != null && order.kind != 'check' && order.state == 'done') _done(order);
+      if (order != null && order.kind != 'check') _moved(order);
     } else if (type == 'spec_record_updated' || type == 'spec_chain_updated' || type == 'mission.updated') {
       final mission = type == 'mission.updated' ? 'mission/${frame['conversationId']}' : null;
-      _arrived((id, _) => _about[id]?.project == frame['projectId'] && (mission == null ? !_about[id]!.item.startsWith('mission/') : _about[id]!.item == mission));
+      _arrived((id, _) => switch (_heard[id]) {
+        null => false,
+        final order => order.project == frame['projectId'] && (mission == null ? !order.item.startsWith('mission/') : order.item == mission),
+      });
     }
   }
 
-  /// What each one that is done was about.
-  final _about = <String, OrderItem>{};
-
-  void _done(CloudOrder order) {
-    if (_about.containsKey(order.id)) return;
-    _about[order.id] = order.about;
-    state = state.copyWith(arriving: {...state.arriving, order.id: DateTime.now()}, texts: {...state.texts}..remove(order.id));
+  void _moved(CloudOrder order) {
+    final wasDone = _heard[order.id]?.state == 'done';
+    _heard[order.id] = order;
+    if (order.state == 'done') {
+      state = state.copyWith(arriving: wasDone ? null : {...state.arriving, order.id: DateTime.now()}, texts: {...state.texts}..remove(order.id));
+    } else if (order.state == 'cancelled') {
+      _return(order);
+    }
   }
 
   void _arrived(bool Function(String id, DateTime since) here) {
@@ -241,15 +273,15 @@ class OrdersAskedNotifier extends Notifier<OrdersAsked> {
     final thing = OrdersAsked._thing(item, can);
     if (state.sending.contains(thing)) return null;
     final orders = ref.read(cloudOrdersProvider);
-    if (orders == null) return const OrderAnswer(code: 'offline');
+    if (orders == null) return const OrderAnswer(code: 'not_available');
     state = state.copyWith(sending: {...state.sending, thing});
     try {
       final answer = await orders.send(item, can, to: to, says: says);
       if (!ref.mounted) return answer;
       if (answer.order case final order?) {
         final text = says['text'];
-        state = state.copyWith(things: {...state.things, order.id: thing}, texts: text is String && !_about.containsKey(order.id) ? {...state.texts, order.id: text} : null);
-        if (order.state == 'done') _done(order);
+        state = state.copyWith(things: {...state.things, order.id: thing}, texts: text is String ? {...state.texts, order.id: text} : null);
+        _moved(_heard[order.id] ?? order);
       }
       // Whatever it said, what can be asked now is read before the button is back.
       await _look(item);
@@ -261,12 +293,12 @@ class OrdersAskedNotifier extends Notifier<OrdersAsked> {
 
   Future<OrderAnswer> cancel(CloudOrder order) async {
     final orders = ref.read(cloudOrdersProvider);
-    if (orders == null) return const OrderAnswer(code: 'offline');
+    if (orders == null) return const OrderAnswer(code: 'not_available');
     final answer = await orders.cancel(order.id);
-    if (ref.mounted) {
-      ref.invalidate(orderListProvider);
-      await _look(order.about);
-    }
+    if (!ref.mounted) return answer;
+    if (answer.order case final now?) _moved(now);
+    ref.invalidate(orderListProvider);
+    await _look(order.about);
     return answer;
   }
 
@@ -277,9 +309,22 @@ class OrdersAskedNotifier extends Notifier<OrdersAsked> {
   /// The person has read how it ended.
   void putAway(CloudOrder order) => state = state.copyWith(away: {...state.away, order.id});
 
-  void keepText(OrderItem item, String text) => state = state.copyWith(unsent: {...state.unsent, item: text});
+  /// Its words go back to their message box, to be read there before they go again.
+  void putBack(CloudOrder order) {
+    putAway(order);
+    _return(order);
+  }
 
-  /// The message that waits for the screen of [item]; it is given once.
+  void _return(CloudOrder order) {
+    final text = state.texts[order.id];
+    if (text == null) return;
+    state = state.copyWith(texts: {...state.texts}..remove(order.id));
+    keepText(order.about, text);
+  }
+
+  void keepText(OrderItem item, String text) => state = state.copyWith(unsent: {...state.unsent, item: [?state.unsent[item], text].join('\n')});
+
+  /// What waits for the message box of [item]; it is given once.
   String? takeText(OrderItem item) {
     final text = state.unsent[item];
     if (text != null) state = state.copyWith(unsent: {...state.unsent}..remove(item));

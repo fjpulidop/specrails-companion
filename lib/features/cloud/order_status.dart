@@ -22,18 +22,18 @@ OrderItem chainItem(String projectId, String chainId) => (project: projectId, it
 OrderItem missionItem(String projectId, String missionId) => (project: projectId, item: 'mission/$missionId');
 
 /// Asks [to] for [can], once, from the person's tap. True when it was asked:
-/// from then on [OrderRows] says how it goes. When it was not, why is told here,
-/// or where [onRefused] does.
+/// from then on [OrderRows] says how it goes. When it was not, why is told
+/// where [onRefused] does, or here, also when what asked is not on screen any more.
 Future<bool> askComputer(BuildContext context, WidgetRef ref, OrderItem item, OrderCan can, {required OrderPlace to, Map<String, Object?> says = const {}, ValueChanged<OrderAnswer>? onRefused}) async {
   final messenger = ScaffoldMessenger.of(context);
   final answer = await ref.read(ordersAskedProvider.notifier).ask(item, can, to: to.id, says: says);
   if (answer == null || answer.order != null) return answer != null;
-  if (!context.mounted) return false;
   HapticFeedback.heavyImpact();
-  if (onRefused != null) {
+  if (context.mounted && onRefused != null) {
     onRefused(answer);
     return false;
   }
+  if (!messenger.mounted) return false;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
@@ -41,10 +41,12 @@ Future<bool> askComputer(BuildContext context, WidgetRef ref, OrderItem item, Or
       // It covers what can be pressed at the foot of the screen.
       showCloseIcon: true,
       duration: const Duration(seconds: 10),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(orderRefusalWords(context, answer.code, to.name), key: const ValueKey('order-refusal')),
-        if (answer.detail case final detail?) Padding(padding: const EdgeInsets.only(top: 6), child: Text(detail, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
-      ]),
+      content: Builder(
+        builder: (context) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(orderRefusalWords(context, answer.code, to.name), key: const ValueKey('order-refusal')),
+          if (answer.detail case final detail?) Padding(padding: const EdgeInsets.only(top: 6), child: Text(detail, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
+        ]),
+      ),
     ));
   return false;
 }
@@ -112,10 +114,7 @@ class OrderRow extends ConsumerStatefulWidget {
 
   /// In a list of several things it also says what it was about.
   final bool named;
-
-  /// Puts back in the message box a message that did not arrive.
-  final ValueChanged<String>? onWriteAgain;
-  const OrderRow({super.key, required this.order, this.named = false, this.onWriteAgain});
+  const OrderRow({super.key, required this.order, this.named = false});
 
   @override
   ConsumerState<OrderRow> createState() => _OrderRowState();
@@ -127,19 +126,23 @@ class _OrderRowState extends ConsumerState<OrderRow> {
   Future<void> _cancel() async {
     if (_busy) return;
     setState(() => _busy = true);
-    final order = widget.order, messenger = ScaffoldMessenger.of(context), computer = orderComputer(context, order.toName);
-    final text = ref.read(ordersAskedProvider).texts[order.id];
-    final late = context.trf('{computer} had already begun: it could not be cancelled.', {'computer': computer});
+    final order = widget.order, messenger = ScaffoldMessenger.of(context);
     final answer = await ref.read(ordersAskedProvider.notifier).cancel(order);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    // Taken back, not thrown away: its words return to the message box.
-    if (answer.order?.state == 'cancelled' && text != null) widget.onWriteAgain?.call(text);
-    final said = answer.order == null ? orderRefusalWords(context, answer.code, order.toName) : answer.order!.state == 'running' ? late : null;
-    if (said != null) {
+    if (mounted) setState(() => _busy = false);
+    final said = switch (answer) {
+      OrderAnswer(order: final now?) => now.state == 'running' ? '{computer} had already begun: it could not be cancelled.' : null,
+      OrderAnswer(code: 'offline') => 'There is no connection, so it could not be cancelled. Try again when there is.',
+      _ => 'It could not be cancelled. Look at how it goes, and cancel it again if it still waits.',
+    };
+    if (said != null && messenger.mounted) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(said), persist: false, showCloseIcon: true, duration: const Duration(seconds: 8)));
+        ..showSnackBar(SnackBar(
+          content: Builder(builder: (context) => Text(context.trf(said, {'computer': orderComputer(context, order.toName)}))),
+          persist: false,
+          showCloseIcon: true,
+          duration: const Duration(seconds: 8),
+        ));
     }
   }
 
@@ -149,6 +152,8 @@ class _OrderRowState extends ConsumerState<OrderRow> {
     final asked = ref.watch(ordersAskedProvider);
     final arriving = asked.arriving.containsKey(order.id), text = asked.texts[order.id];
     final bad = const {'refused', 'failed', 'expired', 'unknown'}.contains(order.state);
+    // Its message box is only under it where it was asked.
+    final returns = bad && text != null && !widget.named;
     final tone = bad ? c.warning : order.state == 'done' ? c.success : order.state == 'running' ? c.info : c.textMuted;
     final muted = TextStyle(fontSize: 13, height: 1.35, color: c.textMuted);
     final about = [orderItemWords(context, order.item), order.title].where((one) => one.isNotEmpty).join(' · ');
@@ -170,16 +175,12 @@ class _OrderRowState extends ConsumerState<OrderRow> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Semantics(liveRegion: !widget.named, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: words)),
             if (order.detail case final detail?) OrderDetail(detail, computer: order.toName),
-            if (order.isWaiting || text != null && bad && widget.onWriteAgain != null)
+            if (order.isWaiting || returns)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Wrap(spacing: 8, runSpacing: 8, children: [
                   if (order.isWaiting) SpecButton(context.tr('Cancel'), key: ValueKey('order-cancel-${order.id}'), busy: _busy, onPressed: _cancel),
-                  if (text != null && bad && widget.onWriteAgain != null)
-                    SpecButton(context.tr('Put it back in the message box'), key: ValueKey('order-write-again-${order.id}'), onPressed: () {
-                      widget.onWriteAgain!(text);
-                      ref.read(ordersAskedProvider.notifier).putAway(order);
-                    }),
+                  if (returns) SpecButton(context.tr('Put it back in the message box'), key: ValueKey('order-write-again-${order.id}'), onPressed: () => ref.read(ordersAskedProvider.notifier).putBack(order)),
                 ]),
               ),
           ]),
@@ -250,8 +251,7 @@ class OrderRefusal extends StatelessWidget {
 /// it was asked. Nothing when there is nothing to say.
 class OrderRows extends ConsumerWidget {
   final OrderItem item;
-  final ValueChanged<String>? onWriteAgain;
-  const OrderRows(this.item, {super.key, this.onWriteAgain});
+  const OrderRows(this.item, {super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -261,7 +261,7 @@ class OrderRows extends ConsumerWidget {
         : Column(
             key: const ValueKey('order-rows'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [for (final order in orders) OrderRow(key: ValueKey(order.id), order: order, onWriteAgain: onWriteAgain)],
+            children: [for (final order in orders) OrderRow(key: ValueKey(order.id), order: order)],
           );
   }
 }

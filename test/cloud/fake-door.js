@@ -73,12 +73,14 @@
           return [200, { ...aged(about), can: about.can.filter(isFree), orders: own }]
         }
         const order = orders.find(one => one.id === what)
-        if (act === 'cancel') { if (isOpen(order) && order.state !== 'running') order.state = 'cancelled'; return [200, { order }] }
+        if (act === 'cancel') { if (isOpen(order) && order.state !== 'running') move(order, { state: 'cancelled' }); return [200, { order }] }
         if (method === 'GET') return [200, what ? { order } : { orders }]
         if (steps[step].offline) return [503, { error: 'offline' }]
         const about = aged(abouts[body.item]), to = [about.at, ...about.places ?? []].find(one => one?.id === body.to), at = Date.now()
         const made = { id: `o${orders.length + 1}`, to: { id: to.id, name: to.name }, kind: body.kind, project: body.project, item: body.item, title: about.title, at: new Date(at).toISOString(), expiresAt: new Date(at + 3_600_000).toISOString(), state: 'waiting' }
         orders.unshift(made)
+        // The script tells it before it answers.
+        move(made, {})
         follow(made, at - Date.parse(to.lastSeenAt) < 600_000)
         return [200, { order: { ...made } }]
       }

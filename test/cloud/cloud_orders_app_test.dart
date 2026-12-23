@@ -13,6 +13,7 @@ import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/board/specs_zone.dart';
 import 'package:specrails_companion/features/cloud/cloud_settings.dart';
+import 'package:specrails_companion/features/cloud/order_status.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/settings/settings_screen.dart';
 import 'package:specrails_companion/features/specs/spec_chain.dart';
@@ -193,6 +194,22 @@ void main() {
       expect(cloud.sent, hasLength(1));
       await _tap(tester, _key('order-away-o1'));
       expect(_key('order-o1'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('what could not be asked is told also when its screen was left', (tester) async {
+      final cloud = _cloud();
+      await _start(tester, cloud);
+      await _spec(tester, 3);
+      final leaves = Completer<void>();
+      cloud.holdsBack = (frame) => frame['method'] == 'POST' ? leaves.future : null;
+      cloud.answer = (frame) => frame['method'] == 'POST' && frame['path'] == '/v1/orders' ? (status: 409, json: {'error': 'changed'}) : null;
+      await _tap(tester, _key('spec-amendment-accept-A1'));
+      Navigator.of(tester.element(find.byType(SpecScreen))).pop();
+      await _wait(tester);
+      leaves.complete();
+      await _wait(tester);
+      expect(tester.widget<Text>(_key('order-refusal')).data, startsWith('It is no longer as you saw it'));
       expect(tester.takeException(), isNull);
     });
 
@@ -549,6 +566,80 @@ void main() {
       await _tap(tester, _key('order-cancel-o2'));
       expect(box(), 'Second.');
       expect(cloud.sent, hasLength(2));
+    });
+
+    testWidgets('what is written while a message leaves stays, without what already went', (tester) async {
+      final cloud = _cloud();
+      await _start(tester, cloud);
+      await _mission(tester, 'm-export');
+      final leaves = Completer<void>();
+      cloud.holdsBack = (frame) => frame['method'] == 'POST' && frame['path'] == '/v1/orders' ? leaves.future : null;
+      await tester.enterText(_key('mission-composer'), 'First.');
+      await tester.pump();
+      await _tap(tester, _key('mission-send'));
+      await tester.enterText(_key('mission-composer'), 'First. And second.');
+      leaves.complete();
+      await _wait(tester);
+      expect(cloud.sent.single['text'], 'First.');
+      expect(tester.widget<TextField>(_key('mission-composer')).controller!.text, 'And second.');
+    });
+
+    testWidgets('one taken back from the settings is in the box of its mission', (tester) async {
+      final cloud = _cloud();
+      await _start(tester, cloud);
+      await _mission(tester, 'm-export');
+      await tester.enterText(_key('mission-composer'), 'Not yet.');
+      await tester.pump();
+      await _tap(tester, _key('mission-send'));
+      Navigator.of(tester.element(find.byType(MissionsScreen))).pop();
+      await _wait(tester);
+      Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const OrdersScreen()));
+      await _wait(tester);
+      // It can be told that it did not work, in the words of what was tried.
+      cloud.answer = (frame) => '${frame['path']}'.endsWith('/cancel') ? (status: 408, json: null) : null;
+      await _tap(tester, _key('order-cancel-o1'));
+      expect(find.textContaining('It could not be cancelled.'), findsOneWidget);
+      cloud.answer = (frame) => '${frame['path']}'.endsWith('/cancel') ? (status: 503, json: {'error': 'offline'}) : null;
+      await _tap(tester, _key('order-cancel-o1'));
+      expect(find.textContaining('There is no connection, so it could not be cancelled.'), findsOneWidget);
+      cloud.answer = null;
+      await _tap(tester, _key('order-cancel-o1'));
+      expect(_key('order-state-cancelled'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(OrdersScreen))).pop();
+      await _wait(tester);
+      await _mission(tester, 'm-export');
+      expect(tester.widget<TextField>(_key('mission-composer')).controller!.text, 'Not yet.');
+      expect(cloud.sent, hasLength(1));
+    });
+
+    testWidgets('why it was not asked is told in its own mission, also after looking at another one', (tester) async {
+      final cloud = _cloud();
+      await _start(tester, cloud, size: const Size(1100, 844));
+      await _mission(tester, 'm-export', fromList: true);
+      final leaves = Completer<void>();
+      cloud.holdsBack = (frame) => frame['method'] == 'POST' && frame['path'] == '/v1/orders' ? leaves.future : null;
+      cloud.answer = (frame) => frame['method'] == 'POST' && frame['path'] == '/v1/orders' ? (status: 429, json: {'error': 'too_many_orders'}) : null;
+      await tester.enterText(_key('mission-composer'), 'Hello.');
+      await tester.pump();
+      await _tap(tester, _key('mission-send'));
+      await _tap(tester, find.text('Prices in several currencies').first);
+      leaves.complete();
+      await _wait(tester);
+      expect(_key('order-refusal'), findsNothing);
+      await _tap(tester, find.text('Export the customer list as CSV').first);
+      expect(tester.widget<Text>(_key('order-refusal')).data, startsWith('Too many things are waiting'));
+      expect(tester.widget<TextField>(_key('mission-composer')).controller!.text, 'Hello.');
+    });
+
+    testWidgets('a plan that reaches outside is named, and from here it can only be turned down', (tester) async {
+      final cloud = _cloud();
+      cloud.abouts['mission/m-prices']!['can'] = [{'kind': 'mission.card', 'seen': 'seen-plan', 'card': '2:workspace-plan:0', 'message': '2', 'options': <String>[], 'dismiss': true}];
+      await _start(tester, cloud);
+      await _mission(tester, 'm-prices');
+      expect(find.text('It can only be approved on Studio. From here you can reject it.'), findsOneWidget);
+      expect(find.text('None of these'), findsNothing);
+      await _tap(tester, _key('order-answer-dismiss'));
+      expect(cloud.sent.single['answer'], 'dismiss');
     });
 
     testWidgets('a message that fails after its screen was closed is there on coming back, and is not sent by coming back', (tester) async {

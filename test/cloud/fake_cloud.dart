@@ -74,6 +74,9 @@ class FakeCloud implements CloudHost, CloudDoor {
   /// Replaces what is answered: status and JSON, or null for the fixture's.
   ({int status, Object? json})? Function(Map<String, dynamic> frame)? answer;
 
+  /// What an answer waits for before it is given, when it waits for something.
+  Future<void>? Function(Map<String, dynamic> frame)? holdsBack;
+
   /// The tools as `tool action[ op]`, in the order they were asked.
   List<String> get asked => [for (final frame in frames) if (frame['type'] == 'rpc') _name(frame).join(' ')];
 
@@ -132,8 +135,9 @@ class FakeCloud implements CloudHost, CloudDoor {
     final asked = jsonDecode(frame) as Map<String, dynamic>;
     frames.add(asked);
     if (asked['type'] != 'rpc' || silent) return;
-    final reply = answer?.call(asked) ?? _fromFixture(asked);
-    scheduleMicrotask(() => push({'type': 'rpc_result', 'id': asked['id'], 'status': reply.status, 'json': reply.json}));
+    final reply = answer?.call(asked) ?? _fromFixture(asked), held = holdsBack?.call(asked);
+    void say() => push({'type': 'rpc_result', 'id': asked['id'], 'status': reply.status, 'json': reply.json});
+    held == null ? scheduleMicrotask(say) : held.then((_) => say());
   }
 
   @override
@@ -169,6 +173,8 @@ class FakeCloud implements CloudHost, CloudDoor {
           'id': 'o${checks.length + sent.length}', 'to': {'id': to['id'], 'name': to['name']}, 'kind': kind, 'project': body['project'], 'item': item, 'title': about['title'], //
           'at': at.toIso8601String(), 'expiresAt': at.add(const Duration(minutes: 60)).toIso8601String(), ...becomes,
         });
+        // The script tells it before it answers.
+        moves('${orders.first['id']}', const {});
         return (status: 200, json: {'order': {...orders.first}});
       case [final id]:
         final order = orders.where((one) => one['id'] == id).firstOrNull;
@@ -176,7 +182,7 @@ class FakeCloud implements CloudHost, CloudDoor {
       case [final id, 'cancel']:
         final order = orders.where((one) => one['id'] == id).firstOrNull;
         if (order == null) return no(404, 'not_there');
-        if (order['state'] == 'sending' || order['state'] == 'waiting') order['state'] = 'cancelled';
+        if (order['state'] == 'sending' || order['state'] == 'waiting') moves(id, {'state': 'cancelled'});
         return (status: 200, json: {'order': {...order}});
     }
     return no(404, 'not_there');

@@ -35,6 +35,7 @@ const orderRefusals = {
   'built_alone': 'It is building a Spec with nobody present. Stop that Spec instead.',
   // Said here, before it leaves.
   'not_compared': 'The letters of {computer} have not been compared on this phone yet. Compare them and ask again.',
+  'not_available': 'Your projects are not ready on this phone yet, so nothing was asked. Ask again in a moment.',
   'offline': 'There is no connection, so nothing was asked. Try again when there is.',
   'too_many_orders': 'Too many things are waiting for your computers. Cancel one, or wait until they are done.',
   'not_yet': 'This cloud does not carry orders yet. Do it on a computer, or connect this phone directly to it.',

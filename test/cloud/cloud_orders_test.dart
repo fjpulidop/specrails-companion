@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import 'package:specrails_companion/data/cloud/cloud_orders.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/inbox_providers.dart';
 import 'package:specrails_companion/data/mission_models.dart';
+import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/outcome_notifications.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/spec_models.dart';
@@ -29,7 +31,7 @@ const _export = (project: 'p-shop', item: 'mission/m-export');
 const _refusals = [
   'not_opened', 'bad_order', 'clock', 'expired', 'out_of_order', 'not_accepted', 'too_many', 'project_closed', 'not_there', 'elsewhere', 'interrupted', //
   'changed', 'not_to_start', 'more_comes', 'commands', 'agent', 'repository', 'fetch', 'base_branch', 'limit', 'findings', 'only_there', 'built_alone',
-  'not_compared', 'offline', 'too_many_orders', 'not_yet', 'not_sent', 'no_answer',
+  'not_compared', 'offline', 'not_available', 'too_many_orders', 'not_yet', 'not_sent', 'no_answer',
 ];
 
 Future<ProviderContainer> _app(FakeCloud cloud, {List<dynamic> overrides = const []}) async {
@@ -278,6 +280,130 @@ void main() {
       expect(jsonEncode(await const FlutterSecureStorage().readAll()), isNot(contains('My secret words.')));
     });
 
+    test('what can be asked is read again before the button is back, also with a reading under way', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final stop = (await _about(app, _spec3)).of('spec.stop')!, asked = app.read(ordersAskedProvider.notifier);
+      // The reading that the news of it brings takes its time.
+      final slow = Completer<void>();
+      cloud.holdsBack = (frame) => '${frame['path']}'.startsWith('/v1/orders/about') ? slow.future : null;
+      final first = asked.ask(_spec3, stop, to: 'c1');
+      await pumpEventQueue();
+      expect(app.read(ordersAskedProvider).isSending(_spec3, stop), isTrue);
+      expect(await asked.ask(_spec3, stop, to: 'c1'), isNull);
+      slow.complete();
+      await first;
+      expect(app.read(ordersAskedProvider).holds(_spec3, stop, app.read(orderAboutProvider(_spec3)).value!), isTrue);
+      expect(cloud.sent, hasLength(1));
+    });
+
+    test('a reading that ends after signing out offers nothing', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      await _about(app, _spec3);
+      // What is on screen is being read again for the new buttons.
+      cloud.abouts['spec/3']!['can'] = [{'kind': 'spec.stop', 'seen': 'seen-later'}];
+      final slow = Completer<void>();
+      cloud.holdsBack = (frame) => frame['path'] == '/v1/mcp/specrails_specs' ? slow.future : null;
+      cloud.push({'type': 'spec_record_updated', 'projectId': 'p-shop'});
+      await pumpEventQueue();
+      cloud.say({'session': 'out'});
+      await pumpEventQueue();
+      slow.complete();
+      await pumpEventQueue();
+      expect(app.read(orderAboutProvider(_spec3)).value, isNull);
+    });
+
+    test('a message taken back returns to its box, from wherever it was taken back', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final send = (await _about(app, _export)).of('mission.send')!, asked = app.read(ordersAskedProvider.notifier);
+      Future<CloudOrder> message(String text) async => (await asked.ask(_export, send, to: 'c1', says: {'text': text}))!.order!;
+      await asked.cancel(await message('One.'));
+      // From another tab.
+      await message('Two.');
+      cloud.moves('o2', {'state': 'cancelled'});
+      await pumpEventQueue();
+      expect(app.read(ordersAskedProvider).texts, isEmpty);
+      expect(asked.takeText(_export), 'One.\nTwo.');
+      expect(asked.takeText(_export), isNull);
+      // The news of it comes before the answer that says which one it is.
+      cloud.answer = (frame) {
+        if (frame['method'] != 'POST' || frame['path'] != '/v1/orders') return null;
+        final order = {...cloud.orders.first, 'id': 'o3', 'state': 'waiting'};
+        cloud.orders.insert(0, order);
+        cloud.moves('o3', {'state': 'cancelled'});
+        return (status: 200, json: {'order': {...order, 'state': 'waiting'}});
+      };
+      await message('Three.');
+      expect(asked.takeText(_export), 'Three.');
+    });
+
+    test('a change of key keeps the messages that are waiting; another account does not see them', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final send = (await _about(app, _export)).of('mission.send')!, asked = app.read(ordersAskedProvider.notifier);
+      await asked.ask(_export, send, to: 'c1', says: {'text': 'Mine.'});
+      asked.keepText(_export, 'Not sent.');
+      cloud.say(FakeCloud.inside({'reading': 'preparing'}));
+      await pumpEventQueue();
+      expect(app.read(cloudOrdersProvider), isNull);
+      cloud.say(FakeCloud.inside());
+      await pumpEventQueue();
+      await app.read(mobileCapabilitiesProvider.future);
+      await pumpEventQueue();
+      expect(app.read(cloudOrdersProvider), isNotNull);
+      expect([app.read(ordersAskedProvider).texts, app.read(ordersAskedProvider).unsent], [{'o1': 'Mine.'}, {_export: 'Not sent.'}]);
+      // And what happens to them is still heard.
+      cloud.moves('o1', {'state': 'done'});
+      await pumpEventQueue();
+      expect(app.read(ordersAskedProvider).texts, isEmpty);
+      cloud.say({'session': 'out'});
+      await pumpEventQueue();
+      cloud.say(FakeCloud.inside());
+      await pumpEventQueue();
+      expect(app.read(ordersAskedProvider).unsent, isEmpty);
+    });
+
+    test('what did not work is told until that very thing is asked for again; a message, while its words can be put back', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final asked = app.read(ordersAskedProvider.notifier);
+      var about = await _about(app, _export);
+      List<String> told(OrderItem item) => [for (final order in app.read(ordersAskedProvider).toTell(app.read(orderAboutProvider(item)).value!.orders)) order.id];
+      await asked.ask(_export, about.of('mission.send')!, to: 'c1', says: {'text': 'One.'});
+      cloud.moves('o1', {'state': 'refused', 'code': 'limit'});
+      await asked.ask(_export, about.of('mission.send')!, to: 'c1', says: {'text': 'Two.'});
+      await pumpEventQueue();
+      expect(told(_export), ['o2', 'o1']);
+      asked.putBack(app.read(orderAboutProvider(_export)).value!.orders.last);
+      expect([asked.takeText(_export), told(_export)], ['One.', ['o2']]);
+
+      // Two changes of one Spec: answering the second says nothing of the first.
+      final change = Map<String, dynamic>.from((cloud.abouts['spec/3']!['can'] as List).firstWhere((can) => (can as Map)['kind'] == 'spec.answer') as Map);
+      (cloud.abouts['spec/3']!['can'] as List).add({...change, 'seen': 'seen-A2', 'change': {...change['change'] as Map, 'id': 'A2'}});
+      about = await _about(app, _spec3);
+      await asked.ask(_spec3, about.answerTo('A1')!, to: 'c1', says: {'accept': true});
+      cloud.moves('o3', {'state': 'refused', 'code': 'fetch'});
+      await asked.ask(_spec3, about.answerTo('A2')!, to: 'c1', says: {'accept': true});
+      await pumpEventQueue();
+      expect(told(_spec3), ['o4', 'o3']);
+      cloud.moves('o4', {'state': 'done'});
+      await asked.ask(_spec3, about.answerTo('A1')!, to: 'c1', says: {'accept': true});
+      await pumpEventQueue();
+      expect(told(_spec3), isNot(contains('o3')));
+    });
+
+    test('one of days ago says nothing any more where it was asked: the list has it', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      Map<String, dynamic> refused(String id, Duration ago) => {
+        'id': id, 'to': {'id': 'c1', 'name': 'Studio'}, 'kind': 'spec.stop', 'project': 'p-shop', 'item': 'spec/3', 'state': 'refused', 'code': 'changed', 'at': DateTime.now().toUtc().subtract(ago).toIso8601String(),
+      };
+      cloud.orders.add(refused('old', const Duration(days: 3)));
+      List<String> told() => [for (final order in app.read(ordersAskedProvider).toTell(app.read(orderAboutProvider(_spec3)).value!.orders)) order.id];
+      await _about(app, _spec3);
+      expect(told(), isEmpty);
+      expect((await app.read(cloudOrdersProvider)!.list()).single.id, 'old');
+      cloud.orders.insert(0, refused('new', const Duration(hours: 9)));
+      await app.read(orderAboutProvider(_spec3).notifier).again();
+      expect(told(), ['new']);
+    });
+
     test('taking one back, also when that computer had already begun', () async {
       final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
       final about = await _about(app, _spec3), asked = app.read(ordersAskedProvider.notifier);
@@ -286,6 +412,8 @@ void main() {
       cloud.becomes = {'state': 'running'};
       final second = (await asked.ask(_spec3, about.of('spec.stop')!, to: 'c1'))!.order!;
       expect((await asked.cancel(second)).order!.state, 'running');
+      cloud.answer = (frame) => '${frame['path']}'.endsWith('/cancel') ? (status: 404, json: {'error': 'not_there'}) : null;
+      expect((await asked.cancel(second)).order, isNull);
     });
   });
 
@@ -345,7 +473,7 @@ void main() {
       await pumpEventQueue();
       expect(app.read(cloudOrdersProvider), isNull);
       expect(app.read(orderAboutProvider(_spec3)).value, isNull);
-      expect((await app.read(ordersAskedProvider.notifier).ask(_spec3, const OrderCan('spec.stop', seen: 's'), to: 'c1'))!.code, 'offline');
+      expect((await app.read(ordersAskedProvider.notifier).ask(_spec3, const OrderCan('spec.stop', seen: 's'), to: 'c1'))!.code, 'not_available');
       expect(cloud.asked.where((asked) => asked.startsWith('/v1/orders')), isEmpty);
       // The word of a computer connected directly is not that of the cloud.
       expect(MobileCapabilities.fromJson({'protocolVersion': 5, 'features': {'orders': ['spec.stop']}}).orders, isEmpty);
@@ -406,7 +534,8 @@ void main() {
         'It was not done, for a reason this app does not know. Look at it on {computer}.',
         'Leaving: it goes out as soon as there is a connection.', 'Waiting for {computer}.', 'Waiting for {computer} since {since}, until {until}.', '{computer} is on it.', //
         'Done. The change is on its way.', 'Done.', 'Not done.', 'It failed on {computer}. Look at it there before asking again.', 'Cancelled. Nothing was done.',
-        '{computer} was not there, so nothing was done. Ask again if you still want it.', 'It is not known how it ended on {computer}. Look at how it is before asking again.',
+        '{computer} was not there, so nothing was done. Ask again if you still want it.', '{computer} had already begun: it could not be cancelled.', 'There is no connection, so it could not be cancelled. Try again when there is.',
+        'It could not be cancelled. Look at how it goes, and cancel it again if it still waits.', 'It can only be approved on {computer}. From here you can reject it.', 'It is not known how it ended on {computer}. Look at how it is before asking again.',
         'Build it', 'Stop building it', 'Answer to a change', 'Deliver it', 'Discard it', 'Launch the chain', 'Put the chain on hold', 'Message for its agent', 'Answer to its agent', 'Interrupt its agent', 'Something you asked for',
       ];
       expect(translations.keys, hasLength(8));
