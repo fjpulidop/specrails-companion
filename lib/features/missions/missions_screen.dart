@@ -10,9 +10,13 @@ import 'mission_actions.dart';
 import 'pending_cards.dart';
 import '../../widgets/decision_flow.dart';
 import '../../widgets/action_dock.dart';
+import '../../data/cloud/cloud_order_providers.dart';
+import '../../data/cloud/cloud_orders.dart';
 import '../../data/cloud/cloud_providers.dart';
-import '../cloud/cloud_notice.dart';
 import '../cloud/cloud_words.dart';
+import '../cloud/order_status.dart';
+import '../cloud/order_words.dart' show orderComputer;
+import '../specs/spec_actions.dart' show confirmSpecAction;
 import '../../widgets/common.dart' show formatUsd;
 import '../specs/spec_words.dart' show workedWords;
 import '../../data/mcp_client.dart';
@@ -362,6 +366,99 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// or decide is not on screen, instead of being there and doing nothing.
   bool get _onlyReads => _capabilities?.fromCloud == true && !_canSend;
 
+  /// What can be asked of the computer that has the open mission, through the
+  /// cloud, as it was offered over what is on screen now; [_offered] is the
+  /// last that was read. When that one asks something else, the conversation
+  /// is read again first: nobody answers over what they have not seen.
+  OrderAbout? _about, _offered;
+  String? _aboutFor;
+
+  /// How many times the open mission reached the screen.
+  int _reads = 0;
+
+  OrderItem get _missionItem => missionItem(widget.projectId, _selected ?? '');
+
+  void _followAbout() {
+    final id = _selected;
+    if (_aboutFor != id) {
+      _aboutFor = id;
+      _about = _offered = null;
+      _notAsked = null;
+    }
+    // A message that could not be sent after its screen was closed goes back to the box on screen.
+    if (id != null && _onlyReads && !_pushesChats && ref.watch(ordersAskedProvider.select((asked) => asked.unsent.containsKey(_missionItem)))) Future.microtask(_takeUnsent);
+    final offered = id == null || !_onlyReads ? null : ref.watch(orderAboutProvider(_missionItem)).value;
+    if (identical(offered, _offered)) return;
+    _offered = offered;
+    if (offered == null || offered.asksAs(_about)) {
+      _about = offered;
+      return;
+    }
+    Future.microtask(() async {
+      if (!mounted) return;
+      final before = _reads;
+      await _refresh();
+      if (mounted && _reads > before && identical(_offered, offered)) setState(() => _about = offered);
+    });
+  }
+
+  /// [kind] as it can be asked now, and whether it is not being asked already.
+  ({OrderCan can, OrderPlace at, bool open})? _asks(String kind) {
+    final can = _about?.of(kind), at = _about?.at;
+    return can == null || at == null ? null : (can: can, at: at, open: !ref.watch(ordersAskedProvider).holds(_missionItem, can, _offered ?? _about!));
+  }
+
+  void _takeUnsent() {
+    if (!mounted || _selected == null) return;
+    final text = ref.read(ordersAskedProvider.notifier).takeText(_missionItem);
+    if (text != null) _writeAgain(text);
+  }
+
+  void _writeAgain(String text) => setState(() => _draft.text = _draft.text.trim().isEmpty ? text : '${_draft.text}\n$text');
+
+  /// Why the last thing could not be asked: told over the message box, which it does not cover.
+  ({OrderAnswer answer, String computer})? _notAsked;
+
+  Future<bool> _askIt(OrderCan can, OrderPlace at, [Map<String, Object?> says = const {}]) {
+    final cid = _selected;
+    setState(() => _notAsked = null);
+    return askComputer(context, ref, _missionItem, can, to: at, says: says, onRefused: (answer) {
+      if (_selected == cid) setState(() => _notAsked = (answer: answer, computer: at.name));
+    });
+  }
+
+  /// Sends what is written to the computer that has the mission. It stays in
+  /// the box until it is known to have left, and never goes by itself.
+  Future<void> _askToWrite(OrderCan can, OrderPlace at) async {
+    final item = _missionItem, cid = _selected, written = _draft.text, notifier = ref.read(ordersAskedProvider.notifier);
+    if (written.trim().isEmpty) return;
+    final sent = await _askIt(can, at, {'text': written.trim()});
+    if (!mounted) {
+      if (!sent) notifier.keepText(item, written);
+      return;
+    }
+    if (!sent || cid == null) return;
+    setState(() {
+      if (_selected == cid) {
+        if (_draft.text == written) _draft.clear();
+      } else if (_drafts[cid] == written) {
+        _drafts.remove(cid);
+      }
+    });
+  }
+
+  Future<void> _askToInterrupt(OrderCan can, OrderPlace at) async {
+    final cid = _selected;
+    final yes = await confirmSpecAction(
+      context,
+      title: context.trf('Interrupt its agent on {computer}?', {'computer': orderComputer(context, at.name)}),
+      body: context.tr('It leaves what it is doing now. What it did stays there.'),
+      action: context.tr('Interrupt'),
+      danger: true,
+    );
+    if (yes && mounted && _selected == cid) await _askIt(can, at);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -683,6 +780,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           _queueReveals(_snapshot, snapshot);
         }
         _snapshot = snapshot;
+        if (snapshot != null) _reads++;
         _live.value = snapshot;
         if (toolRevision == _toolRevision) _stirring = false;
         if (snapshot != null && selected != null) _keepShot(_seen(_repo), widget.projectId, selected, snapshot);
@@ -1259,6 +1357,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       }
     });
     if (_loading) return _page(const Center(child: CircularProgressIndicator.adaptive()));
+    _followAbout();
     final manager = ref.watch(connectionManagerProvider);
     // A drop the app is about to mend is not worth a word (nor a jump of the page).
     final away = manager == null ? _repo == null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink) != LinkState.online;
@@ -1275,7 +1374,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             'Disconnected · showing the last received state. Your messages go out when the connection is back.',
           ),
         if (copy) _notice(cloudFreshness(context, cloud)),
-        if (elsewhere != null) _notice(elsewhereWords(context, elsewhere)),
+        if (elsewhere != null) _notice(elsewhereWords(context, elsewhere, asks: _about?.at != null && _about?.at?.why == null)),
         if (_capabilities?.reason != null && !(widget.asPage && _isDemo)) _notice(_capabilities!.reason!),
         if (_capabilities?.missions != true)
           Expanded(
@@ -1490,6 +1589,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                         '${providerLabel(mission.provider)} · ${context.tr(mission.running ? 'Working' : 'Conversation')}',
                         style: TextStyle(color: mission.running ? c.info : c.textMuted),
                       ),
+                      trailing: _onlyReads && ref.watch(orderOpenProvider(missionItem(widget.projectId, mission.id))) != null ? OrderSign(missionItem(widget.projectId, mission.id)) : null,
                       onTap: () => _open(mission.id),
                       onLongPress: _canOrganize
                           ? () {
@@ -1760,8 +1860,19 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       onOpenSpec: _openSpec,
                     ),
                   _missionDock(snapshot),
-                  if (_onlyReads)
-                    const ComposerBottomGap(child: Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 0), child: CloudReadingNote()))
+                  if (_onlyReads && (_notAsked != null || ordersToTell(ref, _missionItem).isNotEmpty))
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .3),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          if (_notAsked case final no?) OrderRefusal(no.answer, computer: no.computer, onClose: () => setState(() => _notAsked = null)),
+                          OrderRows(_missionItem, onWriteAgain: _writeAgain),
+                        ]),
+                      ),
+                    ),
+                  if (_onlyReads && _asks('mission.send') == null && _asks('mission.stop') == null)
+                    ComposerBottomGap(child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: OrderNote(_missionItem)))
                   else
                     _composer(snapshot),
                 ],
@@ -1814,7 +1925,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ? enabled.where((o) => o.id == 'retry' && o.args['ref'] == 'mission:$_selected').firstOrNull
         : null;
     final continuations = _onlyReads ? const <McpOffer>[] : enabled.where((o) => (o.id == 'network.resume' && snapshot.networkWait != null || o.id == 'limit.continue'));
-    final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty;
+    final at = _about?.at;
+    final cards = at == null ? const <OrderCan>[] : [for (final can in _about!.can) if (can.kind == 'mission.card') can];
+    final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty || cards.isNotEmpty;
     if (failed == null && !stopped && !pending && !active) return _statusPills(snapshot);
     final error = failed != null || stopped;
     final reason = failed?.message ?? (last?.role == 'assistant' ? last?.content.trim() : null);
@@ -1873,12 +1986,32 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       OutlinedButton(onPressed: _canControl ? () => _sendChoice(option, last!.id) : null, child: Text(option)),
                   ],
                 ),
+              for (final card in cards) _askedCard(card, at!),
               if (!error) _statusPills(snapshot),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// A question of the agent, answered on the computer that has the mission.
+  Widget _askedCard(OrderCan card, OrderPlace at) {
+    final open = !ref.watch(ordersAskedProvider).holds(_missionItem, card, _offered ?? _about!);
+    void answer(Object answer) {
+      HapticFeedback.selectionClick();
+      _askIt(card, at, {'answer': answer});
+    }
+
+    return Column(key: ValueKey('order-card-${card.card}'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      GoesTo(at),
+      const SizedBox(height: 6),
+      Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
+        for (final (index, option) in card.options.indexed)
+          OutlinedButton(key: ValueKey('order-answer-$index'), onPressed: open ? () => answer(index) : null, child: Text(option, textAlign: TextAlign.center)),
+        if (card.dismiss) TextButton(key: const ValueKey('order-answer-dismiss'), onPressed: open ? () => answer('dismiss') : null, child: Text(context.tr('None of these'))),
+      ]),
+    ]);
   }
 
   /// The row above the message box: what the agent is doing, its sub-agents,
@@ -1981,7 +2114,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final c = context.colors;
     final apple = isApple(context);
     final hasText = _draft.text.trim().isNotEmpty || (_attachments[_selected]?.isNotEmpty ?? false);
-    final stopping = _working && !hasText;
+    // Through the cloud: what the computer that has it lets be asked, and nothing else.
+    final asksToWrite = _onlyReads ? _asks('mission.send') : null, asksToStop = _onlyReads ? _asks('mission.stop') : null;
+    final stopping = _onlyReads ? asksToStop != null && (!hasText || asksToWrite == null) : _working && !hasText;
+    final length = _draft.text.trim().length, tooLong = _onlyReads && length > orderTextMax;
+    final canSend = _onlyReads ? asksToWrite != null && asksToWrite.open && !tooLong : _canSend;
+    void submit() {
+      if (!canSend || !hasText) return;
+      HapticFeedback.lightImpact();
+      asksToWrite != null ? _askToWrite(asksToWrite.can, asksToWrite.at) : _send();
+    }
+
     final canAttach = _capabilities?.canMcp('specrails_missions', 'attach') ?? false;
     // Part of the conversation, as in the chat apps: the chat's own
     // background, no box or hairline around the bar.
@@ -1993,9 +2136,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // One that is not there gets it when it is back.
+              if (asksToWrite != null && !asksToWrite.at.isThere(DateTime.now())) Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 6), child: GoesTo(asksToWrite.at)),
+              if (tooLong)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                  child: Semantics(liveRegion: true, child: Text(context.trf('It is too long: {length} of {max} characters.', {'length': length, 'max': orderTextMax}), key: const ValueKey('order-too-long'), style: TextStyle(fontSize: 13, color: c.danger))),
+                ),
               // While the agent works, a typed message either waits for the
               // next turn or steers the current one.
-              if (snapshot.running && hasText)
+              if (!_onlyReads && snapshot.running && hasText)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
                   child: SizedBox(
@@ -2060,12 +2210,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     // ⌘↵ / Ctrl+↵ sends from a hardware keyboard (iPad, Android tablets).
                     child: CallbackShortcuts(
                       bindings: {
-                        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
-                          if (_canSend) _send();
-                        },
-                        const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
-                          if (_canSend) _send();
-                        },
+                        const SingleActivator(LogicalKeyboardKey.enter, meta: true): submit,
+                        const SingleActivator(LogicalKeyboardKey.enter, control: true): submit,
                       },
                       // One line: centred in the buttons' 40 pt; more lines grow
                       // the pill and the buttons stay at its foot.
@@ -2075,14 +2221,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                         child: TextField(
                         key: const ValueKey('mission-composer'),
                         controller: _draft,
-                        enabled: _capabilities?.control == true,
+                        enabled: _capabilities?.control == true || asksToWrite != null,
                         minLines: 1,
                         maxLines: 6,
-                        maxLength: 40000,
+                        // Through the cloud nothing is cut: too long is said, and does not go.
+                        maxLength: _onlyReads ? null : 40000,
                         textCapitalization: TextCapitalization.sentences,
                         style: TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0),
                         decoration: InputDecoration(
-                          hintText: context.tr('Message the mission…'),
+                          hintText: asksToWrite == null ? context.tr('Message the mission…') : context.trf('Message for its agent on {computer}', {'computer': orderComputer(context, asksToWrite.at.name)}),
+                          hintMaxLines: _onlyReads ? 1 : null,
                           counterText: '',
                           isDense: true,
                           // The pill around it is the field's shape.
@@ -2115,11 +2263,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     child: stopping
                         ? _SendButton(
                             key: const ValueKey('mission-stop'),
-                            tooltip: context.tr('Stop mission and cancel queued messages'),
+                            tooltip: context.tr(_onlyReads ? 'Interrupt its agent' : 'Stop mission and cancel queued messages'),
                             color: c.danger,
                             iconColor: c.onDanger,
                             icon: apple ? CupertinoIcons.stop_fill : Icons.stop_rounded,
-                            onPressed: _canControl
+                            onPressed: asksToStop != null
+                                ? (asksToStop.open ? () => _askToInterrupt(asksToStop.can, asksToStop.at) : null)
+                                : _canControl
                                 ? () {
                                     HapticFeedback.mediumImpact();
                                     _act((repository) => repository.abort(widget.projectId, _selected!));
@@ -2132,13 +2282,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                             color: c.primary,
                             iconColor: c.onPrimary,
                             icon: apple ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded,
-                            busy: _acting,
-                            onPressed: _canSend && hasText
-                                ? () {
-                                    HapticFeedback.lightImpact();
-                                    _send();
-                                  }
-                                : null,
+                            busy: _acting || asksToWrite != null && ref.watch(ordersAskedProvider).isSending(_missionItem, asksToWrite.can),
+                            onPressed: canSend && hasText ? submit : null,
                           ),
                   ),
                 ],

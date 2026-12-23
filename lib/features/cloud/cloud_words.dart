@@ -32,12 +32,12 @@ String cloudFreshness(BuildContext context, CloudState state) {
   return at == null ? context.tr('Up to date') : context.trf('Up to date · {when}', {'when': inboxAge(context, at)});
 }
 
-/// Which computer has the mission, and whether its agent works there.
-String elsewhereWords(BuildContext context, MissionElsewhere there) {
+/// Which computer has the mission, and whether its agent works there. [asks]: something can be asked of it from here.
+String elsewhereWords(BuildContext context, MissionElsewhere there, {bool asks = false}) {
   final computer = {'computer': there.computer};
   if (there.coming) return context.trf('On its way from {computer}.', computer);
   final since = there.workingSince;
   return since == null
-      ? context.trf('It is on {computer}. Here you only read it.', computer)
+      ? context.trf(asks ? 'It is on {computer}.' : 'It is on {computer}. Here you only read it.', computer)
       : context.trf('Working on {computer} · {when}', {...computer, 'when': inboxAge(context, since)});
 }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_door.dart';
+import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_providers.dart';
 import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
@@ -13,6 +14,7 @@ import '../inbox/inbox_format.dart' show inboxAge;
 import 'cloud_letters.dart';
 import 'cloud_sign_out.dart';
 import 'cloud_words.dart';
+import 'order_status.dart' show OrdersScreen;
 
 /// The cloud in the settings: whose account it is, whether the app reads from
 /// it now, the computers of the account and signing out.
@@ -85,6 +87,14 @@ class CloudSettingsSection extends ConsumerWidget {
             title: Text(computerName(context, computer), maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(_about(context, computer)),
             onTap: computer.letters == null ? null : () => pushScreen(context, (_) => CloudComputerScreen(id: computer.id)),
+          ),
+        if (ref.watch(cloudOrdersProvider) != null)
+          AppListTile(
+            key: const ValueKey('settings-cloud-orders'),
+            leading: Icon(apple ? CupertinoIcons.list_bullet : Icons.list_alt_outlined, color: c.textMuted),
+            title: AppText('What you asked for'),
+            subtitle: AppText('What your computers were asked from this phone, and how it went'),
+            onTap: () => pushScreen(context, (_) => const OrdersScreen()),
           ),
         AppListTile(
           key: const ValueKey('settings-cloud-sign-out'),

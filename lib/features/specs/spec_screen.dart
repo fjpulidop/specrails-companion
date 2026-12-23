@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../data/cloud/cloud_order_providers.dart';
+import '../../data/cloud/cloud_orders.dart' show personTasksOf;
 import '../../data/mission_providers.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../board/specs_zone.dart' show SpecBodyView, trashSpec;
+import '../cloud/order_status.dart' show specItem;
 import 'spec_dock.dart';
 import 'spec_merge.dart';
 import '../../widgets/action_dock.dart';
@@ -54,7 +57,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
     final card = widget.ticket;
     final recorded = ref.watch(specSummariesProvider(projectId)).value?.containsKey(specId) ?? true;
     final standing = ref.watch(specStandingProvider((pid: projectId, id: specId))).value;
-    final target = standing == null || standing.personTasks.any((task) => task.kind == 'amendment')
+    final target = standing == null || personTasksOf(standing, ref.watch(orderAboutProvider(specItem(projectId, specId))).value).any((task) => task.kind == 'amendment')
         ? null
         : mergeTargetOf(standing, ref.watch(specChainsProvider(projectId)).value ?? const []);
     final overlay = target != null && !standing!.pendingDelivery;

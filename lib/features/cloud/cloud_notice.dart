@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_providers.dart';
 import '../../data/connection_manager.dart';
 import '../../data/mission_providers.dart' show cloudMissesProvider;
@@ -72,15 +73,15 @@ class CloudReadingNote extends StatelessWidget {
   const CloudReadingNote({super.key, this.text = 'Through the cloud this phone only reads. To write or decide, use a computer or connect directly to it.'});
 
   @override
-  Widget build(BuildContext context) => _Note(key: const ValueKey('cloud-reading-note'), icon: isApple(context) ? CupertinoIcons.eye : Icons.visibility_outlined, text: text);
+  Widget build(BuildContext context) => CloudNote(key: const ValueKey('cloud-reading-note'), icon: isApple(context) ? CupertinoIcons.eye : Icons.visibility_outlined, text: text);
 }
 
 /// A framed sentence, with what can be done about it under it.
-class _Note extends StatelessWidget {
+class CloudNote extends StatelessWidget {
   final IconData icon;
   final String text;
   final List<Widget> actions;
-  const _Note({super.key, required this.icon, required this.text, this.actions = const []});
+  const CloudNote({super.key, required this.icon, required this.text, this.actions = const []});
 
   @override
   Widget build(BuildContext context) {
@@ -114,13 +115,13 @@ class _CloudMissing extends ConsumerWidget {
     final state = ref.watch(cloudProvider.select((view) => view.state));
     final notes = [
       if (state.needsUpdate)
-        _Note(
+        CloudNote(
           icon: Icons.system_update_alt,
           text: 'This page is behind',
           actions: [TextButton(key: const ValueKey('cloud-reload'), onPressed: () => ref.read(cloudHostProvider)?.reload(), child: const AppText('Reload'))],
         ),
       if (ref.watch(cloudMissesProvider).value ?? false)
-        _Note(
+        CloudNote(
           key: const ValueKey('cloud-missing'),
           icon: Icons.hourglass_empty,
           text: 'Not everything is here yet. Keep Specrails open on your computers: they prepare what is missing for this phone.',
@@ -166,7 +167,7 @@ class CloudHome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors, apple = isApple(context);
     final paired = ref.watch(desktopProvider);
-    final empty = ref.watch(projectsProvider).asData?.value.isEmpty ?? false;
+    final empty = ref.watch(projectsProvider).asData?.value.isEmpty ?? false, asks = ref.watch(cloudOrdersProvider) != null;
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
       child: ConstrainedBox(
@@ -192,6 +193,8 @@ class CloudHome extends ConsumerWidget {
             AppText(
               empty
                   ? 'On one of your computers, put a project in a profile of the cloud, in Settings > Profiles. It will show up here.'
+                  : asks
+                  ? 'Your projects, their Specs and their missions are here, even with your computers off. From a Spec, a chain or a mission you can ask one of your computers to do something, if it accepts orders from this phone.'
                   : 'Your projects, their Specs and their missions are here, even with your computers off. To start or decide something, use a computer or connect this phone directly to it.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 16, height: 1.4, color: c.textMuted),

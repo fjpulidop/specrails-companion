@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mcp_client.dart';
+import '../../data/cloud/cloud_order_providers.dart';
+import '../../data/cloud/cloud_orders.dart' show personTasksOf;
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/action_dock.dart';
 import '../../widgets/decision_flow.dart' show mcpFailureText, showMcpConfirmSheet;
+import '../cloud/order_status.dart' show specItem;
 import 'spec_actions.dart';
 import 'spec_ui.dart';
 import 'spec_tasks.dart';
@@ -197,7 +200,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   Widget build(BuildContext context) {
     final view = _view;
     final pending = widget.pending;
-    final hasTask = pending != null && pending.personTasks.isNotEmpty;
+    final hasTask = pending != null && personTasksOf(pending, ref.watch(orderAboutProvider(specItem(widget.projectId, pending.record.id))).value).isNotEmpty;
     final delivery = hasTask
         ? SpecTasks(
             docked: true,

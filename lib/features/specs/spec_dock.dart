@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/cloud/cloud_order_providers.dart';
+import '../../data/cloud/cloud_orders.dart';
 import '../../data/mission_providers.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -10,6 +12,7 @@ import '../../data/spec_providers.dart';
 import '../../widgets/action_dock.dart';
 import '../../widgets/common.dart';
 import '../board/spec_status_control.dart';
+import '../cloud/order_status.dart';
 import '../missions/mission_attachments.dart';
 import 'spec_merge.dart';
 import 'spec_actions.dart';
@@ -86,7 +89,8 @@ class _SpecDockState extends ConsumerState<SpecDock> {
   Widget build(BuildContext context) {
     final s = ref.watch(specStandingProvider((pid: pid, id: id))).value;
     final record = s?.record;
-    final task = s?.personTasks.firstOrNull;
+    final item = specItem(pid, id), told = ordersToTell(ref, item);
+    final task = s == null ? null : personTasksOf(s, ref.watch(orderAboutProvider(item)).value).firstOrNull;
     final c = context.colors;
     final target = widget.target;
     final caps = ref.watch(mobileCapabilitiesProvider).value;
@@ -144,7 +148,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
       if (s?.usage?.workedMs case final ms?) workedWords(ms),
       if (s?.usage?.spentUsd case final cost?) formatUsd(context, cost),
     ];
-    if (actions.isEmpty && task == null && !running && !stopped) return const SizedBox.shrink();
+    if (actions.isEmpty && task == null && !running && !stopped && told.isEmpty) return const SizedBox.shrink();
     return ActionDock(
       controller: widget.controller,
       summary: running || (stopped && task != null) ? '#$id · $label' : summary,
@@ -166,6 +170,8 @@ class _SpecDockState extends ConsumerState<SpecDock> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // First what became of what was asked: the rest may not fit here at once.
+          if (told.isNotEmpty) OrderRows(item),
           if (task != null)
             SpecTasks(
               docked: true,

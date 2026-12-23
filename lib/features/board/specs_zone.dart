@@ -8,6 +8,7 @@ import '../../data/providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
+import '../cloud/order_status.dart' show OrderSign, specItem;
 import '../specs/spec_screen.dart';
 import '../specs/spec_chain.dart' show ChainChip;
 import '../specs/spec_state_pill.dart';
@@ -119,6 +120,7 @@ class SpecTicketTile extends ConsumerWidget {
               : Padding(padding: const EdgeInsets.only(top: 2), child: Text(context.trf('{proven}/{total} shown', {'proven': summary.proven, 'total': summary.criteria}), style: TextStyle(fontSize: 12, color: context.colors.textMuted))),
           // Its place in a chain, when it is in one, and where its Spec stands.
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            OrderSign(specItem(projectId, ticket.id)),
             ChainChip(projectId: projectId, specId: ticket.id),
             const SizedBox(width: 8),
             SpecStatePill(state: cardSpecState(ticket.status, summary), mode: summary?.mode, stop: summary?.stop),

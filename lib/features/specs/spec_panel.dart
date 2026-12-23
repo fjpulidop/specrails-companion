@@ -4,11 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/device.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/cloud/cloud_order_providers.dart';
+import '../../data/cloud/cloud_orders.dart';
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
-import '../cloud/cloud_notice.dart';
+import '../cloud/order_launch_sheet.dart';
+import '../cloud/order_status.dart';
 import 'spec_actions.dart';
 import 'spec_intent_editor.dart';
 import 'spec_intent_reading.dart';
@@ -171,6 +174,50 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     if (yes && mounted) await _run('discard', () => runSpecAction(context, ref, _pid, (repo) => repo.discard(_pid, standing.record.id)));
   }
 
+  /// What can be asked about it of the computer that has it, when the phone reaches it through the cloud.
+  OrderItem get _item => specItem(_pid, widget.specId);
+
+  /// [can] can be asked for now: what was asked already is not asked twice.
+  bool _open(OrderCan can, OrderAbout about) => _busy == null && !ref.read(ordersAskedProvider).holds(_item, can, about);
+
+  /// Launching it on one of the person's computers, where its own card does not offer it already.
+  List<Widget> _launchThere(SpecStanding standing) {
+    final about = ref.read(orderAboutProvider(_item)).value, can = about?.of('spec.start'), record = standing.record;
+    if (can == null || record.state == 'stopped' && record.stop != null) return const [];
+    final building = record.state == 'building';
+    return [
+      const SizedBox(height: 16),
+      if (!building) ...[
+        Text(context.tr('One of your computers can build it alone. You choose which.'), style: TextStyle(fontSize: 14, height: 1.35, color: context.colors.textMuted)),
+        const SizedBox(height: 10),
+      ],
+      Align(
+        alignment: Alignment.centerLeft,
+        child: SpecButton(
+          context.tr(building ? 'Build it on another computer…' : 'Launch it on a computer…'),
+          key: const ValueKey('order-start'),
+          filled: !building,
+          onPressed: _open(can, about!) ? () => showOrderLaunchSheet(context, item: _item, can: can) : null,
+        ),
+      ),
+    ];
+  }
+
+  /// Stopping it on the computer that builds it.
+  List<Widget> _stopThere() {
+    final about = ref.read(orderAboutProvider(_item)).value, can = about?.of('spec.stop'), at = about?.at;
+    if (can == null || at == null) return const [];
+    return [
+      const SizedBox(height: 16),
+      GoesTo(at),
+      const SizedBox(height: 10),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: SpecButton(context.tr('Stop building it…'), key: const ValueKey('order-stop'), icon: Icons.stop, danger: true, busy: _busy == 'stop', onPressed: _open(can, about!) ? () => _run('stop', () => askToStop(context, ref, _item, can, at)) : null),
+      ),
+    ];
+  }
+
   /// What [_more] lists, by where the Spec stands and what can be done from here.
   Set<String> _moves(SpecStanding standing) {
     final record = standing.record, state = record.state;
@@ -181,12 +228,15 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       if (state == 'delivered' && _can('take_back')) 'take-back',
       if (state == 'discarded' && _can('restore')) 'restore',
       if (state != 'discarded' && state != 'closed' && _can('discard')) 'discard',
+      if (ref.read(orderAboutProvider(_item)).value case final about? when about.at != null && about.of('spec.discard') != null && _open(about.of('spec.discard')!, about)) 'ask-discard',
     };
   }
 
   /// What else can be done with it, by where it stands.
   Future<void> _more(SpecStanding standing) async {
     final record = standing.record, moves = _moves(standing);
+    // As it was offered when this was opened.
+    final about = ref.read(orderAboutProvider(_item)).value;
     final c = context.colors;
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -205,8 +255,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               ListTile(key: const ValueKey('spec-more-take-back'), leading: Icon(Icons.undo, color: c.danger), title: Text(ctx.tr('Take the delivery back')), subtitle: Text(ctx.tr('Closes its pull request. The work stays and the Spec waits, stopped.')), onTap: () => Navigator.pop(ctx, 'take-back')),
             if (moves.contains('restore'))
               ListTile(key: const ValueKey('spec-more-restore'), leading: const Icon(Icons.restore), title: Text(ctx.tr('Restore')), onTap: () => Navigator.pop(ctx, 'restore')),
-            if (moves.contains('discard'))
-              ListTile(key: const ValueKey('spec-more-discard'), leading: Icon(Icons.delete_outline, color: c.danger), title: Text(ctx.tr('Discard|spec')), subtitle: Text(ctx.tr('The Spec is dropped. Its work stays where it is, and it can be restored.')), onTap: () => Navigator.pop(ctx, 'discard')),
+            if (moves.contains('discard') || moves.contains('ask-discard'))
+              ListTile(key: const ValueKey('spec-more-discard'), leading: Icon(Icons.delete_outline, color: c.danger), title: Text(ctx.tr('Discard|spec')), subtitle: Text(ctx.tr('The Spec is dropped. Its work stays where it is, and it can be restored.')), onTap: () => Navigator.pop(ctx, moves.contains('discard') ? 'discard' : 'ask-discard')),
           ]),
         ),
       ),
@@ -225,6 +275,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         await _run('restore', () => runSpecAction(context, ref, _pid, (repo) => repo.restore(_pid, record.id)));
       case 'discard':
         await _discard(standing);
+      case 'ask-discard':
+        await _run('discard', () => askToDiscard(context, ref, _item, about!.of('spec.discard')!, about.at!));
     }
   }
 
@@ -249,6 +301,11 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     // What can be done from here may change while it is open.
     ref.watch(mobileCapabilitiesProvider);
     final onlyReads = ref.watch(onlyReadsProvider);
+    ref
+      ..watch(orderAboutProvider(_item))
+      ..watch(ordersAskedProvider);
+    // The dock of its screen says how what was asked goes, unless the dock is the one of its merge.
+    final rowsHere = !widget.actionsDocked || mergeTargetOf(standing, ref.watch(specChainsProvider(_pid)).value ?? const []) != null;
     return Padding(
       key: ValueKey('spec-panel-${record.state}'),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
@@ -266,7 +323,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing))),
             if (_moves(standing).isNotEmpty) IconButton(key: const ValueKey('spec-panel-more'), tooltip: context.tr('More actions'), icon: Icon(Icons.more_horiz, color: c.textMuted), onPressed: _busy == null ? () => _more(standing) : null),
           ]),
-          if (standing.elsewhere case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: whereWords(context, where)),
+          if (standing.elsewhere case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, _item, where)),
           if (standing.branch != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -277,6 +334,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               ]),
             ),
           const SizedBox(height: 4),
+          if (rowsHere) OrderRows(_item),
           if (!widget.actionsDocked) SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started, onLive: (mission) => _started(mission, live: true)),
           if (record.state == 'intent' && !_can('edit'))
             SpecIntentReading(projectId: _pid, standing: standing)
@@ -284,7 +342,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             SpecIntentEditor(projectId: _pid, standing: standing)
           else
             ..._built(standing),
-          if (onlyReads && !specIsOver(record.state)) const Padding(padding: EdgeInsets.only(top: 12), child: CloudReadingNote()),
+          if (onlyReads && !specIsOver(record.state)) Padding(padding: const EdgeInsets.only(top: 12), child: OrderNote(_item)),
         ],
       ),
     );
@@ -499,6 +557,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               : SpecButton(context.tr('Let it go on alone…'), key: const ValueKey('spec-go-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null),
         ),
       ],
+      ..._stopThere(),
+      ..._launchThere(standing),
       // Delivered: the person merges it once GitHub lets it in (its own pull requests, or its chain's once every
       // Spec of the chain finished). Here, unless the screen holds it at its foot.
       if (merge != null && !widget.actionsDocked)

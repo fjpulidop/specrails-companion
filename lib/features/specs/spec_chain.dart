@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/cloud/cloud_order_providers.dart';
+import '../../data/cloud/cloud_orders.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
@@ -9,6 +11,8 @@ import '../../widgets/common.dart';
 import '../../data/mission_providers.dart' show canSpecProvider, missionRepositoryProvider;
 import '../../data/models.dart' show Project;
 import '../../data/providers.dart' show projectsProvider;
+import '../cloud/order_launch_sheet.dart';
+import '../cloud/order_status.dart';
 import '../missions/missions_screen.dart' show effortLabel;
 import '../missions/model_picker.dart';
 import '../missions/status_pills.dart' show LiveDot, MissionPill;
@@ -155,7 +159,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           const SizedBox(height: 6),
           Text(chainProgressWords(context, chain), style: TextStyle(fontSize: 13, color: c.textMuted)),
           if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: TextStyle(fontSize: 13, height: 1.35, color: chain.needsPerson ? c.textPrimary : c.textMuted))),
-          if (chain.elsewhere case final where?) SpecLine(key: ValueKey('chain-elsewhere-${chain.id}'), icon: Icons.computer, color: c.info, text: whereWords(context, where)),
+          if (chain.elsewhere case final where?) SpecLine(key: ValueKey('chain-elsewhere-${chain.id}'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, chainItem(pid, chain.id), where)),
           const SizedBox(height: 6),
           for (final (index, member) in chain.members.indexed) _member(context, index, member),
           // Every Spec finished: the pull request they share is the person's to merge, once GitHub lets it in.
@@ -216,9 +220,45 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
                 Expanded(child: Text(context.tr('Its order and its name are changed on Desktop.'), style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted))),
               ]),
             ),
+          ..._there(chain),
         ]),
       ),
     );
+  }
+
+  /// What can be asked about it of one of the person's computers, through the cloud, and how what was asked goes.
+  List<Widget> _there(SpecChain chain) {
+    final item = chainItem(widget.projectId, chain.id), about = ref.watch(orderAboutProvider(item)).value;
+    if (about == null) return const [];
+    final asked = ref.watch(ordersAskedProvider), at = about.at;
+    final launch = about.of('chain.launch'), hold = at == null ? null : about.of('chain.hold');
+    bool open(OrderCan can) => _busy == null && !asked.holds(item, can, about);
+    return [
+      if (hold != null) Padding(padding: const EdgeInsets.only(top: 6), child: GoesTo(at!)),
+      if (launch != null || hold != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            if (launch != null)
+              SpecButton(
+                context.tr(chain.launched ? 'Launch it again…' : 'Launch…|chain'),
+                key: ValueKey('order-chain-launch-${chain.id}'),
+                icon: Icons.play_arrow,
+                filled: true,
+                onPressed: open(launch) ? () => showOrderLaunchSheet(context, item: item, can: launch) : null,
+              ),
+            if (hold != null)
+              SpecButton(
+                context.tr('Hold'),
+                key: ValueKey('order-chain-hold-${chain.id}'),
+                icon: Icons.pause,
+                busy: _busy == 'hold',
+                onPressed: open(hold) ? () => _run('hold', () => askComputer(context, ref, item, hold, to: at!)) : null,
+              ),
+          ]),
+        ),
+      OrderRows(item),
+    ];
   }
 
   Widget _member(BuildContext context, int index, ChainMember member) {
@@ -348,7 +388,7 @@ class ChainScreen extends ConsumerWidget {
             key: const ValueKey('chain-screen'),
             padding: const EdgeInsets.only(top: 12, bottom: 32),
             children: [
-              if (chain != null)
+              if (chain != null) ...[
                 SpecChainCard(
                   projectId: projectId,
                   chain: chain,
@@ -358,8 +398,9 @@ class ChainScreen extends ConsumerWidget {
                           Navigator.of(context).pop();
                           onOpenMission!(id);
                         },
-                )
-              else
+                ),
+                if (!chain.over && ref.watch(cloudOrdersProvider) != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: OrderNote(chainItem(projectId, chain.id))),
+              ] else
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 60),
                   child: chains == null && !async.hasError ? const Center(child: CircularProgressIndicator()) : EmptyState(icon: Icons.link_off, message: context.tr('This chain is no longer there.')),

@@ -6,6 +6,8 @@
 //   node scripts/build-web.mjs --channel cloud --trial-files build/cloud-trial
 //
 // It remembers in this tab how far the sign-in went, so a reload stays there.
+// What is asked of a computer goes through its whole life in a few seconds; one
+// that is not there keeps waiting.
 (() => {
   const fixture = /* FIXTURE */ null
   const aged = value =>
@@ -13,6 +15,16 @@
     : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, aged(one)]))
     : typeof value === 'string' && value.startsWith('ago:') ? new Date(Date.now() - Number(value.slice(4)) * 60_000).toISOString()
     : value
+  // `more` over `base`: lists go on, everything else is put in place.
+  const mixed = (base, more) =>
+    Array.isArray(base) && Array.isArray(more) ? [...base, ...more]
+    : base && more && typeof base === 'object' && typeof more === 'object' ? { ...base, ...Object.fromEntries(Object.entries(more).map(([key, one]) => [key, mixed(base[key], one)])) }
+    : more ?? base
+  // For pictures of a cloud that carries no orders: `sessionStorage.setItem('trial-orders', 'no')`.
+  const carries = sessionStorage.getItem('trial-orders') !== 'no'
+  const { kinds, about: abouts, check, more } = fixture.orders
+  const answers = carries ? mixed(fixture.answers, more) : fixture.answers
+  const capabilities = carries ? mixed(fixture.capabilities, { features: { orders: kinds } }) : fixture.capabilities
   const LETTERS = '7KQM-2XHD-9FTW-B4RC'
   const steps = {
     out: { session: 'out' },
@@ -36,13 +48,48 @@
         sessionStorage.setItem('trial-step', next)
         onState(state())
       }
-      const read = ({ path, body = {} }) => {
-        if (path === '/v1/capabilities') return [200, aged(fixture.capabilities)]
+      const push = frame => onFrame(JSON.stringify(frame))
+      const orders = []
+      const isOpen = ({ state }) => ['sending', 'waiting', 'running'].includes(state)
+      // How the ones that follow end, and how they are until then.
+      let ends = { state: 'done' }, stays = null
+      const move = (order, how) => push({ type: 'cloud.order', order: Object.assign(order, how) })
+      const follow = async (order, isThere) => {
+        const step = async (how, ms) => { await new Promise(done => setTimeout(done, ms)); if (isOpen(order)) move(order, how) }
+        if (stays) return step(stays, 300)
+        if (!isThere) return
+        const isCheck = order.kind === 'check'
+        await step({ state: 'running' }, isCheck ? 300 : 2500)
+        await step(isCheck ? { state: 'done', check } : ends, isCheck ? 900 : 2500)
+        if (order.state !== 'done' || isCheck) return
+        setTimeout(() => push(order.item.startsWith('mission/') ? { type: 'mission.updated', projectId: order.project, conversationId: order.item.slice(8), event: 'message' } : { type: 'spec_record_updated', projectId: order.project }), 2500)
+      }
+      const ofOrders = (method, path, body) => {
+        const [address, query] = path.split('?'), [, what, act] = address.split('/').slice(2), asked = new URLSearchParams(query)
+        if (what === 'about') {
+          const item = asked.get('item'), about = abouts[item], own = orders.filter(one => one.item === item && one.kind !== 'check')
+          if (!about) return [404, { error: 'not_there' }]
+          const isFree = ({ kind }) => kind === 'mission.send' || !own.some(one => isOpen(one) && (one.kind === kind || ['spec.stop', 'spec.discard'].includes(one.kind)))
+          return [200, { ...aged(about), can: about.can.filter(isFree), orders: own }]
+        }
+        const order = orders.find(one => one.id === what)
+        if (act === 'cancel') { if (isOpen(order) && order.state !== 'running') order.state = 'cancelled'; return [200, { order }] }
+        if (method === 'GET') return [200, what ? { order } : { orders }]
+        if (steps[step].offline) return [503, { error: 'offline' }]
+        const about = aged(abouts[body.item]), to = [about.at, ...about.places ?? []].find(one => one?.id === body.to), at = Date.now()
+        const made = { id: `o${orders.length + 1}`, to: { id: to.id, name: to.name }, kind: body.kind, project: body.project, item: body.item, title: about.title, at: new Date(at).toISOString(), expiresAt: new Date(at + 3_600_000).toISOString(), state: 'waiting' }
+        orders.unshift(made)
+        follow(made, at - Date.parse(to.lastSeenAt) < 600_000)
+        return [200, { order: { ...made } }]
+      }
+      const read = ({ method, path, body = {} }) => {
+        if (path === '/v1/capabilities') return [200, aged(capabilities)]
+        if (carries && path.startsWith('/v1/orders')) return ofOrders(method, path, body)
         const tool = path.split('/').pop(), name = [tool, body.action, body.options?.op].filter(Boolean).join(' ')
         const about = [String(body.ref ?? '').split(/[:/]/).pop(), body.project ?? body.filter?.project].find(Boolean) ?? ''
-        const key = `${name} @${about}` in fixture.answers ? `${name} @${about}` : name
-        if (!(key in fixture.answers)) return [409, { v: 2, ok: false, summary: '', error: { code: 'not_available', message: 'The cloud does not keep this.' } }]
-        let data = aged(fixture.answers[key])
+        const key = `${name} @${about}` in answers ? `${name} @${about}` : name
+        if (!(key in answers)) return [409, { v: 2, ok: false, summary: '', error: { code: 'not_available', message: 'The cloud does not keep this.' } }]
+        let data = aged(answers[key])
         if (body.options?.conversation) data = { records: data.records.filter(one => one.conversationId === body.options.conversation) }
         return [200, { v: 2, ok: true, summary: '', data, ...aged(fixture.extra[key] ?? {}) }]
       }
@@ -73,6 +120,8 @@
       }
       // For pictures: `specrailsTrial('offline')` in the page's console.
       globalThis.specrailsTrial = go
+      // How the next orders end (`{ state: 'refused', code: 'commands', detail: '…' }`), or where they stay.
+      globalThis.specrailsTrialOrders = (end, stay = null) => { ends = end; stays = stay }
       return door
     },
   }

@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/cloud/cloud_order_providers.dart';
+import '../../data/cloud/cloud_orders.dart';
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
+import '../cloud/order_launch_sheet.dart';
+import '../cloud/order_status.dart';
 import 'spec_actions.dart';
 import 'spec_launch_sheet.dart';
 import 'spec_ui.dart';
@@ -107,7 +111,38 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
     if (yes && mounted) await _run('discard', () => runSpecAction(context, ref, _pid, (repo) => repo.discard(_pid, _id)));
   }
 
-  Widget _card({required String keyName, required IconData icon, required Color tone, required String title, List<String> body = const [], required List<Widget> actions}) {
+  /// What can be asked about it of the computer that has it, when the phone reaches it through the cloud.
+  OrderItem get _item => specItem(_pid, _id);
+  OrderAbout? get _about => ref.watch(orderAboutProvider(_item)).value;
+
+  /// It was decided from here already: how that goes is told beside it.
+  bool get _underWay => switch (_about) {
+    null => false,
+    final about => ref.watch(ordersAskedProvider).isUnderWay(about),
+  };
+
+  /// It can be asked for now: what was asked already is not asked twice.
+  bool _open(OrderCan can, OrderAbout about) => _busy == null && !widget.disabled && !ref.watch(ordersAskedProvider).holds(_item, can, about);
+
+  Future<void> _ask(String name, OrderCan can, OrderPlace at, Map<String, Object?> says) => _run(name, () => askComputer(context, ref, _item, can, to: at, says: says));
+
+  Future<void> _askToDeliver(OrderCan can, OrderPlace at) async {
+    if (can.waits == 'findings') {
+      final yes = await confirmSpecAction(
+        context,
+        title: context.tr('Deliver with findings that still block?'),
+        body: context.tr('The pull request will say so at the top, and list each finding.'),
+        action: context.tr('Deliver'),
+        lines: [for (final finding in can.findings) _findingWords(finding)],
+      );
+      if (!yes || !mounted) return;
+    }
+    await _ask('deliver', can, at, {'acceptFindings': [for (final finding in can.findings) finding.id]});
+  }
+
+  String _findingWords(({String id, String text}) finding) => '${plainText(finding.id, max: 40)}  ${finding.text}';
+
+  Widget _card({required String keyName, required IconData icon, required Color tone, required String title, List<String> body = const [], required List<Widget> actions, OrderPlace? goesTo}) {
     final c = context.colors;
     return Container(
       key: ValueKey('spec-task-$keyName'),
@@ -122,8 +157,12 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
         ]),
         for (final line in body)
           if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(line, style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted))),
-        const SizedBox(height: 12),
-        actions.isEmpty ? _onDesktop() : Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: actions),
+        if (actions.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          if (goesTo != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: GoesTo(goesTo)),
+          Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: actions),
+        ] else if (!_underWay)
+          Padding(padding: const EdgeInsets.only(top: 12), child: _onDesktop()),
       ]),
     );
   }
@@ -141,9 +180,14 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
     ]);
   }
 
-  Widget _amendment(SpecAmendment a) {
+  Widget _amendment(SpecAmendment a, OrderAbout? about) {
     final c = context.colors;
+    final can = about?.answerTo(a.id), at = about?.at;
+    final asks = can != null && at != null;
+    final open = asks ? _open(can, about!) : _busy == null;
+    void answer(bool accept) => asks ? _ask('${a.id}:$accept', can, at, {'accept': accept}) : _answer(a, accept);
     return _card(
+      goesTo: asks ? at : null,
       keyName: a.id,
       icon: Icons.edit_note_outlined,
       tone: c.warning,
@@ -158,9 +202,9 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
         a.reason,
       ],
       actions: [
-        if (_can('answer')) ...[
-        SpecButton(context.tr('Reject'), key: ValueKey('spec-amendment-reject-${a.id}'), busy: _busy == '${a.id}:false', onPressed: _busy == null ? () => _answer(a, false) : null),
-        SpecButton(context.tr('Accept'), key: ValueKey('spec-amendment-accept-${a.id}'), filled: true, busy: _busy == '${a.id}:true', onPressed: _busy == null ? () => _answer(a, true) : null),
+        if (asks || _can('answer')) ...[
+        SpecButton(context.tr('Reject'), key: ValueKey('spec-amendment-reject-${a.id}'), busy: _busy == '${a.id}:false', onPressed: open ? () => answer(false) : null),
+        SpecButton(context.tr('Accept'), key: ValueKey('spec-amendment-accept-${a.id}'), filled: true, busy: _busy == '${a.id}:true', onPressed: open ? () => answer(true) : null),
         ],
       ],
     );
@@ -170,8 +214,10 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final standing = widget.standing;
-    final tasks = standing.personTasks;
+    final about = _about, at = about?.at;
+    final tasks = personTasksOf(standing, about);
     if (tasks.isEmpty) return const SizedBox.shrink();
+    final asksDelivery = at == null ? null : about!.of('spec.deliver'), asksDiscard = at == null ? null : about!.of('spec.discard'), asksStart = about?.of('spec.start');
     final localDelivery = _busy == 'deliver';
     final delivering = localDelivery || standing.delivering;
     final deliveryLabel = localDelivery
@@ -179,14 +225,15 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
         : standing.delivering
         ? context.tr('Delivering')
         : null;
-    final delivers = _can('deliver');
-    final canDeliver = !widget.disabled && _busy == null && !standing.delivering;
+    final delivers = asksDelivery != null || _can('deliver');
+    final canDeliver = asksDelivery != null ? _open(asksDelivery, about!) : !widget.disabled && _busy == null && !standing.delivering;
+    void deliver() => asksDelivery != null ? _askToDeliver(asksDelivery, at!) : _deliver();
     late final redeliver = SpecButton(
       deliveryLabel ?? context.tr('Deliver again'),
       key: const ValueKey('spec-redeliver'),
       filled: true,
       busy: delivering,
-      onPressed: canDeliver ? _deliver : null,
+      onPressed: canDeliver ? deliver : null,
     );
     return Column(
       key: const ValueKey('spec-tasks'),
@@ -194,8 +241,9 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
       children: [
         for (final task in tasks)
           switch (task.kind) {
-            'amendment' => _amendment(task.amendment!),
+            'amendment' => _amendment(task.amendment!, about),
             'deliver' => _card(
+              goesTo: asksDelivery == null ? null : at,
               keyName: 'deliver',
               icon: Icons.verified_outlined,
               tone: c.success,
@@ -207,7 +255,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
                   key: const ValueKey('spec-deliver'),
                   filled: true,
                   busy: delivering,
-                  onPressed: canDeliver ? _deliver : null,
+                  onPressed: canDeliver ? deliver : null,
                 ),
               ],
             ),
@@ -216,10 +264,12 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               children: [
                 Text(context.tr('Verify and review the changes before adding them to the same pull request.'), style: TextStyle(color: c.textMuted, fontSize: 13)),
                 const SizedBox(height: 6),
-                delivers ? redeliver : _onDesktop(),
+                if (asksDelivery != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: GoesTo(at!)),
+                if (delivers) redeliver else if (!_underWay) _onDesktop(),
               ],
             ),
             'redeliver' => _card(
+              goesTo: asksDelivery == null ? null : at,
               keyName: 'redeliver',
               icon: Icons.upload_outlined,
               tone: c.success,
@@ -228,33 +278,42 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               actions: [if (delivers) redeliver],
             ),
             'findings' => _card(
+              goesTo: asksDelivery == null ? null : at,
               keyName: 'findings',
               icon: Icons.rule_outlined,
               tone: c.warning,
               title: countWords(context, task.refs.length, 'The reviews ran out and {ids} still blocks.', 'The reviews ran out and {ids} still block.', {'ids': task.refs.join(', ')}),
-              body: [context.tr('No review is left to settle them. You can deliver with the findings in sight, or go on working with the agent.')],
+              body: [
+                context.tr('No review is left to settle them. You can deliver with the findings in sight, or go on working with the agent.'),
+                if (asksDelivery != null) for (final finding in asksDelivery.findings) _findingWords(finding),
+              ],
               actions: [
                 if (delivers) SpecButton(
                   deliveryLabel ?? context.tr('Deliver with the findings in sight'),
                   key: const ValueKey('spec-deliver-findings'),
                   busy: delivering,
-                  onPressed: canDeliver ? _deliverWithFindings : null,
+                  onPressed: canDeliver ? (asksDelivery != null ? deliver : _deliverWithFindings) : null,
                 ),
               ],
             ),
             _ => _card(
               keyName: 'stopped',
+              goesTo: asksDiscard == null ? null : at,
               icon: Icons.warning_amber_rounded,
               tone: c.warning,
               title: stopHeadline(context, task.stop!),
               body: [stopDetail(context, task.stop!)],
               actions: [
-                if (_can('discard')) SpecButton(context.tr('Discard|spec'), key: const ValueKey('spec-stopped-discard'), danger: true, busy: _busy == 'discard', onPressed: _busy == null ? _discard : null),
+                if (asksDiscard != null)
+                  SpecButton(context.tr('Discard|spec'), key: const ValueKey('order-discard'), danger: true, busy: _busy == 'discard', onPressed: _open(asksDiscard, about!) ? () => _run('discard', () => askToDiscard(context, ref, _item, asksDiscard, at!)) : null)
+                else if (_can('discard')) SpecButton(context.tr('Discard|spec'), key: const ValueKey('spec-stopped-discard'), danger: true, busy: _busy == 'discard', onPressed: _busy == null ? _discard : null),
                 if (_can('start')) SpecButton(
                   context.tr('Relaunch with more margin…'),
                   key: const ValueKey('spec-stopped-relaunch'),
                   onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, purpose: SpecLaunchPurpose.relaunch, onStarted: widget.onStarted) : null,
                 ),
+                if (asksStart != null)
+                  SpecButton(context.tr('Launch it again…'), key: const ValueKey('order-start'), filled: true, onPressed: _open(asksStart, about!) ? () => showOrderLaunchSheet(context, item: _item, can: asksStart) : null),
                 if (_can('start') && !ref.watch(onlyReadsProvider)) SpecButton(context.tr('Take it up live'), key: const ValueKey('spec-stopped-resume'), filled: true, busy: _busy == 'resume', onPressed: _busy == null ? _resume : null),
               ],
             ),

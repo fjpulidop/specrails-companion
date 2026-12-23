@@ -63,12 +63,21 @@ String? specRefusalText(BuildContext context, McpEnvelope env) {
 }
 
 /// A yes or no before something that cannot be quietly undone.
-Future<bool> confirmSpecAction(BuildContext context, {required String title, required String body, required String action, bool danger = false}) async {
+///
+/// [lines]: what exactly it is said yes to, one under the other, when there is something to name.
+Future<bool> confirmSpecAction(BuildContext context, {required String title, required String body, required String action, bool danger = false, List<String> lines = const []}) async {
   final yes = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title),
-      content: Text(body),
+      content: lines.isEmpty
+          ? Text(body)
+          : SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(body),
+                for (final line in lines) Padding(padding: const EdgeInsets.only(top: 10), child: Text(line, style: Theme.of(ctx).textTheme.bodyMedium)),
+              ]),
+            ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const AppText('Cancel')),
         FilledButton(
