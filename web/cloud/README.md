@@ -1,0 +1,49 @@
+# The files of the cloud's own address
+
+`https://companion.specrails.dev/` is the only place where Companion signs in to the cloud (`--channel cloud` of [`scripts/build-web.mjs`](../../scripts/build-web.mjs)). That page holds the keys, so nothing in it comes from another site. Every other build leaves this folder out.
+
+| File | What it is |
+|---|---|
+| `address.js` | The first script of the page: takes the answer of a sign-in out of the address and the history |
+| `companion-cloud.js` | Signs in, keeps the keys and opens the records. Built from Specrails Desktop; not here until its first release |
+| `companion-cloud.json` | `{ contract, desktopCommit, sha256 }` of that script |
+| `libraries.json` | Source, licence, size and SHA-256 of the QR reader and of every font Flutter may ask for |
+
+Without the last three the build of this channel stops and says what is missing. The other channels do not need them.
+
+## Bring a new script
+
+In Desktop, `npm run build:companion-cloud -- <folder>` leaves the script there with its description. Then, here:
+
+```bash
+node scripts/cloud-files.mjs script <folder>/companion-cloud.js
+```
+
+Commit both files. Never edit the script by hand: the tests and the build compare its hash. A new `contract` needs a change of the app too (`lib/data/cloud/cloud_host_web.dart`).
+
+## Bring the libraries
+
+```bash
+node scripts/cloud-files.mjs libraries            # downloads them and writes libraries.json
+node scripts/cloud-files.mjs libraries --locked   # takes only what libraries.json already names
+```
+
+The list comes from the pinned Flutter and QR reader, so run the first one after updating either, look at what changed and commit `libraries.json`. The files themselves, more than seven hundred, go to `build/cloud-libraries/` and are not committed. CI uses `--locked`: a file that is no longer the one of the list stops the build.
+
+`node scripts/cloud-files.mjs check` says what is missing.
+
+## Try it without them
+
+`test/cloud/trial-files.mjs` makes stand-ins for the script and the libraries:
+
+```bash
+node test/cloud/trial-files.mjs build/trial
+node scripts/build-web.mjs --channel cloud --trial-files build/trial --out build/companion-cloud
+node scripts/smoke-web.mjs build/companion-cloud
+```
+
+`build-info.json` says that it is a trial, and a trial is never published.
+
+## Licences
+
+`companion-cloud.js` is part of Specrails Desktop, under the same licence and licensor as this app ([LICENSE](../../LICENSE)). The QR reader and Roboto are under Apache-2.0, and the Noto fonts under the SIL Open Font License 1.1; both texts are in [NOTICES](../../NOTICES), which every build carries.

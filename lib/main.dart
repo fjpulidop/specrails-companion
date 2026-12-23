@@ -7,6 +7,7 @@ import 'core/site_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile_scanner/mobile_scanner.dart' show MobileScannerPlatform;
 import 'core/device.dart';
 import 'core/theme.dart';
 import 'core/theme_preference.dart';
@@ -27,6 +28,8 @@ Future<void> main() async {
   // a reload) instead of opening the side menu. No-op off the web.
   setUrlStrategy(null);
   WidgetsFlutterBinding.ensureInitialized();
+  // The page of the cloud loads nothing from other sites: its QR reader is beside it.
+  if (BuildInfo.isCloud) MobileScannerPlatform.instance.setBarcodeLibraryScriptUrl('cloud/libraries/zxing.js');
   NotificationService.instance.init();
   // Read-through cache so a reload keeps the last-synced desktop data on screen
   // (best-effort — the app still works if the store is unavailable).
