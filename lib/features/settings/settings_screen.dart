@@ -104,7 +104,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
-          if (!demo) const CloudSettingsSection(),
+          if (!demo && ref.watch(cloudOfferedProvider)) const CloudSettingsSection(),
           if (demo || desktop != null) AppListSection(
             footer: context.tr('iOS pauses local connections in the background. Keep the app open to get live updates and alerts.'),
             children: [

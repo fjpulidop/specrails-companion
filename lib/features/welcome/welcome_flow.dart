@@ -185,6 +185,7 @@ class WelcomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final cloud = ref.watch(cloudOfferedProvider);
     return Scaffold(
       body: SplashBackdrop(
         child: SafeArea(
@@ -206,7 +207,7 @@ class WelcomeScreen extends ConsumerWidget {
                         style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
                     const SizedBox(height: 6),
                     AppText(
-                      'Your missions, within reach.\nConnected to your computer, or through the cloud.',
+                      cloud ? 'Your missions, within reach.\nConnected to your computer, or through the cloud.' : 'Your missions, within reach.\nWorks with your Desktop · no Companion account.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: context.colors.textMuted, height: 1.4),
                     ),
@@ -222,15 +223,17 @@ class WelcomeScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    _BigChoice(
-                      key: const ValueKey('welcome-cloud'),
-                      icon: Icons.cloud_outlined,
-                      title: 'Sign in with GitHub',
-                      subtitle: 'Read your projects from the cloud, with no computer at hand',
-                      accent: context.colors.info,
-                      onTap: () => ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud),
-                    ),
-                    const SizedBox(height: 14),
+                    if (cloud) ...[
+                      _BigChoice(
+                        key: const ValueKey('welcome-cloud'),
+                        icon: Icons.cloud_outlined,
+                        title: 'Sign in with GitHub',
+                        subtitle: 'Read your projects from the cloud, with no computer at hand',
+                        accent: context.colors.info,
+                        onTap: () => ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     _BigChoice(
                       icon: Icons.play_circle_outline,
                       title: 'Demo',

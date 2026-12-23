@@ -25,7 +25,7 @@ Future<void> _wait(WidgetTester tester, [int times = 8]) async {
 }
 
 /// The app from its start, on a page of the cloud.
-Future<ProviderContainer> _start(WidgetTester tester, FakeCloud cloud, {String answer = '', DesktopConnection? desktop, Size size = const Size(390, 844), String language = 'en'}) async {
+Future<ProviderContainer> _start(WidgetTester tester, FakeCloud cloud, {String answer = '', DesktopConnection? desktop, Size size = const Size(390, 844), String language = 'en', bool offered = true}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
@@ -34,6 +34,7 @@ Future<ProviderContainer> _start(WidgetTester tester, FakeCloud cloud, {String a
     overrides: [
       cloudHostProvider.overrideWithValue(cloud),
       cloudAnswerProvider.overrideWithValue(answer),
+      cloudOfferedProvider.overrideWithValue(offered),
       initialLanguageProvider.overrideWithValue(language),
       reconnectControllerProvider.overrideWithValue(null),
     ],
@@ -69,6 +70,17 @@ void main() {
     await _wait(tester);
     expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a build with no cloud to sign in to does not speak of one', (tester) async {
+    await _start(tester, FakeCloud(), offered: false);
+    expect(find.text('Connect to Desktop'), findsOneWidget);
+    expect(find.textContaining('no Companion account'), findsOneWidget);
+    expect(find.textContaining('GitHub'), findsNothing);
+    Navigator.of(tester.element(find.byType(WelcomeScreen))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(_key('settings-cloud-sign-in'), findsNothing);
   });
 
   testWidgets('from the answer of the sign-in to the projects, without touching anything else', (tester) async {

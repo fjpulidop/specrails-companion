@@ -300,6 +300,8 @@ function main() {
       'build', 'web', '--release', '--base-href', basePath, ...(channel === 'demo' ? ['--target', 'lib/main_demo.dart'] : []),
       ...(cloud ? ['--no-web-resources-cdn'] : []),
       ...(trialServer ? [`--dart-define=COMPANION_CLOUD_SERVER=${trialServer}`] : []),
+      // Without its script there is no cloud to sign in to: the app does not speak of one.
+      `--dart-define=COMPANION_CLOUD=${Boolean(cloud) || fs.existsSync(path.join(CLOUD_DIR, 'companion-cloud.js'))}`,
       `--dart-define=COMPANION_CHANNEL=${channel}`,
       `--dart-define=COMPANION_VERSION=${version.name}`,
       `--dart-define=COMPANION_COMMIT=${commit.slice(0, 7)}`,

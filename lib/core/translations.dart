@@ -655,6 +655,8 @@ const translations = <String, Map<String, String>>{
     "Dark": "Dark",
     "Switch to light mode": "Switch to light mode",
     "Switch to dark mode": "Switch to dark mode",
+    "Your missions, within reach.\nWorks with your Desktop · no Companion account.":
+        "Your missions, within reach.\nWorks with your Desktop · no Companion account.",
     "Your missions, within reach.\nConnected to your computer, or through the cloud.":
         "Your missions, within reach.\nConnected to your computer, or through the cloud.",
     "Connect to Desktop": "Connect to Desktop",
@@ -1734,6 +1736,8 @@ const translations = <String, Map<String, String>>{
     "Dark": "Oscuro",
     "Switch to light mode": "Cambiar a modo claro",
     "Switch to dark mode": "Cambiar a modo oscuro",
+    "Your missions, within reach.\nWorks with your Desktop · no Companion account.":
+        "Tus misiones, al alcance de la mano.\nConectado a tu Desktop · sin cuenta de Companion.",
     "Your missions, within reach.\nConnected to your computer, or through the cloud.":
         "Tus misiones, a tu alcance.\nConectado a tu ordenador o a través de la nube.",
     "Connect to Desktop": "Conectar con Desktop",
@@ -2813,6 +2817,8 @@ const translations = <String, Map<String, String>>{
     "Dark": "Sombre",
     "Switch to light mode": "Passer au thème clair",
     "Switch to dark mode": "Passer au thème sombre",
+    "Your missions, within reach.\nWorks with your Desktop · no Companion account.":
+        "Vos missions à portée de main.\nAvec votre Desktop · sans compte Companion.",
     "Your missions, within reach.\nConnected to your computer, or through the cloud.":
         "Vos missions, à portée de main.\nRelié à votre ordinateur, ou par le cloud.",
     "Connect to Desktop": "Connecter à Desktop",
@@ -3892,6 +3898,8 @@ const translations = <String, Map<String, String>>{
     "Dark": "Dunkel",
     "Switch to light mode": "Zum hellen Modus wechseln",
     "Switch to dark mode": "Zum dunklen Modus wechseln",
+    "Your missions, within reach.\nWorks with your Desktop · no Companion account.":
+        "Deine Missionen in Reichweite.\nMit deinem Desktop · ohne Companion-Konto.",
     "Your missions, within reach.\nConnected to your computer, or through the cloud.":
         "Deine Missionen, immer griffbereit.\nMit deinem Computer verbunden oder über die Cloud.",
     "Connect to Desktop": "Mit Desktop verbinden",
@@ -4972,6 +4980,8 @@ const translations = <String, Map<String, String>>{
     "Dark": "Escuro",
     "Switch to light mode": "Mudar para o modo claro",
     "Switch to dark mode": "Mudar para o modo escuro",
+    "Your missions, within reach.\nWorks with your Desktop · no Companion account.":
+        "As tuas missões ao teu alcance.\nCom o teu Desktop · sem conta Companion.",
     "Your missions, within reach.\nConnected to your computer, or through the cloud.":
         "As suas missões, ao alcance da mão.\nLigado ao seu computador ou através da nuvem.",
     "Connect to Desktop": "Ligar ao Desktop",
@@ -6051,6 +6061,8 @@ const translations = <String, Map<String, String>>{
     "Dark": "Scuro",
     "Switch to light mode": "Passa al tema chiaro",
     "Switch to dark mode": "Passa al tema scuro",
+    "Your missions, within reach.\nWorks with your Desktop · no Companion account.":
+        "Le tue missioni a portata di mano.\nCon il tuo Desktop · senza account Companion.",
     "Your missions, within reach.\nConnected to your computer, or through the cloud.":
         "Le tue missioni, a portata di mano.\nCollegato al tuo computer o tramite il cloud.",
     "Connect to Desktop": "Connetti a Desktop",
@@ -7126,6 +7138,8 @@ const translations = <String, Map<String, String>>{
     "Dark": "深色",
     "Switch to light mode": "切换浅色模式",
     "Switch to dark mode": "切换深色模式",
+    "Your missions, within reach.\nWorks with your Desktop · no Companion account.":
+        "任务，触手可及。\n连接你的 Desktop · 无需 Companion 账户。",
     "Your missions, within reach.\nConnected to your computer, or through the cloud.":
         "你的任务，触手可及。\n直接连接电脑，或通过云端。",
     "Connect to Desktop": "连接 Desktop",
@@ -8196,6 +8210,8 @@ const translations = <String, Map<String, String>>{
     "Dark": "ダーク",
     "Switch to light mode": "ライトモードに切り替え",
     "Switch to dark mode": "ダークモードに切り替え",
+    "Your missions, within reach.\nWorks with your Desktop · no Companion account.":
+        "ミッションを手元に。\nDesktop と連携 · Companion アカウントは不要。",
     "Your missions, within reach.\nConnected to your computer, or through the cloud.":
         "ミッションをいつでも手元に。\nコンピュータに直接つなぐか、クラウド経由で。",
     "Connect to Desktop": "Desktop に接続",

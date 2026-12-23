@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/build_info.dart';
 import '../../core/cloud_address.dart';
 import '../../core/device.dart';
 import '../../core/localization.dart';
@@ -22,6 +23,9 @@ enum DataSource { desktop, cloud }
 
 /// The page around the app; null where there is none (native apps, tests).
 final cloudHostProvider = Provider<CloudHost?>((ref) => cloudHost());
+
+/// Whether signing in to the cloud is offered at all (see [BuildInfo.hasCloud]).
+final cloudOfferedProvider = Provider<bool>((ref) => BuildInfo.hasCloud);
 
 /// What this page may do with the cloud.
 final cloudPlaceProvider = Provider<CloudPlace>((ref) {

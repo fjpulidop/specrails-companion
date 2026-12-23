@@ -18,6 +18,10 @@ abstract final class BuildInfo {
   /// The app at the address that signs in to the cloud: what it loads comes from there too.
   static const isCloud = channel == 'cloud';
 
+  /// Whether there is a cloud to sign in to. A build made before its address
+  /// has anything to serve does not speak of it: it would lead nowhere.
+  static const hasCloud = bool.fromEnvironment('COMPANION_CLOUD', defaultValue: true);
+
   /// What Settings shows: `1.2.0` in production, `1.2.0 · staging · 1a2b3c4` elsewhere.
   static String get label => labelFor(channel: channel, version: version, commit: commit);
 
