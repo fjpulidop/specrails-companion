@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/theme_preference.dart';
+import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
@@ -83,6 +84,8 @@ void main() {
     expect(container.read(desktopSessionProvider).currentLink, LinkState.online);
     expect(container.read(languageProvider), 'es');
     expect(container.read(themeModeProvider), ThemeMode.light);
+    // Inside a frame of another page there is nobody to sign in to the cloud.
+    expect(container.read(cloudOfferedProvider), isFalse);
     // The visitor's own preferences do not reach the demo, nor the other way round.
     container.read(themeModeProvider.notifier).sync(ThemeMode.dark);
     container.read(languageProvider.notifier).sync('fr');

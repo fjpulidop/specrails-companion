@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/cloud_address.dart';
+import 'package:specrails_companion/core/device.dart' show isWebAddress;
 
 void main() {
   CloudPage? page(String address, [String development = '']) => cloudPageOf(Uri.parse(address), developmentServer: development);
@@ -59,6 +60,14 @@ void main() {
     }
     for (final other in ['', '#', '?', '?utm_source=mail', '#state=s', '?code=c', '?xcode=c&state=s', '#/specs?code']) {
       expect(isSignInAnswer(other), isFalse, reason: other);
+    }
+  });
+
+  test('a link out of the app only leads to a page', () {
+    expect(isWebAddress('https://github.com/example/shop/pull/9'), isTrue);
+    expect(isWebAddress('http://192.168.1.4:3000/pulls/1'), isTrue);
+    for (final other in ['', 'javascript:alert(1)', ' javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,<script>', 'file:///etc/hosts', 'blob:https://x/1', '/relative', 'https:', 'https://']) {
+      expect(isWebAddress(other), isFalse, reason: other);
     }
   });
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import '../core/desktop_connection.dart';
 import '../core/localization.dart';
 import '../core/theme_preference.dart';
+import '../data/cloud/cloud_providers.dart';
 import '../data/providers.dart';
 import '../data/webrtc_transport.dart';
 
@@ -70,4 +71,5 @@ List<Override> pageOverrides({required Uri address, required PeerTransport Funct
       languageProvider.overrideWith(_PageLanguage.new),
       desktopProvider.overrideWith(() => PageDesktopNotifier(connect)),
       pairedDesktopsProvider.overrideWith((ref) async => const [PageDesktopNotifier.connection]),
+      cloudOfferedProvider.overrideWithValue(false),
     ];
