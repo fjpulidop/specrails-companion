@@ -212,6 +212,16 @@ void main() {
     expect(_beyond(cloud), isEmpty);
   });
 
+  testWidgets('an account with nothing in the cloud says how to put something there', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside())
+      ..answer = (frame) => frame['path'] == '/v1/mcp/specrails_projects' ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': <Object>[], 'total': 0}}) : null;
+    await _start(tester, cloud, size: const Size(320, 568));
+    expect(find.text('Nothing in the cloud yet'), findsOneWidget);
+    expect(find.textContaining('put a project in a profile of the cloud'), findsOneWidget);
+    expect(_key('cloud-home-menu'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('without the server it shows the last copy and says from when', (tester) async {
     final cloud = FakeCloud(state: FakeCloud.inside({'offline': true, 'syncedAt': DateTime.now().subtract(const Duration(minutes: 7)).toUtc().toIso8601String()}));
     await _start(tester, cloud);

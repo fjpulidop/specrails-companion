@@ -114,6 +114,7 @@ class CloudHome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors, apple = isApple(context);
     final paired = ref.watch(desktopProvider);
+    final empty = ref.watch(projectsProvider).value?.isEmpty ?? false;
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
       child: ConstrainedBox(
@@ -128,7 +129,7 @@ class CloudHome extends ConsumerWidget {
             Semantics(
               header: true,
               child: AppText(
-                'Reading from the cloud',
+                empty ? 'Nothing in the cloud yet' : 'Reading from the cloud',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, letterSpacing: apple ? -0.6 : 0, color: c.textPrimary),
               ),
@@ -137,12 +138,14 @@ class CloudHome extends ConsumerWidget {
             const CloudFreshness(align: TextAlign.center),
             const SizedBox(height: 16),
             AppText(
-              'Your projects, their Specs and their missions are here, even with your computers off. To start or decide something, use a computer or connect this phone directly to it.',
+              empty
+                  ? 'On one of your computers, put a project in a profile of the cloud, in Settings > Profiles. It will show up here.'
+                  : 'Your projects, their Specs and their missions are here, even with your computers off. To start or decide something, use a computer or connect this phone directly to it.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 16, height: 1.4, color: c.textMuted),
             ),
             const SizedBox(height: 24),
-            if (onMenu != null) ...[
+            if (onMenu != null && !empty) ...[
               FilledButton(key: const ValueKey('cloud-home-menu'), onPressed: onMenu, child: const AppText('See your projects')),
               const SizedBox(height: 8),
             ],
