@@ -19,16 +19,24 @@ const orderTextMax = 20000;
 /// What the person is looking at: `spec/15`, `chain/K1`, `mission/<id>`, in a project.
 typedef OrderItem = ({String project, String item});
 
-/// What would turn the text round, hide in it or pile up over the lines beside it.
-final _tricks = RegExp(r'[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u2028-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]+');
+/// What would turn the text round, hide in it, look like nothing or pile up over the lines beside it.
+final _tricks = RegExp(
+  r'[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B\u200E\u200F\u2028-\u202E\u2060-\u206F\u2800\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E0FFF}]+',
+  unicode: true,
+);
 final _piled = RegExp(r'(\p{M}{3})\p{M}+', unicode: true);
 
-/// A text of another computer as it can be put on screen. One line unless it may have several ([lines]).
-String plainText(Object? value, {int max = 200, bool lines = false}) {
+/// What only joins or marks the letters beside it: alone, there is nothing to read.
+final _empty = RegExp(r'^[\s\u200C\u200D\p{M}]*$', unicode: true);
+
+/// A text of another computer as it can be put on screen. One line unless it
+/// may have several ([lines]). What the person decides over is not cut ([max] null).
+String plainText(Object? value, {int? max = 200, bool lines = false}) {
   if (value is! String) return '';
   final flat = value.replaceAll(_tricks, ' ').replaceAll(RegExp(lines ? r' {2,}' : r'\s+'), ' ').replaceAll(RegExp(r'\n{3,}'), '\n\n');
   final clean = flat.replaceAllMapped(_piled, (m) => m[1]!).trim();
-  return clean.runes.length <= max ? clean : '${String.fromCharCodes(clean.runes.take(max)).trimRight()}…';
+  if (_empty.hasMatch(clean)) return '';
+  return max == null || clean.runes.length <= max ? clean : '${String.fromCharCodes(clean.runes.take(max)).trimRight()}…';
 }
 
 String? _word(Object? value) => value is String && value.isNotEmpty ? value : null;
@@ -125,14 +133,14 @@ class OrderCan {
         return change == null ? null : OrderCan(kind, seen: seen, change: change);
       case 'spec.deliver':
         final waits = row['waits'], rows = row['findings'];
-        final findings = [for (final one in _maps(rows)) (id: _word(one['id']) ?? '', text: plainText(one['text'], max: 1000, lines: true))];
+        final findings = [for (final one in _maps(rows)) (id: _word(one['id']) ?? '', text: plainText(one['text'], max: null, lines: true))];
         final whole = findings.every((one) => one.id.isNotEmpty) && findings.length == (rows is List ? rows.length : 0);
         // The person lets through the ones they see, so all of them have to be there to be seen.
         if (!whole || waits != 'word' && waits != 'findings' || (waits == 'findings') == findings.isEmpty) return null;
         return OrderCan(kind, seen: seen, waits: waits as String, findings: findings);
       case 'mission.card':
         final card = _word(row['card']), given = row['options'];
-        final options = [if (given is List) for (final one in given) plainText(one, max: 500, lines: true)], dismiss = row['dismiss'] == true;
+        final options = [if (given is List) for (final one in given) plainText(one, max: null, lines: true)], dismiss = row['dismiss'] == true;
         if (card == null || options.any((one) => one.isEmpty) || options.isEmpty && !dismiss) return null;
         return OrderCan(kind, seen: seen, card: card, message: _word(row['message']), options: options, dismiss: dismiss);
       default:
@@ -145,7 +153,7 @@ class OrderCan {
     final row = _map(json), id = _word(row['id']);
     final what = switch (row['what']) { 'add' => 'added', 'change' => 'changed', 'retire' => 'retired', _ => null };
     if (id == null || what == null) return null;
-    String? text(Object? value) => value is String && value.isNotEmpty ? plainText(value, max: 4000, lines: true) : null;
+    String? text(Object? value) => value is String && value.isNotEmpty ? plainText(value, max: null, lines: true) : null;
     return SpecAmendment(id: id, change: what, criterionId: plainText(row['criterion'], max: 40), before: text(row['before']), after: text(row['after']), reason: text(row['reason']) ?? '', state: 'pending');
   }
 
@@ -330,7 +338,7 @@ List<PersonTask> personTasksOf(SpecStanding standing, OrderAbout? about) {
       if (task.amendment == null || about.answerTo(task.amendment!.id) == null)
         if (deliver == null || !const {'deliver', 'redeliver', 'findings'}.contains(task.kind)) task,
     if (deliver != null)
-      PersonTask(deliver.waits == 'findings' ? 'findings' : tasks.any((task) => task.kind == 'redeliver') ? 'redeliver' : 'deliver', refs: [for (final one in deliver.findings) one.id]),
+      PersonTask(deliver.waits == 'findings' ? 'findings' : tasks.any((task) => task.kind == 'redeliver') ? 'redeliver' : 'deliver', refs: [for (final one in deliver.findings) plainText(one.id, max: 40)]),
   ];
 }
 
@@ -387,8 +395,8 @@ class CloudOrders {
     final order = result.ok ? CloudOrder.fromJson(result.map['order']) : null;
     if (order != null) return OrderAnswer(order: order);
     final code = _word(result.map['error']);
-    // Cut in the middle, or an answer that says nothing: nobody knows whether it left.
-    if (result.ok || result.status == 408 || result.status == 0 && code != 'offline' || code == null) return const OrderAnswer(code: 'no_answer');
+    // Cut in the middle, broken while it was done, or an answer that says nothing: nobody knows whether it left.
+    if (result.ok || result.status == 408 || result.status == 0 && code != 'offline' || code == null || code == 'internal') return const OrderAnswer(code: 'no_answer');
     final detail = plainText(result.map['detail'], max: 500, lines: true);
     return OrderAnswer(code: code, detail: detail.isEmpty ? null : detail);
   }

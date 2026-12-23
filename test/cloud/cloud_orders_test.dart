@@ -130,6 +130,19 @@ void main() {
       expect(plainText('\u{1F600}' * 5, max: 2), '\u{1F600}\u{1F600}…');
       expect(plainText('\u{1F469}\u200D\u{1F680}'), '\u{1F469}\u200D\u{1F680}');
       expect(plainText({'not': 'text'}), '');
+      // A name that would look empty has none.
+      for (final blank in ['\u00AD\u00AD', '\u3164', '\u115F\u1160', '\u{E0041}\u{E0042}', '\u200D\u200D', '\u2800', '\u034F', '\uFE0F']) {
+        expect(plainText(blank), '', reason: blank.runes.map((rune) => rune.toRadixString(16)).join(' '));
+      }
+      // What the person decides over is there whole.
+      final long = 'word ' * 3000, about = _read({'at': _at, 'can': [
+        {'kind': 'spec.answer', 'seen': 's', 'change': {'id': 'A1', 'what': 'change', 'after': long, 'reason': long}},
+        {'kind': 'spec.deliver', 'seen': 's', 'waits': 'findings', 'findings': [{'id': 'F\u202E1', 'text': long}]},
+        {'kind': 'mission.card', 'seen': 's', 'card': '2:0', 'options': [long]},
+      ]});
+      expect([about.can[0].change!.after, about.can[0].change!.reason, about.can[1].findings.single.text, about.can[2].options.single], everyElement(long.trim()));
+      // The mark of a finding goes back as it came, and is shown as text.
+      expect(about.can[1].findings.single.id, 'F\u202E1');
       final order = CloudOrder.fromJson({'id': 'o1', 'kind': 'spec.stop', 'state': 'refused', 'detail': 'y' * 5000, 'title': ['no']})!;
       expect((order.detail!.length, order.title), (501, ''));
     });
@@ -158,6 +171,8 @@ void main() {
       expect(personTasksOf(standing([shown]), null).single.amendment!.after, 'What this copy says.');
       final deliver = _read({'at': _at, 'can': [{'kind': 'spec.deliver', 'seen': 's', 'waits': 'findings', 'findings': [{'id': 'F1', 'text': 'One.'}]}]});
       expect(personTasksOf(standing([]), deliver).map((task) => (task.kind, task.refs.join())), [('findings', 'F1')]);
+      final marked = _read({'at': _at, 'can': [{'kind': 'spec.deliver', 'seen': 's', 'waits': 'findings', 'findings': [{'id': 'F\u202E1', 'text': 'One.'}]}]});
+      expect(personTasksOf(standing([]), marked).single.refs, ['F 1']);
     });
   });
 
@@ -204,6 +219,8 @@ void main() {
       expect(await answered(400, {'error': 'something_new'}), ('something_new', null));
       expect(await answered(408, null), ('no_answer', null));
       expect(await answered(500, 'oops'), ('no_answer', null));
+      // It may have been written down before that broke.
+      expect(await answered(500, {'error': 'internal'}), ('no_answer', null));
       // A yes that does not say what was asked is not a yes.
       expect(await answered(200, {'order': 'done'}), ('no_answer', null));
       expect(await answered(200, null), ('no_answer', null));
