@@ -129,6 +129,19 @@ class CloudScreen extends ConsumerWidget {
         ],
       );
     }
+    // Letters already on screen go on being compared: only the answer needs a connection.
+    if (state.offline && (state.session == 'in' || state.toCompare.isEmpty)) {
+      return _Step(
+        id: 'offline',
+        icon: isApple(context) ? CupertinoIcons.cloud_bolt : Icons.cloud_off_outlined,
+        title: 'No connection',
+        body: 'This phone cannot reach the cloud. This page goes on by itself as soon as it can.',
+        children: [
+          OutlinedButton(key: const ValueKey('cloud-try-again'), onPressed: () => ref.read(cloudProvider.notifier).refresh(), child: const AppText('Try again')),
+          ...out,
+        ],
+      );
+    }
     if (state.session == 'waiting') return _waiting(context, state, out);
     return _preparing(context, state, out);
   }
@@ -187,6 +200,10 @@ class CloudScreen extends ConsumerWidget {
   Widget _preparing(BuildContext context, CloudState state, List<Widget> out) {
     if (state.reading == 'first') {
       return _Step(id: 'first', title: 'Bringing your projects', body: 'The first time takes a little longer.', children: [const _Working(), ...out]);
+    }
+    // The cloud has not said yet what there is: not the same as a computer that has to prepare it.
+    if (state.reading == 'nothing') {
+      return _Step(id: 'opening', title: 'Bringing your projects', body: 'One moment.', children: [const _Working(), ...out]);
     }
     final compare = state.toCompare;
     return _Step(

@@ -182,6 +182,28 @@ void main() {
     expect(cloud.calls.last, 'reload');
   });
 
+  testWidgets('just opened, with or without a connection: it does not say that a computer is preparing anything', (tester) async {
+    final cloud = FakeCloud();
+    await _open(tester, cloud);
+    cloud.say(FakeCloud.inside({'reading': 'nothing', 'syncedAt': null}));
+    await tester.pump();
+    expect(_step('opening'), findsOneWidget);
+    cloud.say(FakeCloud.inside({'reading': 'nothing', 'syncedAt': null, 'offline': true}));
+    await tester.pump();
+    expect(_step('offline'), findsOneWidget);
+    await tester.tap(_key('cloud-try-again'));
+    expect(cloud.calls.last, 'refresh');
+    // Still a way out with no connection.
+    expect(_key('cloud-sign-out'), findsOneWidget);
+    cloud.say({..._waiting([]), 'offline': true});
+    await tester.pump();
+    expect(_step('offline'), findsOneWidget);
+    // Somebody comparing letters is not interrupted.
+    cloud.say({..._waiting(), 'offline': true});
+    await tester.pump();
+    expect(_step('compare'), findsOneWidget);
+  });
+
   testWidgets('signing out asks first, and what it could not do is said', (tester) async {
     final cloud = FakeCloud()..signsOut = false;
     await _open(tester, cloud);
@@ -230,6 +252,7 @@ void main() {
         _waiting([]),
         FakeCloud.inside({'reading': 'preparing'}),
         FakeCloud.inside({'reading': 'first'}),
+        FakeCloud.inside({'reading': 'nothing', 'offline': true}),
         FakeCloud.inside({'needsUpdate': true, 'reading': 'preparing'}),
       ]) {
         await _open(tester, cloud, language: language, size: const Size(320, 568), text: 1.8);

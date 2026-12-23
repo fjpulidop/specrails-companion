@@ -20,7 +20,7 @@ A remote for a local-first agent workstation: it pairs directly with the person'
 
 - Used on iPhone (web app in Safari, also installable to the home screen) and as a native Flutter build for iOS and Android; also runs on tablets.
 - Connected directly, it works only while the paired Desktop is running and reachable (same Wi-Fi; Tailscale/VPN away from home). No push relay: notifications are local.
-- Through the cloud it reads with no computer at hand, and offline it shows the last copy and says so. Only at companion.specrails.dev, after signing in with GitHub and comparing letters on a computer; on iPhone and iPad, only installed on the Home Screen. The native apps do not do it.
+- Through the cloud it reads with no computer at hand, and without a connection it goes on showing what it had opened, and says so. Only at companion.specrails.dev, after signing in with GitHub and comparing letters on a computer; on iPhone and iPad, only installed on the Home Screen. The native apps do not do it.
 - Missions are chats with an agent that write structured cards (Intent drafts, spec drafts, rail launches, deliveries, options) the person decides.
 
 ## Capabilities and Constraints
