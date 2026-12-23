@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
+import '../../data/mission_providers.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
+import '../cloud/cloud_notice.dart';
 
 /// Spend category → series colour (the five categories Desktop reports).
 Color _categoryColor(BuildContext context, String category) => switch (category) {
@@ -51,6 +53,7 @@ class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (!ref.watch(offersProvider((tool: 'specrails_insights', action: 'spend')))) return const CloudHasNot();
     final pid = widget.projectId;
     final providers = ref
         .watch(projectProvidersProvider(pid))

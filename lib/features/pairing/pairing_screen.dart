@@ -14,6 +14,7 @@ import '../../core/signaling.dart';
 import '../../core/theme.dart';
 import '../../data/code_pairing_service.dart';
 import '../../data/pairing_service.dart';
+import '../../data/cloud/cloud_providers.dart';
 import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
 
@@ -109,12 +110,14 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         _statusText = context.trf('Connecting to {name}…', {'name': conn.hubName});
       });
       // Ownership of the live transport moves to the app session here.
+      final fromCloud = ref.read(sourceProvider) == DataSource.cloud;
       await ref.read(desktopProvider.notifier).pair(conn, session.transport);
       if (offer.language != null && mounted) {
         await ref.read(languageProvider.notifier).set(offer.language!);
       }
       _session = null;
-      if (mounted && widget.canGoBack) {
+      // Coming from the cloud, the change of source closes this already.
+      if (mounted && widget.canGoBack && !fromCloud) {
         Navigator.of(context).popUntil((r) => r.isFirst);
       }
     } catch (e) {
@@ -155,9 +158,11 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         _statusText = context.trf('Connecting to {name}…', {'name': conn.hubName});
       });
       // Ownership of the live transport moves to the app session here.
+      final fromCloud = ref.read(sourceProvider) == DataSource.cloud;
       await ref.read(desktopProvider.notifier).pair(conn, session.transport);
       _codeSession = null;
-      if (mounted && widget.canGoBack) {
+      // Coming from the cloud, the change of source closes this already.
+      if (mounted && widget.canGoBack && !fromCloud) {
         Navigator.of(context).popUntil((r) => r.isFirst);
       }
     } catch (e) {

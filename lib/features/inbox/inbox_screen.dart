@@ -10,6 +10,7 @@ import '../../data/mcp_client.dart';
 import '../../data/inbox_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
+import '../cloud/cloud_notice.dart';
 import '../specs/spec_screen.dart';
 import '../today/spend_limits_screen.dart';
 import 'inbox_format.dart';
@@ -117,6 +118,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final groups = groupInbox(items);
     final caps = ref.watch(mobileCapabilitiesProvider).value;
     final canOpen = caps?.canMcp('specrails_inbox', 'open') ?? false;
+    final snoozes = caps?.offers('specrails_inbox', 'snooze') ?? true;
     final colors = context.colors;
 
     /// The one-tap move of a row: Desktop's recommendation, when the phone may run it as it is.
@@ -125,6 +127,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       if (offer == null || caps == null) return null;
       return inboxOfferUse(offer, served: caps.canMcp(offer.tool, '${offer.args['action'] ?? ''}')) == InboxOfferUse.run ? offer : null;
     }
+
+    if (caps?.offers('specrails_inbox', 'list') == false) return const CloudHasNot();
 
     Widget body;
     if (!inbox.loadedOnce && !inbox.failed) {
@@ -176,7 +180,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   primary: quick(item),
                   onPrimary: (offer) => _run(item, offer),
                   onOpen: () => _open(item),
-                  onSnooze: (until, label) => _snooze(item, until, label),
+                  onSnooze: snoozes ? (until, label) => _snooze(item, until, label) : null,
                   onOptions: canOpen ? () => _options(item) : null,
                 ),
               ),
@@ -224,15 +228,15 @@ class InboxRow extends StatelessWidget {
   /// Opens what the row is about.
   final VoidCallback? onOpen;
 
-  /// [until] null marks the row Done.
-  final void Function(DateTime? until, String label) onSnooze;
+  /// [until] null marks the row Done. Null: it cannot be put aside from here.
+  final void Function(DateTime? until, String label)? onSnooze;
 
   /// Lists every move Desktop offers for the row.
   final VoidCallback? onOptions;
   const InboxRow({
     super.key,
     required this.item,
-    required this.onSnooze,
+    this.onSnooze,
     this.primary,
     this.onPrimary,
     this.onOpen,
@@ -322,18 +326,18 @@ class InboxRow extends StatelessWidget {
                   ],
                 ),
               ),
-              PopupMenuButton<int>(
+              if (onSnooze case final snooze?) PopupMenuButton<int>(
                 key: ValueKey('inbox-more-${item.id}'),
                 tooltip: context.tr('More actions'),
                 icon: Icon(moreIcon(context), color: colors.textMuted),
                 onSelected: (v) {
                   final now = DateTime.now();
                   if (v == 0) {
-                    onSnooze(now.add(const Duration(hours: 1)), context.tr('Snoozed for 1 hour'));
+                    snooze(now.add(const Duration(hours: 1)), context.tr('Snoozed for 1 hour'));
                   } else if (v == 1) {
-                    onSnooze(tomorrowMorning(now), context.tr('Snoozed until tomorrow'));
+                    snooze(tomorrowMorning(now), context.tr('Snoozed until tomorrow'));
                   } else {
-                    onSnooze(null, context.tr('Marked as done'));
+                    snooze(null, context.tr('Marked as done'));
                   }
                 },
                 itemBuilder: (_) => [

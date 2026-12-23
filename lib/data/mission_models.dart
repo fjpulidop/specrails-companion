@@ -9,6 +9,12 @@ class MobileCapabilities {
 
   /// MCP v2 tool → actions Desktop runs for this phone (`POST /v1/mcp/:tool`).
   final Map<String, Set<String>> mcp;
+
+  /// The copy of the cloud answers, not a computer at hand.
+  final bool fromCloud;
+
+  /// The changes of a Spec (`record` operations) this source runs, when it says them.
+  final Set<String>? specOps;
   const MobileCapabilities({
     this.version = 1,
     this.missions = false,
@@ -17,10 +23,20 @@ class MobileCapabilities {
     this.repositories = false,
     this.reason,
     this.mcp = const {},
+    this.fromCloud = false,
+    this.specOps,
   });
 
   /// Whether this Desktop lets the phone run `tool(action)` through MCP.
   bool canMcp(String tool, String action) => mcp[tool]?.contains(action) ?? false;
+
+  /// Whether what is on screen may offer `tool(action)`. A paired Desktop is
+  /// asked and answers for itself; the cloud's copy only has what it names.
+  bool offers(String tool, String action) => !fromCloud || canMcp(tool, action);
+
+  /// Whether [op] of a Spec can be done from here. A paired Desktop does them
+  /// all and does not list them; the cloud does only the ones it names.
+  bool canSpec(String op) => specOps?.contains(op) ?? !fromCloud;
   factory MobileCapabilities.fromJson(Map<String, dynamic> json) {
     final features = json['features'] is Map
         ? json['features'] as Map
@@ -37,6 +53,8 @@ class MobileCapabilities {
           for (final e in (features['mcp'] as Map).entries)
             if (e.value is List) '${e.key}': {for (final a in e.value as List) '$a'},
       },
+      fromCloud: features['source'] == 'cloud',
+      specOps: features['specOps'] is List ? {for (final op in features['specOps'] as List) '$op'} : null,
     );
   }
 }
@@ -278,6 +296,22 @@ class MissionUsageDetail {
   }
 }
 
+/// Another of the person's computers has the mission: here it is only read.
+class MissionElsewhere {
+  final String computer;
+
+  /// Since when its agent works there; null when it does not, or that computer is not being seen.
+  final DateTime? workingSince;
+
+  /// It is on its way to the computer the phone is talking to.
+  final bool coming;
+  const MissionElsewhere(this.computer, {this.workingSince, this.coming = false});
+  static MissionElsewhere? fromJson(Object? json) {
+    if (json is! Map || json['name'] is! String || (json['name'] as String).isEmpty) return null;
+    return MissionElsewhere(json['name'] as String, workingSince: DateTime.tryParse('${json['workingSince'] ?? ''}'), coming: json['coming'] == true);
+  }
+}
+
 class Mission {
   final String id, title;
   /// Absent until Desktop has assigned an engine. Model pickers default to Claude.
@@ -287,6 +321,7 @@ class Mission {
   final String? model, effort, updatedAt;
   final bool running;
   final ContextUsage? context;
+  final MissionElsewhere? elsewhere;
   const Mission({
     required this.id,
     required this.title,
@@ -296,6 +331,7 @@ class Mission {
     this.context,
     this.updatedAt,
     this.running = false,
+    this.elsewhere,
   }) : activeProvider = provider;
   factory Mission.fromJson(Map<String, dynamic> json) => Mission(
     id: '${json['id'] ?? ''}',
@@ -306,6 +342,7 @@ class Mission {
     updatedAt: json['updated_at']?.toString(),
     running: json['isStreaming'] == true,
     context: ContextUsage.fromJson(json['contextUsage']),
+    elsewhere: MissionElsewhere.fromJson(json['elsewhere']),
   );
 }
 

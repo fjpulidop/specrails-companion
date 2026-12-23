@@ -5,11 +5,14 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
+import '../../data/cloud/cloud_providers.dart';
+import '../../data/inbox_providers.dart';
 import '../../data/mission_models.dart' show MobileCapabilities;
 import '../../data/mission_providers.dart';
 import '../../data/providers.dart';
 import '../../widgets/install_hint.dart';
 import '../../widgets/splash_mark.dart';
+import '../cloud/cloud_screen.dart';
 import '../pairing/pairing_screen.dart';
 import '../../widgets/swipe_back_route.dart';
 import '../../widgets/adaptive.dart';
@@ -17,7 +20,8 @@ import '../../widgets/adaptive.dart';
 /// Boot gate: shows the Specrails splash (the desktop app's exact loading animation)
 /// while the stored connection loads — and for at least one full animation
 /// cycle so it never flashes — then fades into the right screen:
-/// paired → home, demo → home, otherwise → Welcome.
+/// paired → home, demo → home, signed in to the cloud → its projects (or the
+/// step that is missing to read them), otherwise → Welcome.
 class SplashGate extends ConsumerStatefulWidget {
   const SplashGate({super.key});
   @override
@@ -26,6 +30,13 @@ class SplashGate extends ConsumerStatefulWidget {
 
 class _SplashGateState extends ConsumerState<SplashGate> {
   bool _ready = false;
+
+  /// Closing what was opened from the source before.
+  bool _leaving = false;
+
+  /// How long the start waits for the copy the page keeps of the cloud. Later
+  /// than that it shows when it comes.
+  static const _cloudWait = Duration(seconds: 4);
 
   @override
   void initState() {
@@ -36,6 +47,7 @@ class _SplashGateState extends ConsumerState<SplashGate> {
       final reduceMotion = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
       await Future.wait([
         ref.read(desktopProvider.notifier).loadFromStore(),
+        ref.read(cloudProvider.notifier).start(ref.read(cloudAnswerProvider)).timeout(_cloudWait, onTimeout: () {}),
         if (!reduceMotion) Future.delayed(const Duration(milliseconds: 700)),
       ]);
       if (mounted) setState(() => _ready = true);
@@ -45,14 +57,55 @@ class _SplashGateState extends ConsumerState<SplashGate> {
     });
   }
 
+  /// Whether what is on screen comes from the cloud and can be read.
+  static final _cloudShown = Provider<({bool cloud, bool readable})>((ref) {
+    final cloud = ref.watch(sourceProvider) == DataSource.cloud;
+    return (cloud: cloud, readable: cloud && ref.watch(cloudProvider.select((view) => view.state.readable)));
+  });
+
+  /// Another source, or none any more: nothing opened from the one before
+  /// stays on top. The screen under it goes first: uncovered as it was, it
+  /// would read everything again from the new source in the middle of a frame.
+  void _leave() {
+    if (_leaving || !Navigator.of(context).canPop()) return;
+    setState(() => _leaving = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      setState(() => _leaving = false);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final conn = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
+    final cloud = ref.watch(_cloudShown);
+    ref.listen(_cloudShown, (was, now) {
+      if (was != null && was != now && (was.cloud || now.cloud)) _leave();
+    });
+    // What the last source can do says nothing about this one: until this one
+    // has said it, neither shows.
+    final caps = ref.watch(mobileCapabilitiesProvider);
+    // What the home reads through stays up to date also under another screen:
+    // woken by the home as it comes back, it would change it in the middle of
+    // a frame.
+    ref.listen(mcpClientProvider, (_, _) {});
+    ref.listen(mobileCapabilitiesProvider, (_, _) {});
+    final tooOld = conn != null && !demo && !cloud.cloud && desktopTooOld(caps.asData?.value);
+    if (_ready && !tooOld && (conn != null || demo || cloud.readable)) ref.listen(inboxCountProvider, (_, _) {});
+    final switching = caps.isLoading && caps.value != null && caps.value!.fromCloud != cloud.cloud;
+    if (_leaving) return const _SplashScreen();
     final Widget screen;
     if (!_ready) {
       screen = const _SplashScreen(key: ValueKey('splash'));
-    } else if (conn != null && !demo && desktopTooOld(ref.watch(mobileCapabilitiesProvider).asData?.value)) {
+    } else if (cloud.cloud && !cloud.readable) {
+      screen = const CloudScreen(key: ValueKey('cloud'));
+    } else if (switching) {
+      screen = const _SplashScreen(key: ValueKey('switching'));
+    } else if (cloud.cloud) {
+      screen = const CompanionShell(key: ValueKey('home-cloud'));
+    } else if (tooOld) {
       screen = const UpdateDesktopScreen(key: ValueKey('update-desktop'));
     } else if (conn != null || demo) {
       screen = const CompanionShell(key: ValueKey('home'));
@@ -138,9 +191,10 @@ class WelcomeScreen extends ConsumerWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
-              child: Padding(
+              // It fills the screen, and scrolls where the choices do not fit: a small phone, a large text.
+              child: LayoutBuilder(builder: (context, size) => SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
+                child: ConstrainedBox(constraints: BoxConstraints(minHeight: size.maxHeight), child: IntrinsicHeight(child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const Align(alignment: Alignment.centerRight, child: Row(mainAxisSize: MainAxisSize.min, children: [LanguagePicker(), ThemeToggle()])),
@@ -152,7 +206,7 @@ class WelcomeScreen extends ConsumerWidget {
                         style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
                     const SizedBox(height: 6),
                     AppText(
-                      'Your missions, within reach.\nWorks with your Desktop · no Companion account.',
+                      'Your missions, within reach.\nConnected to your computer, or through the cloud.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: context.colors.textMuted, height: 1.4),
                     ),
@@ -165,6 +219,15 @@ class WelcomeScreen extends ConsumerWidget {
                       onTap: () => Navigator.of(context).push(
                         AppPageRoute(builder: (_) => const PairingScreen(canGoBack: true)),
                       ),
+                    ),
+                    const SizedBox(height: 14),
+                    _BigChoice(
+                      key: const ValueKey('welcome-cloud'),
+                      icon: Icons.cloud_outlined,
+                      title: 'Sign in with GitHub',
+                      subtitle: 'Read your projects from the cloud, with no computer at hand',
+                      accent: context.colors.info,
+                      onTap: () => ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud),
                     ),
                     const SizedBox(height: 14),
                     _BigChoice(
@@ -186,8 +249,8 @@ class WelcomeScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                   ],
-                ),
-              ),
+                ))),
+              )),
             ),
           ),
         ),
@@ -203,6 +266,7 @@ class _BigChoice extends StatelessWidget {
   final Color accent;
   final VoidCallback onTap;
   const _BigChoice({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -359,22 +423,34 @@ class PrivacyPolicyScreen extends StatelessWidget {
   static const _policy = '''
 # Privacy Policy — Specrails
 
-Specrails Companion controls and observes an approved Specrails Desktop. Desktop runs the agents; the phone does not run AI models.
+Specrails Companion shows and controls the work of Specrails Desktop. Desktop runs the agents; the phone does not run AI models.
 
-## Connection and access
+It reaches your projects in two ways: connected directly to a computer you paired, or, if you choose to sign in, through the cloud. The cloud is optional, and nothing goes to it unless you turn it on.
 
-Pairing requires approval on Desktop. A short-lived signaling mailbox exchanges connection information to establish encrypted WebRTC communication. Project RPCs and live updates travel over the data channel rather than through the signaling mailbox. Network/ICE services may receive connection metadata.
+## Connected directly to a computer
 
-Desktop validates the device token and current project grants. Missions require an all-projects grant because a pinned project is context, not an agent security boundary. Pair only devices you trust, and revoke access in Desktop when needed.
+Pairing requires approval on Desktop. A short-lived signaling mailbox exchanges connection information to establish encrypted WebRTC communication. Project requests and live updates travel over that channel rather than through the mailbox. Network/ICE services may receive connection metadata.
+
+Desktop validates the phone’s token and its current permissions. Missions require access to all projects, because a pinned project is context, not a security boundary for the agent. Pair only phones you trust, and revoke access in Desktop when needed.
+
+## Through the cloud
+
+Signing in uses your GitHub account, and works only at companion.specrails.dev. Your projects reach the cloud encrypted by your computers with keys the server does not have, and are decrypted on your phone.
+
+- **What the server can see.** Your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which of your computers is at work, how many records there are, their size and when they change.
+- **What it cannot see.** The names of your projects, your Specs, your missions or anything written in them.
+- **Who can read them.** Your computers and the phones you let in after comparing letters. A phone keeps its copy encrypted, with a key the browser does not hand out, but whoever has it unlocked can open the app and read. If you lose it, remove it on one of your computers, in Settings > Profiles: it stops receiving anything new, and what is written after that uses a new key. What it had already read cannot be taken back.
+- **The page itself.** The app is a web page. Whoever serves it, or manages to change it, could change what it does, so you are trusting companion.specrails.dev as you trust an app you install.
+- **Signing out** erases from this phone everything that came from the cloud.
 
 ## Stored and displayed data
 
 - **Credentials.** Native platforms use secure storage such as Keychain/Keystore; web uses the secure-storage plugin’s WebCrypto-backed browser storage. Tokens are sent to Desktop to authorize requests.
-- **Read cache.** Specs, Rails and other ordinary project reads may be stored in browser/native preferences for offline viewing. Unpairing, changing Desktop identity or a permission denial clears this cache.
-- **Missions.** Mission transcripts are displayed from live snapshots and are not added to the persistent read cache. The last received state can remain in memory while offline; revocation or a Desktop change clears it.
-- **Project content.** Conversations and application logs may contain sensitive project information. Known filesystem/credential metadata and raw provider tool inputs are excluded from the mobile contract, but arbitrary text may still contain sensitive content.
+- **Read cache.** With a paired computer, Specs, Rails and other ordinary project reads may be stored in browser/native preferences for offline viewing. Unpairing, changing Desktop identity or a permission denial clears this cache. What is read through the cloud is never stored there: decrypted, it lives only in memory while the app is open.
+- **Missions.** Mission transcripts are not added to the persistent read cache. The last received state can remain in memory while offline; revocation, signing out or a change of computer clears it.
+- **Project content.** Conversations and application logs may contain sensitive project information. Known filesystem/credential metadata and raw provider tool inputs are excluded from what the phone receives, but arbitrary text may still contain sensitive content.
 - **Camera.** Camera access is used to scan the pairing QR code. Companion does not upload those camera frames as mission attachments.
-- **Accounts and tracking.** Companion does not require its own account and does not include advertising or behavioral analytics SDKs.
+- **Accounts and tracking.** Pairing needs no account; only the cloud does. Companion does not include advertising or behavioral analytics.
 
 The AI providers configured on Desktop have their own data policies. Consult the current privacy information on specrails.dev for the public website and connection services.
 

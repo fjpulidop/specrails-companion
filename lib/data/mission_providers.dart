@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'cloud/cloud_providers.dart';
 import 'providers.dart';
 import 'mission_repository.dart';
 import 'mission_models.dart';
@@ -8,8 +9,9 @@ import '../core/localization.dart';
 
 final missionRepositoryProvider = Provider<MissionRepository?>((ref) {
   if (ref.watch(demoModeProvider)) return DemoMissionRepository();
-  if (ref.watch(desktopProvider) == null) return null;
-  return MissionRepository(ref.watch(desktopSessionProvider).rpc, mcp: ref.watch(mcpClientProvider));
+  final session = watchSession(ref);
+  if (session == null) return null;
+  return MissionRepository(session.rpc, mcp: ref.watch(mcpClientProvider));
 });
 
 final missionRepositoriesProvider = FutureProvider.autoDispose
@@ -42,11 +44,22 @@ final mobileCapabilitiesProvider = FutureProvider<MobileCapabilities?>((ref) asy
 /// What each paired Desktop (its repository) last said it serves.
 final _lastCapabilities = Expando<MobileCapabilities>();
 
+/// The cloud's copy, while nothing can be sent through it: what writes,
+/// starts or decides is not shown.
+final onlyReadsProvider = Provider<bool>((ref) => ref.watch(sourceProvider) == DataSource.cloud && ref.watch(mobileCapabilitiesProvider).value?.control != true);
+
+/// Whether the source in use may be asked for `tool(action)` (see [MobileCapabilities.offers]).
+final offersProvider = Provider.family<bool, ({String tool, String action})>((ref, what) => ref.watch(mobileCapabilitiesProvider).value?.offers(what.tool, what.action) ?? true);
+
+/// Whether [op] of a Spec can be done from here (see [MobileCapabilities.canSpec]).
+final canSpecProvider = Provider.family<bool, String>((ref, op) => ref.watch(mobileCapabilitiesProvider).value?.canSpec(op) ?? true);
+
 /// Desktop's MCP v2 tools through the gateway, answering in the app language.
 final mcpClientProvider = Provider<McpClient?>((ref) {
   if (ref.watch(demoModeProvider)) {
     return DemoMcpClient(language: () => ref.read(languageProvider));
   }
-  if (ref.watch(desktopProvider) == null) return null;
-  return McpClient(ref.watch(desktopSessionProvider).rpc, language: () => ref.read(languageProvider));
+  final session = watchSession(ref);
+  if (session == null) return null;
+  return McpClient(session.rpc, language: () => ref.read(languageProvider));
 });

@@ -1,0 +1,264 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:specrails_companion/core/desktop_connection.dart';
+import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/data/cloud/cloud_providers.dart';
+import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/features/settings/settings_screen.dart';
+import 'package:specrails_companion/features/specs/spec_screen.dart';
+import 'package:specrails_companion/features/welcome/welcome_flow.dart';
+import 'package:specrails_companion/main.dart';
+
+import 'fake_cloud.dart';
+
+Finder _key(String key) => find.byKey(ValueKey(key));
+
+Future<void> _wait(WidgetTester tester, [int times = 8]) async {
+  for (var i = 0; i < times; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// The app from its start, on a page of the cloud.
+Future<ProviderContainer> _start(WidgetTester tester, FakeCloud cloud, {String answer = '', DesktopConnection? desktop, Size size = const Size(390, 844), String language = 'en'}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
+  FlutterSecureStorage.setMockInitialValues({if (desktop != null) 'specrails-companion.desktop': jsonEncode(desktop.toJson())});
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      cloudHostProvider.overrideWithValue(cloud),
+      cloudAnswerProvider.overrideWithValue(answer),
+      initialLanguageProvider.overrideWithValue(language),
+      reconnectControllerProvider.overrideWithValue(null),
+    ],
+    child: const CompanionApp(),
+  ));
+  await _wait(tester, 14);
+  return ProviderScope.containerOf(tester.element(find.byType(SplashGate)));
+}
+
+/// What the app asked of the cloud that the cloud does not say it answers.
+List<String> _beyond(FakeCloud cloud) {
+  final served = (FakeCloud.fixture['capabilities'] as Map)['features']['mcp'] as Map;
+  return [
+    for (final asked in cloud.asked)
+      if (!asked.startsWith('/v1/capabilities'))
+        if (!(served[asked.split(' ').first] as List? ?? const []).contains(asked.split(' ')[1])) asked,
+  ];
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('the first screen offers the cloud beside the code, and goes to it and back', (tester) async {
+    await _start(tester, FakeCloud(), size: const Size(320, 568));
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(find.text('Connect to Desktop'), findsOneWidget);
+    await tester.ensureVisible(_key('welcome-cloud'));
+    await tester.pump();
+    await tester.tap(_key('welcome-cloud'));
+    await _wait(tester);
+    expect(_key('cloud-step-sign-in'), findsOneWidget);
+    await tester.tap(_key('cloud-back'));
+    await _wait(tester);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('from the answer of the sign-in to the projects, without touching anything else', (tester) async {
+    final cloud = FakeCloud();
+    await _start(tester, cloud, answer: '#code=c&state=s');
+    expect(cloud.calls.take(2), ['open', 'finish #code=c&state=s']);
+    cloud.say({'session': 'waiting', 'approvers': [{'id': 'c1', 'name': 'Studio', 'letters': 'AAAA-BBBB-CCCC-DDDD'}]});
+    await _wait(tester);
+    expect(_key('cloud-step-compare'), findsOneWidget);
+    cloud.say(FakeCloud.inside({'reading': 'preparing'}));
+    await _wait(tester);
+    expect(_key('cloud-step-preparing'), findsOneWidget);
+    expect(cloud.frames, isEmpty);
+    cloud.say(FakeCloud.inside());
+    await _wait(tester);
+    expect(_key('cloud-home'), findsOneWidget);
+    expect(find.textContaining('Up to date'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (name, size) in [('phone', const Size(390, 844)), ('tablet', const Size(1100, 900)), ('wide', const Size(1366, 1024))]) {
+    testWidgets('$name: projects by profile, a mission another computer has, a Spec: read, with nothing that would fail', (tester) async {
+      final cloud = FakeCloud(state: FakeCloud.inside());
+      await _start(tester, cloud, size: size);
+      expect(_key('compose-field'), findsNothing);
+      if (name != 'wide' && _key('open-menu').evaluate().isNotEmpty) {
+        await tester.tap(_key('open-menu'));
+        await _wait(tester);
+      }
+      // Two profiles: each project under its own.
+      expect(_key('menu-profile-Personal'), findsOneWidget);
+      expect(_key('menu-profile-Work'), findsOneWidget);
+      expect(_key('new-mission'), findsNothing);
+      await tester.tap(_key('menu-project-p-shop'));
+      await _wait(tester);
+      await tester.tap(find.text('Export the customer list as CSV').hitTestable().first);
+      await _wait(tester);
+      if (find.textContaining('The accountant asks for it').evaluate().isEmpty) {
+        await tester.dragFrom(size.center(Offset.zero), const Offset(0, 900));
+        await _wait(tester);
+      }
+      expect(find.textContaining('The accountant asks for it every month'), findsOneWidget);
+      expect(find.textContaining('Working on Studio'), findsOneWidget);
+      expect(_key('mission-composer'), findsNothing);
+      expect(_key('cloud-reading-note'), findsOneWidget);
+      expect(_beyond(cloud), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the Specs of a project: who builds each one, and no button that needs a computer', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    await _start(tester, cloud);
+    for (final (id, state) in [(3, 'building'), (4, 'saved'), (5, 'intent'), (2, 'stopped'), (1, 'delivered')]) {
+      openSpecScreen(tester.element(_key('cloud-home')), projectId: 'p-shop', specId: id);
+      await _wait(tester);
+      expect(_key('spec-panel-$state'), findsOneWidget);
+      if (id == 3) expect(find.text('Studio builds it, alone on a rail. Here it is only read.'), findsOneWidget);
+      final screen = find.byType(SpecScreen);
+      for (final kind in [FilledButton, OutlinedButton, TextButton, Switch, TextField]) {
+        final found = find.descendant(of: screen, matching: find.byType(kind)).evaluate();
+        // A link to its pull request is only a link.
+        expect([for (final button in found) '${button.widget.key}'].where((key) => !key.contains('spec-pull-request')), isEmpty, reason: '$kind in $state');
+      }
+      expect(_key('spec-panel-more'), findsNothing);
+      expect(_key('dock-edit'), findsNothing);
+      expect(_key('cloud-reading-note'), findsOneWidget, reason: state);
+      Navigator.of(tester.element(screen)).pop();
+      await _wait(tester);
+    }
+    expect(_beyond(cloud), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('what the cloud does not keep says so instead of failing', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    await _start(tester, cloud);
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(_key('menu-project-p-shop'));
+    await _wait(tester);
+    // Nothing to list: no button for it.
+    expect(_key('mission-actions'), findsNothing);
+    await tester.tap(_key('section-analytics'));
+    await _wait(tester);
+    expect(find.textContaining('The cloud does not keep this'), findsOneWidget);
+    await tester.tap(_key('section-board'));
+    await _wait(tester);
+    expect(find.textContaining('Export the customer list as CSV'), findsWidgets);
+    expect(_beyond(cloud), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('what is put aside or decided in the inbox is not offered, and a row still opens its Spec', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    await _start(tester, cloud);
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(_key('menu-inbox'));
+    await _wait(tester);
+    expect(_key('inbox-row-s2'), findsOneWidget);
+    expect(_key('inbox-more-s2'), findsNothing);
+    expect(_key('inbox-options-s2'), findsNothing);
+    expect(_key('inbox-desktop-only-s2'), findsOneWidget);
+    await tester.tap(_key('inbox-open-s2'));
+    await _wait(tester);
+    expect(_key('spec-panel-stopped'), findsOneWidget);
+    expect(_beyond(cloud), isEmpty);
+  });
+
+  testWidgets('without the server it shows the last copy and says from when', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside({'offline': true, 'syncedAt': DateTime.now().subtract(const Duration(minutes: 7)).toUtc().toIso8601String()}));
+    await _start(tester, cloud);
+    expect(find.text('No connection · copy from 7 min ago'), findsWidgets);
+    expect(_key('cloud-light-offline'), findsWidgets);
+    await tester.tap(_key('cloud-light-offline').first);
+    expect(cloud.calls.last, 'refresh');
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    expect(_key('menu-project-p-shop'), findsOneWidget);
+  });
+
+  testWidgets('removed from a computer with a Spec open: nothing of it stays on screen', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    await _start(tester, cloud);
+    openSpecScreen(tester.element(_key('cloud-home')), projectId: 'p-shop', specId: 3);
+    await _wait(tester);
+    expect(find.byType(SpecScreen), findsOneWidget);
+    cloud.say({'session': 'out', 'error': 'signed_out'});
+    await _wait(tester);
+    expect(find.byType(SpecScreen), findsNothing);
+    expect(_key('cloud-step-sign-in'), findsOneWidget);
+    expect(find.textContaining('nothing of the cloud is left on it'), findsOneWidget);
+    expect(find.textContaining('Export'), findsNothing);
+  });
+
+  testWidgets('the settings: the account, the computers, comparing the letters of one, and signing out', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    await _start(tester, cloud);
+    Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    // Nothing about a computer that is not paired.
+    expect(find.text('Unpair this device'), findsNothing);
+    expect(find.text('Device id'), findsNothing);
+    await tester.scrollUntilVisible(_key('settings-cloud-sign-out'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('sam'), findsOneWidget);
+    expect(find.textContaining('macOS · Seen'), findsOneWidget);
+    expect(find.textContaining('Compare the letters'), findsOneWidget);
+    await tester.tap(_key('settings-cloud-computer-c2'));
+    await _wait(tester);
+    await tester.tap(_key('cloud-same'));
+    await tester.pump();
+    expect(cloud.calls.last, 'confirm c2 7KQM-2XHD-9FTW-B4RC');
+    cloud.say(FakeCloud.inside({'computers': [{'id': 'c2', 'name': 'Laptop', 'platform': 'win32', 'compared': true}]}));
+    await _wait(tester);
+    expect(_key('cloud-computer-done'), findsOneWidget);
+    Navigator.of(tester.element(_key('cloud-computer-done'))).pop();
+    await _wait(tester);
+    await tester.tap(_key('settings-cloud-sign-out'));
+    await _wait(tester);
+    await tester.tap(_key('cloud-sign-out-yes'));
+    await _wait(tester);
+    expect(cloud.calls.last, 'sign out');
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with a computer paired it comes first; the cloud is offered while it does not answer, and chosen in the settings', (tester) async {
+    const paired = DesktopConnection(token: 't', hubName: 'Studio', hubInstanceId: 'h1', deviceId: 'd1');
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    final app = await _start(tester, cloud, desktop: paired);
+    expect(app.read(sourceProvider), DataSource.desktop);
+    expect(_key('cloud-home'), findsNothing);
+    expect(cloud.asked, isEmpty);
+    await tester.tap(_key('cloud-offer'));
+    await _wait(tester);
+    expect(_key('cloud-home'), findsOneWidget);
+    // Back to it, by name.
+    await tester.tap(find.text('Use Studio'));
+    await _wait(tester);
+    expect(app.read(sourceProvider), DataSource.desktop);
+    expect(_key('cloud-home'), findsNothing);
+    Navigator.of(tester.element(find.byType(SplashGate))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    await tester.scrollUntilVisible(_key('settings-cloud-use'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(_key('settings-cloud-use'));
+    await _wait(tester);
+    expect(app.read(sourceProvider), DataSource.cloud);
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(_key('cloud-home'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

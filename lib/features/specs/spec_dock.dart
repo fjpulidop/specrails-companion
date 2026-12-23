@@ -46,7 +46,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
   String get pid => widget.projectId;
   int get id => widget.specId;
   bool allowed(String action) => action == 'edit'
-      ? ref.read(specRepositoryProvider) != null && ref.read(specStandingProvider((pid: pid, id: id))).value?.record.state == 'intent'
+      ? ref.read(specRepositoryProvider) != null && ref.read(canSpecProvider('edit')) && ref.read(specStandingProvider((pid: pid, id: id))).value?.record.state == 'intent'
       : ref.read(mobileCapabilitiesProvider).value?.canMcp('specrails_specs', action) == true;
 
   Future<void> _act(String action, String title) async {
@@ -97,7 +97,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     final title = intent ? record!.title : ticket?.title ?? record?.title ?? '';
     final legacy = record == null && ref.watch(specRepositoryProvider) == null;
     final actions = [
-      if ((intent || update && title.isNotEmpty) && !holdsRedaction(title))
+      if ((intent ? ref.watch(canSpecProvider('edit')) : update && title.isNotEmpty) && !holdsRedaction(title))
         IconButton(
           key: const ValueKey('dock-edit'),
           tooltip: context.tr('Edit'),

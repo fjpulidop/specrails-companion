@@ -10,6 +10,9 @@ String? _text(Object? raw) => raw is String && raw.isNotEmpty ? raw : null;
 int _int(Object? raw) => raw is num ? raw.toInt() : 0;
 double? _double(Object? raw) => raw is num ? raw.toDouble() : null;
 
+/// Why it is only read here: another of the person's computers has it. Null for any other wait, or for none.
+String? _elsewhere(Object? hold) => hold is Map && hold['kind'] == 'elsewhere' ? _text(hold['reason']) : null;
+
 /// Whether [text] reached the phone with something taken out of it: Desktop
 /// never tells a phone a path of the computer, and writes this in its place.
 /// Such a text is not the whole text, so the phone does not edit it.
@@ -428,6 +431,9 @@ class SpecSummary {
 
   /// What an Intent lacks, in Desktop's words.
   final List<String> missing;
+
+  /// Another computer has it: which one and what it does with it, in Desktop's words.
+  final String? elsewhere;
   const SpecSummary({
     required this.id,
     this.ref,
@@ -446,6 +452,7 @@ class SpecSummary {
     this.stop,
     this.prUrl,
     this.missing = const [],
+    this.elsewhere,
   });
 
   factory SpecSummary.fromJson(Object? raw) {
@@ -468,6 +475,7 @@ class SpecSummary {
       stop: SpecStop.fromJson(j['stop']),
       prUrl: _text(_map(j['delivery'])['prUrl']),
       missing: _strings(j['missing']),
+      elsewhere: _elsewhere(j['hold']),
     );
   }
 
@@ -591,6 +599,9 @@ class SpecStanding {
 
   /// The project's repositories a Spec can be built in, when it has several (Desktop names them).
   final List<SpecRepositoryRef> repositories;
+
+  /// Another computer has it (see [SpecSummary.elsewhere]).
+  final String? elsewhere;
   const SpecStanding({
     required this.record,
     required this.summary,
@@ -607,9 +618,10 @@ class SpecStanding {
     this.log = const [],
     this.branch,
     this.repositories = const [],
+    this.elsewhere,
   });
 
-  factory SpecStanding.fromJson(Map<String, dynamic> j) {
+  factory SpecStanding.fromJson(Map<String, dynamic> j, {String? elsewhere}) {
     final record = SpecRecord.fromJson(j['record']);
     final repositories = _maps(_map(j['workspace'])['repositories']);
     return SpecStanding(
@@ -628,6 +640,7 @@ class SpecStanding {
       log: [for (final l in _maps(_map(j['supervisor'])['log'])) ?RailLogLine.fromJson(l)],
       branch: repositories.isEmpty ? null : _text(repositories.first['branch']),
       repositories: [for (final r in _maps(j['repositories'])) ?SpecRepositoryRef.fromJson(r)],
+      elsewhere: elsewhere,
     );
   }
 
@@ -687,6 +700,9 @@ class RailRow {
   final int criteria, proven;
   final RailLogLine? last;
   final String? prUrl;
+
+  /// Another computer builds it (see [SpecSummary.elsewhere]).
+  final String? elsewhere;
   const RailRow({
     required this.id,
     this.ref,
@@ -702,6 +718,7 @@ class RailRow {
     this.proven = 0,
     this.last,
     this.prUrl,
+    this.elsewhere,
   });
 
   factory RailRow.fromJson(Map<String, dynamic> j) {
@@ -721,6 +738,7 @@ class RailRow {
       proven: _int(criteria['proven']),
       last: RailLogLine.fromJson(j['last']),
       prUrl: _text(j['prUrl']),
+      elsewhere: _elsewhere(j['hold']),
     );
   }
 
@@ -802,12 +820,19 @@ class SpecChain {
   /// mission that planned it, else the project's (`provider`, `model`, `effort`).
   final ({String provider, String? model, String? effort})? builtBy;
   final List<ChainMember> members;
-  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.branch, this.builtBy, this.prUrl, this.members = const []});
+
+  /// Another computer has it: which one, in Desktop's words. It is only read here.
+  final String? elsewhere;
+  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.branch, this.builtBy, this.prUrl, this.members = const [], this.elsewhere});
 
   factory SpecChain.fromJson(Map<String, dynamic> j) => SpecChain(
     id: '${j['id'] ?? ''}',
     name: '${j['name'] ?? ''}',
-    state: '${j['state'] ?? 'draft'}',
+    // The row of a chain another computer has carries what can be decided there in place of the word.
+    state: j['state'] is Map
+        ? switch (j['standing']) { 'plan' || 'ready' => 'draft', 'held' => 'held', 'done' => 'done', _ => 'running' }
+        : '${j['state'] ?? 'draft'}',
+    elsewhere: _elsewhere(j['state'] is Map ? _map(j['state'])['hold'] : j['hold']),
     standing: '${j['standing'] ?? 'plan'}',
     total: _int(j['total']),
     done: _int(j['done']),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/localization.dart';
 import '../core/translations.dart';
+import 'cloud/cloud_providers.dart';
 import 'outcome_notifications.dart' show outcomeSinkProvider;
 import 'providers.dart';
 import 'spec_models.dart';
@@ -40,7 +41,8 @@ import 'spec_providers.dart';
 /// topic, which the app follows for every project.
 final specNewsAnnouncerProvider = Provider<void>((ref) {
   final mgr = ref.watch(connectionManagerProvider);
-  if (mgr == null) return;
+  // A notification stays in the phone's own list, out of the app's reach: nothing of the cloud goes there.
+  if (mgr == null || ref.watch(sourceProvider) == DataSource.cloud) return;
   // How each Spec last stood, by project and id: a change is news only against it.
   final known = <String, SpecSummary>{};
   String tr(String key) => translations[ref.read(languageProvider)]?[key] ?? key;

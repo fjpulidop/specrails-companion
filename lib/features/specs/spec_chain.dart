@@ -6,7 +6,7 @@ import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
-import '../../data/mission_providers.dart' show missionRepositoryProvider;
+import '../../data/mission_providers.dart' show canSpecProvider, missionRepositoryProvider;
 import '../../data/models.dart' show Project;
 import '../../data/providers.dart' show projectsProvider;
 import '../missions/missions_screen.dart' show effortLabel;
@@ -133,6 +133,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
     final chain = widget.chain, pid = widget.projectId;
     final tone = chainTone(context, chain);
     final note = chainNote(context, chain);
+    final launches = ref.watch(canSpecProvider('launch_chain')), holds = ref.watch(canSpecProvider('hold_chain')), discards = ref.watch(canSpecProvider('discard_chain'));
     return Card(
       key: ValueKey('spec-chain-${chain.id}'),
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -154,17 +155,18 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           const SizedBox(height: 6),
           Text(chainProgressWords(context, chain), style: TextStyle(fontSize: 13, color: c.textMuted)),
           if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: TextStyle(fontSize: 13, height: 1.35, color: chain.needsPerson ? c.textPrimary : c.textMuted))),
+          if (chain.elsewhere case final where?) SpecLine(key: ValueKey('chain-elsewhere-${chain.id}'), icon: Icons.computer, color: c.info, text: where),
           const SizedBox(height: 6),
           for (final (index, member) in chain.members.indexed) _member(context, index, member),
           // Every Spec finished: the pull request they share is the person's to merge, once GitHub lets it in.
           if (chain.standing == 'done' && chain.prUrl != null) SpecMergeRow(projectId: pid, chainId: chain.id, refreshKey: chain.members.map((m) => m.state).join()),
           if (chain.members.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(context.tr('No Spec in this chain yet.'), style: TextStyle(fontSize: 13, color: c.textMuted))),
           // Its pull request was closed: two choices, side by side or one under the other on a narrow screen.
-          if (chain.prClosed)
+          if (chain.prClosed && (launches || discards))
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 6),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
-                SpecButton(
+                if (launches) SpecButton(
                   context.tr('Launch the chain again'),
                   key: ValueKey('chain-launch-again-${chain.id}'),
                   icon: Icons.play_arrow,
@@ -172,7 +174,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
                   busy: _busy == 'launch',
                   onPressed: _busy == null ? () => _run('launch', () => runSpecAction(context, ref, pid, (repo) => repo.launchChain(pid, chain.id))) : null,
                 ),
-                SpecButton(
+                if (discards) SpecButton(
                   context.tr('Discard the chain'),
                   key: ValueKey('chain-discard-${chain.id}'),
                   danger: true,
@@ -181,11 +183,11 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
                 ),
               ]),
             )
-          else if (!chain.over)
+          else if (!chain.prClosed && !chain.over && (launches || holds))
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 6),
               child: Row(children: [
-                if (chain.state == 'draft')
+                if (chain.state == 'draft' && launches)
                   SpecButton(
                     context.tr('Launch…|chain'),
                     key: ValueKey('chain-launch-${chain.id}'),
@@ -193,7 +195,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
                     filled: true,
                     onPressed: _busy == null && chain.standing == 'ready' ? () => showChainLaunchSheet(context, projectId: pid, chain: chain) : null,
                   ),
-                if (chain.state == 'running')
+                if (chain.state == 'running' && holds)
                   SpecButton(
                     context.tr('Hold'),
                     key: ValueKey('chain-hold-${chain.id}'),
@@ -201,7 +203,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
                     busy: _busy == 'hold',
                     onPressed: _busy == null ? () => _run('hold', () => runSpecAction(context, ref, pid, (repo) => repo.holdChain(pid, chain.id))) : null,
                   ),
-                if (chain.state == 'held')
+                if (chain.state == 'held' && launches)
                   SpecButton(
                     context.tr('Launch again'),
                     key: ValueKey('chain-launch-again-${chain.id}'),

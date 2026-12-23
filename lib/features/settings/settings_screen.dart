@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/build_info.dart';
 import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
+import '../../data/cloud/cloud_providers.dart';
 import '../../data/providers.dart';
+import '../cloud/cloud_settings.dart';
 import '../welcome/welcome_flow.dart';
 import '../pairing/pairing_screen.dart';
 
@@ -18,6 +20,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final desktop = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
+    final fromCloud = ref.watch(sourceProvider) == DataSource.cloud;
     final apple = isApple(context);
     final c = context.colors;
     Widget info(String k, String v) => AppListTile(
@@ -52,7 +55,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ],
           ),
-          AppListSection(
+          if (demo || desktop != null) AppListSection(
             header: context.tr('Specrails Desktop'),
             children: [
               info('Name', demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? '—')),
@@ -65,7 +68,8 @@ class SettingsScreen extends ConsumerWidget {
               header: context.tr('Paired Desktops'),
               children: [
                 ...?ref.watch(pairedDesktopsProvider).value?.map((d) {
-                  final active = d.hubInstanceId == desktop?.hubInstanceId;
+                  final current = d.hubInstanceId == desktop?.hubInstanceId;
+                  final active = current && !fromCloud;
                   return AppListTile(
                     key: ValueKey('paired-${d.hubInstanceId}'),
                     navigates: false,
@@ -78,10 +82,12 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: active
                         ? null
                         : () async {
+                            ref.read(sourceChoiceProvider.notifier).choose(null);
                             await ref.read(desktopProvider.notifier).switchTo(d);
-                            if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+                            // Coming from the cloud, the change of source closes this already.
+                            if (context.mounted && !fromCloud) Navigator.of(context).popUntil((r) => r.isFirst);
                           },
-                    trailing: active
+                    trailing: current
                         ? null
                         : IconButton(
                             tooltip: context.tr('Forget this Desktop'),
@@ -98,7 +104,8 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
-          AppListSection(
+          if (!demo) const CloudSettingsSection(),
+          if (demo || desktop != null) AppListSection(
             footer: context.tr('iOS pauses local connections in the background. Keep the app open to get live updates and alerts.'),
             children: [
               AppListTile(
@@ -178,7 +185,8 @@ class SettingsScreen extends ConsumerWidget {
     }
     if (ok == true) {
       await ref.read(desktopProvider.notifier).unpair();
-      if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+      // Signed in to the cloud, its projects come next and that closes this already.
+      if (context.mounted && ref.read(sourceProvider) == DataSource.desktop) Navigator.of(context).popUntil((r) => r.isFirst);
     }
   }
 

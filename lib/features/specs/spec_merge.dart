@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mcp_client.dart';
+import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
@@ -281,6 +282,8 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         ? null
         : resolving != null
         ? SpecButton(resolvingLabel(context, resolving), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, busy: true)
+        : !ref.watch(canSpecProvider(view.resolvable ? 'resolve' : 'merge'))
+        ? null
         : view.resolvable
             ? SpecButton(resolveLabel(context, view.reason), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, filled: pending == null, busy: _busy, onPressed: _locked ? null : () => _resolve(view))
             : SpecButton(

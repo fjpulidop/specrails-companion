@@ -13,6 +13,18 @@ import '../today/spend_limits_screen.dart';
 import '../../widgets/swipe_back_route.dart';
 import '../../widgets/adaptive.dart';
 
+/// What the panel lists besides the places of the project: only what the
+/// source in use can answer.
+final projectOptionsProvider = Provider<Set<String>>((ref) {
+  final caps = ref.watch(mobileCapabilitiesProvider).value;
+  return {
+    if (caps?.offers('specrails_settings', 'get') ?? true) 'settings',
+    if (caps?.canMcp('specrails_insights', 'limits') ?? false) 'limits',
+    if (caps?.offers('specrails_integrations', 'code_tree') ?? true) 'code',
+    if (caps?.canMcp('specrails_missions', 'trash') ?? false) 'trash',
+  };
+});
+
 /// The swipe-in right panel — the companion's faithful echo of the desktop
 /// ProjectRightSidebar, mounted as a [Scaffold.endDrawer] (free right→left
 /// edge-swipe + AppBar button). Adapts to the surface:
@@ -34,6 +46,7 @@ class RightPanelDrawer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final options = ref.watch(projectOptionsProvider);
     return Drawer(
       backgroundColor: context.colors.surface,
       width: MediaQuery.of(context).size.width.clamp(0, 360).toDouble(),
@@ -79,7 +92,7 @@ class RightPanelDrawer extends ConsumerWidget {
                   _close(context);
                 },
               ),
-            if (isTablet)
+            if (isTablet && ref.watch(offersProvider((tool: 'specrails_insights', action: 'spend'))))
               _NavRow(
                 icon: Icons.bar_chart,
                 label: 'Analytics',
@@ -91,26 +104,26 @@ class RightPanelDrawer extends ConsumerWidget {
                   ),
                 ),
               ),
-            _NavRow(
+            if (options.contains('settings')) _NavRow(
               icon: Icons.settings_outlined,
               label: 'Settings',
               // The project's own settings (the app's live in the menu's Settings).
               onTap: () => _push(context, ProjectSettingsScreen(projectId: projectId, projectName: projectName)),
             ),
-            if (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_insights', 'limits') ?? false)
+            if (options.contains('limits'))
               _NavRow(
                 key: const ValueKey('drawer-limits'),
                 icon: Icons.savings_outlined,
                 label: 'Spend limits',
                 onTap: () => _push(context, SpendLimitsScreen(projectId: projectId, projectName: projectName)),
               ),
-            _NavRow(
+            if (options.contains('code')) _NavRow(
               icon: Icons.code,
               label: context.tr('Code'),
               onTap: () =>
                   _push(context, CodeExplorerScreen(projectId: projectId)),
             ),
-            if (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_missions', 'trash') ?? false)
+            if (options.contains('trash'))
               _NavRow(
                 key: const ValueKey('drawer-trash'),
                 icon: Icons.delete_outline,

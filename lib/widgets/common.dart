@@ -4,8 +4,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
+import '../data/cloud/cloud_providers.dart';
 import '../data/connection_manager.dart';
 import '../data/providers.dart';
+import '../features/cloud/cloud_notice.dart';
 
 /// A rail's identity on Desktop. It is NOT its position in the list: Desktop
 /// keeps every other rail's index when one is deleted, so the list has gaps.
@@ -106,6 +108,7 @@ class LinkPill extends ConsumerWidget {
         ),
       );
     }
+    if (ref.watch(sourceProvider) == DataSource.cloud) return const CloudLight();
     final mgr = ref.watch(connectionManagerProvider);
     if (mgr == null) return const SizedBox.shrink();
     return LinkIndicator(

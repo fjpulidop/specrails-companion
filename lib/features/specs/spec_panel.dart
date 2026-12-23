@@ -4,11 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/device.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
+import '../cloud/cloud_notice.dart';
 import 'spec_actions.dart';
 import 'spec_intent_editor.dart';
+import 'spec_intent_reading.dart';
 import 'spec_launch_sheet.dart';
 import 'spec_merge.dart';
 import 'spec_state_pill.dart';
@@ -72,6 +75,12 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
   }
 
   String get _pid => widget.projectId;
+
+  /// Whether [op] can be done from here: what cannot is not on screen.
+  bool _can(String op) => ref.read(canSpecProvider(op));
+
+  /// Building it with the agent takes a mission to write in.
+  bool get _canLive => _can('start') && !ref.read(onlyReadsProvider);
 
   Future<void> _run(String name, Future<void> Function() action) async {
     if (_busy != null) return;
@@ -162,9 +171,22 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     if (yes && mounted) await _run('discard', () => runSpecAction(context, ref, _pid, (repo) => repo.discard(_pid, standing.record.id)));
   }
 
+  /// What [_more] lists, by where the Spec stands and what can be done from here.
+  Set<String> _moves(SpecStanding standing) {
+    final record = standing.record, state = record.state;
+    return {
+      if (record.conversationId != null && record.conversationId != widget.missionId && widget.onOpenMission != null) 'open',
+      if ((state == 'saved' || state == 'building' || state == 'stopped') && _can('rule')) 'rules',
+      if (state == 'delivered' && _can('close')) 'close',
+      if (state == 'delivered' && _can('take_back')) 'take-back',
+      if (state == 'discarded' && _can('restore')) 'restore',
+      if (state != 'discarded' && state != 'closed' && _can('discard')) 'discard',
+    };
+  }
+
   /// What else can be done with it, by where it stands.
   Future<void> _more(SpecStanding standing) async {
-    final record = standing.record, state = record.state;
+    final record = standing.record, moves = _moves(standing);
     final c = context.colors;
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -173,17 +195,17 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (record.conversationId != null && record.conversationId != widget.missionId && widget.onOpenMission != null)
+            if (moves.contains('open'))
               ListTile(key: const ValueKey('spec-more-open'), leading: const Icon(Icons.chat_bubble_outline), title: Text(ctx.tr('Open its conversation')), onTap: () => Navigator.pop(ctx, 'open')),
-            if (state == 'saved' || state == 'building' || state == 'stopped')
+            if (moves.contains('rules'))
               ListTile(key: const ValueKey('spec-more-rules'), leading: const Icon(Icons.tune), title: Text(ctx.tr('Change its rules')), subtitle: Text(ctx.tr('The limit and the other rules of a rail, for this Spec.')), onTap: () => Navigator.pop(ctx, 'rules')),
-            if (state == 'delivered') ...[
+            if (moves.contains('close'))
               ListTile(key: const ValueKey('spec-more-close'), leading: const Icon(Icons.task_alt), title: Text(ctx.tr('Close it')), subtitle: Text(ctx.tr('Its work is in: nothing more will happen to it.')), onTap: () => Navigator.pop(ctx, 'close')),
+            if (moves.contains('take-back'))
               ListTile(key: const ValueKey('spec-more-take-back'), leading: Icon(Icons.undo, color: c.danger), title: Text(ctx.tr('Take the delivery back')), subtitle: Text(ctx.tr('Closes its pull request. The work stays and the Spec waits, stopped.')), onTap: () => Navigator.pop(ctx, 'take-back')),
-            ],
-            if (state == 'discarded')
-              ListTile(key: const ValueKey('spec-more-restore'), leading: const Icon(Icons.restore), title: Text(ctx.tr('Restore')), onTap: () => Navigator.pop(ctx, 'restore'))
-            else if (state != 'closed')
+            if (moves.contains('restore'))
+              ListTile(key: const ValueKey('spec-more-restore'), leading: const Icon(Icons.restore), title: Text(ctx.tr('Restore')), onTap: () => Navigator.pop(ctx, 'restore')),
+            if (moves.contains('discard'))
               ListTile(key: const ValueKey('spec-more-discard'), leading: Icon(Icons.delete_outline, color: c.danger), title: Text(ctx.tr('Discard|spec')), subtitle: Text(ctx.tr('The Spec is dropped. Its work stays where it is, and it can be restored.')), onTap: () => Navigator.pop(ctx, 'discard')),
           ]),
         ),
@@ -224,6 +246,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       );
     }
     final record = standing.record;
+    // What can be done from here may change while it is open.
+    ref.watch(mobileCapabilitiesProvider);
+    final onlyReads = ref.watch(onlyReadsProvider);
     return Padding(
       key: ValueKey('spec-panel-${record.state}'),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
@@ -239,8 +264,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             Text('#${record.id}', style: TextStyle(fontSize: 13, color: c.textMuted, fontFamily: monoFont, fontFamilyFallback: monoFallback)),
             const SizedBox(width: 8),
             Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing))),
-            IconButton(key: const ValueKey('spec-panel-more'), tooltip: context.tr('More actions'), icon: Icon(Icons.more_horiz, color: c.textMuted), onPressed: _busy == null ? () => _more(standing) : null),
+            if (_moves(standing).isNotEmpty) IconButton(key: const ValueKey('spec-panel-more'), tooltip: context.tr('More actions'), icon: Icon(Icons.more_horiz, color: c.textMuted), onPressed: _busy == null ? () => _more(standing) : null),
           ]),
+          if (standing.elsewhere case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: where),
           if (standing.branch != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -252,7 +278,13 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             ),
           const SizedBox(height: 4),
           if (!widget.actionsDocked) SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started, onLive: (mission) => _started(mission, live: true)),
-          if (record.state == 'intent') SpecIntentEditor(projectId: _pid, standing: standing) else ..._built(standing),
+          if (record.state == 'intent' && !_can('edit'))
+            SpecIntentReading(projectId: _pid, standing: standing)
+          else if (record.state == 'intent')
+            SpecIntentEditor(projectId: _pid, standing: standing)
+          else
+            ..._built(standing),
+          if (onlyReads && !specIsOver(record.state)) const Padding(padding: EdgeInsets.only(top: 12), child: CloudReadingNote()),
         ],
       ),
     );
@@ -267,7 +299,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     final settled = record.findings.length - openFindings.length;
     final used = standing.limitUsed, usage = standing.usage;
     final lines = ruleSummary(context, standing.rules);
-    final canAmend = (state == 'saved' || state == 'building' || state == 'stopped') && _busy == null;
+    final canAmend = (state == 'saved' || state == 'building' || state == 'stopped') && _busy == null && _can('amend');
     final log = standing.log.length > 5 ? standing.log.sublist(standing.log.length - 5) : standing.log;
     final delivery = record.delivery;
     final chains = ref.watch(specChainsProvider(_pid)).value ?? const <SpecChain>[];
@@ -440,7 +472,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         const SizedBox(height: 16),
         Text(chainOrder, key: const ValueKey('spec-chain-order'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
       ],
-      if (state == 'saved' && chainOrder == null) ...[
+      if (state == 'saved' && chainOrder == null && _can('start')) ...[
         const SizedBox(height: 16),
         Text(
           startsChain
@@ -451,15 +483,16 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         const SizedBox(height: 10),
         Row(children: [
           Expanded(child: SpecButton(context.tr('Launch on a rail…'), key: const ValueKey('spec-build-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null)),
-          const SizedBox(width: 10),
-          Expanded(child: SpecButton(context.tr('Build it live'), key: const ValueKey('spec-build-live'), filled: true, busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)),
+          if (_canLive) const SizedBox(width: 10),
+          if (_canLive) Expanded(child: SpecButton(context.tr('Build it live'), key: const ValueKey('spec-build-live'), filled: true, busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)),
         ]),
       ],
       if (state == 'building') ...[
         const SizedBox(height: 12),
         Text(context.tr(record.alone ? 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.' : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
         const SizedBox(height: 8),
-        Align(
+        if (record.alone ? _canLive : _can('start'))
+          Align(
           alignment: Alignment.centerLeft,
           child: record.alone
               ? SpecButton(context.tr('Work with it live'), key: const ValueKey('spec-go-live'), busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)

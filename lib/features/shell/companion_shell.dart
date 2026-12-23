@@ -13,6 +13,7 @@ import '../../data/mission_models.dart';
 
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/cloud/cloud_providers.dart';
 import '../../data/connection_manager.dart';
 import '../../data/inbox_providers.dart';
 import '../../data/mission_providers.dart';
@@ -27,6 +28,7 @@ import '../inbox/inbox_format.dart';
 import '../today/continuity_banner.dart';
 import '../inbox/inbox_screen.dart';
 import '../specs/spec_screen.dart';
+import '../cloud/cloud_notice.dart';
 import '../code/code_explorer_screen.dart';
 import '../missions/all_missions_screen.dart';
 import '../search/global_search.dart';
@@ -650,6 +652,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
         return _ComposeView(
           leading: menu,
           onOpenInbox: _openInbox,
+          onMenu: wide && _sidebar ? null : (wide ? () => _setSidebar(true) : _openMenu),
           onStarted: (pid, name, cid) {
             _openMission(pid, name, cid);
             unawaited(_loadRecents());
@@ -1196,8 +1199,9 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
     final demo = ref.watch(demoModeProvider);
     final desktop = ref.watch(desktopProvider);
     final inbox = ref.watch(inboxCountProvider);
+    final cloud = ref.watch(sourceProvider) == DataSource.cloud, onlyReads = ref.watch(onlyReadsProvider);
     // The Demo pill beside it says it is a demo.
-    final title = demo ? 'Specrails' : (desktop?.hubName ?? 'Specrails');
+    final title = demo ? 'Specrails' : cloud ? context.tr('Cloud') : (desktop?.hubName ?? 'Specrails');
 
     Widget header(String text, {Widget? trailing, VoidCallback? onTap}) => InkWell(
       onTap: onTap,
@@ -1294,6 +1298,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       ],
                     ),
                   ),
+                  if (cloud) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: CloudFreshness()),
                   if (_searching) ..._searchResults(context, row, header)
                   else ...[
                   // What waits on the person comes first.
@@ -1324,7 +1329,17 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                     child: _projectsOpen
                         ? Column(
                             children: [
-                              for (final p in projects) ...[
+                              for (final group in projectsByProfile(projects)) ...[
+                                if (group.profile case final profile?)
+                                  Padding(
+                                    key: ValueKey('menu-profile-$profile'),
+                                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
+                                    child: Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: Text(profile, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textMuted)),
+                                    ),
+                                  ),
+                                for (final p in group.projects) ...[
                                 row(
                                   key: ValueKey('menu-project-${p.id}'),
                                   leading: Icon(apple
@@ -1347,6 +1362,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                                         child: Text(context.tr(place.$2)),
                                       ),
                                     ),
+                                ],
                               ],
                             ],
                           )
@@ -1358,7 +1374,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
                       child: widget.loading
                           ? const Align(alignment: Alignment.centerLeft, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
-                          : AppText('No missions yet. Start one with the pencil.', style: TextStyle(color: c.textMuted)),
+                          : AppText(onlyReads ? 'No missions yet.' : 'No missions yet. Start one with the pencil.', style: TextStyle(color: c.textMuted)),
                     ),
                   for (final r in recents)
                     row(
@@ -1367,7 +1383,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       onTap: () => widget.onMission(r),
                       // As in a project's mission list: a long press opens the
                       // mission's actions (rename, favorite, archive, trash).
-                      onLongPress: () => widget.onOrganize(r),
+                      onLongPress: onlyReads ? null : () => widget.onOrganize(r),
                       trailing: r.running
                           ? Container(width: 9, height: 9, margin: const EdgeInsets.only(left: 8), decoration: BoxDecoration(color: c.info, shape: BoxShape.circle))
                           : null,
@@ -1401,15 +1417,17 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(child: _searchField(context)),
-                  const SizedBox(width: 10),
-                  _RoundButton(
-                    key: const ValueKey('menu-new-mission'),
-                    tooltip: context.tr('New mission'),
-                    icon: apple ? CupertinoIcons.square_pencil : Icons.edit_square,
-                    onTap: widget.onCompose,
-                    filled: true,
-                    size: 56,
-                  ),
+                  if (!onlyReads) ...[
+                    const SizedBox(width: 10),
+                    _RoundButton(
+                      key: const ValueKey('menu-new-mission'),
+                      tooltip: context.tr('New mission'),
+                      icon: apple ? CupertinoIcons.square_pencil : Icons.edit_square,
+                      onTap: widget.onCompose,
+                      filled: true,
+                      size: 56,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1434,7 +1452,10 @@ class _ComposeView extends ConsumerStatefulWidget {
   final String? projectId;
   final void Function(String projectId, String projectName, String missionId) onStarted;
   final void Function([String? focus]) onOpenInbox;
-  const _ComposeView({super.key, required this.leading, required this.onStarted, required this.onOpenInbox, this.projectId});
+
+  /// Shows the menu; null when it is already beside.
+  final VoidCallback? onMenu;
+  const _ComposeView({super.key, required this.leading, required this.onStarted, required this.onOpenInbox, this.projectId, this.onMenu});
   @override
   ConsumerState<_ComposeView> createState() => _ComposeViewState();
 }
@@ -1568,18 +1589,28 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     final project = _project(projects);
     final canSend = project != null && (_draft.text.trim().isNotEmpty || _picked.isNotEmpty) && !_sending;
     final canAttach = project != null && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_missions', 'attach') ?? false);
+    final head = [
+      SizedBox(
+        height: 56,
+        child: SwipeFixed(child: Row(children: [widget.leading, const Spacer(), const LinkPill()])),
+      ),
+      // Before "what shall we work on": what already waits on you.
+      const CloudOffer(),
+      const ContinuityBanner(),
+      _NeedsYou(onOpen: widget.onOpenInbox),
+    ];
+    // Nothing can be started through the cloud: no box to write in.
+    if (ref.watch(onlyReadsProvider)) {
+      return Scaffold(
+        body: SafeArea(child: Column(children: [...head, Expanded(child: Center(child: CloudHome(onMenu: widget.onMenu)))])),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            SizedBox(
-              height: 56,
-              child: SwipeFixed(child: Row(children: [widget.leading, const Spacer(), const LinkPill()])),
-            ),
-            // Before "what shall we work on": what already waits on you.
-            const ContinuityBanner(),
-            _NeedsYou(onOpen: widget.onOpenInbox),
+            ...head,
             Expanded(
               child: Center(
                 child: SingleChildScrollView(

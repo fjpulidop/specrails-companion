@@ -1,0 +1,131 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../data/cloud/cloud_door.dart';
+import '../../data/cloud/cloud_providers.dart';
+import '../../data/providers.dart';
+import '../../widgets/adaptive.dart';
+import '../../widgets/common.dart';
+import '../inbox/inbox_format.dart' show inboxAge;
+import 'cloud_letters.dart';
+import 'cloud_sign_out.dart';
+import 'cloud_words.dart';
+
+/// The cloud in the settings: whose account it is, whether the app reads from
+/// it now, the computers of the account and signing out.
+class CloudSettingsSection extends ConsumerWidget {
+  const CloudSettingsSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors, apple = isApple(context);
+    final state = ref.watch(cloudProvider.select((view) => view.state));
+    final paired = ref.watch(desktopProvider) != null, shown = ref.watch(sourceProvider) == DataSource.cloud;
+    // Changing the source closes what is open; already there, the step that is missing is under this screen.
+    void show() {
+      if (shown) return Navigator.of(context).popUntil((route) => route.isFirst);
+      ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+    }
+
+    if (!state.signedIn) {
+      return AppListSection(
+        header: context.tr('Cloud'),
+        footer: context.tr('Read your projects from the cloud, with no computer at hand'),
+        children: [
+          AppListTile(
+            key: const ValueKey('settings-cloud-sign-in'),
+            leading: Icon(apple ? CupertinoIcons.cloud : Icons.cloud_outlined, color: c.primary),
+            title: AppText('Sign in with GitHub', style: TextStyle(color: c.primary)),
+            onTap: show,
+          ),
+        ],
+      );
+    }
+    return AppListSection(
+      header: context.tr('Cloud'),
+      footer: context.tr('Signing out erases everything of the cloud from this phone. Your projects stay on your computers and in the cloud.'),
+      children: [
+        AppListTile(
+          key: const ValueKey('settings-cloud-account'),
+          navigates: false,
+          leading: Icon(state.offline ? (apple ? CupertinoIcons.cloud_bolt : Icons.cloud_off_outlined) : (apple ? CupertinoIcons.cloud : Icons.cloud_outlined), color: state.offline ? c.warning : c.textMuted),
+          title: Text(state.account ?? context.tr('Your account'), maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(state.readable ? cloudFreshness(context, state) : context.tr('This phone cannot read your projects yet')),
+        ),
+        // A computer paired with comes first; the cloud's copy is the other thing to look at.
+        if (paired || !state.readable)
+          AppListTile(
+            key: const ValueKey('settings-cloud-use'),
+            navigates: false,
+            leading: Icon(
+              shown ? (apple ? CupertinoIcons.checkmark_circle_fill : Icons.radio_button_checked) : (apple ? CupertinoIcons.circle : Icons.radio_button_off),
+              color: shown ? c.primary : c.textMuted,
+            ),
+            title: AppText(state.readable ? 'Read from the cloud' : 'Finish signing in'),
+            subtitle: state.readable ? AppText(shown ? 'In use' : 'Tap to switch to it') : null,
+            onTap: shown && state.readable ? null : show,
+          ),
+        for (final computer in state.computers)
+          AppListTile(
+            key: ValueKey('settings-cloud-computer-${computer.id}'),
+            navigates: computer.letters != null,
+            leading: Icon(apple ? CupertinoIcons.desktopcomputer : Icons.computer, color: c.textMuted),
+            title: Text(computerName(context, computer), maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(_about(context, computer)),
+            onTap: computer.letters == null ? null : () => pushScreen(context, (_) => CloudComputerScreen(id: computer.id)),
+          ),
+        AppListTile(
+          key: const ValueKey('settings-cloud-sign-out'),
+          navigates: false,
+          leading: Icon(apple ? CupertinoIcons.square_arrow_left : Icons.logout, color: c.danger),
+          title: AppText('Sign out', style: TextStyle(color: c.danger)),
+          onTap: () => confirmCloudSignOut(context, ref),
+        ),
+      ],
+    );
+  }
+
+  static String _about(BuildContext context, CloudComputer computer) => [
+    ?switch (computer.platform) {
+      'darwin' => 'macOS',
+      'win32' => 'Windows',
+      'linux' => 'Linux',
+      _ => null,
+    },
+    if (computer.lastSeen != null) context.trf('Seen {when}', {'when': inboxAge(context, computer.lastSeen!)}),
+    if (computer.compared) context.tr('Letters checked') else if (computer.letters != null) context.tr('Compare the letters'),
+  ].join(' · ');
+}
+
+/// The letters of one computer, compared after this phone is in.
+class CloudComputerScreen extends ConsumerWidget {
+  final String id;
+  const CloudComputerScreen({super.key, required this.id});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final computer = ref.watch(cloudProvider.select((view) => view.state.computers.where((c) => c.id == id).firstOrNull));
+    return Scaffold(
+      appBar: AppNavBar(floating: true, title: Text(computer == null ? context.tr('Compare the letters') : computerName(context, computer))),
+      body: ReadableWidth(
+        maxWidth: 440,
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            if (computer == null || computer.letters == null)
+              EmptyState(
+                key: const ValueKey('cloud-computer-done'),
+                icon: computer == null ? Icons.computer : Icons.task_alt,
+                message: computer == null ? 'That computer is no longer there. Look for it again in a moment.' : 'Letters checked',
+              )
+            else
+              CloudCompare(computers: [computer]),
+          ],
+        ),
+      ),
+    );
+  }
+}

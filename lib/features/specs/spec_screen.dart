@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../data/mission_providers.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
@@ -71,7 +72,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
         floating: true,
         title: Text('Spec #$specId'),
         actions: [
-          if (card != null)
+          if (card != null && ref.watch(offersProvider((tool: 'specrails_specs', action: 'delete'))))
             IconButton(
               key: const ValueKey('spec-trash'),
               icon: Icon(Icons.delete_outline, color: c.danger),

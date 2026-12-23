@@ -46,7 +46,7 @@ class SpecRepository {
   Future<SpecStanding> standing(String pid, int id) async {
     final env = await _mcp.read(tool, _args(pid, id: id, op: 'state'));
     _ensureOk(env, 'spec');
-    return SpecStanding.fromJson(env.data);
+    return SpecStanding.fromJson(env.data, elsewhere: env.holdKind == 'elsewhere' ? env.holdReason : null);
   }
 
   /// The Specs of the project that are built with nobody present.

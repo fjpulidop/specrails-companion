@@ -102,6 +102,9 @@ class McpEnvelope {
 
   /// Why the entity waits (a Spec held on a usage limit…), in the app language.
   final String? holdReason;
+
+  /// What kind of wait it is (`limit`, `elsewhere`: another computer has it…).
+  final String? holdKind;
   final String? errorCode;
   final String? errorMessage;
 
@@ -126,6 +129,7 @@ class McpEnvelope {
     this.offers = const [],
     this.recommended,
     this.holdReason,
+    this.holdKind,
     this.errorCode,
     this.errorMessage,
     this.error = const {},
@@ -191,6 +195,7 @@ class McpEnvelope {
       ],
       recommended: state['recommended'] is String ? state['recommended'] as String : null,
       holdReason: state['hold'] is Map && (state['hold'] as Map)['reason'] is String ? (state['hold'] as Map)['reason'] as String : null,
+      holdKind: state['hold'] is Map && (state['hold'] as Map)['kind'] is String ? (state['hold'] as Map)['kind'] as String : null,
       errorCode: error?['code'] is String ? error!['code'] as String : null,
       errorMessage: error?['message'] is String ? error!['message'] as String : null,
       error: error == null ? const {} : Map<String, dynamic>.from(error),

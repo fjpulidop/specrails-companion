@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import 'spec_actions.dart';
 import 'spec_launch_sheet.dart';
@@ -122,9 +123,22 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
         for (final line in body)
           if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(line, style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted))),
         const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: actions),
+        actions.isEmpty ? _onDesktop() : Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: actions),
       ]),
     );
+  }
+
+  /// Whether [op] can be done from here: what cannot has no button.
+  bool _can(String op) => ref.watch(canSpecProvider(op));
+
+  /// In place of the buttons, where the decision cannot be made from here.
+  Widget _onDesktop() {
+    final muted = context.colors.textMuted;
+    return Row(key: const ValueKey('spec-task-desktop-only'), children: [
+      Icon(Icons.computer, size: 14, color: muted),
+      const SizedBox(width: 6),
+      Expanded(child: Text(context.tr('Decide on Desktop'), style: TextStyle(fontSize: 13, color: muted))),
+    ]);
   }
 
   Widget _amendment(SpecAmendment a) {
@@ -144,8 +158,10 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
         a.reason,
       ],
       actions: [
+        if (_can('answer')) ...[
         SpecButton(context.tr('Reject'), key: ValueKey('spec-amendment-reject-${a.id}'), busy: _busy == '${a.id}:false', onPressed: _busy == null ? () => _answer(a, false) : null),
         SpecButton(context.tr('Accept'), key: ValueKey('spec-amendment-accept-${a.id}'), filled: true, busy: _busy == '${a.id}:true', onPressed: _busy == null ? () => _answer(a, true) : null),
+        ],
       ],
     );
   }
@@ -163,6 +179,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
         : standing.delivering
         ? context.tr('Delivering')
         : null;
+    final delivers = _can('deliver');
     final canDeliver = !widget.disabled && _busy == null && !standing.delivering;
     late final redeliver = SpecButton(
       deliveryLabel ?? context.tr('Deliver again'),
@@ -185,7 +202,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               title: context.tr('Everything passes. Deliver it?'),
               body: [context.tr('Every criterion is shown, the checks pass and the review approves. Delivering commits the work and opens a draft pull request.')],
               actions: [
-                SpecButton(
+                if (delivers) SpecButton(
                   deliveryLabel ?? context.tr('Deliver'),
                   key: const ValueKey('spec-deliver'),
                   filled: true,
@@ -199,7 +216,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               children: [
                 Text(context.tr('Verify and review the changes before adding them to the same pull request.'), style: TextStyle(color: c.textMuted, fontSize: 13)),
                 const SizedBox(height: 6),
-                redeliver,
+                delivers ? redeliver : _onDesktop(),
               ],
             ),
             'redeliver' => _card(
@@ -208,7 +225,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               tone: c.success,
               title: context.tr('There is work since the delivery that is not in the pull request yet.'),
               body: [context.tr('Delivering again verifies it, has the reviewer look at what is new and adds it to the same pull request.')],
-              actions: [redeliver],
+              actions: [if (delivers) redeliver],
             ),
             'findings' => _card(
               keyName: 'findings',
@@ -217,7 +234,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               title: countWords(context, task.refs.length, 'The reviews ran out and {ids} still blocks.', 'The reviews ran out and {ids} still block.', {'ids': task.refs.join(', ')}),
               body: [context.tr('No review is left to settle them. You can deliver with the findings in sight, or go on working with the agent.')],
               actions: [
-                SpecButton(
+                if (delivers) SpecButton(
                   deliveryLabel ?? context.tr('Deliver with the findings in sight'),
                   key: const ValueKey('spec-deliver-findings'),
                   busy: delivering,
@@ -232,13 +249,13 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               title: stopHeadline(context, task.stop!),
               body: [stopDetail(context, task.stop!)],
               actions: [
-                SpecButton(context.tr('Discard|spec'), key: const ValueKey('spec-stopped-discard'), danger: true, busy: _busy == 'discard', onPressed: _busy == null ? _discard : null),
-                SpecButton(
+                if (_can('discard')) SpecButton(context.tr('Discard|spec'), key: const ValueKey('spec-stopped-discard'), danger: true, busy: _busy == 'discard', onPressed: _busy == null ? _discard : null),
+                if (_can('start')) SpecButton(
                   context.tr('Relaunch with more margin…'),
                   key: const ValueKey('spec-stopped-relaunch'),
                   onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, purpose: SpecLaunchPurpose.relaunch, onStarted: widget.onStarted) : null,
                 ),
-                SpecButton(context.tr('Take it up live'), key: const ValueKey('spec-stopped-resume'), filled: true, busy: _busy == 'resume', onPressed: _busy == null ? _resume : null),
+                if (_can('start') && !ref.watch(onlyReadsProvider)) SpecButton(context.tr('Take it up live'), key: const ValueKey('spec-stopped-resume'), filled: true, busy: _busy == 'resume', onPressed: _busy == null ? _resume : null),
               ],
             ),
           },

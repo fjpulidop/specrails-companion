@@ -5,6 +5,7 @@ import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/breakpoints.dart';
 import '../../core/theme.dart';
+import '../../data/mission_providers.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/spec_models.dart';
@@ -153,7 +154,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
       title: 'Specs',
       count: tickets.where((t) => !specIsOver(cardSpecState(t.status, summaries[t.id]))).length,
       // An Intent is defined in a mission: "+" opens a new one.
-      action: IconButton(
+      action: ref.watch(onlyReadsProvider) ? const SizedBox(height: 48) : IconButton(
         key: const ValueKey('board-new-mission'),
         tooltip: context.tr('New mission'),
         icon: Icon(Icons.add_circle_outline, color: context.colors.primary),

@@ -7,6 +7,7 @@ import '../core/notifications.dart';
 import '../core/translations.dart';
 import 'connection_manager.dart';
 import 'desktop_repository.dart';
+import 'cloud/cloud_providers.dart';
 import 'inbox_models.dart';
 import 'providers.dart';
 
@@ -102,7 +103,8 @@ class InboxController extends Notifier<InboxState> {
     final ids = snapshot.items.map((i) => i.id).toSet();
     final seen = _seen;
     _seen = ids;
-    if (seen == null || ref.read(demoModeProvider)) return;
+    // A notification stays in the phone's own list, out of the app's reach: nothing of the cloud goes there.
+    if (seen == null || ref.read(demoModeProvider) || ref.read(sourceProvider) == DataSource.cloud) return;
     final fresh = snapshot.items.where((i) => !seen.contains(i.id) && !ref.read(inboxSnoozeProvider).containsKey(snoozeKey(i))).toList();
     final announce = ref.read(inboxAnnouncerProvider);
     for (final item in fresh.take(3)) {

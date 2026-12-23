@@ -10,6 +10,9 @@ import 'mission_actions.dart';
 import 'pending_cards.dart';
 import '../../widgets/decision_flow.dart';
 import '../../widgets/action_dock.dart';
+import '../../data/cloud/cloud_providers.dart';
+import '../cloud/cloud_notice.dart';
+import '../cloud/cloud_words.dart';
 import '../../widgets/common.dart' show formatUsd;
 import '../specs/spec_words.dart' show workedWords;
 import '../../data/mcp_client.dart';
@@ -354,6 +357,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   /// A message may be sent out of reach too: it goes when the link is back.
   bool get _canSend => _capabilities?.control == true;
+
+  /// The cloud's copy, while nothing can be sent through it: what would write
+  /// or decide is not on screen, instead of being there and doing nothing.
+  bool get _onlyReads => _capabilities?.fromCloud == true && !_canSend;
 
   @override
   void initState() {
@@ -946,7 +953,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The buttons of the card [kind] in message [messageId], when it waits.
   List<CardAction> _cardActions(String messageId, String kind, int index) {
     final card = _waiting(messageId, kind, index);
-    if (card == null) return const [];
+    if (card == null || _onlyReads) return const [];
     return [
       for (final (i, decision) in card.decisions.indexed)
         CardAction(
@@ -1255,7 +1262,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final manager = ref.watch(connectionManagerProvider);
     // A drop the app is about to mend is not worth a word (nor a jump of the page).
     final away = manager == null ? _repo == null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink) != LinkState.online;
-    final strip = _error != null || away || (_capabilities?.reason != null && !(widget.asPage && _isDemo)) || _capabilities?.missions != true;
+    final cloud = ref.watch(sourceProvider) == DataSource.cloud ? ref.watch(cloudProvider.select((view) => view.state)) : null;
+    final copy = cloud != null && cloud.offline, elsewhere = _snapshot?.mission.elsewhere;
+    final strip = _error != null || copy || elsewhere != null || away || (_capabilities?.reason != null && !(widget.asPage && _isDemo)) || _capabilities?.missions != true;
     _insetTaken = strip;
     return _page(Column(
       children: [
@@ -1265,6 +1274,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           _notice(
             'Disconnected · showing the last received state. Your messages go out when the connection is back.',
           ),
+        if (copy) _notice(cloudFreshness(context, cloud)),
+        if (elsewhere != null) _notice(elsewhereWords(context, elsewhere)),
         if (_capabilities?.reason != null && !(widget.asPage && _isDemo)) _notice(_capabilities!.reason!),
         if (_capabilities?.missions != true)
           Expanded(
@@ -1454,7 +1465,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             Padding(
               padding: const EdgeInsets.fromLTRB(32, 24, 32, 0),
               child: AppText(
-                'Start a mission to discuss a spec, plan changes or follow an implementation.',
+                _onlyReads ? 'No missions yet.' : 'Start a mission to discuss a spec, plan changes or follow an implementation.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.textMuted),
               ),
@@ -1494,7 +1505,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
             child: Text(
               _repositories.isEmpty
-                  ? context.tr('Talk to your missions. Desktop handles the work.')
+                  ? (_onlyReads ? '' : context.tr('Talk to your missions. Desktop handles the work.'))
                   : _repositories.length == 1
                   ? context.tr('One repository')
                   : context.trf('{n} repositories · one shared backlog', {'n': _repositories.length}),
@@ -1509,7 +1520,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return Stack(
       children: [
         Positioned.fill(child: list),
-        Positioned(
+        if (!_onlyReads)
+          Positioned(
           right: 16,
           bottom: 16,
           child: NewMissionButton(enabled: _canControl, onPressed: _newMission),
@@ -1634,7 +1646,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       builder: (shown) => _bubble(shown, live: true),
                     ),
                   ),
-                if (snapshot.messages.isEmpty && !snapshot.running && _liveDelta.isEmpty)
+                if (snapshot.messages.isEmpty && !snapshot.running && _liveDelta.isEmpty && !_onlyReads)
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
                     child: AppText(
@@ -1748,7 +1760,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       onOpenSpec: _openSpec,
                     ),
                   _missionDock(snapshot),
-                  _composer(snapshot),
+                  if (_onlyReads)
+                    const ComposerBottomGap(child: Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 0), child: CloudReadingNote()))
+                  else
+                    _composer(snapshot),
                 ],
               ),
             ),
@@ -1777,7 +1792,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Widget _missionDock(MissionSnapshot snapshot) {
     final c = context.colors;
     final last = _lastSpoken;
-    final options = last?.role == 'assistant' && !_working && last?.status != 'failed' && !_outgoing.any((m) => m.choice)
+    final options = !_onlyReads && last?.role == 'assistant' && !_working && last?.status != 'failed' && !_outgoing.any((m) => m.choice)
         ? parseMissionOptions(last!.content).options
         : const <String>[];
     final plan = _cards.where((card) => card.pending && decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty).firstOrNull;
@@ -1798,7 +1813,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final retry = stopped && _canControl
         ? enabled.where((o) => o.id == 'retry' && o.args['ref'] == 'mission:$_selected').firstOrNull
         : null;
-    final continuations = enabled.where((o) => (o.id == 'network.resume' && snapshot.networkWait != null || o.id == 'limit.continue'));
+    final continuations = _onlyReads ? const <McpOffer>[] : enabled.where((o) => (o.id == 'network.resume' && snapshot.networkWait != null || o.id == 'limit.continue'));
     final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty;
     if (failed == null && !stopped && !pending && !active) return _statusPills(snapshot);
     final error = failed != null || stopped;
@@ -2229,7 +2244,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       }
                     : null,
               ),
-              AppListTile(
+              if (snapshot.running || !_onlyReads)
+                AppListTile(
                 navigates: false,
                 leading: Icon(apple ? CupertinoIcons.circle_fill : Icons.circle, size: 12, color: snapshot.running ? context.colors.info : context.colors.textMuted),
                 title: AppText(snapshot.running ? 'Working' : 'Ready for a message'),
@@ -2277,7 +2293,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                   isScrollControlled: true,
                   builder: (_) => _ProcessLogs(repository: _repo!, pid: widget.projectId, cid: _selected!, process: process),
                 ),
-                trailing: process.canStop
+                trailing: process.canStop && !_onlyReads
                     ? IconButton(
                         onPressed: _canControl
                             ? () {
@@ -2496,6 +2512,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       key: ValueKey('event-${message.id}'),
       card: card,
       actions: [
+        if (!_onlyReads) ...[
         // Waiting for the network: continue now, pause or wait again, stop waiting (Desktop's own moves).
         if (kind == 'mission-network-wait') ...[
           for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('network.') && o.id != 'network.resume'))
@@ -2511,6 +2528,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             CardAction(offer.label, _canControl ? () => _runOffer(offer) : null, quiet: offer.id == 'limit.cancel'),
           for (final provider in _otherProviders('${card['provider'] ?? ''}'))
             CardAction(context.trf('Continue now with {provider}', {'provider': providerLabel(provider)}), _canControl ? () => _continueWith(provider) : null),
+        ],
         ],
       ],
     );

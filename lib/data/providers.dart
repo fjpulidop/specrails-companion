@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/desktop_connection.dart';
 import '../core/platform.dart';
+import 'cloud/cloud_providers.dart';
 import 'connection_manager.dart';
 import 'demo_repository.dart';
 import 'desktop_repository.dart';
@@ -46,6 +47,8 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
     ref.read(desktopSessionProvider).adopt(transport);
     await _store.save(conn);
     state = conn;
+    // It was just connected to be used: it comes before the cloud's copy.
+    ref.read(sourceChoiceProvider.notifier).choose(null);
   }
 
   Future<void> setConnection(DesktopConnection conn) async {
@@ -158,7 +161,7 @@ final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
   return controller;
 });
 
-/// App-level live link. A single [ConnectionManager] that survives the
+/// The live link to the paired Desktop. A single [ConnectionManager] that survives the
 /// pairing→home transition (the handshake hands it a transport via adopt()).
 /// Disposed only when the app shuts down.
 /// Read-through RPC cache (browser storage on web). Overridden in `main()` once
@@ -173,18 +176,14 @@ final desktopSessionProvider = Provider<ConnectionManager>((ref) {
 
 final repoProvider = Provider<DesktopRepository?>((ref) {
   if (ref.watch(demoModeProvider)) return DemoRepository();
-  final conn = ref.watch(desktopProvider);
-  if (conn == null) return null;
-  return DesktopRepository(ref.watch(desktopSessionProvider).rpc, mcp: ref.watch(mcpClientProvider));
+  final session = watchSession(ref);
+  if (session == null) return null;
+  return DesktopRepository(session.rpc, mcp: ref.watch(mcpClientProvider));
 });
 
-/// The live manager, or null when not paired (screens skip live wiring and the
-/// LinkPill hides). Returns the app session once a desktop is paired.
-final connectionManagerProvider = Provider<ConnectionManager?>((ref) {
-  final conn = ref.watch(desktopProvider);
-  if (conn == null) return null;
-  return ref.watch(desktopSessionProvider);
-});
+/// The live manager of the source in use (the paired Desktop or the cloud), or
+/// null when there is none (screens skip live wiring and the LinkPill hides).
+final connectionManagerProvider = Provider<ConnectionManager?>(watchSession);
 
 /// The live link state as a provider so screens can `ref.listen` for the
 /// reconnect edge and re-fetch data that errored while the link was down (after

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import 'spec_actions.dart';
 import 'spec_ui.dart';
@@ -36,7 +37,7 @@ class _SpecRepositoriesSectionState extends ConsumerState<SpecRepositoriesSectio
     final repositories = widget.standing.repositories;
     final record = widget.standing.record;
     final named = record.repositoryIds;
-    final editable = record.state == 'intent' || record.state == 'saved';
+    final editable = (record.state == 'intent' || record.state == 'saved') && ref.watch(canSpecProvider('repositories'));
     if (repositories.length <= 1 || (!editable && named.isEmpty)) return const SizedBox.shrink();
     final heading = SpecHeading(context.tr('Repositories'));
     if (!editable) {

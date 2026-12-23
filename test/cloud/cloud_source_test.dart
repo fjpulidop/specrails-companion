@@ -1,0 +1,322 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:specrails_companion/core/cloud_address.dart';
+import 'package:specrails_companion/core/desktop_connection.dart';
+import 'package:specrails_companion/data/cloud/cloud_door.dart';
+import 'package:specrails_companion/data/cloud/cloud_providers.dart';
+import 'package:specrails_companion/data/cloud/cloud_transport.dart';
+import 'package:specrails_companion/data/connection_manager.dart';
+import 'package:specrails_companion/data/inbox_models.dart';
+import 'package:specrails_companion/data/inbox_providers.dart';
+import 'package:specrails_companion/data/mission_providers.dart';
+import 'package:specrails_companion/data/outcome_notifications.dart';
+import 'package:specrails_companion/data/prefs_cache.dart';
+import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/data/spec_notifications.dart';
+import 'package:specrails_companion/data/spec_providers.dart';
+import 'package:specrails_companion/data/webrtc_transport.dart';
+
+import 'fake_cloud.dart';
+
+const _desktop = DesktopConnection(token: 't', hubName: 'Studio', hubInstanceId: 'h1', deviceId: 'd1');
+
+/// A paired Desktop that answers the same fixture, each project as its own.
+class _Paired implements PeerTransport {
+  final _messages = StreamController<Map<String, dynamic>>.broadcast();
+  final FakeCloud _answers = FakeCloud();
+  _Paired() {
+    _answers.open(CloudDoorOptions(server: '', redirectUri: '', phone: (name: '', platform: ''), language: 'en', onState: (_) {}, onFrame: (frame) => CloudTransport((_) {}, () => null)..messages.listen(_messages.add)..receive(frame)));
+    _answers.answer = (frame) => '${frame['path']}'.endsWith('specrails_projects')
+        ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': [{'ref': 'project:desk', 'id': 'p-desk', 'name': 'Only on the computer', 'providers': ['claude']}]}})
+        : null;
+  }
+  @override
+  Stream<Map<String, dynamic>> get messages => _messages.stream;
+  @override
+  Stream<PeerState> get state => const Stream.empty();
+  @override
+  bool get isOpen => true;
+  @override
+  DateTime? get lastHeard => null;
+  @override
+  void send(Map<String, dynamic> msg) {
+    if (msg['type'] == 'rpc') _answers.send('{"type":"rpc","id":"${msg['id']}","method":"${msg['method']}","path":"${msg['path']}"${msg['body'] is Map ? ',"body":{"action":"${(msg['body'] as Map)['action']}"}' : ''}}');
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
+ProviderContainer _app(FakeCloud cloud, {List<dynamic> overrides = const []}) {
+  final container = ProviderContainer(overrides: [cloudHostProvider.overrideWithValue(cloud), reconnectControllerProvider.overrideWithValue(null), ...overrides.cast()]);
+  addTearDown(container.dispose);
+  // As the screens do.
+  container.listen(sourceProvider, (_, _) {});
+  container.listen(projectsProvider, (_, _) {});
+  return container;
+}
+
+CloudController _controller(ProviderContainer app) => app.read(cloudProvider.notifier);
+
+Future<List<String>> _names(ProviderContainer app) async => [for (final project in await app.read(projectsProvider.future)) project.name];
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
+  test('the door is opened for this page and its cloud, with nothing of the person in it', () async {
+    final cloud = FakeCloud(), app = _app(cloud);
+    await _controller(app).start();
+    expect(cloud.calls, ['open']);
+    final options = cloud.options!;
+    expect((options.server, options.redirectUri, options.language), (cloudServer, cloudAppAddress, 'en'));
+    expect(options.phone, (name: 'Android tablet', platform: 'android-web'));
+    expect(app.read(sourceProvider), DataSource.desktop);
+    // A second look for it is the same door.
+    await _controller(app).start();
+    expect(cloud.calls, ['open']);
+  });
+
+  test('at another address nothing of the cloud is opened, not even with an answer', () async {
+    final cloud = FakeCloud(page: 'https://specrails.dev/companion/'), app = _app(cloud);
+    await _controller(app).start('#code=c&state=s');
+    await _controller(app).signIn();
+    expect(cloud.calls, isEmpty);
+    expect(cloud.went, isEmpty);
+    // It is said on the screen of the cloud.
+    expect(app.read(sourceProvider), DataSource.cloud);
+    expect(app.read(cloudPlaceProvider), CloudPlace.elsewhere);
+  });
+
+  test('the answer of a sign-in is given to the script once, and what fails is said', () async {
+    final cloud = FakeCloud(), app = _app(cloud);
+    await _controller(app).start('#code=c&state=s');
+    expect(app.read(cloudProvider).busy, isTrue);
+    expect(app.read(sourceProvider), DataSource.cloud);
+    await pumpEventQueue();
+    expect(cloud.calls, ['open', 'finish #code=c&state=s']);
+    expect((app.read(cloudProvider).busy, app.read(cloudProvider).problem), (false, null));
+
+    final refused = FakeCloud()..finished = 'failed', other = _app(refused);
+    await _controller(other).start('#error=x&state=s');
+    await pumpEventQueue();
+    expect(other.read(cloudProvider).problem, 'failed');
+    // The script says why: that is what is shown.
+    refused.say({'session': 'out', 'error': 'not_invited'});
+    await _controller(other).start('#error=x&state=s');
+    await pumpEventQueue();
+    expect((other.read(cloudProvider).problem, other.read(cloudProvider).state.error), (null, 'not_invited'));
+  });
+
+  test('a page without the script, or a script that does not open, says so', () async {
+    final without = _app(FakeCloud(ready: false));
+    await _controller(without).signIn();
+    expect((without.read(cloudProvider).problem, without.read(cloudProvider).busy), ('no_script', false));
+    final broken = _app(FakeCloud()..opens = false);
+    await _controller(broken).signIn();
+    expect((broken.read(cloudProvider).problem, broken.read(cloudProvider).busy), ('failed', false));
+  });
+
+  test('signing in goes to the cloud and to no other place', () async {
+    final cloud = FakeCloud(), app = _app(cloud);
+    await _controller(app).signIn();
+    expect(cloud.went, [cloud.signInAddress]);
+    expect(app.read(cloudProvider).busy, isTrue);
+    // Back in the page without having signed in: it can be tried again.
+    await _controller(app).refresh();
+    expect(app.read(cloudProvider).busy, isFalse);
+    for (final address in ['https://example.com/', 'javascript:alert(1)', 'https://cloud.specrails.dev.example.com/', '']) {
+      final other = FakeCloud()..signInAddress = address, page = _app(other);
+      await _controller(page).signIn();
+      expect(other.went, isEmpty, reason: address);
+      expect((page.read(cloudProvider).problem, page.read(cloudProvider).busy), ('failed', false), reason: address);
+    }
+  });
+
+  test('projects are read only once the phone is in and everything is opened', () async {
+    final cloud = FakeCloud(), app = _app(cloud);
+    await _controller(app).start();
+    for (final state in [
+      {'session': 'waiting'},
+      FakeCloud.inside({'reading': 'nothing'}),
+      FakeCloud.inside({'reading': 'preparing'}),
+      FakeCloud.inside({'reading': 'first'}),
+      FakeCloud.inside({'reading': 'something new'}),
+    ]) {
+      cloud.say(state);
+      expect(app.read(cloudProvider).state.readable, isFalse, reason: '$state');
+      expect(app.read(connectionManagerProvider), isNull, reason: '$state');
+    }
+    await pumpEventQueue();
+    expect(cloud.frames, isEmpty);
+    cloud.say(FakeCloud.inside());
+    expect(await _names(app), ['Shop', 'Garden', 'Payroll']);
+    final caps = await app.read(mobileCapabilitiesProvider.future);
+    expect((caps!.fromCloud, caps.control, app.read(onlyReadsProvider)), (true, false, true));
+    // Out of reach it keeps answering from its copy.
+    cloud.say(FakeCloud.inside({'offline': true}));
+    app.invalidate(projectsProvider);
+    expect(await _names(app), hasLength(3));
+  });
+
+  test('a state that cannot be read is "out", and only letters are letters', () {
+    for (final json in ['', 'null', '[]', '{"session":"IN"}', '{"session":1}', '<html>']) {
+      expect(CloudState.parse(json).signedIn, isFalse, reason: json);
+    }
+    CloudComputer computer(String letters) => CloudState.parse('{"session":"waiting","approvers":[{"id":"c","name":"Studio","letters":"$letters"}]}').approvers.single;
+    expect(computer('7KQM-2XHD-9FTW-B4RC').letters, '7KQM-2XHD-9FTW-B4RC');
+    for (final text in ['', 'same as yours', '<b>ABCD-1234</b>', 'abcd-1234']) {
+      expect(computer(text).letters, isNull, reason: text);
+    }
+    // A computer already compared is not offered again.
+    expect(CloudState.parse('{"session":"in","reading":"ready","computers":[{"id":"c","name":"Studio","compared":true,"letters":"ABCD-1234"}]}').toCompare, isEmpty);
+  });
+
+  test('a paired computer comes first, and the two are never mixed', () async {
+    final cloud = FakeCloud(), app = _app(cloud);
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    expect(app.read(sourceProvider), DataSource.cloud);
+    app.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+    // Pairing is choosing it.
+    await app.read(desktopProvider.notifier).pair(_desktop, _Paired());
+    expect(app.read(sourceProvider), DataSource.desktop);
+    expect(await _names(app), ['Only on the computer']);
+    final fromCloud = cloud.frames.length;
+    app.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+    expect(await _names(app), ['Shop', 'Garden', 'Payroll']);
+    expect(cloud.frames.length, greaterThan(fromCloud));
+    app.read(sourceChoiceProvider.notifier).choose(null);
+    expect(await _names(app), ['Only on the computer']);
+    // What the cloud says while a computer is in use is not its business.
+    cloud.say({'session': 'out', 'error': 'signed_out'});
+    expect(app.read(sourceProvider), DataSource.desktop);
+    expect(await _names(app), ['Only on the computer']);
+    // Without a computer paired, the cloud is what is left.
+    cloud.say(FakeCloud.inside());
+    await app.read(desktopProvider.notifier).unpair();
+    expect(app.read(sourceProvider), DataSource.cloud);
+  });
+
+  test('signing out leaves nothing read, and says when it did not finish', () async {
+    final cloud = FakeCloud(), app = _app(cloud);
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    expect(await _names(app), hasLength(3));
+    final before = app.read(cloudSessionProvider);
+    cloud.signsOut = false;
+    expect(await _controller(app).signOut(), isFalse);
+    expect(app.read(cloudProvider).problem, 'not_signed_out');
+    cloud.signsOut = true;
+    expect(await _controller(app).signOut(), isTrue);
+    expect(cloud.calls.where((call) => call == 'sign out'), hasLength(2));
+    expect(app.read(sourceProvider), DataSource.desktop);
+    expect(app.read(cloudSessionProvider), isNot(same(before)));
+    expect(before.isOnline, isFalse);
+    expect(await _names(app), isEmpty);
+  });
+
+  test('removed from a computer: what was read goes and the screen says it', () async {
+    final cloud = FakeCloud(), app = _app(cloud);
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    expect(await _names(app), hasLength(3));
+    cloud.say({'session': 'out', 'error': 'signed_out'});
+    expect(app.read(sourceProvider), DataSource.cloud);
+    expect(app.read(cloudProvider).state.error, 'signed_out');
+    expect(app.read(connectionManagerProvider), isNull);
+    expect(await _names(app), isEmpty);
+    expect(app.read(projectsProvider).value, isEmpty);
+  });
+
+  test('nothing read through the cloud reaches the storage of the phone', () async {
+    final cache = await PrefsCache.create();
+    Future<void> read(ProviderContainer app, String pid) async {
+      await app.read(projectsProvider.future);
+      await app.read(ticketsProvider(pid).future);
+      await app.read(specSummariesProvider(pid).future);
+      await app.read(specRailsProvider(pid).future);
+      await app.read(missionRepositoryProvider)!.missions(pid);
+      await app.read(missionRepositoryProvider)!.snapshot(pid, 'm-export');
+      await app.read(specRepositoryProvider)!.standing(pid, 3);
+      await app.read(inboxProvider.notifier).refresh();
+    }
+
+    Future<String> stored() async {
+      final prefs = await SharedPreferences.getInstance();
+      return '${{for (final key in prefs.getKeys()) key: prefs.get(key)}} ${await const FlutterSecureStorage().readAll()}';
+    }
+
+    final cloud = FakeCloud(), app = _app(cloud, overrides: [rpcCacheProvider.overrideWithValue(cache)]);
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    await read(app, 'p-shop');
+    expect(app.read(inboxProvider).snapshot.items, hasLength(1));
+    expect(await stored(), '{} {}');
+
+    // The same reads from a paired computer do leave its copy there: the check above would see one.
+    final paired = ProviderContainer(overrides: [rpcCacheProvider.overrideWithValue(cache), reconnectControllerProvider.overrideWithValue(null)]);
+    addTearDown(paired.dispose);
+    paired.listen(projectsProvider, (_, _) {});
+    await paired.read(desktopProvider.notifier).pair(_desktop, _Paired());
+    await paired.read(projectsProvider.future);
+    expect(await stored(), contains('Only on the computer'));
+  });
+
+  test('nothing of the cloud goes to the notifications of the phone', () async {
+    final told = <String>[], cloud = FakeCloud();
+    final app = _app(cloud, overrides: [
+      outcomeSinkProvider.overrideWithValue(({required title, required body, projectId}) => told.add(title)),
+      inboxAnnouncerProvider.overrideWithValue((InboxItem item) => told.add(item.title)),
+    ]);
+    app.listen(specNewsAnnouncerProvider, (_, _) {});
+    app.listen(inboxProvider, (_, _) {});
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    await app.read(projectsProvider.future);
+    await pumpEventQueue();
+    cloud.push({'type': 'spec_record_updated', 'projectId': 'p-shop', 'summary': {'id': 3, 'state': 'delivered', 'mode': 'alone', 'title': 'Export'}});
+    // A row that was not there on the first read.
+    cloud.answer = (frame) => '${frame['path']}'.endsWith('specrails_inbox')
+        ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': [{'ref': 'inbox:new', 'id': 'new', 'kind': 'stopped', 'projectId': 'p-shop', 'title': 'Something new', 'at': '2026-01-01T00:00:00Z'}]}})
+        : null;
+    await app.read(inboxProvider.notifier).refresh();
+    await pumpEventQueue();
+    expect(app.read(inboxProvider).snapshot.items.single.title, 'Something new');
+    expect(told, isEmpty);
+  });
+
+  test('a transport carries the frames of a paired computer and drops what is not one', () async {
+    final sent = <String>[], heard = <Map<String, dynamic>>[];
+    final transport = CloudTransport(sent.add, () => DateTime.utc(2026));
+    transport.messages.listen(heard.add);
+    transport.send({'type': 'subscribe', 'topics': ['jobs']});
+    transport
+      ..receive('{"type":"inbox.changed"}')
+      ..receive('not json')
+      ..receive('[1]')
+      ..receive('null');
+    await pumpEventQueue();
+    expect(sent, ['{"type":"subscribe","topics":["jobs"]}']);
+    expect(heard, [{'type': 'inbox.changed'}]);
+    expect((transport.isOpen, transport.lastHeard), (true, DateTime.utc(2026)));
+    await transport.dispose();
+    transport
+      ..receive('{"type":"inbox.changed"}')
+      ..send({'type': 'ping'});
+    expect((transport.isOpen, sent.length, heard.length), (false, 1, 1));
+  });
+
+  test('the session keeps no cache of its own', () {
+    final app = _app(FakeCloud());
+    expect(app.read(cloudSessionProvider), isA<ConnectionManager>());
+    expect(app.read(cloudSessionProvider), isNot(same(app.read(desktopSessionProvider))));
+  });
+}

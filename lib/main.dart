@@ -12,6 +12,7 @@ import 'core/theme.dart';
 import 'core/theme_preference.dart';
 import 'core/theme_store.dart';
 import 'core/notifications.dart';
+import 'data/cloud/cloud_providers.dart';
 import 'data/prefs_cache.dart';
 import 'data/spec_notifications.dart';
 import 'data/providers.dart';
@@ -19,6 +20,8 @@ import 'data/rpc_channel.dart';
 import 'features/welcome/welcome_flow.dart';
 
 Future<void> main() async {
+  // Before anything else: what the address brought when signing in to the cloud.
+  final cloudAnswer = takeCloudAnswer();
   // No browser history: the app has its own navigation, and on iPhone a swipe
   // from the left edge would otherwise go "back" in the browser (it looks like
   // a reload) instead of opening the side menu. No-op off the web.
@@ -46,6 +49,7 @@ Future<void> main() async {
         initialThemeModeProvider.overrideWithValue(initialTheme),
         initialLanguageProvider.overrideWithValue(language),
         if (cache != null) rpcCacheProvider.overrideWithValue(cache),
+        cloudAnswerProvider.overrideWithValue(cloudAnswer),
       ],
       child: const CompanionApp(),
     ),
@@ -79,12 +83,19 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
     super.initState();
     _preferences = sitePreferenceChanges().listen((_) => _syncPreferences());
     // A network just back: no need to wait for the next try.
-    _network = networkBack().listen((_) => ref.read(reconnectControllerProvider)?.retryNow(verify: true, waking: true));
+    _network = networkBack().listen((_) {
+      ref.read(reconnectControllerProvider)?.retryNow(verify: true, waking: true);
+      ref.read(cloudProvider.notifier).refresh();
+    });
     // Pause retries while hidden; verify the live channel on foreground return.
     _lifecycle = AppLifecycleListener(
       // On resume (e.g. back from background), silently re-establish the live
       // link via the signaling mailbox.
-      onResume: () { _syncPreferences(); ref.read(reconnectControllerProvider)?.resume(); },
+      onResume: () {
+        _syncPreferences();
+        ref.read(reconnectControllerProvider)?.resume();
+        ref.read(cloudProvider.notifier).refresh();
+      },
       onHide: () => ref.read(reconnectControllerProvider)?.suspend(),
       onPause: () => ref.read(reconnectControllerProvider)?.suspend(),
     );
