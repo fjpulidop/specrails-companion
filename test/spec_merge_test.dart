@@ -199,6 +199,21 @@ void main() {
     expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
   });
 
+  testWidgets('says that a pull request is not of this project, whole and with nothing to press, also at the foot of the screen', (tester) async {
+    final mcp = FakeSpecMcp((op, _) => op == 'merge_state' ? {'merge': {'state': 'waiting', 'reason': 'foreign', 'resolver': 7, 'pullRequests': [_pr('foreign')]}} : {});
+    for (final controller in [null, DockController()]) {
+      await tester.pumpWidget(specApp(mcp, SpecMergeRow(key: ValueKey(controller), projectId: 'p1', specId: 7, controller: controller)));
+      await _settle(tester);
+      expect(find.text('#28 is not of this project'), findsOneWidget);
+      final detail = tester.widget<Text>(find.byKey(const ValueKey('spec-merge-detail')));
+      expect(detail.data, contains('Specrails does not read it, merge it or close it.'));
+      expect(detail.maxLines, isNull);
+      expect(find.textContaining('GitHub could not be asked'), findsNothing);
+      expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
+    }
+    expect(mcp.changes, isEmpty);
+  });
+
   test('a Spec stopped because its pull request was closed is said in the person\'s words', () {
     const stop = SpecStop(rule: 'prClosed', reason: 'Its pull request was closed without being merged.');
     expect(stop.written, isFalse);

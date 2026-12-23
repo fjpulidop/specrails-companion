@@ -29,6 +29,7 @@ String mergeReasonText(BuildContext context, String? reason, String base) => swi
   'blocked' => context.tr('A rule of the repository does not let it be merged yet.'),
   'checking' => context.tr('GitHub is still working out whether it can be merged.'),
   'closed' => context.tr('The pull request is closed.'),
+  'foreign' => context.tr('Its address came with the Spec, and the pull request is not of any repository of this project. Specrails does not read it, merge it or close it. If it should be here, add its repository to the project.'),
   _ => context.tr('GitHub could not be asked. It is read again in a moment.'),
 };
 
@@ -225,6 +226,8 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     final ready = view.ready;
     // Closed without being merged: nothing can merge it any more; its Specs stop shortly.
     final closed = view.reason == 'closed';
+    // Of no repository of the project: Specrails does not touch it, so there is nothing to press.
+    final foreign = view.reason == 'foreign';
     final waiting = view.reason == 'checks-pending' || view.reason == 'checking';
     final resolving = view.resolving;
     final docked = widget.controller != null;
@@ -234,6 +237,8 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         ? context.trf('{prs} can be merged into {base}', {'prs': view.names, 'base': view.base})
         : closed
         ? context.trf('{prs} was closed without being merged', {'prs': view.names})
+        : foreign
+        ? context.trf('{prs} is not of this project', {'prs': view.names})
         : context.trf('{prs} cannot be merged yet', {'prs': view.names});
     final words = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (widget.chainName case final name?)
@@ -261,8 +266,8 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
             ? context.tr('Its work did not go in. In a few minutes its Specs stop: then launch them again (a new pull request) or discard them.')
             : mergeReasonText(context, view.reason, view.base),
         key: const ValueKey('spec-merge-detail'),
-        maxLines: docked && pending == null ? 2 : null,
-        overflow: docked && pending == null ? TextOverflow.ellipsis : null,
+        maxLines: docked && pending == null && !foreign ? 2 : null,
+        overflow: docked && pending == null && !foreign ? TextOverflow.ellipsis : null,
         style: TextStyle(fontSize: 13, height: 1.35, color: ready && pending != null ? c.warning : c.textMuted),
       ),
       if (resolving != null)
@@ -278,7 +283,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         ),
     ]);
     // Merge when it can be merged; ask its agent when it can put it right; at it, say so.
-    final Widget? button = closed
+    final Widget? button = closed || foreign
         ? null
         : resolving != null
         ? SpecButton(resolvingLabel(context, resolving), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, busy: true)
