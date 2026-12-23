@@ -6,7 +6,7 @@ adaptive
 
 ## Users
 
-A developer who runs Specrails Desktop and steers its AI agents from the phone, away from the Mac. In short sessions they check what is running, decide the cards the agents raise, answer a mission, review a delivery, and watch spending. The same person owns the Desktop; Companion is their remote.
+A developer who runs Specrails Desktop and steers its AI agents from the phone, away from the computer. In short sessions they check what is running, decide the cards the agents raise, answer a mission, review a delivery, and watch spending. The same person owns the Desktop; Companion is their remote.
 
 ## Product Purpose
 
@@ -14,12 +14,13 @@ Specrails Companion is the mobile control surface for Specrails Desktop. Desktop
 
 ## Positioning
 
-A remote for a local-first agent workstation: it pairs directly with the person's own Desktop over an encrypted WebRTC link (double QR, no Companion account, no cloud relay). Every action it offers is one Desktop's MCP v2 surface allows, so the phone, the Desktop window and MCP clients share the same decisions.
+A remote for a local-first agent workstation: it pairs directly with the person's own Desktop over an encrypted WebRTC link (double QR), with no account and nothing of the project passing through a server. Whoever wants to read with every computer off may also sign in to the cloud: it keeps an encrypted copy that the server cannot open, and it is always a choice. Every action it offers is one Desktop's MCP v2 surface allows, so the phone, the Desktop window and MCP clients share the same decisions.
 
 ## Operating Context
 
 - Used on iPhone (web app in Safari, also installable to the home screen) and as a native Flutter build for iOS and Android; also runs on tablets.
-- Works only while the paired Desktop is running and reachable (same Wi-Fi; Tailscale/VPN away from home). No push relay: notifications are local.
+- Connected directly, it works only while the paired Desktop is running and reachable (same Wi-Fi; Tailscale/VPN away from home). No push relay: notifications are local.
+- Through the cloud it reads with no computer at hand, and offline it shows the last copy and says so. Only at companion.specrails.dev, after signing in with GitHub and comparing letters on a computer; on iPhone and iPad, only installed on the Home Screen. The native apps do not do it.
 - Missions are chats with an agent that write structured cards (Intent drafts, spec drafts, rail launches, deliveries, options) the person decides.
 
 ## Capabilities and Constraints
@@ -27,7 +28,10 @@ A remote for a local-first agent workstation: it pairs directly with the person'
 - Flutter app (Riverpod); one codebase for iOS, Android and web.
 - Design language adapts per system: iOS conventions on Apple devices (including the web app on iPhone), Material on Android.
 - Interface in 8 languages (en, es, fr, de, pt, it, zh, ja); every new string is translated.
-- Phone features go through Desktop's `/v1` allow-list and `POST /v1/mcp/:tool`; nothing the phone can do is GUI-only on Desktop.
+- Phone features go through Desktop's `/v1` allow-list and `POST /v1/mcp/:tool`; nothing the phone can do is GUI-only on Desktop. The cloud answers the same calls from its copy, and says which ones it can.
+- The direct connection is preferred and the default. The two sources are never mixed, because nothing proves yet that a paired computer is one of the cloud's.
+- What a source cannot do is not shown, or says why: no button that leads nowhere.
+- Nothing read through the cloud is kept decrypted, in storage or in notifications.
 
 ## Brand Commitments
 

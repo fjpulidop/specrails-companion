@@ -21,9 +21,21 @@ You need a recent Specrails Desktop, running.
 2. On Desktop, choose **Companion** in the title bar, **Turn on** mobile access and choose **Pair web companion**.
 3. In the app, choose **Connect to Desktop** and scan the QR code. The phone shows one of its own: press **Scan phone's code** on Desktop and hold the phone up to its camera.
 
+### Without a computer at hand
+
+If you keep projects in a profile of the cloud (Desktop's **Settings ▸ Profiles**), the phone can read them with every computer off. It is optional, for invited accounts for now, and it needs signing in:
+
+1. Open [companion.specrails.dev](https://companion.specrails.dev/) and, on an iPhone or iPad, add it to your Home Screen and go on from there.
+2. Choose **Sign in with GitHub**. The phone shows some letters for each of your computers.
+3. On one of them, go to **Settings ▸ Profiles** and let the phone in only if the letters are the same.
+
+Through the cloud the phone reads. To decide, write or launch something, connect it to the computer. A project you reach both ways shows as two things, and the direct connection comes first.
+
 Just looking? The app has a demo with sample data that needs no Desktop. The [guide](https://specrails.dev/docs/integrations-mobile-companion) covers everything else.
 
 ## How it connects
+
+### Directly to a computer
 
 ```text
  Companion  <── encrypted WebRTC data channel, direct ──>  Specrails Desktop
@@ -33,12 +45,27 @@ Just looking? The app has a demo with sample data that needs no Desktop. The [gu
 ```
 
 - **Pairing** needs two QR codes: the phone scans Desktop's, then Desktop scans the phone's. Desktop then keeps the device in its list, where you can limit it to some projects or revoke it.
-- **Project data** (missions, specs, runs, code) travels directly between the phone and your Desktop. There is no Companion account and no analytics.
+- **Project data** (missions, specs, runs, code) travels directly between the phone and your Desktop. This needs no account.
 - **Reconnecting** uses a small mailbox at specrails.dev, where both devices leave their connection details (network addresses and device identifiers).
 - **Network.** Both devices must be on the same Wi-Fi or the same private network, such as Tailscale.
 - **Permissions.** Every action goes through Desktop's MCP server, so Desktop's **Settings ▸ MCP** decides what the phone may do.
 
-Only pair devices you trust: a paired device can control your Desktop within those permissions. The app keeps recent reads on the device to show them offline; unpairing clears them. See [SECURITY.md](SECURITY.md) to report a problem.
+Only pair devices you trust: a paired device can control your Desktop within those permissions. The app keeps recent reads on the device to show them offline; unpairing clears them.
+
+### Through the cloud
+
+```text
+ Specrails Desktop ── encrypted ──> cloud.specrails.dev ── encrypted ──> Companion
+   (has the keys)                    (does not have them)              (has the keys)
+```
+
+- **The server cannot read your projects.** Desktop encrypts them first, with keys that only your computers and the phones you let in have.
+- **What it does see:** your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which one is at work, and how many records there are, their size and when they change.
+- **On the phone** the copy stays encrypted and is only opened in memory. Signing out erases it.
+- **A lost phone** that is unlocked can read. Remove it on a computer, in **Settings ▸ Profiles**: it gets nothing more, but what it had read cannot be taken back.
+- **You trust the page.** It is a web app: whoever serves companion.specrails.dev, or manages to change it, could read what your phone reads.
+
+There are no analytics either way. [SECURITY.md](SECURITY.md) has the details, the limits and how to report a problem.
 
 ## Develop it
 
@@ -56,6 +83,7 @@ lib/core/       theme, languages, platform and signaling helpers
 lib/data/       connection to Desktop, models and repositories
 lib/features/   the screens
 lib/widgets/    shared UI pieces
+web/cloud/      what only the app at companion.specrails.dev carries
 scripts/        web packaging and release scripts
 test/           tests
 ```

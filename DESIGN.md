@@ -44,6 +44,18 @@ the brand only through the graphite palette and the N-a1 mark.
   status line ("Working…", provider · model) and the actions menu; tapping the
   title opens the mission's details sheet (model, repositories, apps).
 
+## Through the cloud
+
+- Same screens, another source. A line under the title says that it is the
+  cloud and when it was last in step; offline it says so in the same place,
+  and the last copy stays readable.
+- A project says its profile only when there are several, and a Spec being
+  built which computer has it.
+- What cannot be done from here is not drawn. Where its absence would puzzle,
+  a sentence takes its place and says what to do on the computer.
+- The letters that let a phone in are large, set apart one by one and read
+  one by one by a screen reader: they are there to be compared, not copied.
+
 ## Chat
 
 - Bubbles: the person's on the right in `primary` with `onPrimary` text, the
