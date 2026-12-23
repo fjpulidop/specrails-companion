@@ -64,6 +64,10 @@ final offersProvider = Provider.family<bool, ({String tool, String action})>(
 /// Whether [op] of a Spec can be done from here (see [MobileCapabilities.canSpec]).
 final canSpecProvider = Provider.family<bool, String>((ref, op) => ref.watch(_servedProvider)?.canSpec(op) ?? ref.watch(sourceProvider) != DataSource.cloud);
 
+/// What can be asked of a computer through the cloud, by kind of order: none with a
+/// computer connected directly, and none while the cloud does not say it.
+final orderKindsProvider = Provider<Set<String>>((ref) => ref.watch(sourceProvider) == DataSource.cloud ? ref.watch(_servedProvider)?.orders ?? const {} : const {});
+
 /// Whether something of the cloud cannot be read here yet: a profile whose key
 /// no computer has given to this phone, or one that is still being prepared.
 final cloudMissesProvider = FutureProvider.autoDispose<bool>((ref) async {

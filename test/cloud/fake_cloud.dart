@@ -8,7 +8,7 @@ import 'package:specrails_companion/data/cloud/cloud_door.dart';
 /// and what it answers (`fixture.json`, which the page of the smoke test uses
 /// too). It keeps every call.
 class FakeCloud implements CloudHost, CloudDoor {
-  FakeCloud({String page = 'https://companion.specrails.dev/', this.ready = true, Map<String, dynamic>? state}) : page = Uri.parse(page), now = state ?? {'session': 'out'};
+  FakeCloud({String page = 'https://companion.specrails.dev/', this.ready = true, this.carries = false, Map<String, dynamic>? state}) : page = Uri.parse(page), now = state ?? {'session': 'out'};
 
   static final Map<String, dynamic> fixture = _aged(jsonDecode(File('test/cloud/fixture.json').readAsStringSync())) as Map<String, dynamic>;
 
@@ -45,6 +45,31 @@ class FakeCloud implements CloudHost, CloudDoor {
 
   /// It takes what is asked and does not answer.
   bool silent = false;
+
+  /// It takes orders for the computers. What can be asked about each thing, by
+  /// its item, and what was asked, newest first: both as the app is told them.
+  final bool carries;
+  final Map<String, Map<String, dynamic>> abouts = {
+    for (final MapEntry(:key, :value) in (jsonDecode(jsonEncode(_orders['about'])) as Map).entries) '$key': Map<String, dynamic>.from(value as Map),
+  };
+  final orders = <Map<String, dynamic>>[];
+
+  /// How the next ones are, once the server has them.
+  Map<String, dynamic> becomes = {'state': 'waiting'};
+
+  /// The bodies of what was asked, as they came. What only looks at a computer goes apart.
+  final sent = <Map<String, dynamic>>[], checks = <Map<String, dynamic>>[];
+
+  static Map<String, dynamic> get _orders => fixture['orders'] as Map<String, dynamic>;
+
+  /// What can be asked about [item] now, by its kind.
+  Map<String, dynamic> can(String item, String kind) => Map<String, dynamic>.from((abouts[item]!['can'] as List).firstWhere((one) => (one as Map)['kind'] == kind) as Map);
+
+  /// One moved: the app is told.
+  void moves(String id, Map<String, dynamic> how) {
+    final order = orders.firstWhere((one) => one['id'] == id)..addAll(how);
+    push({'type': 'cloud.order', 'order': {...order}});
+  }
 
   /// Replaces what is answered: status and JSON, or null for the fixture's.
   ({int status, Object? json})? Function(Map<String, dynamic> frame)? answer;
@@ -121,12 +146,61 @@ class FakeCloud implements CloudHost, CloudDoor {
   @override
   void close() => calls.add('close');
 
-  static ({int status, Object? json}) _fromFixture(Map<String, dynamic> frame) {
-    if (frame['path'] == '/v1/capabilities') return (status: 200, json: fixture['capabilities']);
+  ({int status, Object? json}) _ofOrders(String method, Uri asked, Map<String, dynamic> body) {
+    ({int status, Object? json}) no(int status, String code) => (status: status, json: {'error': code});
+    switch (asked.pathSegments.skip(2).toList()) {
+      case ['about']:
+        final item = asked.queryParameters['item'], about = abouts[item];
+        if (about == null) return no(404, 'not_there');
+        final own = [for (final order in orders) if (order['item'] == item && order['kind'] != 'check') order];
+        // What is under way is not offered again.
+        bool free(Map can) => can['kind'] == 'mission.send' || !own.any((order) => const {'sending', 'waiting', 'running'}.contains(order['state']) && (order['kind'] == can['kind'] || order['kind'] == 'spec.stop' || order['kind'] == 'spec.discard'));
+        return (status: 200, json: {...about, 'can': [for (final can in about['can'] as List) if (can is! Map || free(can)) can], 'orders': own});
+      case []:
+        if (method == 'GET') return (status: 200, json: {'orders': orders.take(50).toList()});
+        final item = '${body['item']}', kind = '${body['kind']}', about = abouts[item];
+        if (now['offline'] == true) return no(503, 'offline');
+        final places = [?about?['at'] as Map?, ...?(about?['places'] as List?)], to = places.cast<Map>().where((place) => place['id'] == body['to']).firstOrNull;
+        if (about == null || to == null) return no(409, 'changed');
+        if (kind != 'check' && !(about['can'] as List).any((can) => (can as Map)['kind'] == kind && can['seen'] == body['seen'])) return no(409, 'changed');
+        (kind == 'check' ? checks : sent).add(body);
+        final at = DateTime.now().toUtc();
+        orders.insert(0, {
+          'id': 'o${checks.length + sent.length}', 'to': {'id': to['id'], 'name': to['name']}, 'kind': kind, 'project': body['project'], 'item': item, 'title': about['title'], //
+          'at': at.toIso8601String(), 'expiresAt': at.add(const Duration(minutes: 60)).toIso8601String(), ...becomes,
+        });
+        return (status: 200, json: {'order': {...orders.first}});
+      case [final id]:
+        final order = orders.where((one) => one['id'] == id).firstOrNull;
+        return order == null ? no(404, 'not_there') : (status: 200, json: {'order': order});
+      case [final id, 'cancel']:
+        final order = orders.where((one) => one['id'] == id).firstOrNull;
+        if (order == null) return no(404, 'not_there');
+        if (order['state'] == 'sending' || order['state'] == 'waiting') order['state'] = 'cancelled';
+        return (status: 200, json: {'order': {...order}});
+    }
+    return no(404, 'not_there');
+  }
+
+  /// [more] over [base]: lists go on, everything else is put in place.
+  static Object? _with(Object? base, Object? more) => switch ((base, more)) {
+    (final Map<String, dynamic> base, final Map<String, dynamic> more) => {...base, for (final MapEntry(:key, :value) in more.entries) key: _with(base[key], value)},
+    (final List<dynamic> base, final List<dynamic> more) => [...base, ...more],
+    _ => more ?? base,
+  };
+
+  late final Map<String, dynamic> _answers = !carries ? fixture['answers'] as Map<String, dynamic> : _with(fixture['answers'], _orders['more']) as Map<String, dynamic>;
+
+  ({int status, Object? json}) _fromFixture(Map<String, dynamic> frame) {
+    if (frame['path'] == '/v1/capabilities') {
+      return (status: 200, json: carries ? _with(fixture['capabilities'], {'features': {'orders': _orders['kinds']}}) : fixture['capabilities']);
+    }
+    final asked = Uri.parse('${frame['path']}');
+    if (carries && asked.path.startsWith('/v1/orders')) return _ofOrders('${frame['method']}', asked, Map<String, dynamic>.from(frame['body'] as Map? ?? const {}));
     final body = (frame['body'] as Map?) ?? const {}, filter = body['filter'];
     final name = _name(frame).join(' ');
     final about = ['${body['ref'] ?? ''}'.split(RegExp('[:/]')).last, '${body['project'] ?? (filter is Map ? filter['project'] : '')}'].firstWhere((id) => id.isNotEmpty, orElse: () => '');
-    final answers = fixture['answers'] as Map, key = answers.containsKey('$name @$about') ? '$name @$about' : name;
+    final answers = _answers, key = answers.containsKey('$name @$about') ? '$name @$about' : name;
     if (!answers.containsKey(key)) {
       return (status: 409, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_available', 'message': 'The cloud does not keep this.'}});
     }

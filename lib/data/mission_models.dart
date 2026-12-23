@@ -15,6 +15,9 @@ class MobileCapabilities {
 
   /// The changes of a Spec (`record` operations) this source runs, when it says them.
   final Set<String>? specOps;
+
+  /// What the cloud can carry to a computer from here, by kind of order. A paired Desktop is asked directly.
+  final Set<String> orders;
   const MobileCapabilities({
     this.version = 1,
     this.missions = false,
@@ -25,6 +28,7 @@ class MobileCapabilities {
     this.mcp = const {},
     this.fromCloud = false,
     this.specOps,
+    this.orders = const {},
   });
 
   /// Whether this Desktop lets the phone run `tool(action)` through MCP.
@@ -55,6 +59,7 @@ class MobileCapabilities {
       },
       fromCloud: features['source'] == 'cloud',
       specOps: features['specOps'] is List ? {for (final op in features['specOps'] as List) '$op'} : null,
+      orders: features['source'] == 'cloud' && features['orders'] is List ? {for (final kind in features['orders'] as List) if (kind is String) kind} : const {},
     );
   }
 }

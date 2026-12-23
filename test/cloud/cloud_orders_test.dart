@@ -1,0 +1,430 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/core/translations.dart';
+import 'package:specrails_companion/data/cloud/cloud_order_providers.dart';
+import 'package:specrails_companion/data/cloud/cloud_orders.dart';
+import 'package:specrails_companion/data/cloud/cloud_providers.dart';
+import 'package:specrails_companion/data/inbox_providers.dart';
+import 'package:specrails_companion/data/mission_models.dart';
+import 'package:specrails_companion/data/outcome_notifications.dart';
+import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/data/spec_models.dart';
+import 'package:specrails_companion/data/spec_notifications.dart';
+import 'package:specrails_companion/data/spec_providers.dart';
+import 'package:specrails_companion/features/cloud/order_words.dart';
+
+import 'fake_cloud.dart';
+
+const _spec3 = (project: 'p-shop', item: 'spec/3');
+const _export = (project: 'p-shop', item: 'mission/m-export');
+
+/// The words a computer can refuse an order with, as Desktop has them (`ORDER_REFUSALS`), and the ones of the page's script.
+const _refusals = [
+  'not_opened', 'bad_order', 'clock', 'expired', 'out_of_order', 'not_accepted', 'too_many', 'project_closed', 'not_there', 'elsewhere', 'interrupted', //
+  'changed', 'not_to_start', 'more_comes', 'commands', 'agent', 'repository', 'fetch', 'base_branch', 'limit', 'findings', 'only_there', 'built_alone',
+  'not_compared', 'offline', 'too_many_orders', 'not_yet', 'not_sent', 'no_answer',
+];
+
+Future<ProviderContainer> _app(FakeCloud cloud, {List<dynamic> overrides = const []}) async {
+  final app = ProviderContainer(overrides: [cloudHostProvider.overrideWithValue(cloud), reconnectControllerProvider.overrideWithValue(null), ...overrides.cast()]);
+  addTearDown(app.dispose);
+  app.listen(sourceProvider, (_, _) {});
+  app.listen(cloudOrdersProvider, (_, _) {});
+  app.listen(ordersAskedProvider, (_, _) {});
+  await app.read(cloudProvider.notifier).start();
+  await pumpEventQueue();
+  return app;
+}
+
+Future<OrderAbout> _about(ProviderContainer app, OrderItem item) async {
+  app.listen(orderAboutProvider(item), (_, _) {});
+  await pumpEventQueue();
+  return app.read(orderAboutProvider(item)).value!;
+}
+
+OrderAbout _read(Map<String, dynamic> json, {Set<String> kinds = const {...orderKinds, 'spec.rewrite'}}) => OrderAbout.fromJson(json, kinds);
+const _at = {'id': 'c1', 'name': 'Studio', 'accepts': true, 'compared': true, 'project': true, 'app': '5.4.0'};
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
+  group('what can be asked', () {
+    test('a kind this app does not know, one the script does not carry and one that is not whole have no button', () {
+      final about = _read({
+        'at': _at,
+        'can': [
+          {'kind': 'spec.rewrite', 'seen': 's'},
+          {'kind': 'check', 'seen': 's'},
+          {'kind': 'spec.stop'},
+          {'kind': 'spec.stop', 'seen': ''},
+          {'kind': 'spec.answer', 'seen': 's'},
+          {'kind': 'spec.answer', 'seen': 's', 'change': {'id': 'A1', 'what': 'rename'}},
+          {'kind': 'spec.deliver', 'seen': 's', 'waits': 'patience', 'findings': <Object>[]},
+          // It says that findings block and does not say which; or one of them cannot be read.
+          {'kind': 'spec.deliver', 'seen': 's', 'waits': 'findings', 'findings': <Object>[]},
+          {'kind': 'spec.deliver', 'seen': 's', 'waits': 'findings', 'findings': [{'id': 'F1', 'text': 'One.'}, 7]},
+          {'kind': 'spec.deliver', 'seen': 's', 'waits': 'word', 'findings': [{'id': 'F1', 'text': 'One.'}]},
+          {'kind': 'mission.card', 'seen': 's', 'options': ['Yes']},
+          {'kind': 'mission.card', 'seen': 's', 'card': '2:0', 'options': ['Yes', 7]},
+          {'kind': 'mission.card', 'seen': 's', 'card': '2:0', 'options': <Object>[]},
+          'spec.stop', null, 4,
+        ],
+      });
+      expect(about.can, isEmpty);
+      final carried = {'at': _at, 'can': [{'kind': 'spec.stop', 'seen': 's'}, {'kind': 'spec.discard', 'seen': 's'}]};
+      expect(_read(carried, kinds: {'spec.discard'}).can.map((can) => can.kind), ['spec.discard']);
+      // Nobody has it: there is nobody to ask, except to launch it.
+      expect(_read({...carried, 'at': null, 'can': [...carried['can']! as List, {'kind': 'spec.start', 'seen': 's'}]}).can.map((can) => can.kind), ['spec.start']);
+      for (final broken in <Map<String, dynamic>>[{}, {'at': 3, 'can': 'all', 'places': {}, 'orders': 'none'}, {'at': {'name': 'Studio'}}]) {
+        expect((_read(broken).at, _read(broken).can.length, _read(broken).places.length, _read(broken).orders.length), (null, 0, 0, 0));
+      }
+    });
+
+    test('fields of a later version are left alone, and what is known is read', () {
+      final about = _read({
+        'title': 'Export', 'later': true, 'at': {..._at, 'later': 1},
+        'can': [{'kind': 'spec.start', 'seen': 's1', 'from': 'c1', 'rules': {'minutes': 90, 'spendUsd': 5, 'later': 1}, 'later': []}],
+        'places': [{..._at, 'lastSeenAt': '2026-01-02T03:04:05.000Z'}, {'name': 'no id'}],
+        'orders': [{'id': 'o1', 'to': {'id': 'c1', 'name': 'Studio'}, 'kind': 'spec.fly', 'state': 'dreaming', 'later': 1}, {'id': 'o2', 'kind': 'check', 'state': 'done'}, {'kind': 'spec.stop'}],
+      });
+      expect((about.can.single.minutes, about.can.single.spendUsd, about.can.single.from, about.can.single.seen), (90, 5, 'c1', 's1'));
+      expect(about.places.single.id, 'c1');
+      // One of a kind that is not known is told, without promising anything; a look at a computer is not something that was asked.
+      expect(about.orders.map((order) => (order.id, order.kind, order.state, order.isOpen)), [('o1', 'spec.fly', 'unknown', false)]);
+    });
+
+    test('why a computer cannot be asked: the first thing to put right', () {
+      String? why(Map<String, Object?> over) => OrderPlace.fromJson({..._at, ...over})!.why;
+      expect(why({}), isNull);
+      expect(why({'compared': false, 'accepts': false}), 'not_compared');
+      expect(why({'app': null, 'accepts': false}), 'older');
+      expect(why({'accepts': false, 'project': false}), 'not_accepted');
+      expect(why({'project': false}), 'project_closed');
+      // Only a clear yes is a yes.
+      expect(OrderPlace.fromJson({'id': 'c1', 'accepts': 'true', 'compared': 1, 'project': 'yes', 'app': 4})!.why, 'not_compared');
+      final now = DateTime.now();
+      expect(OrderPlace(id: 'a', lastSeen: now.subtract(const Duration(minutes: 3))).isThere(now), isTrue);
+      expect(OrderPlace(id: 'a', lastSeen: now.subtract(const Duration(hours: 1))).isThere(now), isFalse);
+      expect(const OrderPlace(id: 'a').isThere(now), isFalse);
+    });
+
+    test('words of another computer cannot turn the text round, hide in it or grow over the screen', () {
+      final name = OrderPlace.fromJson({..._at, 'name': 'Stu\u202Edio\u0000\n\n  evil\u200B${'x' * 400}'})!.name;
+      expect(name, startsWith('Stu dio evil'));
+      expect(name.runes.length, 81);
+      expect(plainText('a${'\u0301' * 40}b'), 'a\u0301\u0301\u0301b');
+      expect(plainText('one\n\n\n\n\ntwo', lines: true), 'one\n\ntwo');
+      expect(plainText('one\ntwo'), 'one two');
+      // Cut by letters, never in the middle of one.
+      expect(plainText('\u{1F600}' * 5, max: 2), '\u{1F600}\u{1F600}…');
+      expect(plainText('\u{1F469}\u200D\u{1F680}'), '\u{1F469}\u200D\u{1F680}');
+      expect(plainText({'not': 'text'}), '');
+      final order = CloudOrder.fromJson({'id': 'o1', 'kind': 'spec.stop', 'state': 'refused', 'detail': 'y' * 5000, 'title': ['no']})!;
+      expect((order.detail!.length, order.title), (501, ''));
+    });
+
+    test('an agent, a model or an effort that no computer would take is not offered', () {
+      final check = OrderCheck.fromJson({
+        'agents': [
+          {'id': 'claude', 'name': 'Claude Code', 'usual': true, 'models': [{'id': 'opus', 'usual': true}, {'id': '--danger'}, {'id': 'a b\nc'}], 'efforts': ['high', '-x', 9]},
+          {'id': '; rm', 'name': 'Bad'}, {'name': 'No id'},
+        ],
+        'missing': {'tools': [{'name': 'Node 24', 'why': 'too_old'}, {'why': 'missing'}], 'variables': ['KEY', 3], 'repositories': 'x', 'unchecked': true}, 'places': {'total': 3, 'taken': -2},
+      })!;
+      expect(check.agents.single.models.map((model) => (model.id, model.name, model.usual)), [('opus', 'opus', true)]);
+      expect(check.agents.single.efforts, ['high']);
+      expect([check.tools.length, check.variables, check.repositories, check.unchecked, check.total, check.taken, check.stops], [1, ['KEY'], isEmpty, true, 3, 0, false]);
+      expect(OrderCheck.fromJson({'item': 'free'})!.stops, isTrue);
+      expect(OrderCheck.fromJson('no'), isNull);
+    });
+
+    test('what the person reads of a change is what they answer; one already answered is not asked again', () {
+      SpecStanding standing(List<Map<String, Object?>> amendments) => SpecStanding.fromJson({'record': {'id': 3, 'state': 'building', 'mode': 'alone', 'amendments': amendments}});
+      const shown = {'id': 'A1', 'change': 'changed', 'criterionId': 'C1', 'after': 'What this copy says.', 'state': 'pending'};
+      final about = _read({'at': _at, 'can': [{'kind': 'spec.answer', 'seen': 's', 'change': {'id': 'A1', 'what': 'change', 'criterion': 'C1', 'after': 'What it was offered with.', 'reason': 'Because.'}}]});
+      expect(personTasksOf(standing([shown]), about).map((task) => task.amendment!.after), ['What it was offered with.']);
+      expect(personTasksOf(standing([{...shown, 'state': 'applied'}]), about), isEmpty);
+      expect(personTasksOf(standing([shown]), null).single.amendment!.after, 'What this copy says.');
+      final deliver = _read({'at': _at, 'can': [{'kind': 'spec.deliver', 'seen': 's', 'waits': 'findings', 'findings': [{'id': 'F1', 'text': 'One.'}]}]});
+      expect(personTasksOf(standing([]), deliver).map((task) => (task.kind, task.refs.join())), [('findings', 'F1')]);
+    });
+  });
+
+  group('asking', () {
+    test('each thing carries what it was offered with, exactly, and what the person decided: nothing else', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final orders = app.read(cloudOrdersProvider)!;
+      Future<Map<String, dynamic>> body(String item, String kind, {String to = 'c1', Map<String, Object?> says = const {}}) async {
+        cloud.orders.clear();
+        final about = await orders.about((project: 'p-shop', item: item));
+        expect((await orders.send((project: 'p-shop', item: item), about.of(kind)!, to: to, says: says)).order, isNotNull);
+        return cloud.sent.last;
+      }
+
+      const shop = 'p-shop';
+      expect(await body('spec/2', 'spec.start', to: 'c6'), {'to': 'c6', 'project': shop, 'kind': 'spec.start', 'item': 'spec/2', 'seen': 'seen-2', 'from': 'c1'});
+      expect(await body('spec/3', 'spec.stop'), {'to': 'c1', 'project': shop, 'kind': 'spec.stop', 'item': 'spec/3', 'seen': 'seen-build-3'});
+      expect(await body('spec/3', 'spec.discard'), {'to': 'c1', 'project': shop, 'kind': 'spec.discard', 'item': 'spec/3', 'seen': 'seen-3'});
+      expect(await body('spec/3', 'spec.answer', says: {'accept': false}), {'to': 'c1', 'project': shop, 'kind': 'spec.answer', 'item': 'spec/3', 'seen': 'seen-A1', 'change': 'A1', 'accept': false});
+      expect(await body('spec/8', 'spec.deliver', says: {'acceptFindings': ['F1', 'F2']}), {'to': 'c1', 'project': shop, 'kind': 'spec.deliver', 'item': 'spec/8', 'seen': 'seen-8-deliver', 'acceptFindings': ['F1', 'F2']});
+      expect(await body('chain/K1', 'chain.launch', to: 'c6'), {'to': 'c6', 'project': shop, 'kind': 'chain.launch', 'item': 'chain/K1', 'seen': 'seen-K1'});
+      expect(await body('mission/m-export', 'mission.send', says: {'text': 'Go on.'}), {'to': 'c1', 'project': shop, 'kind': 'mission.send', 'item': 'mission/m-export', 'seen': '3', 'text': 'Go on.'});
+      expect(await body('mission/m-export', 'mission.stop'), {'to': 'c1', 'project': shop, 'kind': 'mission.stop', 'item': 'mission/m-export'});
+      expect(await body('mission/m-prices', 'mission.card', says: {'answer': 1}), {'to': 'c1', 'project': shop, 'kind': 'mission.card', 'item': 'mission/m-prices', 'seen': 'seen-card', 'card': '2:0', 'answer': 1});
+      await orders.check((project: shop, item: 'spec/4'), to: 'c6');
+      expect(cloud.checks.single, {'to': 'c6', 'project': shop, 'kind': 'check', 'item': 'spec/4'});
+      // A phone never says yes to a command, nor changes limits.
+      expect(jsonEncode([cloud.sent, cloud.checks]), isNot(matches('commands|rules|minutes|spendUsd')));
+    });
+
+    test('why nothing was asked, and when nobody knows whether it was', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final orders = app.read(cloudOrdersProvider)!, about = await orders.about(_spec3), stop = about.of('spec.stop')!;
+      Future<(String?, String?)> answered(int status, Object? json) async {
+        cloud.answer = (frame) => frame['method'] == 'POST' ? (status: status, json: json) : null;
+        final answer = await orders.send(_spec3, stop, to: 'c1');
+        expect(answer.order, isNull);
+        return (answer.code, answer.detail);
+      }
+
+      expect(await answered(409, {'error': 'changed'}), ('changed', null));
+      expect(await answered(503, {'error': 'offline'}), ('offline', null));
+      expect(await answered(429, {'error': 'too_many_orders', 'detail': '  50 of 50 \u202E'}), ('too_many_orders', '50 of 50'));
+      expect(await answered(400, {'error': 'something_new'}), ('something_new', null));
+      expect(await answered(408, null), ('no_answer', null));
+      expect(await answered(500, 'oops'), ('no_answer', null));
+      // A yes that does not say what was asked is not a yes.
+      expect(await answered(200, {'order': 'done'}), ('no_answer', null));
+      expect(await answered(200, null), ('no_answer', null));
+    });
+
+    test('two taps on the same thing are one order, and what is under way is not asked for again', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final asked = app.read(ordersAskedProvider.notifier);
+      var about = await _about(app, _spec3);
+      final stop = about.of('spec.stop')!, answer = about.of('spec.answer')!;
+      final both = await Future.wait([asked.ask(_spec3, stop, to: 'c1'), asked.ask(_spec3, stop, to: 'c1')]);
+      expect(cloud.sent, hasLength(1));
+      expect(both.last, isNull);
+      await pumpEventQueue();
+      about = app.read(orderAboutProvider(_spec3)).value!;
+      expect(app.read(ordersAskedProvider).holds(_spec3, stop, about), isTrue);
+      // While it is being stopped there is nothing else to ask of it.
+      expect(app.read(ordersAskedProvider).holds(_spec3, answer, about), isTrue);
+      cloud.moves('o1', {'state': 'refused', 'code': 'changed'});
+      await pumpEventQueue();
+      about = app.read(orderAboutProvider(_spec3)).value!;
+      expect(app.read(ordersAskedProvider).holds(_spec3, stop, about), isFalse);
+      // Never again by itself.
+      expect(cloud.sent, hasLength(1));
+    });
+
+    test('one that is done holds its button until what it changed is here', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final about = await _about(app, _spec3), answer = about.of('spec.answer')!;
+      await app.read(ordersAskedProvider.notifier).ask(_spec3, answer, to: 'c1', says: {'accept': true});
+      cloud.moves('o1', {'state': 'done'});
+      await pumpEventQueue();
+      bool holds() => app.read(ordersAskedProvider).holds(_spec3, answer, app.read(orderAboutProvider(_spec3)).value!);
+      List<String> told() => [for (final order in app.read(ordersAskedProvider).toTell(app.read(orderAboutProvider(_spec3)).value!.orders)) order.state];
+      expect([holds(), told()], [true, ['done']]);
+      cloud.push({'type': 'spec_record_updated', 'projectId': 'p-other'});
+      await pumpEventQueue();
+      expect(holds(), isTrue);
+      cloud.push({'type': 'spec_record_updated', 'projectId': 'p-shop'});
+      await pumpEventQueue();
+      expect([holds(), told()], [false, isEmpty]);
+    });
+
+    test('a message can follow another; its words are only in memory, and gone once it is done', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final about = await _about(app, _export), send = about.of('mission.send')!;
+      await app.read(ordersAskedProvider.notifier).ask(_export, send, to: 'c1', says: {'text': 'My secret words.'});
+      expect(app.read(ordersAskedProvider).holds(_export, send, app.read(orderAboutProvider(_export)).value!), isFalse);
+      expect(app.read(ordersAskedProvider).texts, {'o1': 'My secret words.'});
+      cloud.moves('o1', {'state': 'done'});
+      await pumpEventQueue();
+      expect(app.read(ordersAskedProvider).texts, isEmpty);
+      final kept = await SharedPreferences.getInstance();
+      expect(jsonEncode({for (final key in kept.getKeys()) key: '${kept.get(key)}'}), isNot(contains('My secret words.')));
+      expect(jsonEncode(await const FlutterSecureStorage().readAll()), isNot(contains('My secret words.')));
+    });
+
+    test('taking one back, also when that computer had already begun', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final about = await _about(app, _spec3), asked = app.read(ordersAskedProvider.notifier);
+      final first = (await asked.ask(_spec3, about.of('spec.stop')!, to: 'c1'))!.order!;
+      expect((await asked.cancel(first)).order!.state, 'cancelled');
+      cloud.becomes = {'state': 'running'};
+      final second = (await asked.ask(_spec3, about.of('spec.stop')!, to: 'c1'))!.order!;
+      expect((await asked.cancel(second)).order!.state, 'running');
+    });
+  });
+
+  group('what is on screen goes with what can be asked', () {
+    test('new buttons wait until what they are about has been read again', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      const key = (pid: 'p-shop', id: 3);
+      app.listen(specStandingProvider(key), (_, _) {});
+      final before = await _about(app, _spec3);
+      expect(before.of('spec.stop')!.seen, 'seen-build-3');
+      // The Spec changes, and its reading takes its time.
+      cloud.abouts['spec/3']!['can'] = [{'kind': 'spec.stop', 'seen': 'seen-later'}];
+      final slow = <Map<String, dynamic>>[];
+      cloud.answer = (frame) {
+        if (cloud.asked.last != 'specrails_specs record state') return null;
+        slow.add(frame);
+        return (status: 0, json: null);
+      };
+      final seen = <String?>[];
+      app.listen(orderAboutProvider(_spec3), (_, now) => seen.add(now.value?.of('spec.stop')?.seen));
+      cloud.push({'type': 'spec_record_updated', 'projectId': 'p-shop'});
+      await pumpEventQueue();
+      expect(slow, isNotEmpty);
+      // It could not be read: what is offered is still what is on screen.
+      expect(app.read(orderAboutProvider(_spec3)).value!.of('spec.stop')!.seen, 'seen-build-3');
+      expect(seen, isNot(contains('seen-later')));
+      cloud.answer = null;
+      cloud.push({'type': 'spec_record_updated', 'projectId': 'p-shop'});
+      // The reading that failed is tried again by itself.
+      for (var i = 0; i < 40 && !seen.contains('seen-later'); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(app.read(orderAboutProvider(_spec3)).value!.of('spec.stop')!.seen, 'seen-later');
+    });
+
+    test('without connection the last that was read stays; without permission to read, nothing can be asked', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      await _about(app, _spec3);
+      cloud.answer = (frame) => '${frame['path']}'.startsWith('/v1/orders/about') ? (status: 503, json: {'error': 'offline'}) : null;
+      cloud.push({'type': 'spec_record_updated', 'projectId': 'p-shop'});
+      await pumpEventQueue();
+      expect(app.read(orderAboutProvider(_spec3)).value!.can, isNotEmpty);
+      cloud.answer = (frame) => '${frame['path']}'.startsWith('/v1/orders/about') ? (status: 404, json: {'error': 'not_there'}) : null;
+      cloud.push({'type': 'spec_record_updated', 'projectId': 'p-shop'});
+      await pumpEventQueue();
+      final about = app.read(orderAboutProvider(_spec3)).value!;
+      expect([about.known, about.can], [false, isEmpty]);
+    });
+  });
+
+  group('nothing is asked where it is not offered', () {
+    test('a cloud that does not say that it carries orders, and a paired computer', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside()), app = await _app(cloud);
+      await app.read(projectsProvider.future);
+      app.listen(orderAboutProvider(_spec3), (_, _) {});
+      app.listen(orderListProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(app.read(cloudOrdersProvider), isNull);
+      expect(app.read(orderAboutProvider(_spec3)).value, isNull);
+      expect((await app.read(ordersAskedProvider.notifier).ask(_spec3, const OrderCan('spec.stop', seen: 's'), to: 'c1'))!.code, 'offline');
+      expect(cloud.asked.where((asked) => asked.startsWith('/v1/orders')), isEmpty);
+      // The word of a computer connected directly is not that of the cloud.
+      expect(MobileCapabilities.fromJson({'protocolVersion': 5, 'features': {'orders': ['spec.stop']}}).orders, isEmpty);
+      expect(MobileCapabilities.fromJson({'protocolVersion': 5, 'features': {'source': 'cloud', 'orders': 'all'}}).orders, isEmpty);
+    });
+
+    test('a list that could not be read is read again when the cloud says something', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      cloud.orders.add({'id': 'o1', 'to': {'id': 'c1', 'name': 'Studio'}, 'kind': 'spec.stop', 'project': 'p-shop', 'item': 'spec/3', 'state': 'waiting'});
+      cloud.answer = (frame) => '${frame['path']}' == '/v1/orders' ? (status: 500, json: {'error': 'internal'}) : null;
+      await app.read(projectsProvider.future);
+      app.listen(orderOpenProvider(_spec3), (_, _) {});
+      await pumpEventQueue();
+      expect(app.read(orderListProvider).hasError, isTrue);
+      expect(app.read(orderOpenProvider(_spec3)), isNull);
+      cloud.answer = null;
+      cloud.say(FakeCloud.inside({'syncedAt': '2026-03-02T11:00:00Z'}));
+      await pumpEventQueue();
+      expect(app.read(orderOpenProvider(_spec3))?.id, 'o1');
+    });
+
+    test('signing out forgets what was asked', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final about = await _about(app, _export);
+      await app.read(ordersAskedProvider.notifier).ask(_export, about.of('mission.send')!, to: 'c1', says: {'text': 'Mine.'});
+      expect(app.read(ordersAskedProvider).texts, isNotEmpty);
+      cloud.say({'session': 'out'});
+      await pumpEventQueue();
+      expect([app.read(cloudOrdersProvider), app.read(ordersAskedProvider).texts, app.read(ordersAskedProvider).things], [isNull, isEmpty, isEmpty]);
+    });
+
+    test('an order that moves raises no notification and asks for nothing', () async {
+      final raised = <String>[];
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true);
+      final app = await _app(cloud, overrides: [
+        outcomeSinkProvider.overrideWithValue(({required title, required body, projectId}) => raised.add(title)),
+        inboxAnnouncerProvider.overrideWithValue((item) => raised.add(item.title)),
+      ]);
+      app.listen(specNewsAnnouncerProvider, (_, _) {});
+      app.listen(inboxProvider, (_, _) {});
+      await pumpEventQueue();
+      final asked = cloud.asked.length;
+      cloud.push({'type': 'cloud.order', 'order': {'id': 'o9', 'kind': 'spec.stop', 'state': 'refused', 'project': 'p-shop', 'item': 'spec/3', 'code': 'agent', 'detail': 'https://example.com'}});
+      cloud.push({'type': 'cloud.order', 'order': 'broken'});
+      cloud.push({'type': 'cloud.order'});
+      await pumpEventQueue();
+      expect(raised, isEmpty);
+      expect(cloud.sent, isEmpty);
+      expect(cloud.asked.skip(asked).where((one) => one.startsWith('/v1/orders')), isEmpty);
+    });
+  });
+
+  group('in words', () {
+    test('every reason has its own sentence, with a way out, in the eight languages', () {
+      expect(orderRefusals.keys.toSet(), _refusals.toSet());
+      expect(orderRefusals.values.toSet(), hasLength(_refusals.length));
+      const said = [
+        'It was not done, for a reason this app does not know. Look at it on {computer}.',
+        'Leaving: it goes out as soon as there is a connection.', 'Waiting for {computer}.', 'Waiting for {computer} since {since}, until {until}.', '{computer} is on it.', //
+        'Done. The change is on its way.', 'Done.', 'Not done.', 'It failed on {computer}. Look at it there before asking again.', 'Cancelled. Nothing was done.',
+        '{computer} was not there, so nothing was done. Ask again if you still want it.', 'It is not known how it ended on {computer}. Look at how it is before asking again.',
+        'Build it', 'Stop building it', 'Answer to a change', 'Deliver it', 'Discard it', 'Launch the chain', 'Put the chain on hold', 'Message for its agent', 'Answer to its agent', 'Interrupt its agent', 'Something you asked for',
+      ];
+      expect(translations.keys, hasLength(8));
+      for (final MapEntry(key: language, value: words) in translations.entries) {
+        final sentences = {for (final key in [...orderRefusals.values, ...said]) key: words[key]};
+        for (final MapEntry(:key, :value) in sentences.entries) {
+          expect(value, isNotNull, reason: '$language: $key');
+          if (language != 'en') expect(value, isNot(key), reason: '$language: $key');
+          expect(value!.contains('{computer}'), key.contains('{computer}'), reason: '$language: $key');
+        }
+        expect({for (final key in orderRefusals.values) words[key]}, hasLength(_refusals.length), reason: language);
+      }
+    });
+
+    testWidgets('a reason of another version says so, and never shows the word itself', (tester) async {
+      late BuildContext context;
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('es'),
+        supportedLocales: languageNames.keys.map(Locale.new).toList(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Builder(builder: (inner) {
+          context = inner;
+          return const SizedBox();
+        }),
+      ));
+      await tester.pump();
+      expect(orderRefusalWords(context, 'solar_storm', 'Studio'), 'No se ha hecho, por un motivo que esta app no conoce. Míralo en Studio.');
+      expect(orderRefusalWords(context, null, ''), isNot(contains('null')));
+      // A name with the shape of a value is only a name.
+      expect(orderRefusalWords(context, 'too_many', '{until}'), contains('{until}'));
+      final order = CloudOrder.fromJson({'id': 'o', 'kind': 'spec.stop', 'to': {'id': 'c1', 'name': 'Studio'}, 'state': 'failed'})!;
+      expect(orderStateWords(context, order), startsWith('Ha fallado en Studio.'));
+      expect(orderStateWords(context, CloudOrder.fromJson({'id': 'o', 'kind': 'spec.stop', 'state': 'failed', 'code': 'not_sent'})!), startsWith('No se pudo enviar'));
+      // How it ended is not known, also with a reason beside it: it is not told as not done.
+      expect(orderStateWords(context, CloudOrder.fromJson({'id': 'o', 'kind': 'spec.stop', 'state': 'unknown', 'code': 'interrupted'})!), startsWith('No se sabe cómo terminó'));
+    });
+  });
+}
