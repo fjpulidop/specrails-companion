@@ -55,6 +55,15 @@ class CloudSettingsSection extends ConsumerWidget {
           title: Text(state.account ?? context.tr('Your account'), maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(state.readable ? cloudFreshness(context, state) : context.tr('This phone cannot read your projects yet')),
         ),
+        if (state.needsUpdate)
+          AppListTile(
+            key: const ValueKey('settings-cloud-reload'),
+            navigates: false,
+            leading: Icon(Icons.system_update_alt, color: c.warning),
+            title: AppText('This page is behind'),
+            subtitle: AppText('Reload'),
+            onTap: () => ref.read(cloudHostProvider)?.reload(),
+          ),
         // A computer paired with comes first; the cloud's copy is the other thing to look at.
         if (paired || !state.readable)
           AppListTile(

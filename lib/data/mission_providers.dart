@@ -64,6 +64,18 @@ final offersProvider = Provider.family<bool, ({String tool, String action})>(
 /// Whether [op] of a Spec can be done from here (see [MobileCapabilities.canSpec]).
 final canSpecProvider = Provider.family<bool, String>((ref, op) => ref.watch(_servedProvider)?.canSpec(op) ?? ref.watch(sourceProvider) != DataSource.cloud);
 
+/// Whether something of the cloud cannot be read here yet: a profile whose key
+/// no computer has given to this phone, or one that is still being prepared.
+final cloudMissesProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final mcp = ref.watch(mcpClientProvider);
+  if (mcp == null || ref.watch(sourceProvider) != DataSource.cloud) return false;
+  // The list is told again when a profile opens; one that is new and has not opened, only by a look.
+  ref.watch(projectsProvider);
+  ref.watch(cloudProvider.select((view) => view.state.syncedAt));
+  final list = await mcp.read('specrails_projects', {'action': 'list', 'limit': 1});
+  return list.warnings.any(RegExp('still being prepared|brought up to date|cannot be read').hasMatch);
+});
+
 /// Desktop's MCP v2 tools through the gateway, answering in the app language.
 final mcpClientProvider = Provider<McpClient?>((ref) {
   if (ref.watch(demoModeProvider)) {

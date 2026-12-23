@@ -6,10 +6,12 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_providers.dart';
 import '../../data/connection_manager.dart';
+import '../../data/mission_providers.dart' show cloudMissesProvider;
 import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/splash_mark.dart';
 import '../pairing/pairing_screen.dart';
+import 'cloud_settings.dart' show CloudComputerScreen;
 import 'cloud_words.dart';
 
 /// Where the light of the link sits, when what is on screen comes from the
@@ -70,20 +72,70 @@ class CloudReadingNote extends StatelessWidget {
   const CloudReadingNote({super.key, this.text = 'Through the cloud this phone only reads. To write or decide, use a computer or connect directly to it.'});
 
   @override
+  Widget build(BuildContext context) => _Note(key: const ValueKey('cloud-reading-note'), icon: isApple(context) ? CupertinoIcons.eye : Icons.visibility_outlined, text: text);
+}
+
+/// A framed sentence, with what can be done about it under it.
+class _Note extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final List<Widget> actions;
+  const _Note({super.key, required this.icon, required this.text, this.actions = const []});
+
+  @override
   Widget build(BuildContext context) {
     final c = context.colors;
     return Container(
-      key: const ValueKey('cloud-reading-note'),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(16), border: Border.all(color: c.border, width: 0.5)),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(isApple(context) ? CupertinoIcons.eye : Icons.visibility_outlined, size: 18, color: c.textMuted),
-          const SizedBox(width: 12),
-          Expanded(child: AppText(text, style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted))),
+          Row(
+            children: [
+              Icon(icon, size: 18, color: c.textMuted),
+              const SizedBox(width: 12),
+              Expanded(child: AppText(text, style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted))),
+            ],
+          ),
+          ...actions,
         ],
       ),
     );
+  }
+}
+
+/// What keeps the copy from being whole, and how to mend it. Nothing when it is whole.
+class _CloudMissing extends ConsumerWidget {
+  const _CloudMissing();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(cloudProvider.select((view) => view.state));
+    final notes = [
+      if (state.needsUpdate)
+        _Note(
+          icon: Icons.system_update_alt,
+          text: 'This page is behind',
+          actions: [TextButton(key: const ValueKey('cloud-reload'), onPressed: () => ref.read(cloudHostProvider)?.reload(), child: const AppText('Reload'))],
+        ),
+      if (ref.watch(cloudMissesProvider).value ?? false)
+        _Note(
+          key: const ValueKey('cloud-missing'),
+          icon: Icons.hourglass_empty,
+          text: 'Not everything is here yet. Keep Specrails open on your computers: they prepare what is missing for this phone.',
+          actions: [
+            // What a computer gives is only believed once its letters are checked here.
+            for (final computer in state.toCompare)
+              TextButton(
+                key: ValueKey('cloud-compare-${computer.id}'),
+                onPressed: () => pushScreen(context, (_) => CloudComputerScreen(id: computer.id)),
+                child: Text('${context.tr('Compare the letters')} · ${computerName(context, computer)}', textAlign: TextAlign.center),
+              ),
+          ],
+        ),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final note in notes) Padding(padding: const EdgeInsets.only(top: 16), child: note)]);
   }
 }
 
@@ -114,7 +166,7 @@ class CloudHome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors, apple = isApple(context);
     final paired = ref.watch(desktopProvider);
-    final empty = ref.watch(projectsProvider).value?.isEmpty ?? false;
+    final empty = ref.watch(projectsProvider).asData?.value.isEmpty ?? false;
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
       child: ConstrainedBox(
@@ -144,6 +196,7 @@ class CloudHome extends ConsumerWidget {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 16, height: 1.4, color: c.textMuted),
             ),
+            const _CloudMissing(),
             const SizedBox(height: 24),
             if (onMenu != null && !empty) ...[
               FilledButton(key: const ValueKey('cloud-home-menu'), onPressed: onMenu, child: const AppText('See your projects')),

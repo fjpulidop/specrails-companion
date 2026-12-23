@@ -29,7 +29,7 @@ If you keep projects in a profile of the cloud (Desktop's **Settings ▸ Profile
 2. Choose **Sign in with GitHub**. The phone shows some letters for each of your computers.
 3. On one of them, go to **Settings ▸ Profiles** and let the phone in only if the letters are the same.
 
-Through the cloud the phone reads. To decide, write or launch something, connect it to the computer. A project you reach both ways shows as two things, and the direct connection comes first.
+Through the cloud the phone reads. To decide, write or launch something, connect it to the computer. If a profile is not there yet, the first screen says so, and which computer's letters are left to compare. A project you reach both ways shows as two things, and the direct connection comes first.
 
 Just looking? The app has a demo with sample data that needs no Desktop. The [guide](https://specrails.dev/docs/integrations-mobile-companion) covers everything else.
 

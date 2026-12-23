@@ -10,6 +10,7 @@ import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/features/cloud/cloud_settings.dart';
 import 'package:specrails_companion/features/pairing/pairing_screen.dart';
 import 'package:specrails_companion/features/settings/settings_screen.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
@@ -334,6 +335,41 @@ void main() {
     Navigator.of(tester.element(find.byType(PairingScreen))).pop();
     await _wait(tester);
     expect(_key('cloud-home'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a page left behind while it can still be read says so, and can be loaded again', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    await _start(tester, cloud);
+    expect(find.text('This page is behind'), findsNothing);
+    cloud.say(FakeCloud.inside({'needsUpdate': true}));
+    await _wait(tester);
+    expect(find.text('This page is behind'), findsOneWidget);
+    await tester.ensureVisible(_key('cloud-reload'));
+    await tester.tap(_key('cloud-reload'));
+    expect(cloud.calls, contains('reload'));
+  });
+
+  testWidgets('a profile that is not here yet is said, with the letters that are missing to have it', (tester) async {
+    const computer = {'id': 'c9', 'name': 'Workshop', 'platform': 'darwin', 'lastSeenAt': '2026-01-01T00:00:00.000Z', 'compared': false, 'letters': 'AAAA-BBBB'};
+    var waits = true;
+    final cloud = FakeCloud(state: FakeCloud.inside({'computers': [computer]}));
+    cloud.answer = (frame) => waits && '${frame['path']}'.endsWith('specrails_projects')
+        ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': (FakeCloud.fixture['answers'] as Map)['specrails_projects list'], 'warnings': ['partial: 1 profile is still being prepared']})
+        : null;
+    await _start(tester, cloud);
+    expect(_key('cloud-missing'), findsOneWidget);
+    await tester.ensureVisible(_key('cloud-compare-c9'));
+    await tester.tap(_key('cloud-compare-c9'));
+    await _wait(tester);
+    expect(find.byType(CloudComputerScreen), findsOneWidget);
+    Navigator.of(tester.element(find.byType(CloudComputerScreen))).pop();
+    await _wait(tester);
+
+    waits = false;
+    cloud.push({'type': 'hub.projects'});
+    await _wait(tester);
+    expect(_key('cloud-missing'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

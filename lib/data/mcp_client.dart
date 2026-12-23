@@ -114,6 +114,9 @@ class McpEnvelope {
   final String? cursor;
   final int? total;
 
+  /// What the answer lacks and why, in English and for no screen: the cloud says it.
+  final List<String> warnings;
+
   /// The gateway's own HTTP status when it refused the call before any tool
   /// ran (401 unpaired, 403 not allowed for this device, 0 offline); null
   /// when the tool answered.
@@ -136,6 +139,7 @@ class McpEnvelope {
     this.confirmation,
     this.cursor,
     this.total,
+    this.warnings = const [],
     this.gatewayStatus,
   });
 
@@ -202,6 +206,7 @@ class McpEnvelope {
       confirmation: confirmation,
       cursor: page['cursor'] is String ? page['cursor'] as String : null,
       total: page['total'] is num ? (page['total'] as num).toInt() : null,
+      warnings: [if (raw['warnings'] case final List<dynamic> said) ...said.whereType<String>()],
     );
   }
 }
