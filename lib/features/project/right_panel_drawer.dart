@@ -60,7 +60,7 @@ class RightPanelDrawer extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'PROJECT',
+                    context.tr('Project').toUpperCase(),
                     style: TextStyle(
                       color: context.colors.textMuted,
                       fontSize: 11,

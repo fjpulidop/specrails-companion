@@ -491,9 +491,12 @@ class DeliveryGap {
   /// `proof`, `amendment`, `verification`, `review` or `findings`.
   final String kind;
   final List<String> refs;
-  const DeliveryGap(this.kind, {this.refs = const []});
 
-  factory DeliveryGap.fromJson(Map<String, dynamic> j) => DeliveryGap('${j['kind'] ?? ''}', refs: _strings(j['refs']));
+  /// Only the computer where it is built knows whether this is left.
+  final bool notKnown;
+  const DeliveryGap(this.kind, {this.refs = const [], this.notKnown = false});
+
+  factory DeliveryGap.fromJson(Map<String, dynamic> j) => DeliveryGap('${j['kind'] ?? ''}', refs: _strings(j['refs']), notKnown: j['notKnown'] == true);
 }
 
 class VerificationCheck {
@@ -602,6 +605,10 @@ class SpecStanding {
 
   /// Another computer has it (see [SpecSummary.elsewhere]).
   final String? elsewhere;
+
+  /// What whoever answers cannot know, by its name (`lastVerification`…): that it is
+  /// missing says nothing about the Spec.
+  final Set<String> notKnown;
   const SpecStanding({
     required this.record,
     required this.summary,
@@ -619,6 +626,7 @@ class SpecStanding {
     this.branch,
     this.repositories = const [],
     this.elsewhere,
+    this.notKnown = const {},
   });
 
   factory SpecStanding.fromJson(Map<String, dynamic> j, {String? elsewhere}) {
@@ -641,6 +649,7 @@ class SpecStanding {
       branch: repositories.isEmpty ? null : _text(repositories.first['branch']),
       repositories: [for (final r in _maps(j['repositories'])) ?SpecRepositoryRef.fromJson(r)],
       elsewhere: elsewhere,
+      notKnown: _strings(j['notKnown']).toSet(),
     );
   }
 
@@ -749,8 +758,10 @@ class RailRow {
 /// A project's rails and how many may work at once.
 class SpecRails {
   final List<RailRow> rails;
-  final int capacity;
-  const SpecRails({this.rails = const [], this.capacity = 0});
+
+  /// Null when nobody says it: it is of each computer.
+  final int? capacity;
+  const SpecRails({this.rails = const [], this.capacity});
 
   int get working => rails.where((r) => r.standing == 'working' || r.standing == 'delivering').length;
 }

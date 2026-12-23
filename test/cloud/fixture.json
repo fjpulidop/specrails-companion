@@ -5,24 +5,39 @@
    "source": "cloud",
    "missions": true,
    "missionControl": false,
+   "missionQueue": false,
+   "missionProcesses": false,
+   "repositories": true,
+   "codeExplorer": false,
+   "missionImages": false,
    "mcp": {
+    "specrails_overview": [
+     "app",
+     "project"
+    ],
+    "specrails_inbox": [
+     "list",
+     "open"
+    ],
     "specrails_projects": [
      "list",
-     "get"
+     "get",
+     "repositories"
+    ],
+    "specrails_specs": [
+     "list",
+     "get",
+     "search",
+     "trash",
+     "record"
     ],
     "specrails_missions": [
      "list",
      "get",
      "search"
     ],
-    "specrails_specs": [
-     "list",
-     "get",
-     "search",
-     "record"
-    ],
-    "specrails_inbox": [
-     "list"
+    "specrails_insights": [
+     "spend"
     ]
    }
   }
@@ -169,7 +184,8 @@
      "elsewhere": {
       "name": "Studio",
       "workingSince": "ago:12"
-     }
+     },
+     "isStreaming": true
     },
     {
      "id": "m-dark",
@@ -179,14 +195,16 @@
      "updated_at": "ago:95",
      "elsewhere": {
       "name": "Laptop"
-     }
+     },
+     "isStreaming": false
     },
     {
      "id": "m-zh",
      "title": "把客户列表导出为表格",
      "provider": "claude",
      "model": "sonnet",
-     "updated_at": "ago:1500"
+     "updated_at": "ago:1500",
+     "isStreaming": false
     }
    ]
   },
@@ -196,19 +214,22 @@
      "ref": "mission:m-export",
      "title": "Export the customer list as CSV",
      "project": "p-shop",
-     "status": "running"
+     "status": "running",
+     "isStreaming": false
     },
     {
      "ref": "mission:m-dark",
      "title": "Dark theme for the invoices",
      "project": "p-shop",
-     "status": "idle"
+     "status": "idle",
+     "isStreaming": false
     },
     {
      "ref": "mission:m-zh",
      "title": "把客户列表导出为表格",
      "project": "p-shop",
-     "status": "idle"
+     "status": "idle",
+     "isStreaming": false
     }
    ]
   },
@@ -563,12 +584,10 @@
       "proven": 0
      }
     }
-   ],
-   "capacity": 2
+   ]
   },
   "specrails_specs record rails": {
-   "rails": [],
-   "capacity": 2
+   "rails": []
   },
   "specrails_specs record chains": {
    "chains": []
@@ -701,11 +720,31 @@
      "retries": 1
     }
    },
-   "gaps": [],
+   "gaps": [
+    {
+     "kind": "proof",
+     "refs": [
+      "C2",
+      "C3"
+     ]
+    },
+    {
+     "kind": "review"
+    },
+    {
+     "kind": "verification",
+     "notKnown": true
+    }
+   ],
    "supervisor": {
     "log": []
    },
-   "delivering": false
+   "delivering": false,
+   "notKnown": [
+    "lastVerification",
+    "candidateHash",
+    "undelivered"
+   ]
   },
   "specrails_specs get @3": {
    "ref": "spec:shop/3",
@@ -979,11 +1018,30 @@
      "retries": 1
     }
    },
-   "gaps": [],
+   "gaps": [
+    {
+     "kind": "proof",
+     "refs": [
+      "C1"
+     ]
+    },
+    {
+     "kind": "review"
+    },
+    {
+     "kind": "verification",
+     "notKnown": true
+    }
+   ],
    "supervisor": {
     "log": []
    },
-   "delivering": false
+   "delivering": false,
+   "notKnown": [
+    "lastVerification",
+    "candidateHash",
+    "undelivered"
+   ]
   },
   "specrails_specs get @2": {
    "ref": "spec:shop/2",
@@ -1073,11 +1131,21 @@
      "retries": 1
     }
    },
-   "gaps": [],
+   "gaps": [
+    {
+     "kind": "verification",
+     "notKnown": true
+    }
+   ],
    "supervisor": {
     "log": []
    },
-   "delivering": false
+   "delivering": false,
+   "notKnown": [
+    "lastVerification",
+    "candidateHash",
+    "undelivered"
+   ]
   },
   "specrails_specs get @1": {
    "ref": "spec:shop/1",
@@ -1099,14 +1167,95 @@
       "hold": {
        "kind": "decision",
        "reason": "The time set for this Spec is used up."
-      },
-      "offers": []
+      }
      },
      "projectId": "p-shop",
      "subject": "spec:shop/2"
     }
    ],
    "total": 1
+  },
+  "specrails_projects repositories @p-shop": {
+   "items": [
+    {
+     "ref": "repository:shop/r1",
+     "id": "r1",
+     "name": "web"
+    }
+   ],
+   "total": 1
+  },
+  "specrails_projects repositories @p-garden": {
+   "items": [],
+   "total": 0
+  },
+  "specrails_projects repositories @p-payroll": {
+   "items": [],
+   "total": 0
+  },
+  "specrails_insights spend @p-shop": {
+   "scope": "project",
+   "project": "project:shop",
+   "period": {
+    "name": "30d"
+   },
+   "byProvider": [
+    {
+     "provider": "claude",
+     "runs": 9,
+     "usd": 3.94,
+     "estimatedUsd": 0,
+     "reportedUsd": 3.94
+    }
+   ],
+   "byModel": [
+    {
+     "provider": "claude",
+     "model": "sonnet",
+     "runs": 9,
+     "usd": 3.94,
+     "estimatedUsd": 0,
+     "reportedUsd": 3.94
+    }
+   ],
+   "previous": {
+    "usd": 0,
+    "deltaPct": null
+   },
+   "tokens": 184000,
+   "timeline": [
+    {
+     "date": "2026-03-01",
+     "usd": 1.1
+    },
+    {
+     "date": "2026-03-02",
+     "usd": 2.84
+    }
+   ],
+   "runs": 9,
+   "usd": 3.94,
+   "estimatedUsd": 0,
+   "reportedUsd": 3.94,
+   "byCategory": [
+    {
+     "category": "support",
+     "usd": 3.94,
+     "estimatedUsd": 0
+    }
+   ],
+   "byComputer": [
+    {
+     "name": "Studio",
+     "usd": 3.1,
+     "runs": 6
+    },
+    {
+     "name": "Laptop",
+     "usd": 0.84,
+     "runs": 3
+    }
+   ]
   }
  },
  "extra": {
@@ -1116,8 +1265,7 @@
     "hold": {
      "kind": "elsewhere",
      "reason": "Studio builds it, alone on a rail. Here it is only read."
-    },
-    "offers": []
+    }
    }
   }
  }

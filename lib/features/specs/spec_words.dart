@@ -75,6 +75,7 @@ String intentGapText(BuildContext context, IntentGap gap) => switch (gap.kind) {
 
 String deliveryGapText(BuildContext context, DeliveryGap gap, SpecStanding standing) {
   final refs = {'refs': gap.refs.join(', ')};
+  if (gap.notKnown) return context.tr('Only the computer where it is built knows whether this content is verified.');
   return switch (gap.kind) {
     'proof' => countWords(context, gap.refs.length, '{refs} has no proof yet.', '{refs} have no proof yet.', refs),
     'amendment' => countWords(context, gap.refs.length, '{refs} waits for your answer.', '{refs} wait for your answer.', refs),

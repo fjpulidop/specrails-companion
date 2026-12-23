@@ -126,7 +126,17 @@ void main() {
       openSpecScreen(tester.element(_key('cloud-home')), projectId: 'p-shop', specId: id);
       await _wait(tester);
       expect(_key('spec-panel-$state'), findsOneWidget);
-      if (id == 3) expect(find.text('Studio builds it, alone on a rail. Here it is only read.'), findsOneWidget);
+      if (id == 3) {
+        expect(find.text('Studio builds it, alone on a rail. Here it is only read.'), findsOneWidget);
+        // It cannot be written to from here.
+        expect(find.textContaining('Write in the conversation to step in', skipOffstage: false), findsNothing);
+      }
+      // What only the computer that builds it knows is not told as if it had not happened.
+      if (id < 4) {
+        expect(find.text('Only the computer where it is built knows this.', skipOffstage: false), findsOneWidget, reason: state);
+        expect(find.text('Nothing has been verified yet.', skipOffstage: false), findsNothing);
+        expect(find.text('The current content has not been verified.', skipOffstage: false), findsNothing);
+      }
       final screen = find.byType(SpecScreen);
       for (final kind in [FilledButton, OutlinedButton, TextButton, Switch, TextField]) {
         final found = find.descendant(of: screen, matching: find.byType(kind)).evaluate();
@@ -144,7 +154,11 @@ void main() {
   });
 
   testWidgets('what the cloud does not keep says so instead of failing', (tester) async {
-    final cloud = FakeCloud(state: FakeCloud.inside());
+    final kept = FakeCloud.fixture['capabilities'] as Map<String, dynamic>, features = kept['features'] as Map<String, dynamic>;
+    final cloud = FakeCloud(state: FakeCloud.inside())
+      ..answer = (frame) => frame['path'] == '/v1/capabilities'
+          ? (status: 200, json: {...kept, 'features': {...features, 'mcp': {...features['mcp'] as Map}..remove('specrails_insights')}})
+          : null;
     await _start(tester, cloud);
     await tester.tap(_key('open-menu'));
     await _wait(tester);
@@ -158,6 +172,25 @@ void main() {
     await tester.tap(_key('section-board'));
     await _wait(tester);
     expect(find.textContaining('Export the customer list as CSV'), findsWidgets);
+    expect(_beyond(cloud), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('what the computers spent, and the rails with no number of places that nobody here knows', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    await _start(tester, cloud);
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(_key('menu-project-p-shop'));
+    await _wait(tester);
+    await tester.tap(_key('section-analytics'));
+    await _wait(tester);
+    expect(find.textContaining('3.94'), findsWidgets);
+    await tester.tap(_key('section-board'));
+    await _wait(tester);
+    await tester.tap(find.text('Rails').first);
+    await _wait(tester);
+    expect(find.text('2 rails · 1 working'), findsOneWidget);
     expect(_beyond(cloud), isEmpty);
     expect(tester.takeException(), isNull);
   });

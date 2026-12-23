@@ -53,7 +53,7 @@ class SpecRepository {
   Future<SpecRails> rails(String pid) async {
     final env = await _mcp.read(tool, _args(pid, op: 'rails'));
     _ensureOk(env, 'rails');
-    return SpecRails(rails: _rows(env.data['rails']).map(RailRow.fromJson).toList(), capacity: (env.data['capacity'] as num?)?.toInt() ?? 0);
+    return SpecRails(rails: _rows(env.data['rails']).map(RailRow.fromJson).toList(), capacity: (env.data['capacity'] as num?)?.toInt());
   }
 
   /// Every chain of the project: several Specs in order, launched at once.

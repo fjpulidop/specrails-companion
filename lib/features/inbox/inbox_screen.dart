@@ -117,7 +117,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final items = ref.watch(visibleInboxProvider);
     final groups = groupInbox(items);
     final caps = ref.watch(mobileCapabilitiesProvider).value;
-    final canOpen = caps?.canMcp('specrails_inbox', 'open') ?? false;
+    // With nothing to choose from here, a row only leads to what it is about.
+    final canOpen = (caps?.canMcp('specrails_inbox', 'open') ?? false) && !ref.watch(onlyReadsProvider);
     final snoozes = caps?.offers('specrails_inbox', 'snooze') ?? true;
     final colors = context.colors;
 

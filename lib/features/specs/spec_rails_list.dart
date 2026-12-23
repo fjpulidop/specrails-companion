@@ -89,7 +89,9 @@ class _SpecRailsListState extends ConsumerState<SpecRailsList> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
           child: Text(
-            countWords(context, rails.rails.length, '{count} rail · {working} working of {capacity} places', '{count} rails · {working} working of {capacity} places', {'working': rails.working, 'capacity': rails.capacity}),
+            rails.capacity == null
+                ? countWords(context, rails.rails.length, '{count} rail · {working} working', '{count} rails · {working} working', {'working': rails.working})
+                : countWords(context, rails.rails.length, '{count} rail · {working} working of {capacity} places', '{count} rails · {working} working of {capacity} places', {'working': rails.working, 'capacity': rails.capacity!}),
             style: TextStyle(fontSize: 13, color: c.textMuted),
           ),
         ),

@@ -380,12 +380,12 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         if (standing.gaps.isEmpty)
           SpecLine(icon: Icons.check_circle_outline, color: c.success, text: context.tr('Nothing: every criterion is shown, verified and reviewed.'))
         else
-          for (final gap in standing.gaps) SpecLine(key: ValueKey('spec-gap-${gap.kind}'), icon: Icons.radio_button_unchecked, color: c.warning, text: deliveryGapText(context, gap, standing)),
+          for (final gap in standing.gaps) SpecLine(key: ValueKey('spec-gap-${gap.kind}'), icon: gap.notKnown ? Icons.computer : Icons.radio_button_unchecked, color: gap.notKnown ? c.textMuted : c.warning, text: deliveryGapText(context, gap, standing)),
       ],
       if (state != 'saved') ...[
         SpecHeading(context.tr('Last verification')),
         if (verification == null)
-          Text(context.tr('Nothing has been verified yet.'), style: TextStyle(fontSize: 14, color: c.textMuted))
+          Text(context.tr(standing.notKnown.contains('lastVerification') ? 'Only the computer where it is built knows this.' : 'Nothing has been verified yet.'), style: TextStyle(fontSize: 14, color: c.textMuted))
         else ...[
           SpecLine(
             icon: !standing.verificationCurrent ? Icons.update : verification.status == 'passed' ? Icons.check_circle_outline : Icons.error_outline,
@@ -489,7 +489,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       ],
       if (state == 'building') ...[
         const SizedBox(height: 12),
-        Text(context.tr(record.alone ? 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.' : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+        Text(context.tr(record.alone ? (ref.read(onlyReadsProvider) ? 'The agent decides, records each decision and delivers by itself.' : 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.') : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
         const SizedBox(height: 8),
         if (record.alone ? _canLive : _can('start'))
           Align(

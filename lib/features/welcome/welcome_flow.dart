@@ -210,6 +210,7 @@ class WelcomeScreen extends ConsumerWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(color: context.colors.textMuted, height: 1.4),
                     ),
+                    const SizedBox(height: 24),
                     const Spacer(flex: 2),
                     _BigChoice(
                       icon: Icons.qr_code_scanner,
