@@ -28,9 +28,13 @@ const _desktop = DesktopConnection(token: 't', hubName: 'Studio', hubInstanceId:
 class _Paired implements PeerTransport {
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
   final FakeCloud _answers = FakeCloud();
-  _Paired() {
+
+  /// [capabilities]: what it says it serves, when it is not what the fixture says.
+  _Paired({Map<String, dynamic>? capabilities}) {
     _answers.open(CloudDoorOptions(server: '', redirectUri: '', phone: (name: '', platform: ''), language: 'en', onState: (_) {}, onFrame: (frame) => CloudTransport((_) {}, () => null)..messages.listen(_messages.add)..receive(frame)));
-    _answers.answer = (frame) => '${frame['path']}'.endsWith('specrails_projects')
+    _answers.answer = (frame) => capabilities != null && frame['path'] == '/v1/capabilities'
+        ? (status: 200, json: capabilities)
+        : '${frame['path']}'.endsWith('specrails_projects')
         ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': [{'ref': 'project:desk', 'id': 'p-desk', 'name': 'Only on the computer', 'providers': ['claude']}]}})
         : null;
   }
@@ -118,10 +122,10 @@ void main() {
   test('a page without the script, or a script that does not open, says so', () async {
     final without = _app(FakeCloud(ready: false));
     await _controller(without).signIn();
-    expect((without.read(cloudProvider).problem, without.read(cloudProvider).busy), ('no_script', false));
+    expect((without.read(cloudProvider).problem, without.read(cloudProvider).busy), ('not_opened', false));
     final broken = _app(FakeCloud()..opens = false);
     await _controller(broken).signIn();
-    expect((broken.read(cloudProvider).problem, broken.read(cloudProvider).busy), ('failed', false));
+    expect((broken.read(cloudProvider).problem, broken.read(cloudProvider).busy), ('not_opened', false));
   });
 
   test('signing in goes to the cloud and to no other place', () async {
@@ -138,6 +142,62 @@ void main() {
       expect(other.went, isEmpty, reason: address);
       expect((page.read(cloudProvider).problem, page.read(cloudProvider).busy), ('failed', false), reason: address);
     }
+  });
+
+  test('one sign-in at a time: the script is opened once, and it is not offered again while the answer is checked', () async {
+    final cloud = FakeCloud()..opening = Completer()..checking = Completer();
+    final app = _app(cloud), controller = app.read(cloudProvider.notifier);
+    final started = controller.start('#code=c&state=s');
+    controller.signIn().ignore();
+    cloud.opening!.complete();
+    await started;
+    await pumpEventQueue();
+    expect(cloud.calls.where((call) => call == 'open'), hasLength(1));
+    expect(cloud.went, isEmpty);
+
+    // The app came back to the front, or the network did.
+    await controller.refresh();
+    expect(app.read(cloudProvider).busy, isTrue);
+    await controller.signIn();
+    expect(cloud.went, isEmpty);
+    cloud.checking!.complete();
+    await pumpEventQueue();
+    expect(app.read(cloudProvider).busy, isFalse);
+
+    // Back from the page of the cloud without having signed in: it can be tried again.
+    await controller.signIn();
+    expect(cloud.went, hasLength(1));
+    expect(app.read(cloudProvider).busy, isTrue);
+    await controller.refresh();
+    expect(app.read(cloudProvider).busy, isFalse);
+  });
+
+  test('an address with something else is not a sign-in, and an answer nobody here asked for says so', () async {
+    for (final brought in ['?utm_source=mail', '#anything', '?state=s', '?code=c']) {
+      final cloud = FakeCloud(), app = _app(cloud);
+      await app.read(cloudProvider.notifier).start(brought);
+      await pumpEventQueue();
+      expect((app.read(sourceProvider), app.read(cloudProvider).problem, cloud.calls.join(' ')), (DataSource.desktop, null, 'open'), reason: brought);
+    }
+    final cloud = FakeCloud()..finished = 'none', app = _app(cloud);
+    await app.read(cloudProvider.notifier).start('#code=c&state=s');
+    await pumpEventQueue();
+    expect((app.read(sourceProvider), app.read(cloudProvider).problem), (DataSource.cloud, 'failed'));
+  });
+
+  test('a script that breaks while it answers does not leave the sign-in going for ever', () async {
+    final cloud = FakeCloud(), app = _app(cloud);
+    cloud.breaks = true;
+    await app.read(cloudProvider.notifier).start('#code=c&state=s');
+    await pumpEventQueue();
+    expect((app.read(cloudProvider).busy, app.read(cloudProvider).problem), (false, 'not_opened'));
+
+    final later = FakeCloud()..checking = Completer(), after = _app(later);
+    await after.read(cloudProvider.notifier).start('#code=c&state=s');
+    later.breaks = true;
+    later.checking!.complete();
+    await pumpEventQueue();
+    expect((after.read(cloudProvider).busy, after.read(cloudProvider).problem), (false, 'failed'));
   });
 
   test('projects are read only once the phone is in and everything is opened', () async {

@@ -9,7 +9,9 @@ import '../../core/theme.dart';
 import '../../data/cloud/cloud_door.dart';
 import '../../data/cloud/cloud_providers.dart';
 import '../../data/providers.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/splash_mark.dart';
+import '../pairing/pairing_screen.dart';
 import 'cloud_letters.dart';
 import 'cloud_sign_out.dart';
 import 'cloud_words.dart';
@@ -22,7 +24,7 @@ class CloudScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final view = ref.watch(cloudProvider), state = view.state;
     final paired = ref.watch(desktopProvider) != null;
-    // Signed in and with nothing else to show, there is nowhere to go back to: signing out is the way.
+    // Signed in and with nothing else to show, there is nowhere to go back to: a computer or signing out are the ways.
     final leaves = paired || !state.signedIn;
     return Scaffold(
       body: SplashBackdrop(
@@ -88,9 +90,9 @@ class CloudScreen extends ConsumerWidget {
           id: 'install-first',
           icon: CupertinoIcons.square_arrow_up,
           title: 'First, add it to your Home Screen',
-          body: ref.watch(cloudAnswerProvider).isEmpty
-              ? 'On an iPhone or iPad, a browser tab forgets what it keeps after a week without a visit. The app on your Home Screen does not.'
-              : 'The sign-in came back to the browser instead of the app. Open Specrails from your Home Screen and sign in there.',
+          body: isSignInAnswer(ref.watch(cloudAnswerProvider))
+              ? 'The sign-in came back to the browser instead of the app. Open Specrails from your Home Screen and sign in there.'
+              : 'On an iPhone or iPad, a browser tab forgets what it keeps after a week without a visit. The app on your Home Screen does not.',
           children: const [
             _Point('1', 'Tap Share in the bar of the browser.'),
             _Point('2', 'Choose “Add to Home Screen”.'),
@@ -115,6 +117,8 @@ class CloudScreen extends ConsumerWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 13, color: context.colors.textMuted),
         ),
+      if (ref.watch(desktopProvider) == null)
+        TextButton(key: const ValueKey('cloud-connect'), onPressed: () => pushScreen(context, (_) => const PairingScreen(canGoBack: true)), child: const AppText('Connect to Desktop')),
       TextButton(key: const ValueKey('cloud-sign-out'), onPressed: () => confirmCloudSignOut(context, ref), child: const AppText('Sign out')),
     ];
     if (state.needsUpdate) {
@@ -124,7 +128,7 @@ class CloudScreen extends ConsumerWidget {
         title: 'This page is behind',
         body: 'Your projects were written by a newer Specrails. Reload the page to bring it up to date.',
         children: [
-          FilledButton(key: const ValueKey('cloud-reload'), onPressed: () => ref.read(cloudHostProvider)?.reload(), child: const AppText('Reload')),
+          const _Reload(),
           ...out,
         ],
       );
@@ -158,11 +162,15 @@ class CloudScreen extends ConsumerWidget {
         const _Point('phone', 'Whoever has this phone unlocked can read them too. If you lose it, remove it on one of your computers.'),
         const SizedBox(height: 16),
         if (trouble != null) _Trouble(trouble),
-        FilledButton(
-          key: const ValueKey('cloud-sign-in'),
-          onPressed: () => ref.read(cloudProvider.notifier).signIn(),
-          child: const AppText('Sign in with GitHub'),
-        ),
+        // An app on the Home Screen has no button of the browser to load the page again.
+        if (view.problem == 'not_opened')
+          const _Reload()
+        else
+          FilledButton(
+            key: const ValueKey('cloud-sign-in'),
+            onPressed: () => ref.read(cloudProvider.notifier).signIn(),
+            child: const AppText('Sign in with GitHub'),
+          ),
       ],
     );
   }
@@ -301,6 +309,13 @@ class _Trouble extends StatelessWidget {
       child: Text(text, key: const ValueKey('cloud-trouble'), textAlign: TextAlign.center, style: TextStyle(fontSize: 15, height: 1.4, color: context.colors.danger)),
     ),
   );
+}
+
+class _Reload extends ConsumerWidget {
+  const _Reload();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      FilledButton(key: const ValueKey('cloud-reload'), onPressed: () => ref.read(cloudHostProvider)?.reload(), child: const AppText('Reload'));
 }
 
 class _Working extends StatelessWidget {

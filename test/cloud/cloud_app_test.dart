@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/features/pairing/pairing_screen.dart';
 import 'package:specrails_companion/features/settings/settings_screen.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/welcome/welcome_flow.dart';
@@ -315,5 +317,32 @@ void main() {
     expect(find.byType(SettingsScreen), findsNothing);
     expect(_key('cloud-home'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a cloud that opens late does not close what somebody without a computer was doing', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside())..opening = Completer();
+    final app = await _start(tester, cloud);
+    await _wait(tester, 40);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    await tester.tap(find.text('Connect to Desktop'));
+    await _wait(tester);
+    expect(find.byType(PairingScreen), findsOneWidget);
+    cloud.opening!.complete();
+    await _wait(tester);
+    expect(app.read(sourceProvider), DataSource.cloud);
+    expect(find.byType(PairingScreen), findsOneWidget);
+    Navigator.of(tester.element(find.byType(PairingScreen))).pop();
+    await _wait(tester);
+    expect(_key('cloud-home'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('signed in and with no computer to let it in, it can still be connected directly to one', (tester) async {
+    await _start(tester, FakeCloud(state: {'session': 'waiting', 'account': {'name': 'sam'}, 'approvers': <Object>[]}));
+    expect(_key('cloud-step-no-computer'), findsOneWidget);
+    await tester.ensureVisible(_key('cloud-connect'));
+    await tester.tap(_key('cloud-connect'));
+    await _wait(tester);
+    expect(find.byType(PairingScreen), findsOneWidget);
   });
 }

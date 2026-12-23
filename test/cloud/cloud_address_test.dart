@@ -53,6 +53,15 @@ void main() {
     }
   });
 
+  test('only the answer of a sign-in is one, whatever else a link carries', () {
+    for (final answer in ['#code=c&state=s', '?state=s&code=c', '#error=access_denied&state=s']) {
+      expect(isSignInAnswer(answer), isTrue, reason: answer);
+    }
+    for (final other in ['', '#', '?', '?utm_source=mail', '#state=s', '?code=c', '?xcode=c&state=s', '#/specs?code']) {
+      expect(isSignInAnswer(other), isFalse, reason: other);
+    }
+  });
+
   test('an iPhone signs in from its Home Screen, not from a tab', () {
     const here = (address: cloudAppAddress, server: cloudServer);
     CloudPlace place(TargetPlatform platform, {bool installed = false, CloudPage? page = here, bool web = true}) => cloudPlaceOf(page, web: web, platform: platform, installed: installed);

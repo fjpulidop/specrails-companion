@@ -37,6 +37,15 @@ class FakeCloud implements CloudHost, CloudDoor {
   String finished = 'done', confirmed = 'done';
   bool opens = true, signsOut = true;
 
+  /// While they are not complete, opening and checking the answer of a sign-in take their time.
+  Completer<void>? opening, checking;
+
+  /// Its state can no longer be asked for.
+  bool breaks = false;
+
+  /// It takes what is asked and does not answer.
+  bool silent = false;
+
   /// Replaces what is answered: status and JSON, or null for the fixture's.
   ({int status, Object? json})? Function(Map<String, dynamic> frame)? answer;
 
@@ -61,6 +70,7 @@ class FakeCloud implements CloudHost, CloudDoor {
   @override
   Future<CloudDoor> open(CloudDoorOptions options) async {
     calls.add('open');
+    await opening?.future;
     if (!opens) throw StateError('no storage');
     this.options = options;
     return this;
@@ -73,12 +83,13 @@ class FakeCloud implements CloudHost, CloudDoor {
 
   // ── The door ──
   @override
-  CloudState get state => CloudState.parse(jsonEncode(now));
+  CloudState get state => breaks ? throw StateError('broken') : CloudState.parse(jsonEncode(now));
   @override
   Future<String> beginSignIn() async => signInAddress;
   @override
   Future<String> finishSignIn(String answer) async {
     calls.add('finish $answer');
+    await checking?.future;
     return finished;
   }
 
@@ -95,7 +106,7 @@ class FakeCloud implements CloudHost, CloudDoor {
   void send(String frame) {
     final asked = jsonDecode(frame) as Map<String, dynamic>;
     frames.add(asked);
-    if (asked['type'] != 'rpc') return;
+    if (asked['type'] != 'rpc' || silent) return;
     final reply = answer?.call(asked) ?? _fromFixture(asked);
     scheduleMicrotask(() => push({'type': 'rpc_result', 'id': asked['id'], 'status': reply.status, 'json': reply.json}));
   }

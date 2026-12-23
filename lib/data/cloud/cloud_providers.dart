@@ -51,8 +51,8 @@ class CloudView {
   /// A sign-in is on its way: the page is leaving for it, or its answer is being checked.
   final bool busy;
 
-  /// What did not work: `failed`, `no_script` (the page came without the
-  /// cloud's script) or `not_signed_out`.
+  /// What did not work: `failed` (signing in), `not_opened` (the cloud's
+  /// script is not there or does not start) or `not_signed_out`.
   final String? problem;
   const CloudView({this.state = CloudState.out, this.busy = false, this.problem});
 
@@ -62,7 +62,11 @@ class CloudView {
 
 class CloudController extends Notifier<CloudView> {
   CloudDoor? _door;
+  Future<CloudDoor?>? _opening;
   CloudTransport? _transport;
+
+  /// The page was told to go and sign in, and is still here.
+  bool _left = false;
 
   @override
   CloudView build() {
@@ -70,27 +74,31 @@ class CloudController extends Notifier<CloudView> {
     return const CloudView();
   }
 
-  /// Opens the cloud where it may be opened. [answer]: what the address
+  /// Opens the cloud where it may be opened. [brought]: what the address
   /// brought, already out of the history. Ends when the page's copy is at
   /// hand; the network is not waited for.
-  Future<void> start([String answer = '']) async {
-    if (answer.isNotEmpty) ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+  Future<void> start([String brought = '']) async {
+    final answers = isSignInAnswer(brought);
+    if (answers) ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
     if (ref.read(cloudPlaceProvider) != CloudPlace.here) return;
+    if (answers) state = state.copyWith(busy: true);
     final door = await _open();
-    if (door == null || answer.isEmpty) return;
-    state = state.copyWith(busy: true);
-    unawaited(_finish(door, answer));
+    if (!answers || !ref.mounted) return;
+    if (door == null) {
+      state = state.copyWith(busy: false);
+    } else {
+      unawaited(_finish(door, brought));
+    }
   }
 
-  Future<CloudDoor?> _open() async {
-    if (_door != null) return _door;
+  /// One script per page: opening it again would close the one that is open.
+  Future<CloudDoor?> _open() async => _door ?? await (_opening ??= _openScript().whenComplete(() => _opening = null));
+
+  Future<CloudDoor?> _openScript() async {
     final host = ref.read(cloudHostProvider)!;
     final page = cloudPageOf(host.page)!, language = ref.read(languageProvider), phone = cloudPhone(tablet: isTabletScreen());
-    if (!host.ready) {
-      state = state.copyWith(problem: () => 'no_script');
-      return null;
-    }
     try {
+      if (!host.ready) throw StateError('no script');
       final door = await host.open(
         CloudDoorOptions(
           server: page.server,
@@ -109,19 +117,23 @@ class CloudController extends Notifier<CloudView> {
       _heard(door.state);
       return door;
     } catch (_) {
-      if (ref.mounted) state = state.copyWith(problem: () => 'failed');
+      _door = null;
+      if (ref.mounted) state = state.copyWith(problem: () => 'not_opened');
       return null;
     }
   }
 
   Future<void> _finish(CloudDoor door, String answer) async {
-    var outcome = 'failed';
+    var done = false;
     try {
-      outcome = await door.finishSignIn(answer);
-    } catch (_) {/* told below */}
+      done = await door.finishSignIn(answer) == 'done';
+      _heard(door.state);
+    } catch (_) {
+      done = false;
+    }
     if (!ref.mounted) return;
-    _heard(door.state);
-    state = state.copyWith(busy: false, problem: () => outcome == 'failed' && state.state.error == null ? 'failed' : null);
+    // Not done and no reason given: also an answer this page did not ask for.
+    state = state.copyWith(busy: false, problem: () => done || state.state.signedIn || state.state.error != null ? null : 'failed');
   }
 
   void _heard(CloudState next) {
@@ -166,6 +178,7 @@ class CloudController extends Notifier<CloudView> {
       final host = ref.read(cloudHostProvider)!;
       final address = await door.beginSignIn();
       if (!isPageOfCloud(address, cloudPageOf(host.page)!.server)) throw StateError('not an address of the cloud');
+      _left = true;
       host.go(address);
     } catch (_) {
       if (ref.mounted) state = state.copyWith(busy: false, problem: () => 'failed');
@@ -184,7 +197,8 @@ class CloudController extends Notifier<CloudView> {
   /// One look now: the app came back, the network did, or the person asked.
   Future<void> refresh() async {
     // Back from the sign-in page without having signed in.
-    if (state.busy && !state.state.signedIn) state = state.copyWith(busy: false);
+    if (_left) state = state.copyWith(busy: false);
+    _left = false;
     try {
       await _door?.refresh();
     } catch (_) {/* the state says it is out of reach */}
@@ -202,7 +216,9 @@ class CloudController extends Notifier<CloudView> {
     }
     if (!ref.mounted) return wiped;
     _disconnect();
-    _heard(door.state);
+    try {
+      _heard(door.state);
+    } catch (_) {/* not known: not certain */}
     wiped = wiped && !state.state.signedIn;
     state = state.copyWith(problem: () => wiped ? null : 'not_signed_out');
     if (wiped) ref.read(sourceChoiceProvider.notifier).choose(null);

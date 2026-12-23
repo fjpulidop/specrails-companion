@@ -57,10 +57,13 @@ class _SplashGateState extends ConsumerState<SplashGate> {
     });
   }
 
-  /// Whether what is on screen comes from the cloud and can be read.
-  static final _cloudShown = Provider<({bool cloud, bool readable})>((ref) {
+  /// Whether what is on screen comes from the cloud, and whether there is anything to read from there.
+  static final _shown = Provider<({bool cloud, bool readable})>((ref) {
     final cloud = ref.watch(sourceProvider) == DataSource.cloud;
-    return (cloud: cloud, readable: cloud && ref.watch(cloudProvider.select((view) => view.state.readable)));
+    return (
+      cloud: cloud,
+      readable: cloud ? ref.watch(cloudProvider.select((view) => view.state.readable)) : ref.watch(demoModeProvider) || ref.watch(desktopProvider.select((desktop) => desktop != null)),
+    );
   });
 
   /// Another source, or none any more: nothing opened from the one before
@@ -80,9 +83,11 @@ class _SplashGateState extends ConsumerState<SplashGate> {
   Widget build(BuildContext context) {
     final conn = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
-    final cloud = ref.watch(_cloudShown);
-    ref.listen(_cloudShown, (was, now) {
-      if (was != null && was != now && (was.cloud || now.cloud)) _leave();
+    final shown = ref.watch(_shown), cloud = shown.cloud;
+    ref.listen(_shown, (was, now) {
+      // With nothing to read before, what is open is not from there: somebody
+      // may be connecting a computer while the cloud opens. It closes when they have.
+      if (was != null && (was.cloud || now.cloud) && (was.readable || (!now.cloud && now.readable))) _leave();
     });
     // What the last source can do says nothing about this one: until this one
     // has said it, neither shows.
@@ -92,18 +97,18 @@ class _SplashGateState extends ConsumerState<SplashGate> {
     // a frame.
     ref.listen(mcpClientProvider, (_, _) {});
     ref.listen(mobileCapabilitiesProvider, (_, _) {});
-    final tooOld = conn != null && !demo && !cloud.cloud && desktopTooOld(caps.asData?.value);
-    if (_ready && !tooOld && (conn != null || demo || cloud.readable)) ref.listen(inboxCountProvider, (_, _) {});
-    final switching = caps.isLoading && caps.value != null && caps.value!.fromCloud != cloud.cloud;
+    final tooOld = conn != null && !demo && !cloud && desktopTooOld(caps.asData?.value);
+    if (_ready && !tooOld && (conn != null || demo || shown.readable)) ref.listen(inboxCountProvider, (_, _) {});
+    final switching = caps.isLoading && caps.value != null && caps.value!.fromCloud != cloud;
     if (_leaving) return const _SplashScreen();
     final Widget screen;
     if (!_ready) {
       screen = const _SplashScreen(key: ValueKey('splash'));
-    } else if (cloud.cloud && !cloud.readable) {
+    } else if (cloud && !shown.readable) {
       screen = const CloudScreen(key: ValueKey('cloud'));
     } else if (switching) {
       screen = const _SplashScreen(key: ValueKey('switching'));
-    } else if (cloud.cloud) {
+    } else if (cloud) {
       screen = const CompanionShell(key: ValueKey('home-cloud'));
     } else if (tooOld) {
       screen = const UpdateDesktopScreen(key: ValueKey('update-desktop'));

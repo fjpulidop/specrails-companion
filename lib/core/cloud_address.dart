@@ -52,6 +52,13 @@ CloudPlace cloudPlaceOf(CloudPage? page, {required bool web, required TargetPlat
     ? CloudPlace.installFirst
     : CloudPlace.here;
 
+/// Whether [brought], what the page was opened with after `?` or `#`, is the
+/// answer of a sign-in. Any other link may carry something there too.
+bool isSignInAnswer(String brought) {
+  final said = brought.isEmpty ? const <String>{} : brought.substring(1).split('&').map((part) => part.split('=').first).toSet();
+  return said.contains('state') && (said.contains('code') || said.contains('error'));
+}
+
 /// Whether [address] is a page of [server], the only place a sign-in may take the person to.
 bool isPageOfCloud(String address, String server) {
   final uri = Uri.tryParse(address);

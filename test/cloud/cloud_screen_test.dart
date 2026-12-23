@@ -91,6 +91,18 @@ void main() {
     expect(said, hasLength(6));
   });
 
+  testWidgets('a page where the cloud does not open says that, not that signing in failed, and can be loaded again', (tester) async {
+    for (final cloud in [FakeCloud(ready: false), FakeCloud()..opens = false]) {
+      await _open(tester, cloud);
+      expect(find.text('The cloud could not be opened on this page. Reload it.'), findsOneWidget);
+      expect(_key('cloud-sign-in'), findsNothing);
+      await tester.ensureVisible(_key('cloud-reload'));
+      await tester.tap(_key('cloud-reload'));
+      expect(cloud.calls.last, 'reload');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('the letters are big, one by one, and read aloud one by one', (tester) async {
     final semantics = tester.ensureSemantics();
     final cloud = FakeCloud();
