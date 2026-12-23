@@ -99,7 +99,7 @@ class SettingsScreen extends ConsumerWidget {
                 AppListTile(
                   key: const ValueKey('pair-another'),
                   leading: Icon(apple ? CupertinoIcons.qrcode_viewfinder : Icons.add_link, color: c.primary),
-                  title: AppText('Pair another Desktop', style: TextStyle(color: c.primary)),
+                  title: AppText(desktop == null ? 'Connect to Desktop' : 'Pair another Desktop', style: TextStyle(color: c.primary)),
                   onTap: () => pushScreen(context, (_) => const PairingScreen(canGoBack: true)),
                 ),
               ],

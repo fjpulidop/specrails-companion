@@ -6,6 +6,7 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/spec_models.dart';
 import '../../widgets/common.dart' show formatUsd;
+import '../missions/mission_event_cards.dart' show cardTime;
 
 /// The singular or the plural wording of a count.
 String countWords(BuildContext context, int count, String one, String other, [Map<String, Object?> values = const {}]) =>
@@ -21,6 +22,11 @@ String specStateLabel(BuildContext context, SpecState state) => context.tr(switc
   'discarded' => 'Discarded|spec',
   _ => state,
 });
+
+/// Which computer has it, as Desktop's tools say it, with the moment they write
+/// for programs (`2026-03-02T09:59Z`) in the time of the phone.
+String whereWords(BuildContext context, String said) =>
+    said.replaceAllMapped(RegExp(r'\b\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?Z'), (written) => cardTime(context, DateTime.parse(written[0]!).toLocal()));
 
 /// How a rail stands, in words.
 String railStandingLabel(BuildContext context, String standing) => context.tr(switch (standing) {

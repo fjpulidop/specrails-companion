@@ -10,6 +10,7 @@ import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/features/board/specs_zone.dart';
 import 'package:specrails_companion/features/cloud/cloud_settings.dart';
 import 'package:specrails_companion/features/pairing/pairing_screen.dart';
 import 'package:specrails_companion/features/settings/settings_screen.dart';
@@ -168,6 +169,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('when the computer that builds a Spec was last seen is said in the time of the phone', (tester) async {
+    final at = DateTime(2026, 3, 2, 9, 59), written = at.toUtc().toIso8601String().replaceFirst(':00.000Z', 'Z');
+    final said = 'Laptop is building it. That computer was last seen at $written.';
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    cloud.answer = (frame) {
+      if (!cloud.asked.last.endsWith('record summaries')) return null;
+      return (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'records': [{'id': 3, 'state': 'building', 'mode': 'alone', 'title': 'Export', 'criteria': {'total': 1, 'proven': 0}, 'hold': {'kind': 'elsewhere', 'reason': said}}]}});
+    };
+    await _start(tester, cloud);
+    Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: SpecsZone(projectId: 'p-shop'))));
+    await _wait(tester);
+    expect(find.text('Laptop is building it. That computer was last seen at Mar 2, 9:59 AM.'), findsOneWidget);
+    expect(find.textContaining(written), findsNothing);
+  });
+
   testWidgets('what the cloud does not keep says so instead of failing', (tester) async {
     final kept = FakeCloud.fixture['capabilities'] as Map<String, dynamic>, features = kept['features'] as Map<String, dynamic>;
     final cloud = FakeCloud(state: FakeCloud.inside())
@@ -268,6 +284,8 @@ void main() {
     await _start(tester, cloud);
     Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
     await _wait(tester);
+    // None is paired yet: there is no other one to pair.
+    expect(find.descendant(of: _key('pair-another'), matching: find.text('Connect to Desktop')), findsOneWidget);
     // Nothing about a computer that is not paired.
     expect(find.text('Unpair this device'), findsNothing);
     expect(find.text('Device id'), findsNothing);

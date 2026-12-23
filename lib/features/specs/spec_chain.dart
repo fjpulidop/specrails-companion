@@ -155,7 +155,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           const SizedBox(height: 6),
           Text(chainProgressWords(context, chain), style: TextStyle(fontSize: 13, color: c.textMuted)),
           if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: TextStyle(fontSize: 13, height: 1.35, color: chain.needsPerson ? c.textPrimary : c.textMuted))),
-          if (chain.elsewhere case final where?) SpecLine(key: ValueKey('chain-elsewhere-${chain.id}'), icon: Icons.computer, color: c.info, text: where),
+          if (chain.elsewhere case final where?) SpecLine(key: ValueKey('chain-elsewhere-${chain.id}'), icon: Icons.computer, color: c.info, text: whereWords(context, where)),
           const SizedBox(height: 6),
           for (final (index, member) in chain.members.indexed) _member(context, index, member),
           // Every Spec finished: the pull request they share is the person's to merge, once GitHub lets it in.

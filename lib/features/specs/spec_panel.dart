@@ -266,7 +266,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing))),
             if (_moves(standing).isNotEmpty) IconButton(key: const ValueKey('spec-panel-more'), tooltip: context.tr('More actions'), icon: Icon(Icons.more_horiz, color: c.textMuted), onPressed: _busy == null ? () => _more(standing) : null),
           ]),
-          if (standing.elsewhere case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: where),
+          if (standing.elsewhere case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: whereWords(context, where)),
           if (standing.branch != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),

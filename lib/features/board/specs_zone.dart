@@ -11,6 +11,7 @@ import '../../widgets/common.dart';
 import '../specs/spec_screen.dart';
 import '../specs/spec_chain.dart' show ChainChip;
 import '../specs/spec_state_pill.dart';
+import '../specs/spec_words.dart' show whereWords;
 
 /// The SPECS surface body: the cards by where their Spec stands, open and
 /// closed. Embedded by the board (under a zone header). Owns no Scaffold so it
@@ -112,7 +113,7 @@ class SpecTicketTile extends ConsumerWidget {
         child: ListTile(
           title: Text('#${ticket.id} · ${ticket.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: summary?.elsewhere != null
-              ? Padding(padding: const EdgeInsets.only(top: 2), child: Text(summary!.elsewhere!, key: ValueKey('spec-tile-elsewhere-${ticket.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.colors.info)))
+              ? Padding(padding: const EdgeInsets.only(top: 2), child: Text(whereWords(context, summary!.elsewhere!), key: ValueKey('spec-tile-elsewhere-${ticket.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.colors.info)))
               : summary == null || summary.state == 'intent' || summary.state == 'saved' || summary.over
               ? null
               : Padding(padding: const EdgeInsets.only(top: 2), child: Text(context.trf('{proven}/{total} shown', {'proven': summary.proven, 'total': summary.criteria}), style: TextStyle(fontSize: 12, color: context.colors.textMuted))),

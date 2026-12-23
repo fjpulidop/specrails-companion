@@ -127,7 +127,7 @@ class _RailTile extends StatelessWidget {
             ]),
             const SizedBox(height: 8),
             if (rail.elsewhere case final where?)
-              Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(where, key: ValueKey('spec-rail-elsewhere-${rail.id}'), style: TextStyle(fontSize: 13, height: 1.35, color: c.info))),
+              Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(whereWords(context, where), key: ValueKey('spec-rail-elsewhere-${rail.id}'), style: TextStyle(fontSize: 13, height: 1.35, color: c.info))),
             Text(railFactsText(context, rail), style: TextStyle(fontSize: 13, color: c.textMuted)),
             const SizedBox(height: 4),
             Text(railLastText(context, rail), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
