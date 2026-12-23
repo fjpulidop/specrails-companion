@@ -1,0 +1,149 @@
+# Puts a release's app of the cloud on https://companion.specrails.dev/ by FTP.
+# That page holds the keys of the person's projects: whoever can change it can
+# read them. So it has an FTP account of its own, every connection checks the
+# certificate, and only what the Release workflow signed is uploaded.
+# Off until its secrets exist (docs/releases.md). The Release workflow calls it;
+# run it by hand to publish any release again: an older tag is the rollback.
+name: Publish cloud app
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to publish (for example v2.2.0)
+        type: string
+        required: true
+      dry_run:
+        description: Check the folder and list what would be uploaded
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  attestations: read
+
+concurrency:
+  group: companion-cloud
+  cancel-in-progress: false
+
+env:
+  # The app signs in at this address only (lib/core/cloud_address.dart).
+  LIVE_URL: https://companion.specrails.dev/
+  # Relative to the folder the FTP account logs in to, ending in "/".
+  FTP_SERVER_DIR: ${{ vars.CLOUD_APP_FTP_SERVER_DIR || './' }}
+  FTP_STATE: .companion-cloud-deploy-state.json
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment:
+      name: cloud-app
+      url: https://companion.specrails.dev/
+    steps:
+      - name: See whether publishing is on
+        id: ready
+        env:
+          CONFIGURED: ${{ secrets.CLOUD_APP_FTP_SERVER != '' && secrets.CLOUD_APP_FTP_USERNAME != '' && secrets.CLOUD_APP_FTP_PASSWORD != '' }}
+        run: |
+          echo "on=$CONFIGURED" >> "$GITHUB_OUTPUT"
+          if [ "$CONFIGURED" != true ]; then
+            echo "The app of the cloud was not published: its CLOUD_APP_FTP_… secrets are not set (docs/releases.md)." | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: steps.ready.outputs.on == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Download the app from the release
+        if: steps.ready.outputs.on == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'specrails-companion-cloud.tar.gz*'
+          sha256sum --check specrails-companion-cloud.tar.gz.sha256
+
+      # The checksum travels with the file: only the signature says who built it.
+      - name: Check the Release workflow built it
+        if: ${{ steps.ready.outputs.on == 'true' && !github.event.repository.private }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh attestation verify specrails-companion-cloud.tar.gz --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/heads/main
+
+      - name: Unpack it
+        if: steps.ready.outputs.on == 'true'
+        run: |
+          set -euo pipefail
+          mkdir site
+          tar -xzf specrails-companion-cloud.tar.gz -C site
+          # Never a trial: its script and its fonts are stand-ins.
+          jq -e '.channel == "cloud" and (has("trial") | not)' site/build-info.json
+
+      # A file with a name nobody knows, seen through the address, says that this
+      # is the folder it serves, also the first time, when there is nothing in it.
+      - name: Check the folder is the one this address serves
+        if: steps.ready.outputs.on == 'true'
+        env:
+          FTP_SERVER: ${{ secrets.CLOUD_APP_FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.CLOUD_APP_FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.CLOUD_APP_FTP_PASSWORD }}
+          UPLOAD_ALL: ${{ github.event_name == 'workflow_dispatch' && !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          ftp() {
+            curl --silent --show-error --ssl-reqd --max-time 60 --retry 3 \
+              --variable %FTP_USERNAME --variable %FTP_PASSWORD \
+              --expand-user '{{FTP_USERNAME}}:{{FTP_PASSWORD}}' "$@"
+          }
+          folder="ftp://$FTP_SERVER/$FTP_SERVER_DIR"
+          probe="check-$(openssl rand -hex 16).txt"
+          openssl rand -hex 32 > "$probe"
+          ftp --upload-file "$probe" "$folder$probe"
+          # "*": a file that is not there is not an error.
+          trap 'ftp --output /dev/null --list-only --quote "*DELE $FTP_SERVER_DIR$probe" "$folder" || echo "::warning::$probe is still in the folder"' EXIT
+          found=false
+          for attempt in 1 2 3 4 5 6; do
+            if curl --fail --silent --show-error --max-time 60 "$LIVE_URL$probe?attempt=$attempt" | cmp --silent - "$probe"; then found=true; break; fi
+            sleep 5
+          done
+          if [ "$found" != true ]; then
+            echo "::error::$FTP_SERVER_DIR is not the folder served at $LIVE_URL. Nothing was uploaded."
+            exit 1
+          fi
+          # The FTP action trusts its state file instead of looking at the server.
+          # Without it, a hand run uploads every file again and repairs an interrupted one.
+          if [ "$UPLOAD_ALL" = true ]; then
+            ftp --output /dev/null --list-only --quote "*DELE $FTP_SERVER_DIR$FTP_STATE" "$folder"
+          fi
+
+      - name: Upload
+        if: steps.ready.outputs.on == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
+        with:
+          server: ${{ secrets.CLOUD_APP_FTP_SERVER }}
+          username: ${{ secrets.CLOUD_APP_FTP_USERNAME }}
+          password: ${{ secrets.CLOUD_APP_FTP_PASSWORD }}
+          protocol: ftps
+          security: strict
+          local-dir: ./site/
+          server-dir: ${{ env.FTP_SERVER_DIR }}
+          state-name: ${{ env.FTP_STATE }}
+          dry-run: ${{ inputs.dry_run || false }}
+
+      # What runs, the headers and https, as anybody gets them.
+      - name: Check the live app is this one
+        if: ${{ steps.ready.outputs.on == 'true' && !inputs.dry_run }}
+        run: node scripts/check-cloud.mjs site "$LIVE_URL" | tee -a "$GITHUB_STEP_SUMMARY"

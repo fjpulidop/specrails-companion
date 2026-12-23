@@ -17,6 +17,7 @@ import http from 'node:http'
 import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
+import { headersOf } from './check-cloud.mjs'
 import { CONTRACT } from './cloud-files.mjs'
 
 const CLOUD_HOST = 'companion.specrails.dev'
@@ -30,7 +31,7 @@ if (!chrome) { console.error('✗ Chrome not found; set CHROME to its path'); pr
 const optional = file => (fs.existsSync(path.join(dir, file)) ? fs.readFileSync(path.join(dir, file), 'utf8') : '')
 const cloud = JSON.parse(optional('build-info.json') || '{}').channel === 'cloud'
 /** What the host adds to every answer, as its own file says. */
-const headers = Object.fromEntries([...optional('.htaccess').matchAll(/^Header always set (\S+) "([^"]*)"$/gm)].map(([, name, value]) => [name, value]))
+const headers = cloud ? headersOf(dir) : {}
 if (cloud && !headers['Content-Security-Policy']) { console.error('✗ .htaccess has no Content-Security-Policy'); process.exit(1) }
 // The browser itself says what it stopped. This only adds where to say it.
 if (headers['Content-Security-Policy']) headers['Content-Security-Policy'] += '; report-uri /csp-report'

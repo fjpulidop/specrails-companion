@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
-import { CLOUD_DIR, CONTRACT, bringLibraries, bringScript, checkLibraries, checkScript, libraryProblems, neededLibraries, sha256 } from './cloud-files.mjs'
+import { CLOUD_DIR, CONTRACT, bringLibraries, bringScript, checkLibraries, checkScript, download, libraryProblems, neededLibraries, sha256 } from './cloud-files.mjs'
 
 const COMMIT = 'b'.repeat(40)
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-files-'))
@@ -95,4 +95,22 @@ test('what the address brings is out of it and of the history before anything el
   assert.deepEqual([query.history, query.take()], [[[null, '', '/']], '?error=access_denied&state=s'])
   const plain = run('https://companion.example/')
   assert.deepEqual([plain.history, plain.take()], [[], ''])
+})
+
+test('a file that a cut or a busy server spoils is asked for again; one that is not there is not', async () => {
+  const from = 'https://fonts.example/a.woff2'
+  const server = answers => {
+    const asked = []
+    return { asked, options: { wait: 0, request: async url => { asked.push(url); const answer = answers.shift(); if (answer instanceof Error) throw answer; return answer } } }
+  }
+  const twice = server([new TypeError('cut'), new Response('', { status: 503 }), new Response('a font')])
+  assert.equal(String(await download(from, twice.options)), 'a font')
+  assert.equal(twice.asked.length, 3)
+  const gone = server([new Response('', { status: 404 })])
+  await assert.rejects(download(from, gone.options), /a\.woff2 answered 404/)
+  assert.equal(gone.asked.length, 1)
+  const never = server(Array.from({ length: 9 }, () => new TypeError('cut')))
+  await assert.rejects(download(from, never.options), /cut/)
+  assert.equal(never.asked.length, 4)
+  await assert.rejects(download(from, server([new Response('<p>', { headers: { 'content-type': 'text/html' } })]).options), /answered a page/)
 })

@@ -132,9 +132,20 @@ export async function bringLibraries(needed, { list, dir = LIBRARIES_DIR, locked
   return next
 }
 
-async function download(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(60_000) })
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`)
+/** Hundreds of files: one that a cut or a busy server spoils is asked for again. */
+export async function download(url, { request = fetch, wait = 2000 } = {}) {
+  let response
+  for (let attempt = 1; ; attempt++) {
+    try {
+      response = await request(url, { signal: AbortSignal.timeout(60_000) })
+      if (response.ok) break
+      if (response.status < 500 && response.status !== 429) attempt = 4
+      throw new Error(`${url} answered ${response.status}`)
+    } catch (error) {
+      if (attempt >= 4) throw error
+      await new Promise(done => setTimeout(done, wait * attempt))
+    }
+  }
   const type = response.headers.get('content-type') ?? ''
   if (type.includes('text/html')) throw new Error(`${url} answered a page, not a file`)
   return Buffer.from(await response.arrayBuffer())

@@ -108,6 +108,14 @@ jobs:
       # The app as specrails.dev shows it, inside its pages.
       - run: node scripts/build-web.mjs --channel demo --out build/companion-demo
       - run: node scripts/smoke-web.mjs build/companion-demo
+      # The app of the cloud's address, once its script is here (web/cloud/README.md).
+      - name: Build and start the app of the cloud
+        if: ${{ hashFiles('web/cloud/companion-cloud.js') != '' }}
+        run: |
+          set -euo pipefail
+          node scripts/cloud-files.mjs libraries --locked
+          node scripts/build-web.mjs --channel cloud --out build/companion-cloud
+          node scripts/smoke-web.mjs build/companion-cloud
 
   # The native apps are not released yet; this keeps them compiling. Not on pull
   # requests: they are slow and a web change rarely breaks them.

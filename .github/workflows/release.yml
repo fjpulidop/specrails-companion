@@ -99,6 +99,56 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
 
+  # The app of the cloud's address, once its script is here (web/cloud/README.md).
+  # On its own: a library that cannot be brought never holds back the other app.
+  cloud:
+    name: Build the app of the cloud
+    needs: release-please
+    if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+      - name: Say why there is none
+        if: ${{ hashFiles('web/cloud/companion-cloud.js') == '' }}
+        run: |
+          echo "No app of the cloud in this release: its script is not in the repository yet (web/cloud/README.md)." >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/flutter
+        if: ${{ hashFiles('web/cloud/companion-cloud.js') != '' }}
+      - name: Build it, start it in a browser and pack it
+        id: build
+        if: ${{ hashFiles('web/cloud/companion-cloud.js') != '' }}
+        run: |
+          set -euo pipefail
+          node scripts/cloud-files.mjs libraries --locked
+          node scripts/build-web.mjs --channel cloud --out build/companion-cloud
+          node scripts/smoke-web.mjs build/companion-cloud
+          mkdir release
+          tar -czf release/specrails-companion-cloud.tar.gz -C build/companion-cloud .
+          cd release && sha256sum specrails-companion-cloud.tar.gz > specrails-companion-cloud.tar.gz.sha256
+          echo "built=true" >> "$GITHUB_OUTPUT"
+      - name: Sign where it was built
+        if: ${{ steps.build.outputs.built == 'true' && !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: release/*.tar.gz
+      - name: Attach it to the release
+        if: steps.build.outputs.built == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
+
   # Runs once the upload key is stored in the repository's secrets; without it
   # Gradle would sign with the public debug key, which must never be released.
   android:
@@ -149,7 +199,9 @@ jobs:
             echo "keyAlias=${KEY_ALIAS:-upload}"
           } > android/key.properties
           version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
-          defines=(--dart-define=COMPANION_CHANNEL=production "--dart-define=COMPANION_VERSION=$version")
+          # Without its script there is no cloud to sign in to: the app does not speak of one.
+          cloud=$([ -f web/cloud/companion-cloud.js ] && echo true || echo false)
+          defines=(--dart-define=COMPANION_CHANNEL=production "--dart-define=COMPANION_VERSION=$version" "--dart-define=COMPANION_CLOUD=$cloud")
           flutter build appbundle --release "${defines[@]}"
           flutter build apk --release "${defines[@]}"
           mkdir release
@@ -164,6 +216,19 @@ jobs:
     uses: ./.github/workflows/publish-web.yml
     permissions:
       contents: read
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+    secrets: inherit
+
+  # Does nothing until its secrets exist (docs/releases.md).
+  publish-cloud:
+    name: Publish the app of the cloud
+    needs: [release-please, cloud]
+    if: ${{ !cancelled() && needs.cloud.result == 'success' && needs.cloud.outputs.built == 'true' }}
+    uses: ./.github/workflows/publish-cloud.yml
+    permissions:
+      contents: read
+      attestations: read
     with:
       tag: ${{ needs.release-please.outputs.tag }}
     secrets: inherit
