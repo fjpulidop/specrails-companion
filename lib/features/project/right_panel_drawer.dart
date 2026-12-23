@@ -18,9 +18,9 @@ import '../../widgets/adaptive.dart';
 final projectOptionsProvider = Provider<Set<String>>((ref) {
   final caps = ref.watch(mobileCapabilitiesProvider).value;
   return {
-    if (caps?.offers('specrails_settings', 'get') ?? true) 'settings',
+    if (ref.watch(offersProvider((tool: 'specrails_settings', action: 'get')))) 'settings',
     if (caps?.canMcp('specrails_insights', 'limits') ?? false) 'limits',
-    if (caps?.offers('specrails_integrations', 'code_tree') ?? true) 'code',
+    if (ref.watch(offersProvider((tool: 'specrails_integrations', action: 'code_tree')))) 'code',
     if (caps?.canMcp('specrails_missions', 'trash') ?? false) 'trash',
   };
 });

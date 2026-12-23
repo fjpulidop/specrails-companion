@@ -119,7 +119,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final caps = ref.watch(mobileCapabilitiesProvider).value;
     // With nothing to choose from here, a row only leads to what it is about.
     final canOpen = (caps?.canMcp('specrails_inbox', 'open') ?? false) && !ref.watch(onlyReadsProvider);
-    final snoozes = caps?.offers('specrails_inbox', 'snooze') ?? true;
+    final snoozes = ref.watch(offersProvider((tool: 'specrails_inbox', action: 'snooze')));
     final colors = context.colors;
 
     /// The one-tap move of a row: Desktop's recommendation, when the phone may run it as it is.

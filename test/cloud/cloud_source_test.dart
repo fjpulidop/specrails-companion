@@ -200,6 +200,36 @@ void main() {
     expect((after.read(cloudProvider).busy, after.read(cloudProvider).problem), (false, 'failed'));
   });
 
+  test('until the cloud says what can be done, nothing that writes is offered; a computer that is late offers it as always', () async {
+    ({bool change, bool start}) offered(ProviderContainer app) =>
+        (change: app.read(offersProvider((tool: 'specrails_specs', action: 'update'))), start: app.read(canSpecProvider('start')));
+    final cloud = FakeCloud()..answer = (frame) => frame['path'] == '/v1/capabilities' ? (status: 500, json: {'error': 'x'}) : null;
+    final app = _app(cloud);
+    app.listen(mobileCapabilitiesProvider, (_, _) {});
+    await app.read(cloudProvider.notifier).start();
+    cloud.say(FakeCloud.inside());
+    expect(offered(app), (change: false, start: false));
+    await app.read(mobileCapabilitiesProvider.future);
+    expect(offered(app), (change: false, start: false));
+
+    final direct = _app(FakeCloud());
+    await direct.read(desktopProvider.notifier).setConnection(_desktop);
+    expect(offered(direct), (change: true, start: true));
+  });
+
+  test('what the computer in use can do says nothing of the cloud', () async {
+    final cloud = FakeCloud()..answer = (frame) => frame['path'] == '/v1/capabilities' ? (status: 500, json: {'error': 'x'}) : null;
+    final app = _app(cloud);
+    app.listen(mobileCapabilitiesProvider, (_, _) {});
+    await app.read(desktopProvider.notifier).pair(_desktop, _Paired(capabilities: {'protocolVersion': 5, 'features': {'missions': true, 'missionControl': true, 'mcp': {'specrails_specs': ['update']}}}));
+    await app.read(mobileCapabilitiesProvider.future);
+    expect((app.read(onlyReadsProvider), app.read(canSpecProvider('start'))), (false, true));
+    await app.read(cloudProvider.notifier).start();
+    cloud.say(FakeCloud.inside());
+    app.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+    expect((app.read(onlyReadsProvider), app.read(canSpecProvider('start')), app.read(offersProvider((tool: 'specrails_specs', action: 'update')))), (true, false, false));
+  });
+
   test('projects are read only once the phone is in and everything is opened', () async {
     final cloud = FakeCloud(), app = _app(cloud);
     await _controller(app).start();
@@ -281,6 +311,24 @@ void main() {
     expect(app.read(cloudSessionProvider), isNot(same(before)));
     expect(before.isOnline, isFalse);
     expect(await _names(app), isEmpty);
+  });
+
+  test('an answer the session before asked for is not taken for one of the session that follows', () async {
+    final cloud = FakeCloud(state: FakeCloud.inside()), app = _app(cloud);
+    cloud.silent = true;
+    await _controller(app).start();
+    await pumpEventQueue();
+    List<Object?> ids(Iterable<Map<String, dynamic>> frames) => [for (final frame in frames) if (frame['type'] == 'rpc') frame['id']];
+    final sent = cloud.frames.length, before = ids(cloud.frames);
+    expect(before, isNotEmpty);
+    // A new key, and everything opens again: another session, which asks from the start.
+    cloud.say(FakeCloud.inside({'reading': 'preparing'}));
+    await pumpEventQueue();
+    cloud.say(FakeCloud.inside());
+    await pumpEventQueue();
+    final after = ids(cloud.frames.skip(sent));
+    expect(after, isNotEmpty);
+    expect(after.toSet().intersection(before.toSet()), isEmpty);
   });
 
   test('removed from a computer: what was read goes and the screen says it', () async {

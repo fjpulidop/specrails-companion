@@ -60,7 +60,9 @@ class RpcChannel {
   final Set<String> _pendingMutations = {};
   bool get hasPendingMutations => _pendingMutations.isNotEmpty;
 
-  int _seq = 0;
+  // For every channel: the cloud's sessions share one peer, which may still
+  // answer what the session before asked for.
+  static int _seq = 0;
   int _cacheEpoch = 0;
   Future<void> clearCache() async { _cacheEpoch++; await _cache?.clear(); }
   final _pending = <String, Completer<RpcResult>>{};

@@ -44,15 +44,25 @@ final mobileCapabilitiesProvider = FutureProvider<MobileCapabilities?>((ref) asy
 /// What each paired Desktop (its repository) last said it serves.
 final _lastCapabilities = Expando<MobileCapabilities>();
 
+/// What the source in use serves, or null until it says so: what the one
+/// before served stays at hand while this one is asked, and says nothing of it.
+final _servedProvider = Provider<MobileCapabilities?>((ref) {
+  final caps = ref.watch(mobileCapabilitiesProvider).value;
+  return caps?.fromCloud == (ref.watch(sourceProvider) == DataSource.cloud) ? caps : null;
+});
+
 /// The cloud's copy, while nothing can be sent through it: what writes,
 /// starts or decides is not shown.
-final onlyReadsProvider = Provider<bool>((ref) => ref.watch(sourceProvider) == DataSource.cloud && ref.watch(mobileCapabilitiesProvider).value?.control != true);
+final onlyReadsProvider = Provider<bool>((ref) => ref.watch(sourceProvider) == DataSource.cloud && ref.watch(_servedProvider)?.control != true);
 
-/// Whether the source in use may be asked for `tool(action)` (see [MobileCapabilities.offers]).
-final offersProvider = Provider.family<bool, ({String tool, String action})>((ref, what) => ref.watch(mobileCapabilitiesProvider).value?.offers(what.tool, what.action) ?? true);
+/// Whether the source in use may be asked for `tool(action)` (see
+/// [MobileCapabilities.offers]). Not known yet: a computer may, the cloud may not.
+final offersProvider = Provider.family<bool, ({String tool, String action})>(
+  (ref, what) => ref.watch(_servedProvider)?.offers(what.tool, what.action) ?? ref.watch(sourceProvider) != DataSource.cloud,
+);
 
 /// Whether [op] of a Spec can be done from here (see [MobileCapabilities.canSpec]).
-final canSpecProvider = Provider.family<bool, String>((ref, op) => ref.watch(mobileCapabilitiesProvider).value?.canSpec(op) ?? true);
+final canSpecProvider = Provider.family<bool, String>((ref, op) => ref.watch(_servedProvider)?.canSpec(op) ?? ref.watch(sourceProvider) != DataSource.cloud);
 
 /// Desktop's MCP v2 tools through the gateway, answering in the app language.
 final mcpClientProvider = Provider<McpClient?>((ref) {
