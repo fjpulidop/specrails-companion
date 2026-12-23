@@ -132,6 +132,12 @@ class _OrderLaunchSheetState extends ConsumerState<_OrderLaunchSheet> {
     });
   }
 
+  /// The agents of the computer that was chosen, once it said them.
+  List<OrderAgent> get _agents => _check?.state == 'done' ? _check!.check?.agents ?? const [] : const [];
+
+  /// The one that is chosen: by the person, or by that computer. Without either, one that can work there.
+  OrderAgent _agentOf(List<OrderAgent> agents) => agents.where((one) => one.id == _engine?.provider).firstOrNull ?? agents.where((one) => one.usual).firstOrNull ?? agents.first;
+
   Future<void> _launch() async {
     final to = _to;
     if (_busy || to == null) return;
@@ -139,7 +145,9 @@ class _OrderLaunchSheetState extends ConsumerState<_OrderLaunchSheet> {
       _busy = true;
       _failure = null;
     });
-    final engine = _engine;
+    // The one on screen is the one that goes: left alone, only where it is the one that computer uses.
+    final agents = _agents, shown = agents.isEmpty ? null : _agentOf(agents);
+    final engine = _engine ?? (shown == null || shown.usual ? null : (provider: shown.id, model: null, effort: null));
     final answer = await ref.read(ordersAskedProvider.notifier).ask(
       widget.item,
       widget.can,
@@ -362,8 +370,7 @@ class _OrderLaunchSheetState extends ConsumerState<_OrderLaunchSheet> {
 
   /// With which of its agents. Left alone, it is the one that computer would use.
   List<Widget> _agent(List<OrderAgent> agents) {
-    final engine = _engine;
-    final agent = agents.where((one) => one.id == engine?.provider).firstOrNull ?? agents.where((one) => one.usual).firstOrNull ?? agents.first;
+    final engine = _engine, agent = _agentOf(agents);
     final usual = agent.models.where((one) => one.usual).firstOrNull;
     final auto = context.tr('The usual one there');
     return [

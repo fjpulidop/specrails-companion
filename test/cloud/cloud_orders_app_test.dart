@@ -373,6 +373,19 @@ void main() {
       expect(cloud.sent, isEmpty);
     });
 
+    testWidgets('the agent on screen is the one that goes when that computer cannot use its own', (tester) async {
+      final cloud = _cloud();
+      await _start(tester, cloud);
+      await _spec(tester, 4);
+      await _tap(tester, _key('order-start'));
+      await _tap(tester, _key('order-place-c1'));
+      cloud.moves('o1', {'state': 'done', 'check': {'item': 'free', 'missing': <String, Object>{}, 'agents': [{'id': 'codex', 'name': 'Codex', 'usual': false}, {'id': 'claude', 'name': 'Claude Code', 'usual': false}], 'places': {'total': 2, 'taken': 0}}});
+      await _wait(tester);
+      expect(find.descendant(of: _key('order-agent'), matching: find.text('Codex')), findsOneWidget);
+      await _tap(tester, _key('order-launch-confirm'));
+      expect(cloud.sent.single['engine'], {'provider': 'codex'});
+    });
+
     testWidgets('one that is not there can still be asked, knowing what happens; another choice takes the question back', (tester) async {
       final cloud = _cloud();
       await _start(tester, cloud);
