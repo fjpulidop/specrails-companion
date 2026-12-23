@@ -14,13 +14,15 @@ Specrails Companion is the mobile control surface for Specrails Desktop. Desktop
 
 ## Positioning
 
-A remote for a local-first agent workstation: it pairs directly with the person's own Desktop over an encrypted WebRTC link (double QR), with no account and nothing of the project passing through a server. Whoever wants to read with every computer off may also sign in to the cloud: it keeps an encrypted copy that the server cannot open, and it is always a choice. Every action it offers is one Desktop's MCP v2 surface allows, so the phone, the Desktop window and MCP clients share the same decisions.
+A remote for a local-first agent workstation: it pairs directly with the person's own Desktop over an encrypted WebRTC link (double QR), with no account and nothing of the project passing through a server. Whoever wants to read with every computer off may also sign in to the cloud: it keeps an encrypted copy that the server cannot open, it carries to one of their computers what the phone asks of it, sealed for that computer alone, and it is always a choice. Every action it offers is one Desktop's MCP v2 surface allows, so the phone, the Desktop window and MCP clients share the same decisions.
 
 ## Operating Context
 
 - Used on iPhone (web app in Safari, also installable to the home screen) and as a native Flutter build for iOS and Android; also runs on tablets.
 - Connected directly, it works only while the paired Desktop is running and reachable (same Wi-Fi; Tailscale/VPN away from home). No push relay: notifications are local.
 - Through the cloud it reads with no computer at hand, and without a connection it goes on showing what it had opened, and says so. Only at companion.specrails.dev, after signing in with GitHub and comparing letters on a computer; on iPhone and iPad, only installed on the Home Screen. The native apps do not do it.
+- Through the cloud it can also ask one computer for a closed list of things: launch, stop, discard or deliver a Spec, answer a change its agent proposes, launch or hold a chain, write to the agent of a mission, answer it or interrupt it. The computer does them only if the person turned that on there for this phone. What is asked of one that is off waits for it up to an hour.
+- Through the cloud it cannot write or edit a Spec, change its rules or limits, start a mission, attach files, merge, accept a command, let anybody in or change a setting.
 - Missions are chats with an agent that write structured cards (Intent drafts, spec drafts, rail launches, deliveries, options) the person decides.
 
 ## Capabilities and Constraints
@@ -31,7 +33,8 @@ A remote for a local-first agent workstation: it pairs directly with the person'
 - Phone features go through Desktop's `/v1` allow-list and `POST /v1/mcp/:tool`; nothing the phone can do is GUI-only on Desktop. The cloud answers the same calls from its copy, and says which ones it can.
 - The direct connection is preferred and the default. The two sources are never mixed, because nothing proves yet that a paired computer is one of the cloud's.
 - What a source cannot do is not shown, or says why: no button that leads nowhere.
-- Nothing read through the cloud is kept decrypted, in storage or in notifications.
+- Nothing read through the cloud is kept decrypted, in storage or in notifications. Neither is what is asked: a message that could not be sent goes back to its box, in memory only.
+- Asking says always which computer it goes to, leaves once and only with the person's tap on that very thing, and tells the truth about how it ended, also when that is not known.
 
 ## Brand Commitments
 

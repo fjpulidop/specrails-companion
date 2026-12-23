@@ -23,13 +23,21 @@ You need a recent Specrails Desktop, running.
 
 ### Without a computer at hand
 
-If you keep projects in a profile of the cloud (Desktop's **Settings ▸ Profiles**), the phone can read them with every computer off. It is optional, for invited accounts for now, and it needs signing in:
+If you keep projects in a profile of the cloud (Desktop's **Settings ▸ Profiles**), the phone can read them with every computer off, and ask one of your computers to do something when it is on. It is optional, for invited accounts for now, and it needs signing in:
 
 1. Open [companion.specrails.dev](https://companion.specrails.dev/) and, on an iPhone or iPad, add it to your Home Screen and go on from there.
 2. Choose **Sign in with GitHub**. The phone shows some letters for each of your computers.
 3. On one of them, go to **Settings ▸ Profiles** and let the phone in only if the letters are the same.
 
-Through the cloud the phone reads. To decide, write or launch something, connect it to the computer. If a profile is not there yet, the first screen says so, and which computer's letters are left to compare. A project you reach both ways shows as two things, and the direct connection comes first.
+From a Spec, a chain or a mission you can then ask a computer to:
+
+- launch a saved Spec or a chain, after seeing what that computer is missing;
+- stop or discard a Spec, answer a change its agent proposes, deliver it, or put a chain on hold;
+- write to the agent of a mission, answer its questions or interrupt it.
+
+A computer does it only if you allow it there: **Settings ▸ Profiles ▸ Accept orders from** this phone. If it is off, what you ask waits for it for up to an hour, and you can cancel it meanwhile. **What you asked for**, in the app's settings, says how each one went.
+
+For everything else (writing or editing a Spec, its rules and limits, starting a mission, merging, accepting a command) use the computer, or connect the phone directly to it. If a profile is not there yet, the first screen says so, and which computer's letters are left to compare. A project you reach both ways shows as two things, and the direct connection comes first.
 
 Just looking? The app has a demo with sample data that needs no Desktop. The [guide](https://specrails.dev/docs/integrations-mobile-companion) covers everything else.
 

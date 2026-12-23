@@ -42,17 +42,27 @@ Optional: nothing goes to the cloud unless you put a project in one of its profi
 - your GitHub account's number and name (the sign-in asks for no access to your repositories);
 - the names and kinds of your computers and phones, and when each was last seen;
 - which computer is at work, on something it cannot name;
-- how many records there are, their size, when they change and who changed them.
+- how many records there are, their size, when they change and who changed them;
+- when a phone asks a computer for something: which phone and which computer, when, its size, whether it is urgent and whether it was taken or answered.
 
-It does not see the names of your projects, your Specs, your missions or anything written in them. It could hide a change or delay it; it cannot make one up.
+It does not see the names of your projects, your Specs, your missions or anything written in them, nor what is asked or answered. It could hide a change or an order, or delay it; it cannot make one up.
 
 **Letting a phone in.** A phone that signs in reads nothing until you let it in on a computer, after comparing the letters both show. Different letters mean that somebody is in the middle, or that one of the two needs updating: do not let it in. Signing in to your GitHub account is not enough to read anything.
 
 **On the phone.** Its private key is made in the browser, which does not hand it out. The copy is stored as it came, encrypted, and what is opened stays in memory. Signing out, or being removed, erases both.
 
-**A stolen phone** that is unlocked can open the app and read every project of every profile. Remove it on a computer, in **Settings ▸ Profiles**: it receives nothing more, and what is written after that uses a new key. What it had already read stays with whoever has it.
+**Asking a computer for something.** What the phone asks is sealed for one computer and carries proof of which phone asked. That computer does it only if you turned on **Accept orders from** this phone there, in **Settings ▸ Profiles**; each computer decides for itself. It checks again that the thing is still as you saw it, does it once, and leaves it undone when it was off for more than an hour.
 
-**You trust whoever serves the page.** companion.specrails.dev is a web app: whoever controls it, or manages to change what it sends, could use the keys of the phones that open it. This is the weakest point of reading through the cloud, and why that address is kept apart:
+- *It can* launch a saved Spec or a chain, stop, discard or deliver a Spec, answer a change its agent proposes, hold a chain, and write to the agent of a mission, answer it or interrupt it. An agent that receives a message works with the permissions it has on that computer.
+- *It cannot* write or edit a Spec, change its rules or limits, start a mission, merge, accept a command nobody had accepted on that computer, let anybody in, change keys or settings, or delete records.
+- Nothing is asked by opening the app, a link, an address or a notification: only by a tap on that very thing. What a computer answers is shown as plain text.
+- The browser keeps which things were asked and how they ended. What you wrote is only kept sealed, and only until it has left; titles and what the computer said are never kept unencrypted.
+
+**A stolen phone** that is unlocked can open the app and read every project of every profile. It can also ask for everything in that first list, of each computer that accepts its orders: spend your agents' quota, stop or discard work, open pull requests and tell your agents what to do in the projects they have. So turn that on only where you use it.
+
+Remove the phone on any computer, in **Settings ▸ Profiles**: it receives nothing more, what is written after that uses a new key, and your computers stop doing what it asks as soon as they know. To stop one computer at once, turn off **Accept orders from** that phone there. What the phone had already read stays with whoever has it.
+
+**You trust whoever serves the page.** companion.specrails.dev is a web app: whoever controls it, or manages to change what it sends, could use the keys of the phones that open it: read what they read, and ask what they can ask. This is the weakest point of the cloud on a phone, and why that address is kept apart:
 
 - everything it runs comes from its own address, and its Content Security Policy lets it talk only to the cloud and to the mailbox of the direct connection;
 - the script that has the keys is in this repository with its hash and the Desktop commit it comes from;

@@ -42,6 +42,8 @@ node scripts/build-web.mjs --channel cloud --trial-files build/trial --out build
 node scripts/smoke-web.mjs build/companion-cloud
 ```
 
+In a trial, what is asked of a computer goes through its whole life in a few seconds. From the browser's console, `specrailsTrialOrders({ state: 'refused', code: 'commands' })` chooses how the next ones end, `specrailsTrialOrders(null, { state: 'unknown' })` where they stay, and `sessionStorage.setItem('trial-orders', 'no')` with a reload shows a cloud that carries none.
+
 `build-info.json` says that it is a trial, and a trial is never published.
 
 ## Licences

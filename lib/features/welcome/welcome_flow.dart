@@ -446,9 +446,10 @@ Desktop validates the phone’s token and its current permissions. Missions requ
 
 Signing in uses your GitHub account, and works only at companion.specrails.dev. Your projects reach the cloud encrypted by your computers with keys the server does not have, and are decrypted on your phone.
 
-- **What the server can see.** Your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which of your computers is at work, how many records there are, their size and when they change.
-- **What it cannot see.** The names of your projects, your Specs, your missions or anything written in them.
-- **Who can read them.** Your computers and the phones you let in after comparing letters. A phone keeps its copy encrypted, with a key the browser does not hand out, but whoever has it unlocked can open the app and read. If you lose it, remove it on one of your computers, in Settings > Profiles: it stops receiving anything new, and what is written after that uses a new key. What it had already read cannot be taken back.
+- **What the server can see.** Your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which of your computers is at work, how many records there are, their size and when they change. When you ask a computer for something: from which phone, to which computer, when, its size and whether it was taken.
+- **What it cannot see.** The names of your projects, your Specs, your missions or anything written in them, nor what you ask your computers for.
+- **What you ask your computers for.** It is sealed for one computer, which does it only if you turned on there, in Settings > Profiles, that it accepts orders from this phone. This phone keeps which things you asked for and how they ended, without their titles or what you wrote.
+- **Who can read them.** Your computers and the phones you let in after comparing letters. A phone keeps its copy encrypted, with a key the browser does not hand out, but whoever has it unlocked can open the app, read, and ask for things of the computers that accept its orders. If you lose it, remove it on one of your computers, in Settings > Profiles: it stops receiving anything new, your computers stop doing what it asks, and what is written after that uses a new key. What it had already read cannot be taken back.
 - **The page itself.** The app is a web page. Whoever serves it, or manages to change it, could change what it does, so you are trusting companion.specrails.dev as you trust an app you install.
 - **Signing out** erases from this phone everything that came from the cloud.
 

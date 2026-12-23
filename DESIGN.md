@@ -53,6 +53,11 @@ the brand only through the graphite palette and the N-a1 mark.
   built which computer has it.
 - What cannot be done from here is not drawn. Where its absence would puzzle,
   a sentence takes its place and says what to do on the computer.
+- What can be asked of a computer sits where the same thing is with a paired
+  one, with the same pieces, and says under it which computer it goes to.
+- What was asked is told there too, from leaving to how it ended, in place of
+  its button; a computer's own words go apart, in a grey box, as plain text.
+  Where a Spec or a mission is one of many, a small sign is enough.
 - The letters that let a phone in are large, set apart one by one and read
   one by one by a screen reader: they are there to be compared, not copied.
 
