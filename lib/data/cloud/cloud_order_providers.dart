@@ -30,7 +30,7 @@ class OrderAboutNotifier extends AsyncNotifier<OrderAbout?> {
   OrderAboutNotifier(this.item);
 
   /// The readings of the source in use.
-  _Readings? _readings;
+  Readings? _readings;
 
   @override
   Future<OrderAbout?> build() async {
@@ -38,8 +38,8 @@ class OrderAboutNotifier extends AsyncNotifier<OrderAbout?> {
     _readings = null;
     if (orders == null || !orders.kinds.any((kind) => kind.startsWith('${item.item.split('/').first}.'))) return null;
     OrderAbout? shown;
-    late final _Readings readings;
-    readings = _readings = _Readings(() async {
+    late final Readings readings;
+    readings = _readings = Readings(() async {
       final next = await _look(orders, shown);
       // Signed out meanwhile, or another way of asking: it says nothing about now.
       if (ref.mounted && identical(_readings, readings)) state = AsyncData(shown = next);
@@ -99,9 +99,9 @@ class OrderAboutNotifier extends AsyncNotifier<OrderAbout?> {
 }
 
 /// One reading at a time. Whoever asks for one waits for one that began after.
-class _Readings {
+class Readings {
   final Future<void> Function() _read;
-  _Readings(this._read);
+  Readings(this._read);
 
   Future<void>? _now;
   bool _more = false;
@@ -215,6 +215,10 @@ class OrdersAsked {
   /// A message was just delivered to [item], and its agent has not been seen at work with it yet. [said]: the conversation as it is here.
   bool waitsForItsAgent(OrderItem item, List<({String id, String text, bool mine})> said, DateTime now) =>
       sent.values.any((one) => one.item == item && now.difference(one.since) < _untilItsAgentShows) && (onTheirWay(item, said).isNotEmpty || (said.lastOrNull?.mine ?? false));
+
+  /// The same, where the conversation is not read: the last thing in it, as [about] says it, is still the one that the person answered.
+  bool toldItsAgent(OrderItem item, OrderAbout about, DateTime now) =>
+      sent.values.any((one) => one.item == item && one.after == about.of('mission.send')?.seen && now.difference(one.since) < _untilItsAgentShows);
 
   /// Longer than its computer takes to say that it began.
   static const _untilItsAgentShows = Duration(minutes: 2);

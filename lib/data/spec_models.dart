@@ -310,6 +310,9 @@ class SpecRecord {
 
   /// A fresh reader has read it at least once.
   final bool read;
+
+  /// Since when it is as it is.
+  final DateTime? updatedAt;
   const SpecRecord({
     required this.id,
     this.state = 'intent',
@@ -332,6 +335,7 @@ class SpecRecord {
     this.conversationId,
     this.repositoryIds = const [],
     this.read = false,
+    this.updatedAt,
   });
 
   factory SpecRecord.fromJson(Object? raw) {
@@ -358,6 +362,7 @@ class SpecRecord {
       conversationId: _text(j['conversationId']),
       repositoryIds: _strings(j['repositoryIds']),
       read: j['readerSeen'] != null,
+      updatedAt: DateTime.tryParse('${j['updatedAt'] ?? ''}')?.toLocal(),
     );
   }
 

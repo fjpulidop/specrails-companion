@@ -221,7 +221,9 @@ class FakeCloud implements CloudHost, CloudDoor {
     final body = (frame['body'] as Map?) ?? const {}, filter = body['filter'];
     final name = _name(frame).join(' ');
     final about = ['${body['ref'] ?? ''}'.split(RegExp('[:/]')).last, '${body['project'] ?? (filter is Map ? filter['project'] : '')}'].firstWhere((id) => id.isNotEmpty, orElse: () => '');
-    final answers = _answers, key = answers.containsKey('$name @$about') ? '$name @$about' : name;
+    // A mission read for its cards is another answer than the one its screen is drawn from.
+    final cards = '$name cards @$about', forCards = body['fields'] is List && (body['fields'] as List).contains('cards');
+    final answers = _answers, key = forCards && answers.containsKey(cards) ? cards : answers.containsKey('$name @$about') ? '$name @$about' : name;
     if (!answers.containsKey(key)) {
       return (status: 409, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_available', 'message': 'The cloud does not keep this.'}});
     }

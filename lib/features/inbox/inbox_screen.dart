@@ -114,7 +114,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       ref.read(inboxFocusProvider.notifier).focus(null);
       WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _reveal(id) : null);
     });
-    final inbox = ref.watch(inboxProvider);
+    final inbox = ref.watch(wholeInboxProvider);
     final items = ref.watch(visibleInboxProvider);
     final groups = groupInbox(items);
     final caps = ref.watch(mobileCapabilitiesProvider).value;
@@ -310,10 +310,11 @@ class InboxRow extends StatelessWidget {
                       style: const TextStyle(fontSize: 11),
                     ),
                     const SizedBox(height: 3),
-                    Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    Text(inboxTitle(context, item), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                     if (headline != null) ...[
                       const SizedBox(height: 3),
-                      Text(headline, key: ValueKey('inbox-headline-${item.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: colors.textMuted)),
+                      // What waits and which computer has it: neither of the two is left out.
+                      Text(headline, key: ValueKey('inbox-headline-${item.id}'), maxLines: item.waits == null ? 2 : 4, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: colors.textMuted)),
                     ],
                     const SizedBox(height: 10),
                     Wrap(spacing: 8, runSpacing: 6, children: [

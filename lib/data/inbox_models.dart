@@ -12,8 +12,9 @@ import 'mcp_client.dart';
 /// - `chain`: a chain that Specrails held, or that waits because one of its Specs stopped;
 /// - `limit`: a spend limit of the project or the app is reached;
 /// - `jira`: a write to Jira that failed for good;
-/// - `mission`: a mission that stopped waiting for its provider's network.
-enum InboxKind { stopped, amendment, delivery, chain, limit, jira, mission, other }
+/// - `mission`: a mission that stopped waiting for its provider's network;
+/// - `question`: a mission whose card waits for a choice. Only through the cloud: Desktop's list has none.
+enum InboxKind { stopped, amendment, delivery, chain, limit, jira, mission, question, other }
 
 InboxKind _kind(Object? v) => switch (v) {
       'stopped' => InboxKind.stopped,
@@ -80,6 +81,8 @@ class InboxItem {
   final String projectId;
   final String projectName;
   final InboxKind kind;
+
+  /// Empty: a mission of the cloud's copy that has none yet.
   final String title;
   final String? detail;
   final DateTime at;
@@ -111,6 +114,14 @@ class InboxItem {
 
   /// The offer Desktop recommends (its id), when it names one.
   final String? recommended;
+
+  /// What waits, for a row that the app found in the cloud's copy and nobody
+  /// words: `word` or `findings` (a delivery), or the kind of a mission's card.
+  final String? waits;
+
+  /// With [waits]: the computer that has it, by its name, and whether it takes from here what is decided.
+  final String computer;
+  final bool asks;
   const InboxItem({
     required this.id,
     required this.projectId,
@@ -128,6 +139,9 @@ class InboxItem {
     this.limit,
     this.offers = const [],
     this.recommended,
+    this.waits,
+    this.computer = '',
+    this.asks = false,
   });
 
   /// The ref MCP calls address the row by.
@@ -185,13 +199,20 @@ class InboxSnapshot {
   /// The items of every page of `specrails_inbox(list, view: detail)`, newest
   /// first (ties by id), as the phone has always listed them.
   factory InboxSnapshot.fromMcp(Iterable<Object?> raw, {DateTime? at}) {
-    final items = [for (final e in raw) ?InboxItem.fromMcp(e)];
-    items.sort((a, b) {
+    return InboxSnapshot(_sorted([for (final e in raw) ?InboxItem.fromMcp(e)]), at ?? DateTime.now());
+  }
+
+  /// The same list with [more] in their place; what it already has is not repeated.
+  InboxSnapshot withMore(Iterable<InboxItem> more) {
+    final had = {for (final item in items) item.id};
+    return InboxSnapshot(_sorted([...items, for (final item in more) if (had.add(item.id)) item]), generatedAt);
+  }
+
+  static List<InboxItem> _sorted(List<InboxItem> items) => items
+    ..sort((a, b) {
       final byAge = b.at.compareTo(a.at);
       return byAge != 0 ? byAge : a.id.compareTo(b.id);
     });
-    return InboxSnapshot(items, at ?? DateTime.now());
-  }
 }
 
 class InboxGroup {

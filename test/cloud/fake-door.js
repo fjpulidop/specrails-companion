@@ -91,7 +91,9 @@
         if (carries && path.startsWith('/v1/orders')) return ofOrders(method, path, body)
         const tool = path.split('/').pop(), name = [tool, body.action, body.options?.op].filter(Boolean).join(' ')
         const about = [String(body.ref ?? '').split(/[:/]/).pop(), body.project ?? body.filter?.project].find(Boolean) ?? ''
-        const key = `${name} @${about}` in answers ? `${name} @${about}` : name
+        // A mission read for its cards is another answer than the one its screen is drawn from.
+        const cards = `${name} cards @${about}`
+        const key = body.fields?.includes('cards') && cards in answers ? cards : `${name} @${about}` in answers ? `${name} @${about}` : name
         if (!(key in answers)) return [409, { v: 2, ok: false, summary: '', error: { code: 'not_available', message: 'The cloud does not keep this.' } }]
         let data = aged(answers[key])
         if (body.options?.conversation) data = { records: data.records.filter(one => one.conversationId === body.options.conversation) }

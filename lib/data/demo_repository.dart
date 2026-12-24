@@ -21,6 +21,9 @@ class DemoRepository implements DesktopRepository {
   Future<List<String>> projectProviders(String pid) async => ['claude', 'codex'];
 
   @override
+  Future<List<Map<String, dynamic>>> openMissions() async => const [];
+
+  @override
   Future<String> specBody(String pid, int id) async =>
       (await tickets(pid)).where((t) => t.id == id).firstOrNull?.description ?? '';
 

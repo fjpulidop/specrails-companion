@@ -949,7 +949,8 @@ void main() {
       await _wait(tester);
       expect(tester.widget<Text>(_key('inbox-headline-s3')).data, 'It is on Studio.');
       expect(tester.widget<Text>(_key('inbox-headline-s9')).data, startsWith('Attic, another computer, is building it'));
-      expect(find.text('Open it to see what you can do'), findsNWidgets(2));
+      expect(tester.widget<Text>(_key('inbox-headline-p-shop:delivery:8')).data, endsWith(' It is on Studio.'));
+      expect(find.text('Open it to see what you can do'), findsNWidgets(4));
       expect(find.text('Decide on Desktop'), findsNothing);
       await _tap(tester, _key('inbox-open-s3'));
       expect(_key('spec-elsewhere'), findsOneWidget);

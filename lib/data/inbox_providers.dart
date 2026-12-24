@@ -8,6 +8,7 @@ import '../core/translations.dart';
 import 'connection_manager.dart';
 import 'desktop_repository.dart';
 import 'cloud/cloud_providers.dart';
+import 'cloud/cloud_waiting.dart';
 import 'inbox_models.dart';
 import 'providers.dart';
 
@@ -32,9 +33,12 @@ class InboxState {
 const _nudgeDebounce = Duration(milliseconds: 400);
 const _pollEvery = Duration(seconds: 60);
 
+/// The cloud never says `inbox.changed`: it says what changed, and any of these may put something in the inbox or take it out.
+const _cloudNews = {...projectListFrames, 'spec_record_updated', 'spec_chain_updated', 'mission.updated', 'cloud.order'};
+
 /// Loads Desktop's inbox (`specrails_inbox(list)`) and keeps it fresh: on first read, when the link comes
-/// (back) online, on every `inbox.changed` nudge (debounced) and every minute
-/// as a safety net. It also tells the system about rows that appeared since the
+/// (back) online, on every `inbox.changed` nudge (debounced; through the cloud,
+/// on what it says that changed) and every minute as a safety net. It also tells the system about rows that appeared since the
 /// previous read, so a tap on that notification lands on the row.
 class InboxController extends Notifier<InboxState> {
   Timer? _debounce;
@@ -54,7 +58,7 @@ class InboxController extends Notifier<InboxState> {
     StreamSubscription<LinkState>? link;
     if (mgr != null) {
       messages = mgr.messages.listen((m) {
-        if (m['type'] == 'inbox.changed') _nudge();
+        if (m['type'] == 'inbox.changed' || _cloudNews.contains(m['type']) && ref.read(sourceProvider) == DataSource.cloud) _nudge();
       });
       var last = mgr.currentLink;
       link = mgr.linkState.listen((s) {
@@ -87,6 +91,7 @@ class InboxController extends Notifier<InboxState> {
     if (repo == null) return;
     final epoch = _epoch;
     state = state.copyWith(loading: true);
+    final waiting = ref.read(cloudWaitingProvider.notifier).refresh();
     try {
       final snapshot = await repo.inbox();
       if (epoch != _epoch) return;
@@ -96,6 +101,7 @@ class InboxController extends Notifier<InboxState> {
       if (epoch != _epoch) return;
       state = state.copyWith(loading: false, failed: true);
     }
+    await waiting;
   }
 
   /// First read seeds the "already seen" set silently; later reads notify about new rows.
@@ -228,9 +234,17 @@ class InboxSnoozeController extends Notifier<Map<String, int>> {
 
 final inboxSnoozeProvider = NotifierProvider<InboxSnoozeController, Map<String, int>>(InboxSnoozeController.new);
 
+/// The inbox as it is shown: what Desktop lists and, through the cloud, what the app found waiting beside it.
+final wholeInboxProvider = Provider<InboxState>((ref) {
+  final listed = ref.watch(inboxProvider);
+  if (ref.watch(sourceProvider) != DataSource.cloud) return listed;
+  final waiting = ref.watch(cloudWaitingProvider), snapshot = listed.snapshot.withMore(ref.watch(cloudWaitingRowsProvider));
+  return listed.copyWith(snapshot: snapshot, failed: listed.failed || waiting.failed, loadedOnce: listed.loadedOnce && (waiting.loadedOnce || snapshot.items.isNotEmpty));
+});
+
 /// What currently needs the person: every row that is not snoozed.
 final visibleInboxProvider = Provider<List<InboxItem>>((ref) {
-  final all = ref.watch(inboxProvider).snapshot.items;
+  final all = ref.watch(wholeInboxProvider).snapshot.items;
   final snoozed = ref.watch(inboxSnoozeProvider);
   final now = DateTime.now().millisecondsSinceEpoch;
   return [for (final i in all) if ((snoozed[snoozeKey(i)] ?? 0) <= now) i];

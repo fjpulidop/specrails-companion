@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/inbox_models.dart';
+import '../cloud/order_words.dart' show orderComputer;
+import '../missions/pending_cards.dart' show cardKindTitle;
 
 /// "just now", "7 min ago", "2 h ago", "3 d ago": how long a row has waited.
 String inboxAge(BuildContext context, DateTime at, {DateTime? now}) {
@@ -20,14 +22,17 @@ String inboxKindLabel(BuildContext context, InboxKind kind) => context.tr(switch
       InboxKind.limit => 'Limit reached',
       InboxKind.jira => 'Jira sync',
       InboxKind.mission => 'Connection lost',
+      InboxKind.question => 'Decision',
       InboxKind.other => 'Needs you',
     });
+
+String inboxTitle(BuildContext context, InboxItem item) => item.title.isEmpty ? context.tr('Untitled mission') : item.title;
 
 /// The lamp colour: a decision that waits, a stop, a failure.
 Color inboxKindColor(BuildContext context, InboxKind kind) {
   final c = context.colors;
   return switch (kind) {
-    InboxKind.amendment => c.primary,
+    InboxKind.amendment || InboxKind.question => c.primary,
     InboxKind.delivery => c.success,
     InboxKind.stopped || InboxKind.chain || InboxKind.mission || InboxKind.limit => c.warning,
     InboxKind.jira => c.danger,
@@ -43,12 +48,24 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
       InboxKind.limit => Icons.savings_outlined,
       InboxKind.jira => Icons.sync_problem_outlined,
       InboxKind.mission => Icons.wifi_off_rounded,
+      InboxKind.question => Icons.question_answer_outlined,
       InboxKind.other => Icons.notifications_none,
     };
 
 /// One plain-language line on why a row needs the person: Desktop's own
-/// reason, else its short detail.
-String? inboxHeadline(BuildContext context, InboxItem item) => item.why ?? item.detail;
+/// reason, else its short detail. What the app found in the cloud's copy is
+/// worded here as Desktop words it, with the computer that has it.
+String? inboxHeadline(BuildContext context, InboxItem item) {
+  final waits = item.waits;
+  if (waits == null) return item.why ?? item.detail;
+  final where = context.trf(item.asks ? 'It is on {computer}.' : 'It is on {computer}. Here you only read it.', {'computer': orderComputer(context, item.computer)});
+  return switch (waits) {
+    'word' => '${context.tr('Everything passes; publishing waits for your word.')} $where',
+    'findings' => '${context.tr('The reviews ran out and findings still block; only you can let it out as it is.')} $where',
+    'workspace-plan' => '${context.tr(cardKindTitle(waits))} · $where',
+    _ => '${context.tr('The mission asks you something.')} $where',
+  };
+}
 
 /// 8:00 tomorrow, local time.
 DateTime tomorrowMorning(DateTime now) => DateTime(now.year, now.month, now.day + 1, 8);
