@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
-import 'package:specrails_companion/features/specs/spec_words.dart' show specTone;
+import 'package:specrails_companion/features/specs/spec_words.dart' show reasonWords, specTone, stopDetail;
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/models.dart';
 import 'package:specrails_companion/data/outcome_notifications.dart';
@@ -102,6 +102,17 @@ void main() {
     expect(label('building', mode: 'alone', standing: 'queued'), 'Waiting to start');
     expect(label('stopped', stop: const SpecStop(rule: 'noProgress')), 'Stopped: No progress');
     expect(label('delivered', standing: 'watching-ci'), 'Watching the checks');
+  });
+
+  testWidgets('what Specrails writes by itself as the reason is said in the words of the person, and what somebody wrote as it is', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (found) { context = found; return const SizedBox(); }))); //
+    expect(stopDetail(context, const SpecStop(rule: 'person', reason: 'The person stopped the build.')), 'You stopped it.');
+    expect(reasonWords(context, 'Taken over from Office. Its work so far is in the branch spec/7.'), 'Taken over from Office. Its work so far is in spec/7.');
+    expect(reasonWords(context, 'Taken over from Office. What it had not delivered stays on that computer.'), 'Taken over from Office. What it had not uploaded stays on that computer.');
+    expect(reasonWords(context, 'Office was building it when this project went on only on this computer. Launch it to build it here.'), 'Office was building it when its project left the cloud. Start it to go on.');
+    expect(reasonWords(context, 'It was not being built here when this project went on only on this computer. Start it to build it here.'), 'It was not being built when its project left the cloud. Start it to go on.');
+    expect(stopDetail(context, const SpecStop(rule: 'person', reason: 'It needs a key that only I have.')), 'It needs a key that only I have.');
   });
 
   testWidgets('the rails list: one row per Spec built alone, with what it worked and why it stopped', (tester) async {

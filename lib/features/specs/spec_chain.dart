@@ -59,7 +59,7 @@ String chainProgressWords(BuildContext context, SpecChain chain) => chain.launch
 /// What the person has to know first about a chain, when there is something.
 String? chainNote(BuildContext context, SpecChain chain) {
   if (chain.prClosed) return context.tr('Its pull request was closed without being merged. Launch it again to build its Specs again on a new one, or discard it.');
-  if (chain.heldReason != null) return context.trf('Specrails held it: {reason}', {'reason': chain.heldReason!});
+  if (chain.heldReason != null) return context.trf('Specrails held it: {reason}', {'reason': reasonWords(context, chain.heldReason!)});
   if (chain.standing == 'stopped' && chain.current != null) return context.trf('#{id} stopped. The Specs behind it wait until it goes on.', {'id': chain.current!});
   if (chain.state == 'held') return context.tr('Nothing new starts until it is launched again. A Spec already at work goes on.');
   if (!chain.launched && chain.unsaved > 0) return countWords(context, chain.unsaved, '{count} Intent is not saved yet.', '{count} Intents are not saved yet.');

@@ -56,10 +56,30 @@ String ruleLabel(BuildContext context, String rule) => context.tr(switch (rule) 
 
 String stopHeadline(BuildContext context, SpecStop stop) => context.trf('Stopped by: {rule}', {'rule': ruleLabel(context, stop.rule)});
 
+final _taken = RegExp(r'^Taken over from (.+)\. (?:Its work so far is in (?:the branch )?(.+)\.|What it had not delivered stays on that computer\.)$');
+final _left = RegExp(r'^(?:(.+) was building it|It was not being built here) when this project went on only on this computer\. (?:Start|Launch) it to build it here\.$');
+
+/// Why a Spec or a chain waits, in the app's language when it is one of the
+/// reasons that Desktop writes by itself. Anything else is as somebody wrote it.
+String reasonWords(BuildContext context, String reason) {
+  if (reason == 'The person stopped the build.') return context.tr('You stopped it.');
+  final left = _left.firstMatch(reason);
+  if (left != null) {
+    final computer = left[1];
+    return computer == null ? context.tr('It was not being built when its project left the cloud. Start it to go on.') : context.trf('{computer} was building it when its project left the cloud. Start it to go on.', {'computer': computer});
+  }
+  final taken = _taken.firstMatch(reason);
+  if (taken == null) return reason;
+  final place = taken[2];
+  return place == null
+      ? context.trf('Taken over from {computer}. What it had not uploaded stays on that computer.', {'computer': taken[1]!})
+      : context.trf('Taken over from {computer}. Its work so far is in {place}.', {'computer': taken[1]!, 'place': place});
+}
+
 /// Why it stopped: what was written about it when somebody wrote it, else the
 /// app's own words for the rule.
 String stopDetail(BuildContext context, SpecStop stop) => stop.written && stop.reason.trim().isNotEmpty
-    ? stop.reason
+    ? reasonWords(context, stop.reason)
     : context.tr(switch (stop.rule) {
         'budget' => 'The time or the spend set for this Spec is used up. Its work is where it was.',
         'noProgress' => 'The same failure kept coming back and nothing moved.',
