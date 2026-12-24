@@ -346,13 +346,14 @@ void main() {
       }
 
       List<String> left(List<(String, String)> said, [OrderItem? item]) =>
-          [for (final one in app.read(ordersAskedProvider).onTheirWay(item ?? _export, [for (final (id, text) in said) (id: id, text: text)])) one.text];
+          [for (final one in app.read(ordersAskedProvider).onTheirWay(item ?? _export, [for (final (id, text) in said) (id: id, text: text, mine: id != '3')])) one.text];
       await deliver('Yes.');
       await deliver('Yes.');
       await deliver('And\n this.');
       expect(send.seen, '3');
-      // The same words from before say nothing of these.
-      expect(left([('1', 'Yes.'), ('3', 'Yes.')]), ['Yes.', 'Yes.', 'And\n this.']);
+      // The same words from before say nothing of these, and neither does an agent that repeats them.
+      expect(left([('1', 'Yes.'), ('3', 'What I had seen, of its agent.')]), ['Yes.', 'Yes.', 'And\n this.']);
+      expect(left([('0', 'Seen.'), ('3', 'Yes.')]), ['Yes.', 'Yes.', 'And\n this.']);
       expect(left([('3', 'Yes.'), ('4', 'Yes.')]), ['Yes.', 'And\n this.']);
       expect(left([('4', 'Yes.'), ('5', 'And this.'), ('6', 'Yes.')]), isEmpty);
       expect(left([], _spec3), isEmpty);

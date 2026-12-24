@@ -201,14 +201,14 @@ class OrdersAsked {
   /// Something is being done about it, or is done and on its way here: there is nothing to decide meanwhile.
   bool isUnderWay(OrderAbout about) => about.orders.any((order) => order.isOpen || arriving.containsKey(order.id));
 
-  /// Of the messages delivered to [item], the ones that are not among [said], what the person has said there: its agent has not
-  /// read them, or it has and that is still on its way here.
-  List<({String id, String text})> onTheirWay(OrderItem item, List<({String id, String text})> said) {
+  /// Of the messages delivered to [item], the ones that are not in [said], its whole conversation with who says each thing: its agent has
+  /// not read them, or it has and that is still on its way here.
+  List<({String id, String text})> onTheirWay(OrderItem item, List<({String id, String text, bool mine})> said) {
     final left = [...said.indexed], result = <({String id, String text})>[];
     for (final MapEntry(key: id, value: message) in sent.entries) {
       if (message.item != item) continue;
       final from = said.indexWhere((one) => one.id == message.after), words = _words(message.text);
-      final here = left.indexWhere((one) => one.$1 > from && _words(one.$2.text) == words);
+      final here = left.indexWhere((one) => one.$1 > from && one.$2.mine && _words(one.$2.text) == words);
       if (here < 0) {
         result.add((id: id, text: message.text));
       } else {

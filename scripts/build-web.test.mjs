@@ -162,6 +162,8 @@ test('cloud: its own address, nothing from other sites, and headers that let the
   assert.ok(scripts.slice(2).every(([, how]) => how.endsWith(' defer')))
   assert.equal(read(dir, 'cloud/page-1.js'), "localStorage.getItem('sr-theme')")
   const bootstrap = read(dir, 'flutter_bootstrap.js')
+  assert.doesNotMatch(bootstrap, /serviceWorkerSettings/)
+  assert.ok(!fs.existsSync(path.join(dir, 'flutter_service_worker.js')))
   assert.match(bootstrap, new RegExp(`canvasKitBaseUrl: "/build-${info.bundleHash}/canvaskit/", fontFallbackBaseUrl: "/cloud/libraries/fonts/"`))
   assert.equal(fs.existsSync(path.join(dir, `build-${info.bundleHash}/canvaskit/chromium/canvaskit.wasm`)), true)
   for (const file of ['signal.php', 'canvaskit', 'cloud/README.md', `build-${info.bundleHash}/canvaskit/skwasm.wasm`]) assert.equal(fs.existsSync(path.join(dir, file)), false, file)
@@ -175,7 +177,7 @@ test('cloud: its own address, nothing from other sites, and headers that let the
 
 test('the headers of the cloud, word for word', () => {
   const headers = cloudHeaders()
-  assert.equal(headers['Content-Security-Policy'], "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://cloud.specrails.dev https://specrails.dev/companion-signal.php; worker-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'")
+  assert.equal(headers['Content-Security-Policy'], "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://cloud.specrails.dev https://specrails.dev/companion-signal.php; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'")
   assert.equal(headers['Strict-Transport-Security'], 'max-age=31536000')
   assert.equal(headers['X-Content-Type-Options'], 'nosniff')
   assert.equal(headers['Referrer-Policy'], 'no-referrer')

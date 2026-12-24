@@ -1758,7 +1758,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     ),
                 // Asked for through the cloud: that computer has them, and the conversation does not say them yet.
                 if (_onlyReads)
-                  for (final message in ref.watch(ordersAskedProvider).onTheirWay(_missionItem, [for (final one in snapshot.messages) if (one.role == 'user') (id: one.id, text: one.content)]))
+                  for (final message in ref.watch(ordersAskedProvider).onTheirWay(_missionItem, [for (final one in snapshot.messages) (id: one.id, text: one.content, mine: one.role == 'user')]))
                     _QueuedBubble(key: ValueKey('sent-${message.id}'), text: message.text, label: context.tr('Queued for the next turn')),
                 // Messages waiting for the agent: the person's own bubbles,
                 // dimmed with a clock until delivered; a tap offers edit,

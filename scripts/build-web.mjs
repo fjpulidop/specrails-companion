@@ -72,7 +72,7 @@ export function cloudHeaders(server = CLOUD_SERVER) {
       "img-src 'self' data: blob:",
       "media-src 'self' blob:",
       `connect-src 'self' ${server} ${MAILBOX}`,
-      "worker-src 'self' blob:",
+      "worker-src 'self'",
       "manifest-src 'self'",
       "base-uri 'self'",
       "form-action 'none'",
@@ -173,8 +173,10 @@ export function packageWeb(dir, { channel, basePath, version, commit, licence, n
   }
 
   if (channel === 'cloud') {
-    // The mailbox stays at its own address: this one runs nothing on the server.
-    for (const file of ['signal.php', 'cloud']) fs.rmSync(at(file), { recursive: true, force: true })
+    // The mailbox stays at its own address: this one runs nothing on the server. And nobody has here the worker of an old version, which is
+    // all that Flutter's does: it takes itself away, and the app waits for it.
+    edit('flutter_bootstrap.js', text => replaceOrThrow(text, /,?\s*serviceWorkerSettings: \{[^}]*\}/, '', 'the service worker in flutter_bootstrap.js'))
+    for (const file of ['signal.php', 'flutter_service_worker.js', 'cloud']) fs.rmSync(at(file), { recursive: true, force: true })
     for (const file of ENGINE) {
       fs.mkdirSync(path.dirname(at(assetRoot, 'canvaskit', file)), { recursive: true })
       fs.renameSync(at('canvaskit', file), at(assetRoot, 'canvaskit', file))
@@ -240,6 +242,7 @@ export function verifyPackage(dir, { channel, basePath, stagingIcons = STAGING_I
     check(read('flutter_bootstrap.js').includes(`fontFallbackBaseUrl: "${basePath}cloud/libraries/fonts/"`), 'the fonts of other alphabets do not come from this address')
     check(fs.existsSync(at('cloud', 'libraries', 'zxing.js')), "the QR reader's library is missing")
     check(!fs.existsSync(at('signal.php')), 'signal.php does not belong at this address')
+    check(!fs.existsSync(at('flutter_service_worker.js')) && !read('flutter_bootstrap.js').includes('serviceWorkerSettings: {'), 'the app would wait for a worker that does nothing here')
     const headers = info.trial ? Object.keys(cloudHeaders()) : htaccessHeaders(cloudHeaders()).trim().split('\n')
     for (const header of headers) check(read('.htaccess').includes(header), `.htaccess lacks ${header.split(' "')[0]}`)
   } else check(!fs.existsSync(at('cloud')), 'the files of the cloud do not belong in this channel')
