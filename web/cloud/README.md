@@ -5,7 +5,7 @@
 | File | What it is |
 |---|---|
 | `address.js` | The first script of the page: takes the answer of a sign-in out of the address and the history |
-| `companion-cloud.js` | Signs in, keeps the keys and opens the records. Built from Specrails Desktop; not here until its first release |
+| `companion-cloud.js` | Signs in, keeps the keys and opens the records. Built from Specrails Desktop |
 | `companion-cloud.json` | `{ contract, desktopCommit, sha256 }` of that script |
 | `libraries.json` | Source, licence, size and SHA-256 of the QR reader and of every font Flutter may ask for |
 
