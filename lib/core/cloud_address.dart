@@ -9,6 +9,9 @@ const cloudAppAddress = 'https://companion.specrails.dev/';
 /// The cloud itself.
 const cloudServer = 'https://cloud.specrails.dev';
 
+/// What the cloud keeps of the person, for whoever is about to sign in.
+const cloudPrivacyNotice = 'https://specrails.dev/privacy';
+
 /// A cloud on this very computer, while developing. It is only obeyed on a
 /// page of this computer: a published build that carried it would ignore it.
 const _developmentServer = String.fromEnvironment('COMPANION_CLOUD_SERVER');

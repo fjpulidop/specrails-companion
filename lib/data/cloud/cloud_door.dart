@@ -30,7 +30,11 @@ abstract class CloudDoor {
   Future<String> confirm(String computerId, String letters);
   Future<void> refresh();
   void send(String frame);
-  Future<void> signOut();
+
+  /// Says that it is out as soon as nothing is left on the phone, and ends once
+  /// the cloud was told: `done`, or `not_told` when it could not be. Null: a
+  /// script from before that was said, and it went well.
+  Future<String?> signOut();
   void close();
 }
 

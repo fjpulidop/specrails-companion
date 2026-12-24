@@ -479,6 +479,21 @@ void main() {
       expect(_on(tester, 'order-launch-confirm'), isTrue);
     });
 
+    testWidgets('a cloud that asks to be left alone: what a computer has is asked again by the person, and launched then', (tester) async {
+      final cloud = _cloud()..becomes = {'state': 'done', 'check': (FakeCloud.fixture['orders'] as Map)['check']};
+      await _start(tester, cloud);
+      await _spec(tester, 4);
+      await _tap(tester, _key('order-start'));
+      cloud.answer = (frame) => frame['path'] == '/v1/orders' && frame['method'] == 'POST' ? (status: 429, json: {'error': 'slow_down'}) : null;
+      await _tap(tester, _key('order-place-c1'));
+      expect(tester.widget<Text>(_key('order-check-refused')).data, 'Too much has been asked of the cloud in a short time, so this was not sent. Ask again in a moment.');
+      expect(_on(tester, 'order-launch-confirm'), isFalse);
+      cloud.answer = null;
+      await _tap(tester, _key('order-check-again'));
+      expect(_on(tester, 'order-launch-confirm'), isTrue);
+      expect(cloud.sent, isEmpty);
+    });
+
     testWidgets('a chain: the same sheet, and holding it asks nothing else', (tester) async {
       final cloud = _cloud();
       await _start(tester, cloud);
@@ -633,6 +648,9 @@ void main() {
       cloud.answer = (frame) => '${frame['path']}'.endsWith('/cancel') ? (status: 503, json: {'error': 'offline'}) : null;
       await _tap(tester, _key('order-cancel-o1'));
       expect(find.textContaining('There is no connection, so it could not be cancelled.'), findsOneWidget);
+      cloud.answer = (frame) => '${frame['path']}'.endsWith('/cancel') ? (status: 429, json: {'error': 'slow_down'}) : null;
+      await _tap(tester, _key('order-cancel-o1'));
+      expect(find.textContaining('so it could not be cancelled. Cancel it again in a moment.'), findsOneWidget);
       cloud.answer = null;
       await _tap(tester, _key('order-cancel-o1'));
       expect(_key('order-state-cancelled'), findsOneWidget);

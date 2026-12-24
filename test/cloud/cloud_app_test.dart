@@ -265,19 +265,32 @@ void main() {
     expect(_key('menu-project-p-shop'), findsOneWidget);
   });
 
-  testWidgets('removed from a computer with a Spec open: nothing of it stays on screen', (tester) async {
-    final cloud = FakeCloud(state: FakeCloud.inside());
-    await _start(tester, cloud);
-    openSpecScreen(tester.element(_key('cloud-home')), projectId: 'p-shop', specId: 3);
-    await _wait(tester);
-    expect(find.byType(SpecScreen), findsOneWidget);
-    cloud.say({'session': 'out', 'error': 'signed_out'});
-    await _wait(tester);
-    expect(find.byType(SpecScreen), findsNothing);
-    expect(_key('cloud-step-sign-in'), findsOneWidget);
-    expect(find.textContaining('nothing of the cloud is left on it'), findsOneWidget);
-    expect(find.textContaining('Export'), findsNothing);
-  });
+  for (final (why, words) in [
+    // The cloud does not say which of the two it was.
+    ('signed_out', 'it may have been removed on one of your computers, or the account may have been deleted. Nothing of the cloud is left on it.'),
+    ('not_invited', 'This GitHub account is not invited yet.'),
+    ('blocked', 'This GitHub account cannot use Specrails Cloud.'),
+  ]) {
+    testWidgets('out of the cloud with a Spec open ($why): nothing of it stays on screen, and why is said', (tester) async {
+      final cloud = FakeCloud(state: FakeCloud.inside());
+      await _start(tester, cloud);
+      openSpecScreen(tester.element(_key('cloud-home')), projectId: 'p-shop', specId: 3);
+      await _wait(tester);
+      expect(find.byType(SpecScreen), findsOneWidget);
+      final asked = cloud.frames.length;
+      cloud.say({'session': 'out', 'error': why});
+      await _wait(tester);
+      expect(find.byType(SpecScreen), findsNothing);
+      expect(_key('cloud-step-sign-in'), findsOneWidget);
+      expect(tester.widget<Text>(_key('cloud-trouble')).data, contains(words));
+      expect(find.textContaining('Export'), findsNothing);
+      expect(find.textContaining('sam'), findsNothing);
+      // It asks for nothing more by itself, and signing in again is there.
+      expect(cloud.frames, hasLength(asked));
+      expect(tester.widget<FilledButton>(_key('cloud-sign-in')).onPressed, isNotNull);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('the settings: the account, the computers, comparing the letters of one, and signing out', (tester) async {
     final cloud = FakeCloud(state: FakeCloud.inside());
@@ -308,6 +321,27 @@ void main() {
     await tester.tap(_key('cloud-sign-out-yes'));
     await _wait(tester);
     expect(cloud.calls.last, 'sign out');
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('signing out is out on screen before the cloud knows, and that it could not be told is said wherever one is', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside())..telling = Completer()..told = 'not_told';
+    await _start(tester, cloud);
+    Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    await tester.scrollUntilVisible(_key('settings-cloud-sign-out'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(_key('settings-cloud-sign-out'));
+    await _wait(tester);
+    await tester.tap(_key('cloud-sign-out-yes'));
+    await _wait(tester);
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    await _wait(tester, 100);
+    cloud.telling!.complete();
+    await _wait(tester);
+    expect(find.descendant(of: find.byType(SnackBar), matching: find.textContaining('Specrails Cloud could not be told, so this phone may still appear in your account')), findsOneWidget);
     expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

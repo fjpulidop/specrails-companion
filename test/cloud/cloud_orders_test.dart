@@ -31,7 +31,7 @@ const _export = (project: 'p-shop', item: 'mission/m-export');
 const _refusals = [
   'not_opened', 'bad_order', 'clock', 'expired', 'out_of_order', 'not_accepted', 'too_many', 'project_closed', 'not_there', 'elsewhere', 'interrupted', //
   'changed', 'not_to_start', 'more_comes', 'commands', 'agent', 'repository', 'fetch', 'base_branch', 'limit', 'findings', 'only_there', 'built_alone',
-  'not_compared', 'offline', 'not_available', 'too_many_orders', 'not_yet', 'not_sent', 'no_answer',
+  'not_compared', 'offline', 'not_available', 'too_many_orders', 'slow_down', 'not_yet', 'not_sent', 'no_answer',
 ];
 
 Future<ProviderContainer> _app(FakeCloud cloud, {List<dynamic> overrides = const []}) async {
@@ -218,6 +218,7 @@ void main() {
       expect(await answered(409, {'error': 'changed'}), ('changed', null));
       expect(await answered(503, {'error': 'offline'}), ('offline', null));
       expect(await answered(429, {'error': 'too_many_orders', 'detail': '  50 of 50 \u202E'}), ('too_many_orders', '50 of 50'));
+      expect(await answered(429, {'error': 'slow_down'}), ('slow_down', null));
       expect(await answered(400, {'error': 'something_new'}), ('something_new', null));
       expect(await answered(408, null), ('no_answer', null));
       expect(await answered(500, 'oops'), ('no_answer', null));
@@ -563,6 +564,7 @@ void main() {
         'Leaving: it goes out as soon as there is a connection.', 'Waiting for {computer}.', 'Waiting for {computer} since {since}, until {until}.', '{computer} is on it.', //
         'Done. The change is on its way.', 'Done.', 'Not done.', 'It failed on {computer}. Look at it there before asking again.', 'Cancelled. Nothing was done.',
         '{computer} was not there, so nothing was done. Ask again if you still want it.', '{computer} had already begun: it could not be cancelled.', 'There is no connection, so it could not be cancelled. Try again when there is.',
+        'Too much has been asked of the cloud in a short time, so it could not be cancelled. Cancel it again in a moment.',
         'It could not be cancelled. Look at how it goes, and cancel it again if it still waits.', 'It can only be approved on {computer}. From here you can reject it.', 'It is not known how it ended on {computer}. Look at how it is before asking again.',
         'Build it', 'Stop building it', 'Answer to a change', 'Deliver it', 'Discard it', 'Launch the chain', 'Put the chain on hold', 'Message for its agent', 'Answer to its agent', 'Interrupt its agent', 'Something you asked for',
       ];

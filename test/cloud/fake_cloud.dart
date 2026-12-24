@@ -37,6 +37,15 @@ class FakeCloud implements CloudHost, CloudDoor {
   String finished = 'done', confirmed = 'done';
   bool opens = true, signsOut = true;
 
+  /// What signing out ends with, once it has said that it is out; null, as a script from before it could say.
+  String? told = 'done';
+
+  /// It says that it is out, and then that what it kept is still there.
+  bool erases = true;
+
+  /// While it is not complete, the cloud has not been told.
+  Completer<void>? telling;
+
   /// While they are not complete, opening and checking the answer of a sign-in take their time.
   Completer<void>? opening, checking;
 
@@ -141,10 +150,13 @@ class FakeCloud implements CloudHost, CloudDoor {
   }
 
   @override
-  Future<void> signOut() async {
+  Future<String?> signOut() async {
     calls.add('sign out');
     if (!signsOut) throw StateError('no network');
-    now = {'session': 'out'};
+    say({'session': 'out'});
+    if (!erases) throw StateError('no storage');
+    await telling?.future;
+    return told;
   }
 
   @override

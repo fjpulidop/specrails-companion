@@ -302,15 +302,87 @@ void main() {
     expect(await _names(app), hasLength(3));
     final before = app.read(cloudSessionProvider);
     cloud.signsOut = false;
-    expect(await _controller(app).signOut(), isFalse);
+    expect(await _controller(app).signOut(), 'not_signed_out');
     expect(app.read(cloudProvider).problem, 'not_signed_out');
     cloud.signsOut = true;
-    expect(await _controller(app).signOut(), isTrue);
+    expect(await _controller(app).signOut(), isNull);
+    expect(app.read(cloudProvider).problem, isNull);
     expect(cloud.calls.where((call) => call == 'sign out'), hasLength(2));
     expect(app.read(sourceProvider), DataSource.desktop);
     expect(app.read(cloudSessionProvider), isNot(same(before)));
     expect(before.isOnline, isFalse);
     expect(await _names(app), isEmpty);
+  });
+
+  test('signing out is out at once; the cloud may be told later, or not at all', () async {
+    final cloud = FakeCloud()..telling = Completer(), app = _app(cloud);
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    app.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+    expect(await _names(app), hasLength(3));
+    String? said = 'nothing yet';
+    final ends = _controller(app).signOut().then((how) => said = how);
+    await pumpEventQueue();
+    expect(said, 'nothing yet');
+    expect(app.read(sourceProvider), DataSource.desktop);
+    expect(await _names(app), isEmpty);
+    expect(app.read(cloudProvider).problem, isNull);
+    // Meanwhile the person went back to where one signs in: nobody takes them away from there.
+    app.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+    cloud.told = 'not_told';
+    cloud.telling!.complete();
+    await ends;
+    expect(said, 'not_told');
+    expect(app.read(cloudProvider).problem, 'not_told');
+    expect(app.read(cloudProvider).state.signedIn, isFalse);
+    expect(app.read(sourceProvider), DataSource.cloud);
+  });
+
+  test('signing in again waits until the cloud knows that this phone was out, and stays if it could not be told', () async {
+    final cloud = FakeCloud()..telling = Completer(), app = _app(cloud);
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    final out = _controller(app).signOut(), again = _controller(app).signIn();
+    await pumpEventQueue();
+    expect([cloud.went, app.read(cloudProvider).busy], [isEmpty, isTrue]);
+    cloud.told = 'not_told';
+    cloud.telling!.complete();
+    await Future.wait([out, again]);
+    expect([cloud.went, app.read(cloudProvider).busy, app.read(cloudProvider).problem], [isEmpty, isFalse, 'not_told']);
+    // By then the person knows, and goes on.
+    await _controller(app).signIn();
+    expect(cloud.went, [cloud.signInAddress]);
+  });
+
+  test('signing in again goes on by itself once the cloud knows', () async {
+    final cloud = FakeCloud()..telling = Completer(), app = _app(cloud);
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    final out = _controller(app).signOut(), again = _controller(app).signIn();
+    await pumpEventQueue();
+    expect(cloud.went, isEmpty);
+    cloud.telling!.complete();
+    await Future.wait([out, again]);
+    expect(cloud.went, [cloud.signInAddress]);
+  });
+
+  test('a script that says nothing of how it went is one from before, and it went well', () async {
+    final cloud = FakeCloud()..told = null, app = _app(cloud);
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    expect(await _controller(app).signOut(), isNull);
+    expect(app.read(cloudProvider).problem, isNull);
+    expect(app.read(sourceProvider), DataSource.desktop);
+  });
+
+  test('out, but with what it kept still there: it goes back to where that is said', () async {
+    final cloud = FakeCloud()..erases = false, app = _app(cloud);
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    app.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+    expect(await _controller(app).signOut(), 'not_signed_out');
+    expect(app.read(cloudProvider).problem, 'not_signed_out');
+    expect(app.read(sourceProvider), DataSource.cloud);
   });
 
   test('an answer the session before asked for is not taken for one of the session that follows', () async {
@@ -331,18 +403,24 @@ void main() {
     expect(after.toSet().intersection(before.toSet()), isEmpty);
   });
 
-  test('removed from a computer: what was read goes and the screen says it', () async {
-    final cloud = FakeCloud(), app = _app(cloud);
-    await _controller(app).start();
-    cloud.say(FakeCloud.inside());
-    expect(await _names(app), hasLength(3));
-    cloud.say({'session': 'out', 'error': 'signed_out'});
-    expect(app.read(sourceProvider), DataSource.cloud);
-    expect(app.read(cloudProvider).state.error, 'signed_out');
-    expect(app.read(connectionManagerProvider), isNull);
-    expect(await _names(app), isEmpty);
-    expect(app.read(projectsProvider).value, isEmpty);
-  });
+  // Removed from a computer or its account deleted, not invited any more, or not allowed to use it.
+  for (final why in ['signed_out', 'not_invited', 'blocked']) {
+    test('out of the cloud ($why): what was read goes and the screen says it', () async {
+      final cloud = FakeCloud(), app = _app(cloud);
+      await _controller(app).start();
+      cloud.say(FakeCloud.inside());
+      expect(await _names(app), hasLength(3));
+      final before = app.read(cloudSessionProvider);
+      cloud.say({'session': 'out', 'error': why});
+      expect(app.read(sourceProvider), DataSource.cloud);
+      expect(app.read(cloudProvider).state.error, why);
+      expect(app.read(connectionManagerProvider), isNull);
+      expect(app.read(cloudSessionProvider), isNot(same(before)));
+      expect(before.isOnline, isFalse);
+      expect(await _names(app), isEmpty);
+      expect(app.read(projectsProvider).value, isEmpty);
+    });
+  }
 
   test('nothing read through the cloud reaches the storage of the phone', () async {
     final cache = await PrefsCache.create();

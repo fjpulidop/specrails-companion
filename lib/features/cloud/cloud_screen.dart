@@ -108,7 +108,8 @@ class CloudScreen extends ConsumerWidget {
     if (!state.signedIn) return _signIn(context, ref, view);
     final out = <Widget>[
       const SizedBox(height: 28),
-      if (cloudErrorText(context, problem: view.problem) case final trouble?) _Trouble(trouble),
+      // In again, from another tab: that the cloud was not told of the last time is over.
+      if (cloudErrorText(context, problem: view.problem == 'not_told' ? null : view.problem) case final trouble?) _Trouble(trouble),
       if (state.account != null)
         Text(
           context.trf('Signed in as {name}', {'name': state.account!}),
@@ -171,6 +172,12 @@ class CloudScreen extends ConsumerWidget {
             onPressed: () => ref.read(cloudProvider.notifier).signIn(),
             child: const AppText('Sign in with GitHub'),
           ),
+        const SizedBox(height: 4),
+        TextButton(
+          key: const ValueKey('cloud-privacy'),
+          onPressed: () => openExternal(cloudPrivacyNotice),
+          child: AppText('Privacy notice', style: TextStyle(fontSize: 13, color: context.colors.textMuted)),
+        ),
       ],
     );
   }

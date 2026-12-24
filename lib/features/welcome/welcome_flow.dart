@@ -452,6 +452,7 @@ Signing in uses your GitHub account, and works only at companion.specrails.dev. 
 - **Who can read them.** Your computers and the phones you let in after comparing letters. A phone keeps its copy encrypted, with a key the browser does not hand out, but whoever has it unlocked can open the app, read, and ask for things of the computers that accept its orders. If you lose it, remove it on one of your computers, in Settings > Profiles: it stops receiving anything new, your computers stop doing what it asks, and what is written after that uses a new key. What it had already read cannot be taken back. If you also paired it directly with a computer, that is another way in: remove it on each of those computers too, in Settings > Mobile.
 - **The page itself.** The app is a web page. Whoever serves it, or manages to change it, could change what it does, so you are trusting companion.specrails.dev as you trust an app you install.
 - **Signing out** erases from this phone everything that came from the cloud.
+- **Deleting the account** is done on one of your computers, in Settings > Profiles. It deletes for good everything the server has of you, and signs out every computer and phone: this one erases its copy the next time it reaches the cloud. The daily copies of the server go on having what was deleted for up to about five weeks. It also keeps the random number that the account had and the date, to delete it again if it ever goes back to a copy, and the GitHub number of an account that was invited or blocked by hand.
 
 ## Stored and displayed data
 
@@ -462,7 +463,7 @@ Signing in uses your GitHub account, and works only at companion.specrails.dev. 
 - **Camera.** Camera access is used to scan the pairing QR code. Companion does not upload those camera frames as mission attachments.
 - **Accounts and tracking.** Pairing needs no account; only the cloud does. Companion does not include advertising or behavioral analytics.
 
-The AI providers configured on Desktop have their own data policies. Consult the current privacy information on specrails.dev for the public website and connection services.
+The AI providers configured on Desktop have their own data policies. The privacy notice of Specrails is at specrails.dev/privacy.
 
 ## Contact
 

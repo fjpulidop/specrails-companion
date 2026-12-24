@@ -49,7 +49,11 @@ class _WebDoor implements CloudDoor {
   @override
   void send(String frame) => _door.send(frame);
   @override
-  Future<void> signOut() => _door.signOut().toDart;
+  Future<String?> signOut() async {
+    final how = await _door.signOut().toDart;
+    return how.isA<JSString>() ? (how! as JSString).toDart : null;
+  }
+
   @override
   void close() => _door.close();
 }

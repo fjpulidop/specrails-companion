@@ -23,7 +23,7 @@ You need a recent Specrails Desktop, running.
 
 ### Without a computer at hand
 
-If you keep projects in a profile of the cloud (Desktop's **Settings ▸ Profiles**), the phone can read them with every computer off, and ask one of your computers to do something when it is on. It is optional, for invited accounts for now, and it needs signing in:
+If you keep projects in a profile of the cloud (Desktop's **Settings ▸ Profiles**), the phone can read them with every computer off, and ask one of your computers to do something when it is on. It is optional and it needs signing in. For now there is only room for some accounts: when yours cannot come in, the phone says why.
 
 1. Open [companion.specrails.dev](https://companion.specrails.dev/) and, on an iPhone or iPad, add it to your Home Screen and go on from there.
 2. Choose **Sign in with GitHub**. The phone shows some letters for each of your computers.
@@ -39,6 +39,8 @@ A computer does it only if you allow it there: **Settings ▸ Profiles ▸ Accep
 
 For everything else (writing or editing a Spec, its rules and limits, starting a mission, merging, accepting a command) use the computer, or connect the phone directly to it. If a profile is not there yet, the first screen says so, and which computer's letters are left to compare. A project you reach both ways shows as two things, and the direct connection comes first.
 
+To leave, choose **Sign out** in the app's settings: everything of the cloud is erased from the phone, and your projects stay where they were. If the cloud could not be told, the phone says so, unless the app was closed before it knew: it is out all the same, but it may still appear in your account until you remove it on a computer. Removing the phone on a computer, or deleting the whole account there (**Settings ▸ Profiles**), signs it out and erases the same the next time it reaches the cloud.
+
 Just looking? The app has a demo with sample data that needs no Desktop. The [guide](https://specrails.dev/docs/integrations-mobile-companion) covers everything else.
 
 ## How it connects
@@ -52,9 +54,9 @@ Just looking? The app has a demo with sample data that needs no Desktop. The [gu
                                             (specrails.dev)
 ```
 
-- **Pairing** needs two QR codes: the phone scans Desktop's, then Desktop scans the phone's. Desktop then keeps the device in its list, in **Settings ▸ Mobile**, where you can limit it to some projects or revoke it (do that if you lose it).
+- **Pairing** needs two QR codes: the phone scans Desktop's, then Desktop scans the phone's. Desktop then keeps the device in its list, in **Settings ▸ Mobile**, where you can limit it to some projects or revoke it (do that if you lose it). If a camera does not work, an 8-character code takes the place of both.
 - **Project data** (missions, specs, runs, code) travels directly between the phone and your Desktop. This needs no account.
-- **Reconnecting** uses a small mailbox at specrails.dev, where both devices leave their connection details (network addresses and device identifiers).
+- **Pairing with a code and reconnecting** use a small mailbox at specrails.dev, where both devices leave their connection details (network addresses and device identifiers).
 - **Network.** Both devices must be on the same Wi-Fi or the same private network, such as Tailscale.
 - **Permissions.** Every action goes through Desktop's MCP server, so Desktop's **Settings ▸ MCP** decides what the phone may do.
 
@@ -70,10 +72,11 @@ Only pair devices you trust: a paired device can control your Desktop within tho
 - **The server cannot read your projects.** Desktop encrypts them first, with keys that only your computers and the phones you let in have.
 - **What it does see:** your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which one is at work, and how many records there are, their size and when they change.
 - **On the phone** the copy stays encrypted and is only opened in memory. Signing out erases it.
+- **Deleting the account**, on a computer, deletes everything the server has of it, except what the privacy notice explains. Its daily copies go on having it for up to about five weeks.
 - **A lost phone** that is unlocked can read, and ask the computers that accept its orders. Remove it on a computer, in **Settings ▸ Profiles**: it gets nothing more, but what it had read cannot be taken back. If you also paired it directly with a computer, that goes on until you remove it on that computer, in **Settings ▸ Mobile**.
 - **You trust the page.** It is a web app: whoever serves companion.specrails.dev, or manages to change it, could read what your phone reads and ask what it can ask.
 
-There are no analytics either way. [SECURITY.md](SECURITY.md) has the details, the limits and how to report a problem.
+There are no analytics either way. [SECURITY.md](SECURITY.md) has the details, the limits and how to report a problem, and the [privacy notice](https://specrails.dev/privacy) what the cloud keeps of you.
 
 ## Develop it
 

@@ -52,7 +52,8 @@ class CloudView {
   final bool busy;
 
   /// What did not work: `failed` (signing in), `not_opened` (the cloud's
-  /// script is not there or does not start) or `not_signed_out`.
+  /// script is not there or does not start), `not_signed_out` or `not_told`
+  /// (it is out, and the cloud does not know it).
   final String? problem;
   const CloudView({this.state = CloudState.out, this.busy = false, this.problem});
 
@@ -67,6 +68,12 @@ class CloudController extends Notifier<CloudView> {
 
   /// The page was told to go and sign in, and is still here.
   bool _left = false;
+
+  /// The person is signing out, and the script has not said yet that it is out.
+  bool _leaving = false;
+
+  /// Signing out goes on until the cloud was told, or could not be.
+  Future<String?>? _signingOut;
 
   @override
   CloudView build() {
@@ -148,6 +155,11 @@ class CloudController extends Notifier<CloudView> {
     }
     // Signed out from somewhere else: said on screen, not only by projects that are gone.
     if (shown && before.signedIn && !next.signedIn && next.error != null) ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+    // Signed out from here: at once, and only once. Telling the cloud may take a while more, and by then the person may be at something else.
+    if (_leaving && !next.signedIn) {
+      _leaving = false;
+      ref.read(sourceChoiceProvider.notifier).choose(null);
+    }
   }
 
   CloudTransport _connect() {
@@ -169,7 +181,10 @@ class CloudController extends Notifier<CloudView> {
   Future<void> signIn() async {
     if (state.busy || ref.read(cloudPlaceProvider) != CloudPlace.here) return;
     state = state.copyWith(busy: true, problem: () => null);
-    final door = await _open();
+    // Leaving this page now would leave the cloud without knowing that this phone signed out: the token to say it with is only in its memory.
+    // If it could not be told, it stays on screen, and the person goes on from there.
+    final isTold = await _signingOut != 'not_told';
+    final door = isTold && ref.mounted ? await _open() : null;
     if (door == null || !ref.mounted) {
       if (ref.mounted) state = state.copyWith(busy: false);
       return;
@@ -204,25 +219,38 @@ class CloudController extends Notifier<CloudView> {
     } catch (_) {/* the state says it is out of reach */}
   }
 
-  /// Signs out and wipes what the page kept. True when it is certain that nothing is left.
-  Future<bool> signOut() async {
+  /// Signs out and wipes what the page kept. The screens are out as soon as that
+  /// is done; this ends later, with what is left to say: `not_signed_out` (it is
+  /// not certain that nothing is left here), `not_told` (nothing is, and the
+  /// cloud could not be told) or null.
+  Future<String?> signOut() => _signingOut ??= _signOut().whenComplete(() => _signingOut = null);
+
+  Future<String?> _signOut() async {
     final door = _door;
-    if (door == null) return true;
-    var wiped = true;
+    if (door == null) return null;
+    final choice = ref.read(sourceChoiceProvider);
+    String? problem;
+    _leaving = true;
+    state = state.copyWith(problem: () => null);
     try {
-      await door.signOut();
+      if (await door.signOut() == 'not_told') problem = 'not_told';
     } catch (_) {
-      wiped = false;
+      problem = 'not_signed_out';
     }
-    if (!ref.mounted) return wiped;
-    _disconnect();
-    try {
-      _heard(door.state);
-    } catch (_) {/* not known: not certain */}
-    wiped = wiped && !state.state.signedIn;
-    state = state.copyWith(problem: () => wiped ? null : 'not_signed_out');
-    if (wiped) ref.read(sourceChoiceProvider.notifier).choose(null);
-    return wiped;
+    if (!ref.mounted) return problem;
+    if (_leaving) {
+      // It ended without saying where it stands: it is asked.
+      _disconnect();
+      try {
+        _heard(door.state);
+      } catch (_) {/* not known: not certain */}
+      if (_leaving) problem = 'not_signed_out';
+      _leaving = false;
+    }
+    // Back to where it can be tried again.
+    if (problem == 'not_signed_out') ref.read(sourceChoiceProvider.notifier).choose(choice);
+    state = state.copyWith(problem: () => problem);
+    return problem;
   }
 }
 

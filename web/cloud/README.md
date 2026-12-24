@@ -46,6 +46,10 @@ Without `--font` the app can be used, with boxes for those letters, but the smok
 
 In a trial, what is asked of a computer goes through its whole life in a few seconds. From the browser's console, `specrailsTrialOrders({ state: 'refused', code: 'commands' })` chooses how the next ones end, `specrailsTrialOrders(null, { state: 'unknown' })` where they stay, and `sessionStorage.setItem('trial-orders', 'no')` with a reload shows a cloud that carries none.
 
+`sessionStorage.setItem('trial-told', 'no')` makes signing out end, a few seconds later, with a cloud that could not be told of it.
+
+`specrailsTrial('removed')` leaves the phone out of the cloud, as when it is removed or its account deleted; `'full'` and `'blocked'` are the other reasons for not coming in.
+
 `build-info.json` says that it is a trial, and a trial is never published.
 
 ## Licences

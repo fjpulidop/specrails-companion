@@ -8,6 +8,7 @@ import '../../data/cloud/cloud_providers.dart';
 import 'cloud_words.dart';
 
 /// Signs out after saying what that does. True when nothing is left on the phone.
+/// What did not work is told wherever the person is by then.
 Future<bool> confirmCloudSignOut(BuildContext context, WidgetRef ref) async {
   const title = 'Sign out of the cloud?';
   const body = 'Everything of the cloud is erased from this phone. Your projects stay on your computers and in the cloud. To come back, sign in again and compare the letters with a computer.';
@@ -36,8 +37,9 @@ Future<bool> confirmCloudSignOut(BuildContext context, WidgetRef ref) async {
     );
   }
   if (sure != true || !context.mounted) return false;
-  final messenger = ScaffoldMessenger.of(context), unfinished = cloudErrorText(context, problem: 'not_signed_out')!;
-  final wiped = await ref.read(cloudProvider.notifier).signOut();
-  if (!wiped) messenger.showSnackBar(SnackBar(content: Text(unfinished), persist: false, duration: const Duration(seconds: 8)));
-  return wiped;
+  // Being out takes this screen away, and the words with it.
+  final messenger = ScaffoldMessenger.of(context), words = {for (final problem in const ['not_signed_out', 'not_told']) problem: cloudErrorText(context, problem: problem)!};
+  final problem = await ref.read(cloudProvider.notifier).signOut();
+  if (problem != null && messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(words[problem]!), persist: false, duration: const Duration(seconds: 12)));
+  return problem != 'not_signed_out';
 }

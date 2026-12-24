@@ -132,6 +132,7 @@ class _OrderRowState extends ConsumerState<OrderRow> {
     final said = switch (answer) {
       OrderAnswer(order: final now?) => now.state == 'running' ? '{computer} had already begun: it could not be cancelled.' : null,
       OrderAnswer(code: 'offline') => 'There is no connection, so it could not be cancelled. Try again when there is.',
+      OrderAnswer(code: 'slow_down') => 'Too much has been asked of the cloud in a short time, so it could not be cancelled. Cancel it again in a moment.',
       _ => 'It could not be cancelled. Look at how it goes, and cancel it again if it still waits.',
     };
     if (said != null && messenger.mounted) {

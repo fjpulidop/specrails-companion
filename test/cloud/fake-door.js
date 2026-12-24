@@ -35,6 +35,8 @@
     in: fixture.state,
     offline: { ...fixture.state, offline: true },
     removed: { session: 'out', error: 'signed_out' },
+    full: { session: 'out', error: 'no_room' },
+    blocked: { session: 'out', error: 'blocked' },
   }
   const empty = { session: 'out', account: null, approvers: [], computers: [], reading: 'nothing', syncedAt: null, offline: false }
 
@@ -117,7 +119,13 @@
           const [status, json] = read(asked)
           setTimeout(() => onFrame(JSON.stringify({ type: 'rpc_result', id: asked.id, status, json })), 20)
         },
-        async signOut() { go('out') },
+        // The cloud that could not be told: `sessionStorage.setItem('trial-told', 'no')`. Out at once, and said a while later.
+        async signOut() {
+          go('out')
+          if (sessionStorage.getItem('trial-told') !== 'no') return 'done'
+          await new Promise(done => setTimeout(done, 3000))
+          return 'not_told'
+        },
         close() {},
       }
       // For pictures: `specrailsTrial('offline')` in the page's console.

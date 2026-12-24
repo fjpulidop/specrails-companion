@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:specrails_companion/core/device_stub.dart' as browser;
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/core/translations.dart';
@@ -81,7 +82,7 @@ void main() {
   testWidgets('each reason for not signing in is said in words, and it can be tried again', (tester) async {
     final cloud = FakeCloud(), said = <String>{};
     await _open(tester, cloud);
-    for (final error in ['access_denied', 'not_invited', 'github_unavailable', 'too_many_phones', 'failed', 'signed_out', 'something new']) {
+    for (final error in ['access_denied', 'not_invited', 'no_room', 'blocked', 'slow_down', 'github_unavailable', 'too_many_phones', 'failed', 'signed_out', 'something new']) {
       cloud.say({'session': 'out', 'error': error});
       await tester.pump();
       final text = tester.widget<Text>(_key('cloud-trouble')).data!;
@@ -89,7 +90,40 @@ void main() {
       said.add(text);
       expect(tester.widget<FilledButton>(_key('cloud-sign-in')).onPressed, isNotNull);
     }
-    expect(said, hasLength(6));
+    expect(said, hasLength(9));
+  });
+
+  testWidgets('a cloud that is full, and an account that cannot use it, are told as what they are', (tester) async {
+    final cloud = FakeCloud();
+    await _open(tester, cloud, answer: '#error=no_room&state=s');
+    for (final (error, words) in [
+      ('no_room', 'Specrails Cloud is full for now. You can go on using Specrails on your computer, and try again later.'),
+      ('blocked', 'This GitHub account cannot use Specrails Cloud.'),
+    ]) {
+      cloud.say({'session': 'out', 'error': error});
+      await tester.pump();
+      expect(_step('sign-in'), findsOneWidget);
+      expect(tester.widget<Text>(_key('cloud-trouble')).data, words);
+    }
+  });
+
+  testWidgets('what the cloud keeps can be read before signing in: a quiet link under the button', (tester) async {
+    final cloud = FakeCloud();
+    browser.openedUrl = null;
+    await _open(tester, cloud);
+    expect(find.descendant(of: _key('cloud-privacy'), matching: find.text('Privacy notice')), findsOneWidget);
+    expect(tester.getTopLeft(_key('cloud-privacy')).dy, greaterThan(tester.getBottomLeft(_key('cloud-sign-in')).dy));
+    await tester.ensureVisible(_key('cloud-privacy'));
+    await tester.tap(_key('cloud-privacy'));
+    await tester.pump();
+    expect(browser.openedUrl, 'https://specrails.dev/privacy');
+    // The page stays as it was, and nobody was taken to sign in.
+    expect(_step('sign-in'), findsOneWidget);
+    expect(cloud.went, isEmpty);
+    // It is for whoever has not signed in yet.
+    cloud.say(_waiting());
+    await tester.pump();
+    expect(_key('cloud-privacy'), findsNothing);
   });
 
   testWidgets('a page where the cloud does not open says that, not that signing in failed, and can be loaded again', (tester) async {
@@ -233,6 +267,21 @@ void main() {
     expect(find.textContaining('Signing out did not finish'), findsWidgets);
   });
 
+  testWidgets('a cloud that could not be told of it is said where one signs in, until it is not true any more', (tester) async {
+    final cloud = FakeCloud()..told = 'not_told';
+    final app = await _open(tester, cloud);
+    cloud.say(_waiting([]));
+    await app.read(cloudProvider.notifier).signOut();
+    await tester.pump();
+    expect(_step('sign-in'), findsOneWidget);
+    expect(tester.widget<Text>(_key('cloud-trouble')).data, allOf(contains('signed out on this phone'), contains('could not be told'), contains('in Settings > Profiles')));
+    // In again, from another tab.
+    cloud.say(_waiting([]));
+    await tester.pump();
+    expect(_step('no-computer'), findsOneWidget);
+    expect(_key('cloud-trouble'), findsNothing);
+  });
+
   testWidgets('at another address it says which one and opens it; native, that it is on the web', (tester) async {
     await _open(tester, FakeCloud(page: 'https://specrails.dev/companion/'));
     expect(_step('elsewhere'), findsOneWidget);
@@ -260,7 +309,7 @@ void main() {
       final english = translations['en']!.values.toSet();
       final cloud = FakeCloud();
       for (final state in [
-        {'session': 'out', 'error': 'too_many_phones'},
+        for (final error in ['too_many_phones', 'no_room', 'blocked', 'slow_down', 'signed_out']) {'session': 'out', 'error': error},
         _waiting(),
         _waiting([]),
         FakeCloud.inside({'reading': 'preparing'}),
@@ -274,6 +323,12 @@ void main() {
         expect(tester.takeException(), isNull, reason: '$state');
         if (language != 'en') expect(_words().where((word) => word.length > 12 && english.contains(word)), isEmpty, reason: '$state');
       }
+      final app = await _open(tester, cloud..told = 'not_told', language: language, size: const Size(320, 568), text: 1.8);
+      await app.read(cloudProvider.notifier).signOut();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(tester.widget<Text>(_key('cloud-trouble')).data, contains('Specrails Cloud'));
+      if (language != 'en') expect(_words().where((word) => word.length > 12 && english.contains(word)), isEmpty);
       for (final place in [CloudPlace.elsewhere, CloudPlace.webOnly, CloudPlace.installFirst]) {
         await _open(tester, FakeCloud(), place: place, language: language, size: const Size(320, 568), text: 1.8, platform: TargetPlatform.iOS);
         expect(tester.takeException(), isNull, reason: '$place');

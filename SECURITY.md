@@ -26,9 +26,9 @@ Please give us reasonable time to fix it before you publish it, and do not touch
 
 ### Connected directly to a computer
 
-- Pairing needs a QR code in each direction and a one-time secret. Desktop gives the device a token, which it checks on every request and you can revoke.
+- Pairing needs a QR code in each direction and a one-time secret, or a code that works once, for three minutes, and a 4-digit number that you confirm on Desktop is the one your phone shows. Desktop gives the device a token, which it checks on every request and you can revoke.
 - Traffic goes through an encrypted WebRTC data channel, directly between the two devices.
-- The mailbox at specrails.dev relays connection details when the app reconnects and deletes them after 60 seconds. Reconnecting relies on that mailbox and on the device's random identifier; it does not yet verify Desktop's identity cryptographically.
+- The mailbox at specrails.dev relays connection details when you pair with a code and when the app reconnects, and deletes them after 60 seconds. When it reconnects, the phone asks Desktop to prove that it is the one it was paired with, and only then sends its token. A Desktop too old to prove it is still accepted, unless it has proved it once.
 - On the web, the token is in the browser's storage for the site, and offline reads are kept unencrypted there. Anyone with your unlocked device can open them.
 - The web app at specrails.dev/companion-app runs code from third-party servers: Flutter's engine from Google (gstatic.com) and, to scan a QR code, a reader from unpkg.com. Neither is sent project data.
 - A paired device can do what Desktop's **Settings ▸ MCP** allows. Pair only devices you trust.
@@ -48,9 +48,11 @@ Optional: nothing goes to the cloud unless you put a project in one of its profi
 
 It does not see the names of your projects, your Specs, your missions or anything written in them, nor what is asked or answered. It could hide a change or an order, or delay it; it cannot make one up.
 
+Deleting the account, on one of your computers in **Settings ▸ Profiles**, deletes all of that and the encrypted records, for good, except a random number with its date, to delete it again if the server ever goes back to a copy, and the GitHub number of an account that was invited or blocked by hand. The daily copies of the server go on having it, with the records as encrypted as they were, for up to about five weeks. The [privacy notice](https://specrails.dev/privacy) has the rest.
+
 **Letting a phone in.** A phone that signs in reads nothing until you let it in on a computer, after comparing the letters both show. Different letters mean that somebody is in the middle, or that one of the two needs updating: do not let it in. Signing in to your GitHub account is not enough to read anything.
 
-**On the phone.** Its private key is made in the browser, which does not hand it out. The copy is stored as it came, encrypted, and what is opened stays in memory. Signing out, or being removed, erases both.
+**On the phone.** Its private key is made in the browser, which does not hand it out. The copy is stored as it came, encrypted, and what is opened stays in memory. Signing out, being removed and the account being deleted erase both; the last two, the next time the phone reaches the cloud. Signing out erases before it tells the cloud. If the cloud could not be told, the phone says so, unless the app was closed before it knew: it can read nothing more, but it takes up a place in your account until you remove it on a computer, in **Settings ▸ Profiles**.
 
 **Asking a computer for something.** What the phone asks is sealed for one computer and carries proof of which phone asked. That computer does it only if you turned on **Accept orders from** this phone there, in **Settings ▸ Profiles**; each computer decides for itself. It checks again that the thing is still as you saw it, does it once, and leaves it undone when it was off for more than an hour.
 
