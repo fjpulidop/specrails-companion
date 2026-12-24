@@ -281,6 +281,27 @@ void main() {
       expect(jsonEncode(await const FlutterSecureStorage().readAll()), isNot(contains('My secret words.')));
     });
 
+    test('a mission looks at work while its message is on its way, and not for long when its agent is not seen to begin', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final send = (await _about(app, _export)).of('mission.send')!, now = DateTime.now();
+      bool asks([DateTime? at]) => app.read(ordersAskedProvider).asksItsAgent(_export, app.read(orderAboutProvider(_export)).value, at ?? now);
+      bool waits(List<(String, bool)> said, [DateTime? at]) =>
+          app.read(ordersAskedProvider).waitsForItsAgent(_export, [for (final (index, (text, mine)) in said.indexed) (id: '${index + 1}', text: text, mine: mine)], at ?? now);
+      expect(asks(), isFalse);
+      await app.read(ordersAskedProvider.notifier).ask(_export, send, to: 'c1', says: {'text': 'Go on.'});
+      expect(asks(), isTrue);
+      expect(asks(now.add(const Duration(hours: 1))), isFalse, reason: 'its computer has not been seen for an hour');
+      expect(app.read(ordersAskedProvider).asksItsAgent((project: 'p-shop', item: 'mission/m-dark'), null, now), isFalse);
+      cloud.moves('o1', {'state': 'done'});
+      await app.read(orderAboutProvider(_export).notifier).again();
+      expect(asks(), isFalse);
+      const before = [('Hello.', true), ('Hello to you.', false), ('Yes.', true)];
+      expect(waits(before), isTrue);
+      expect(waits([...before, ('Go on.', true)]), isTrue);
+      expect(waits([...before, ('Go on.', true), ('Done.', false)]), isFalse);
+      expect(waits(before, now.add(const Duration(minutes: 3))), isFalse);
+    });
+
     test('what can be asked is read again before the button is back, also with a reading under way', () async {
       final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
       final stop = (await _about(app, _spec3)).of('spec.stop')!, asked = app.read(ordersAskedProvider.notifier);

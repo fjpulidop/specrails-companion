@@ -614,6 +614,134 @@ void main() {
       expect(find.text('Also the phone.'), findsOneWidget);
     });
 
+    /// The mission as its computer says it now: whether its agent works, and what was said since.
+    void there(FakeCloud cloud, {bool works = false, List<(String, String)> said = const []}) {
+      cloud.answer = (frame) {
+        // Asking the fake twice for an order would make two.
+        if ('${frame['path']}'.startsWith('/v1/orders')) return null;
+        final usual = cloud.usual(frame);
+        if (usual.json case {'data': {'conversation': {'id': 'm-export', 'elsewhere': final Map elsewhere}, 'messages': final List messages}}) {
+          final json = usual.json as Map, data = json['data'] as Map, at = DateTime.now().toUtc().toIso8601String();
+          return (
+            status: 200,
+            json: {
+              ...json,
+              'data': {
+                ...data,
+                'conversation': {...data['conversation'] as Map, 'elsewhere': {'name': elsewhere['name'], if (works) 'workingSince': at}},
+                'messages': [...messages, for (final (index, (role, text)) in said.indexed) {'id': '${100 + index}', 'role': role, 'content': text, 'created_at': at}],
+              },
+            },
+          );
+        }
+        return null;
+      };
+      if (cloud.options != null) cloud.push({'type': 'mission.updated', 'projectId': 'p-shop', 'conversationId': 'm-export', 'event': 'message'});
+    }
+
+    final halo = _key('composer-halo');
+
+    testWidgets('the light goes round the message box while its agent works there, and goes when it ends', (tester) async {
+      final cloud = _cloud();
+      await _start(tester, cloud);
+      await _mission(tester, 'm-export');
+      expect(find.textContaining('Working on Studio'), findsOneWidget);
+      expect(halo, findsOneWidget);
+      // Without a connection it is not known whether it still does.
+      cloud.say(FakeCloud.inside({'offline': true}));
+      await _wait(tester, 12);
+      expect(halo, findsNothing);
+      cloud.say(FakeCloud.inside());
+      await _wait(tester, 12);
+      expect(halo, findsOneWidget);
+      there(cloud, said: [('assistant', 'It is ready.')]);
+      await _wait(tester, 14);
+      expect(find.text('It is ready.'), findsOneWidget);
+      expect(halo, findsNothing);
+      expect(cloud.sent, isEmpty);
+    });
+
+    testWidgets('it goes round from the moment a message is sent until its agent has answered', (tester) async {
+      final cloud = _cloud();
+      there(cloud);
+      await _start(tester, cloud);
+      await _mission(tester, 'm-export');
+      expect(halo, findsNothing);
+      final leaves = Completer<void>();
+      cloud.holdsBack = (frame) => frame['method'] == 'POST' && frame['path'] == '/v1/orders' ? leaves.future : null;
+      await tester.enterText(_key('mission-composer'), 'Also the phone.');
+      await tester.pump();
+      await _tap(tester, _key('mission-send'));
+      expect(halo, findsOneWidget, reason: 'it is leaving');
+      leaves.complete();
+      await _wait(tester);
+      expect(_key('order-state-waiting'), findsOneWidget);
+      expect(halo, findsOneWidget);
+      cloud.moves('o1', {'state': 'running'});
+      await _wait(tester);
+      expect(halo, findsOneWidget);
+      cloud.moves('o1', {'state': 'done'});
+      await _wait(tester, 14);
+      expect(_key('sent-o1'), findsOneWidget);
+      expect(halo, findsOneWidget, reason: 'it was delivered, and its agent has not been seen at work yet');
+      // The words are here before it is known that its agent began.
+      there(cloud, said: [('user', 'Also the phone.')]);
+      await _wait(tester, 14);
+      expect(_key('sent-o1'), findsNothing);
+      expect(halo, findsOneWidget);
+      there(cloud, works: true, said: [('user', 'Also the phone.')]);
+      await _wait(tester, 14);
+      expect(halo, findsOneWidget);
+      there(cloud, said: [('user', 'Also the phone.'), ('assistant', 'It has the phone too.')]);
+      await _wait(tester, 14);
+      expect(find.text('It has the phone too.'), findsOneWidget);
+      expect(halo, findsNothing);
+      expect(cloud.sent, hasLength(1));
+    });
+
+    for (final (state, code) in [('refused', 'not_accepted'), ('failed', null), ('expired', null), ('unknown', null), ('cancelled', null)]) {
+      testWidgets('it does not go on when the message ended up $state', (tester) async {
+        final cloud = _cloud();
+        there(cloud);
+        await _start(tester, cloud);
+        await _mission(tester, 'm-export');
+        await tester.enterText(_key('mission-composer'), 'Also the phone.');
+        await tester.pump();
+        await _tap(tester, _key('mission-send'));
+        expect(halo, findsOneWidget);
+        cloud.moves('o1', {'state': state, 'code': ?code});
+        await _wait(tester, 14);
+        expect(halo, findsNothing);
+      });
+    }
+
+    testWidgets('nor while the message waits for a computer that is not there', (tester) async {
+      final cloud = _cloud();
+      final about = cloud.abouts['mission/m-export']!;
+      about['at'] = {...about['at'] as Map, 'lastSeenAt': DateTime.now().toUtc().subtract(const Duration(hours: 1)).toIso8601String()};
+      there(cloud);
+      await _start(tester, cloud);
+      await _mission(tester, 'm-export');
+      await tester.enterText(_key('mission-composer'), 'Also the phone.');
+      await tester.pump();
+      await _tap(tester, _key('mission-send'));
+      expect(_key('order-state-waiting'), findsOneWidget);
+      expect(halo, findsNothing);
+    });
+
+    testWidgets('a card that is answered sets it going too', (tester) async {
+      final cloud = _cloud();
+      await _start(tester, cloud);
+      await _mission(tester, 'm-prices');
+      expect(halo, findsNothing);
+      await _tap(tester, _key('order-answer-0'));
+      expect(cloud.sent.single['kind'], 'mission.card');
+      expect(halo, findsOneWidget);
+      cloud.moves('o1', {'state': 'refused', 'code': 'changed'});
+      await _wait(tester, 14);
+      expect(halo, findsNothing);
+    });
+
     testWidgets('what is written while a message leaves stays, without what already went', (tester) async {
       final cloud = _cloud();
       await _start(tester, cloud);

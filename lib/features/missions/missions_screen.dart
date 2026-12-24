@@ -378,6 +378,19 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   OrderItem get _missionItem => missionItem(widget.projectId, _selected ?? '');
 
+  /// Its agent works on the computer that has the open mission, or what was
+  /// just asked of it is on its way there. Without a connection nothing is known of now.
+  bool _worksThere(MissionSnapshot snapshot) {
+    final works = snapshot.mission.elsewhere?.workingSince != null;
+    if (!_onlyReads) return works;
+    if (ref.watch(cloudProvider.select((view) => view.state.offline))) return false;
+    final asked = ref.watch(ordersAskedProvider), now = DateTime.now();
+    return works || asked.asksItsAgent(_missionItem, _offered, now) || asked.waitsForItsAgent(_missionItem, _said(snapshot), now);
+  }
+
+  /// The conversation, as what was asked through the cloud is looked for in it.
+  static List<({String id, String text, bool mine})> _said(MissionSnapshot snapshot) => [for (final one in snapshot.messages) (id: one.id, text: one.content, mine: one.role == 'user')];
+
   void _followAbout() {
     final id = _selected;
     if (_aboutFor != id) {
@@ -1758,7 +1771,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     ),
                 // Asked for through the cloud: that computer has them, and the conversation does not say them yet.
                 if (_onlyReads)
-                  for (final message in ref.watch(ordersAskedProvider).onTheirWay(_missionItem, [for (final one in snapshot.messages) (id: one.id, text: one.content, mine: one.role == 'user')]))
+                  for (final message in ref.watch(ordersAskedProvider).onTheirWay(_missionItem, _said(snapshot)))
                     _QueuedBubble(key: ValueKey('sent-${message.id}'), text: message.text, label: context.tr('Queued for the next turn')),
                 // Messages waiting for the agent: the person's own bubbles,
                 // dimmed with a clock until delivered; a tap offers edit,
@@ -2183,7 +2196,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               // One pill: attach inside on the left,
               // the text in the middle, send (or stop) inside on the right.
               ComposerHalo(
-                active: _working,
+                active: _working || _worksThere(snapshot),
                 radius: 24,
                 child: Container(
                 key: const ValueKey('mission-composer-pill'),

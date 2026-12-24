@@ -201,6 +201,24 @@ class OrdersAsked {
   /// Something is being done about it, or is done and on its way here: there is nothing to decide meanwhile.
   bool isUnderWay(OrderAbout about) => about.orders.any((order) => order.isOpen || arriving.containsKey(order.id));
 
+  static const _forItsAgent = ['mission.send', 'mission.card'];
+
+  /// What was asked of the agent of [item], a mission, is on its way to it or
+  /// under way, on a computer that is there. For one that is not, it may wait
+  /// for an hour: that is told, and nothing is happening meanwhile.
+  bool asksItsAgent(OrderItem item, OrderAbout? about, DateTime now) {
+    if (about == null || !(about.at?.isThere(now) ?? false)) return false;
+    return _forItsAgent.any((kind) => sending.any((thing) => thing.startsWith('${item.project} ${item.item} $kind'))) ||
+        about.orders.any((order) => _forItsAgent.contains(order.kind) && (order.isOpen || arriving.containsKey(order.id)));
+  }
+
+  /// A message was just delivered to [item], and its agent has not been seen at work with it yet. [said]: the conversation as it is here.
+  bool waitsForItsAgent(OrderItem item, List<({String id, String text, bool mine})> said, DateTime now) =>
+      sent.values.any((one) => one.item == item && now.difference(one.since) < _untilItsAgentShows) && (onTheirWay(item, said).isNotEmpty || (said.lastOrNull?.mine ?? false));
+
+  /// Longer than its computer takes to say that it began.
+  static const _untilItsAgentShows = Duration(minutes: 2);
+
   /// Of the messages delivered to [item], the ones that are not in [said], its whole conversation with who says each thing: its agent has
   /// not read them, or it has and that is still on its way here.
   List<({String id, String text})> onTheirWay(OrderItem item, List<({String id, String text, bool mine})> said) {
