@@ -159,7 +159,7 @@ class CloudScreen extends ConsumerWidget {
       body: 'Sign in with the account your computers use in Settings > Profiles, and read your projects, their Specs and their missions from here.',
       children: [
         const _Point('lock', 'The cloud keeps them encrypted. Only your computers and the phones you let in can read them.'),
-        const _Point('phone', 'Whoever has this phone unlocked can read them too, and ask things of the computers that accept orders from it. If you lose it, remove it on one of your computers.'),
+        const _Point('phone', 'Whoever has this phone unlocked can read them too, and ask things of the computers that accept orders from it. If you lose it, remove it on one of your computers, in Settings > Profiles, and on each one it is paired with, in Settings > Mobile.'),
         const SizedBox(height: 16),
         if (trouble != null) _Trouble(trouble),
         // An app on the Home Screen has no button of the browser to load the page again.

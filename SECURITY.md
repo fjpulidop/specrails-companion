@@ -32,6 +32,7 @@ Please give us reasonable time to fix it before you publish it, and do not touch
 - On the web, the token is in the browser's storage for the site, and offline reads are kept unencrypted there. Anyone with your unlocked device can open them.
 - The web app at specrails.dev/companion-app runs code from third-party servers: Flutter's engine from Google (gstatic.com) and, to scan a QR code, a reader from unpkg.com. Neither is sent project data.
 - A paired device can do what Desktop's **Settings ▸ MCP** allows. Pair only devices you trust.
+- **If you lose it,** revoke it on every computer it was paired with, in **Settings ▸ Mobile**: each computer has its own list, and it stops being let in at once. What it kept to read offline stays on it.
 
 ### Through the cloud
 
@@ -61,6 +62,8 @@ It does not see the names of your projects, your Specs, your missions or anythin
 **A stolen phone** that is unlocked can open the app and read every project of every profile. It can also ask for everything in that first list, of each computer that accepts its orders: spend your agents' quota, stop or discard work, open pull requests and tell your agents what to do in the projects they have. So turn that on only where you use it.
 
 Remove the phone on any computer, in **Settings ▸ Profiles**: it receives nothing more, what is written after that uses a new key, and your computers stop doing what it asks as soon as they know. To stop one computer at once, turn off **Accept orders from** that phone there. What the phone had already read stays with whoever has it.
+
+This does not end a direct connection. If you also paired that phone with a computer, revoke it there too, in **Settings ▸ Mobile**, on each computer you paired it with. Desktop reminds you when you remove a phone, and can end the pairing of that computer in the same step.
 
 **You trust whoever serves the page.** companion.specrails.dev is a web app: whoever controls it, or manages to change what it sends, could use the keys of the phones that open it: read what they read, and ask what they can ask. This is the weakest point of the cloud on a phone, and why that address is kept apart:
 

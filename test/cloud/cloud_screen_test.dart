@@ -70,7 +70,8 @@ void main() {
     final cloud = FakeCloud();
     await _open(tester, cloud);
     expect(_step('sign-in'), findsOneWidget);
-    expect(_words().join(' '), allOf(contains('encrypted'), contains('Whoever has this phone unlocked')));
+    expect(_words().join(' '), allOf(contains('encrypted'), contains('Whoever has this phone unlocked'), contains('in Settings > Profiles, and on each one it is paired with, in Settings > Mobile.')));
+    await tester.ensureVisible(_key('cloud-sign-in'));
     await tester.tap(_key('cloud-sign-in'));
     await tester.pump();
     expect(cloud.went, [cloud.signInAddress]);

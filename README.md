@@ -52,7 +52,7 @@ Just looking? The app has a demo with sample data that needs no Desktop. The [gu
                                             (specrails.dev)
 ```
 
-- **Pairing** needs two QR codes: the phone scans Desktop's, then Desktop scans the phone's. Desktop then keeps the device in its list, where you can limit it to some projects or revoke it.
+- **Pairing** needs two QR codes: the phone scans Desktop's, then Desktop scans the phone's. Desktop then keeps the device in its list, in **Settings ▸ Mobile**, where you can limit it to some projects or revoke it (do that if you lose it).
 - **Project data** (missions, specs, runs, code) travels directly between the phone and your Desktop. This needs no account.
 - **Reconnecting** uses a small mailbox at specrails.dev, where both devices leave their connection details (network addresses and device identifiers).
 - **Network.** Both devices must be on the same Wi-Fi or the same private network, such as Tailscale.
@@ -70,8 +70,8 @@ Only pair devices you trust: a paired device can control your Desktop within tho
 - **The server cannot read your projects.** Desktop encrypts them first, with keys that only your computers and the phones you let in have.
 - **What it does see:** your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which one is at work, and how many records there are, their size and when they change.
 - **On the phone** the copy stays encrypted and is only opened in memory. Signing out erases it.
-- **A lost phone** that is unlocked can read. Remove it on a computer, in **Settings ▸ Profiles**: it gets nothing more, but what it had read cannot be taken back.
-- **You trust the page.** It is a web app: whoever serves companion.specrails.dev, or manages to change it, could read what your phone reads.
+- **A lost phone** that is unlocked can read, and ask the computers that accept its orders. Remove it on a computer, in **Settings ▸ Profiles**: it gets nothing more, but what it had read cannot be taken back. If you also paired it directly with a computer, that goes on until you remove it on that computer, in **Settings ▸ Mobile**.
+- **You trust the page.** It is a web app: whoever serves companion.specrails.dev, or manages to change it, could read what your phone reads and ask what it can ask.
 
 There are no analytics either way. [SECURITY.md](SECURITY.md) has the details, the limits and how to report a problem.
 
