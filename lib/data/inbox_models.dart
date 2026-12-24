@@ -94,6 +94,9 @@ class InboxItem {
   /// Why it waits, in the app language (Desktop's own words).
   final String? why;
 
+  /// [why] says that another computer has it, and nothing else.
+  final bool elsewhere;
+
   /// A stopped Spec: the rule that stopped it (`budget`, `noProgress`…, `person`).
   final String? rule;
 
@@ -119,6 +122,7 @@ class InboxItem {
     this.detail,
     this.subject,
     this.why,
+    this.elsewhere = false,
     this.rule,
     this.missionId,
     this.limit,
@@ -131,6 +135,9 @@ class InboxItem {
 
   /// The Spec the row is about, when it is about one.
   int? get specId => (subject ?? '').startsWith('spec:') ? int.tryParse(refIdOf(subject!)) : null;
+
+  /// The chain the row is about, when it is about one.
+  String? get chainId => (subject ?? '').startsWith('chain:') ? refIdOf(subject!) : null;
 
   /// The mission to open: the one the row is about, else the one building its Spec.
   String? get mission => (subject ?? '').startsWith('mission:') ? refIdOf(subject!) : missionId;
@@ -159,6 +166,7 @@ class InboxItem {
       version: '${st['version'] ?? ''}',
       subject: str(raw['subject']),
       why: str(hold['reason']) ?? str(raw['why']),
+      elsewhere: hold['kind'] == 'elsewhere',
       rule: str(stop['rule']) ?? str(raw['rule']),
       missionId: str(raw['mission']) == null ? null : refIdOf(raw['mission'] as String),
       limit: InboxLimit.fromJson(raw['limit']),

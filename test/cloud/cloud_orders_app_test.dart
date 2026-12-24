@@ -14,6 +14,7 @@ import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/board/specs_zone.dart';
 import 'package:specrails_companion/features/cloud/cloud_settings.dart';
 import 'package:specrails_companion/features/cloud/order_status.dart';
+import 'package:specrails_companion/features/inbox/inbox_screen.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/settings/settings_screen.dart';
 import 'package:specrails_companion/features/specs/spec_chain.dart';
@@ -788,6 +789,24 @@ void main() {
       await _tap(tester, _key('order-cancel-h1'));
       expect(_key('order-state-cancelled'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the tray says which computer has a Spec, and that it can only be read only where that is so', (tester) async {
+      final cloud = _cloud();
+      Map<String, dynamic> stopped(int id, String computer) => {
+        'ref': 'inbox:s$id', 'id': 's$id', 'kind': 'stopped', 'project': 'p-shop', 'projectId': 'p-shop', 'projectName': 'Shop', 'title': 'Spec $id', 'at': '2026-12-23T10:00:00Z', 'subject': 'spec:shop/$id', //
+        'state': {'version': '1', 'hold': {'kind': 'elsewhere', 'reason': '$computer, another computer, is building it: here it can only be read.'}},
+      };
+      cloud.answer = (frame) => '${frame['path']}'.endsWith('specrails_inbox') ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': [stopped(3, 'Studio'), stopped(9, 'Attic')], 'total': 2}}) : null;
+      await _start(tester, cloud);
+      Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: InboxScreen())));
+      await _wait(tester);
+      expect(tester.widget<Text>(_key('inbox-headline-s3')).data, 'It is on Studio.');
+      expect(tester.widget<Text>(_key('inbox-headline-s9')).data, startsWith('Attic, another computer, is building it'));
+      expect(find.text('Open it to see what you can do'), findsNWidgets(2));
+      expect(find.text('Decide on Desktop'), findsNothing);
+      await _tap(tester, _key('inbox-open-s3'));
+      expect(_key('spec-elsewhere'), findsOneWidget);
     });
 
     testWidgets('a small sign on the Spec and on the mission while it goes on', (tester) async {

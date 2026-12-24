@@ -11,6 +11,7 @@ import '../../data/inbox_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../cloud/cloud_notice.dart';
+import '../cloud/order_status.dart';
 import '../specs/spec_screen.dart';
 import '../today/spend_limits_screen.dart';
 import 'inbox_format.dart';
@@ -118,7 +119,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final groups = groupInbox(items);
     final caps = ref.watch(mobileCapabilitiesProvider).value;
     // With nothing to choose from here, a row only leads to what it is about.
-    final canOpen = (caps?.canMcp('specrails_inbox', 'open') ?? false) && !ref.watch(onlyReadsProvider);
+    final onlyReads = ref.watch(onlyReadsProvider);
+    final canOpen = (caps?.canMcp('specrails_inbox', 'open') ?? false) && !onlyReads;
     final snoozes = ref.watch(offersProvider((tool: 'specrails_inbox', action: 'snooze')));
     final colors = context.colors;
 
@@ -127,6 +129,13 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       final offer = item.primary;
       if (offer == null || caps == null) return null;
       return inboxOfferUse(offer, served: caps.canMcp(offer.tool, '${offer.args['action'] ?? ''}')) == InboxOfferUse.run ? offer : null;
+    }
+
+    /// Which computer has it: from here that one may be asked, which its own screen offers.
+    String? held(InboxItem item) {
+      final why = item.elsewhere && onlyReads ? item.why : null, spec = item.specId, chain = item.chainId;
+      if (why == null || (spec == null && chain == null)) return null;
+      return heldWords(context, ref, spec != null ? specItem(item.projectId, spec) : chainItem(item.projectId, chain!), why);
     }
 
     if (caps?.offers('specrails_inbox', 'list') == false) return const CloudHasNot();
@@ -183,6 +192,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   onOpen: () => _open(item),
                   onSnooze: snoozes ? (until, label) => _snooze(item, until, label) : null,
                   onOptions: canOpen ? () => _options(item) : null,
+                  headline: held(item),
+                  leads: onlyReads,
                 ),
               ),
           ],
@@ -234,6 +245,12 @@ class InboxRow extends StatelessWidget {
 
   /// Lists every move Desktop offers for the row.
   final VoidCallback? onOptions;
+
+  /// In place of what the row says of itself.
+  final String? headline;
+
+  /// What can be done is in the screen that it opens.
+  final bool leads;
   const InboxRow({
     super.key,
     required this.item,
@@ -242,6 +259,8 @@ class InboxRow extends StatelessWidget {
     this.onPrimary,
     this.onOpen,
     this.onOptions,
+    this.headline,
+    this.leads = false,
     this.busy = false,
     this.highlighted = false,
   });
@@ -250,7 +269,7 @@ class InboxRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final lamp = inboxKindColor(context, item.kind);
-    final headline = inboxHeadline(context, item);
+    final headline = this.headline ?? inboxHeadline(context, item);
     final move = primary;
     return AnimatedContainer(
       key: ValueKey('inbox-row-${item.id}'),
@@ -319,9 +338,9 @@ class InboxRow extends StatelessWidget {
                         )
                       else if (move == null)
                         Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.computer, size: 14, color: colors.textMuted),
+                          Icon(leads ? Icons.arrow_forward : Icons.computer, size: 14, color: colors.textMuted),
                           const SizedBox(width: 6),
-                          AppText('Decide on Desktop', key: ValueKey('inbox-desktop-only-${item.id}'), style: TextStyle(fontSize: 12, color: colors.textMuted)),
+                          Flexible(child: AppText(leads ? 'Open it to see what you can do' : 'Decide on Desktop', key: ValueKey('inbox-desktop-only-${item.id}'), style: TextStyle(fontSize: 12, color: colors.textMuted))),
                         ]),
                     ]),
                   ],
