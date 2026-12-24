@@ -5,7 +5,8 @@
 //   node test/cloud/trial-files.mjs <folder> [--font <file with the letters of other alphabets>]
 //
 // The font (one of the system's, for instance) stands in for every font the app
-// asks for beyond its own; without it, those letters show as boxes.
+// asks for beyond its own; without it, those letters show as boxes, and the
+// smoke test needs them.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

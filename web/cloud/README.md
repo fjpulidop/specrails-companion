@@ -37,10 +37,12 @@ The list comes from the pinned Flutter and QR reader, so run the first one after
 `test/cloud/trial-files.mjs` makes stand-ins for the script and the libraries:
 
 ```bash
-node test/cloud/trial-files.mjs build/trial
+node test/cloud/trial-files.mjs build/trial --font <a font of the system that has Chinese and Japanese>
 node scripts/build-web.mjs --channel cloud --trial-files build/trial --out build/companion-cloud
 node scripts/smoke-web.mjs build/companion-cloud
 ```
+
+Without `--font` the app can be used, with boxes for those letters, but the smoke test does not end: in Chinese and Japanese the app goes on asking for fonts that are not there.
 
 In a trial, what is asked of a computer goes through its whole life in a few seconds. From the browser's console, `specrailsTrialOrders({ state: 'refused', code: 'commands' })` chooses how the next ones end, `specrailsTrialOrders(null, { state: 'unknown' })` where they stay, and `sessionStorage.setItem('trial-orders', 'no')` with a reload shows a cloud that carries none.
 
