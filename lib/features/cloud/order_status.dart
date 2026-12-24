@@ -369,7 +369,7 @@ class OrdersScreen extends ConsumerWidget {
               for (final order in rows) ...[OrderRow(key: ValueKey(order.id), order: order, named: true), Divider(height: 0.5, thickness: 0.5, color: context.colors.border)],
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: AppText('Of the last days. What a message said is not kept on this phone.', style: TextStyle(fontSize: 13, height: 1.35, color: context.colors.textMuted)),
+                child: AppText('Only the latest are kept here. What a message said is not kept on this phone.', style: TextStyle(fontSize: 13, height: 1.35, color: context.colors.textMuted)),
               ),
             ],
           ],
