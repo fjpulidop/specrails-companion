@@ -89,6 +89,9 @@ export function cloudHeaders(server = CLOUD_SERVER) {
   }
 }
 
+/** A browser starts the engine only when it comes as what it is, and a host may not know the type by itself. */
+export const ENGINE_TYPE = 'AddType application/wasm .wasm\n'
+
 const htaccessHeaders = headers => `${Object.entries(headers).map(([name, value]) => `Header always set ${name} "${value}"`).join('\n')}\n`
 
 /** `1.2.0` and `1.2.0+7` from a pubspec's `version:` line. */
@@ -205,7 +208,7 @@ export function packageWeb(dir, { channel, basePath, version, commit, licence, n
 
   fs.writeFileSync(at('LICENSE.txt'), licence)
   fs.writeFileSync(at('NOTICES.txt'), notices)
-  fs.writeFileSync(at('.htaccess'), channel === 'cloud' ? HTACCESS.replace('|build-info', '|zxing\\.js|build-info') + htaccessHeaders(cloudHeaders(cloud.server)) : HTACCESS)
+  fs.writeFileSync(at('.htaccess'), channel === 'cloud' ? HTACCESS.replace('|build-info', '|zxing\\.js|build-info') + ENGINE_TYPE + htaccessHeaders(cloudHeaders(cloud.server)) : HTACCESS)
   const info = { channel, sourceCommit: commit, sourceVersion: version, bundleHash, ...(channel === 'cloud' && { cloudScript: sha(at('cloud', 'companion-cloud.js')), ...(cloud.trial && { trial: true }) }) }
   fs.writeFileSync(at('build-info.json'), `${JSON.stringify(info, null, 2)}\n`)
   return info
@@ -243,6 +246,7 @@ export function verifyPackage(dir, { channel, basePath, stagingIcons = STAGING_I
     check(fs.existsSync(at('cloud', 'libraries', 'zxing.js')), "the QR reader's library is missing")
     check(!fs.existsSync(at('signal.php')), 'signal.php does not belong at this address')
     check(!fs.existsSync(at('flutter_service_worker.js')) && !read('flutter_bootstrap.js').includes('serviceWorkerSettings: {'), 'the app would wait for a worker that does nothing here')
+    check(read('.htaccess').includes(ENGINE_TYPE), '.htaccess does not say what a .wasm file is, and the app would not start')
     const headers = info.trial ? Object.keys(cloudHeaders()) : htaccessHeaders(cloudHeaders()).trim().split('\n')
     for (const header of headers) check(read('.htaccess').includes(header), `.htaccess lacks ${header.split(' "')[0]}`)
   } else check(!fs.existsSync(at('cloud')), 'the files of the cloud do not belong in this channel')

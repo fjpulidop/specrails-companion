@@ -37,6 +37,8 @@ if (cloud && !headers['Content-Security-Policy']) { console.error('✗ .htaccess
 if (headers['Content-Security-Policy']) headers['Content-Security-Policy'] += '; report-uri /csp-report'
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2' }
+// This host does not know the engine's type by itself: it has to be in the folder's own file.
+if (cloud) TYPES['.wasm'] = /^AddType (\S+) \.wasm$/m.exec(optional('.htaccess'))?.[1] ?? 'text/plain'
 const missing = [], served = [], stopped = new Set(), thrown = new Set()
 let lastAsked = Date.now(), quiet = 0
 const answer = (request, response) => {

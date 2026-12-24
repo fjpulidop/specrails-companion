@@ -19,6 +19,8 @@ function uploaded() {
   return dir
 }
 
+const TYPES = { '.js': 'application/x-javascript', '.wasm': 'application/wasm', '.html': 'text/html; charset=UTF-8', '.json': 'application/json' }
+
 /** A host that serves `dir` as it asks; `change` gets each answer before it goes out. */
 const host = (dir, change = () => {}) => async address => {
   const { protocol, pathname } = new URL(address)
@@ -28,7 +30,7 @@ const host = (dir, change = () => {}) => async address => {
     return new Response(null, answer)
   }
   const file = pathname.slice(1) || 'index.html'
-  const answer = { body: fs.readFileSync(path.join(dir, file)), headers: { ...headersOf(dir) } }
+  const answer = { body: fs.readFileSync(path.join(dir, file)), headers: { 'content-type': TYPES[path.extname(file)], ...headersOf(dir) } }
   change(file, answer)
   return new Response(answer.body, { headers: answer.headers })
 }
@@ -46,6 +48,12 @@ test('a script that is another one, a header the host leaves out or changes, are
   assert.deepEqual(await problems(dir, (file, answer) => { if (file === 'cloud/companion-cloud.js') answer.body = 'another' }), ['cloud/companion-cloud.js is not the one that was uploaded'])
   assert.deepEqual(await problems(dir, (file, answer) => { if (file === 'index.html') delete answer.headers['Content-Security-Policy'] }), ['index.html comes without Content-Security-Policy'])
   assert.deepEqual(await problems(dir, (file, answer) => { if (file === 'main.dart.js') answer.headers['Strict-Transport-Security'] = 'max-age=0' }), ['main.dart.js comes with another Strict-Transport-Security'])
+})
+
+test('a file that comes as something else than what it is does not run, and that is said', async () => {
+  const dir = uploaded(), engine = 'build-1/canvaskit/canvaskit.wasm'
+  assert.deepEqual(await problems(dir, (file, answer) => { if (file === engine) answer.headers['content-type'] = 'text/plain' }), [`${engine} comes as text/plain, and a browser does not run it`])
+  assert.deepEqual(await problems(dir, (file, answer) => { if (file === 'main.dart.js') delete answer.headers['content-type'] }), ['main.dart.js comes as nothing, and a browser does not run it'])
 })
 
 test('it has to be reached through https, whatever was typed, and with a good certificate', async () => {

@@ -14,6 +14,9 @@ import { pathToFileURL } from 'node:url'
 /** The headers a packaged folder asks its host for. */
 export const headersOf = dir => Object.fromEntries([...fs.readFileSync(path.join(dir, '.htaccess'), 'utf8').matchAll(/^Header always set (\S+) "([^"]*)"$/gm)].map(([, name, value]) => [name, value]))
 
+/** What a browser asks of a file before it runs it. */
+const RUNS_AS = { '.wasm': /^application\/wasm$/, '.js': /^(text|application)\/(x-)?javascript$/ }
+
 /** The page and everything in it that runs. */
 export function whatRuns(dir) {
   const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -32,6 +35,8 @@ export async function liveProblems(dir, url, { request = fetch, mark = Date.now(
     try {
       const response = await ask(`${url}${file === 'index.html' ? '' : file}?check=${mark}`)
       if (!Buffer.from(await response.arrayBuffer()).equals(fs.readFileSync(path.join(dir, file)))) problems.push(`${file} is not the one that was uploaded`)
+      const type = (response.headers.get('content-type') ?? 'nothing').split(';')[0].trim(), expected = RUNS_AS[path.extname(file)]
+      if (expected && !expected.test(type)) problems.push(`${file} comes as ${type}, and a browser does not run it`)
       for (const [name, value] of headers) {
         const sent = response.headers.get(name)
         if (sent !== value) problems.push(`${file} comes ${sent === null ? 'without' : 'with another'} ${name}`)

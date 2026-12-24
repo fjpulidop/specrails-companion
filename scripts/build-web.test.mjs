@@ -170,6 +170,7 @@ test('cloud: its own address, nothing from other sites, and headers that let the
   assert.doesNotMatch(page, /noindex/)
   const rules = read(dir, '.htaccess')
   for (const [name, value] of Object.entries(cloudHeaders())) assert.ok(rules.includes(`\nHeader always set ${name} "${value}"\n`), name)
+  assert.ok(rules.includes('\nAddType application/wasm .wasm\n'))
   // Not optional: a host that cannot send them must not serve the page.
   assert.ok(rules.indexOf('</IfModule>') < rules.indexOf('Header always set'))
   assert.match(rules, /no-cache/)
@@ -196,6 +197,7 @@ test('cloud: a package that lost its protection is refused, and a trial says it 
   }
   const edit = (file, from, to) => dir => fs.writeFileSync(path.join(dir, file), read(dir, file).replace(from, to))
   assert.throws(broken(edit('.htaccess', "'wasm-unsafe-eval'", "'unsafe-inline'")), /lacks Header always set Content-Security-Policy/)
+  assert.throws(broken(edit('.htaccess', 'AddType application/wasm .wasm\n', '')), /does not say what a \.wasm file is/)
   assert.throws(broken(edit('index.html', '<head>', '<head><script src="other.js"></script>')), /before the address is read/)
   assert.throws(broken(edit('index.html', '<title>', '<script>go()</script><title>')), /a script written inside/)
   assert.throws(broken(edit('index.html', /<script src="\/cloud\/companion-cloud[^>]*><\/script>/, '')), /before the cloud is there/)
