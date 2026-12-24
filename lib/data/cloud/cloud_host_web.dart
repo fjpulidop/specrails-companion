@@ -14,7 +14,7 @@ extension type _Script(JSObject _) implements JSObject {
 }
 
 extension type _Options._(JSObject _) implements JSObject {
-  external factory _Options({String server, String redirectUri, _Phone device, String language, JSFunction onState, JSFunction onFrame});
+  external factory _Options({String server, String redirectUri, _Phone device, String language, String worker, JSFunction onState, JSFunction onFrame});
 }
 
 extension type _Phone._(JSObject _) implements JSObject {
@@ -29,7 +29,15 @@ extension type _Door(JSObject _) implements JSObject {
   external JSPromise<JSAny?> refresh();
   external void send(String frame);
   external JSPromise<JSAny?> signOut();
+  external JSPromise<JSString> setNotices(String change);
+  external JSPromise<JSString> testNotices(String computerId);
   external void close();
+}
+
+/// What `web/cloud/address.js` keeps of the notices that were tapped.
+extension type _Openings(JSObject _) implements JSObject {
+  external String take();
+  external void listen(JSFunction hear);
 }
 
 class _WebDoor implements CloudDoor {
@@ -53,6 +61,12 @@ class _WebDoor implements CloudDoor {
     final how = await _door.signOut().toDart;
     return how.isA<JSString>() ? (how! as JSString).toDart : null;
   }
+
+  // Neither waits for anything before it calls the script: the browser asks for its permission only inside the tap.
+  @override
+  Future<String> setNotices(String change) => _door['setNotices'].isA<JSFunction>() ? _door.setNotices(change).toDart.then((how) => how.toDart) : Future.value('failed');
+  @override
+  Future<String> testNotices(String computerId) => _door['testNotices'].isA<JSFunction>() ? _door.testNotices(computerId).toDart.then((how) => how.toDart) : Future.value('failed');
 
   @override
   void close() => _door.close();
@@ -89,6 +103,7 @@ class _WebHost implements CloudHost {
               redirectUri: options.redirectUri,
               device: _Phone(name: options.phone.name, platform: options.phone.platform),
               language: options.language,
+              worker: options.worker,
               onState: ((String state) => options.onState(CloudState.parse(state))).toJS,
               onFrame: ((String frame) => options.onFrame(frame)).toJS,
             ),
@@ -102,6 +117,18 @@ class _WebHost implements CloudHost {
 
   @override
   void reload() => web.window.location.reload();
+
+  /// A page without the cloud has none.
+  _Openings? get _openings {
+    final openings = globalContext['specrailsOpen'];
+    return openings.isA<JSObject>() ? _Openings(openings! as JSObject) : null;
+  }
+
+  @override
+  String takeOpening() => _openings?.take() ?? '';
+
+  @override
+  void hearOpenings(void Function(String brought) hear) => _openings?.listen(((String brought) => hear(brought)).toJS);
 }
 
 CloudHost? cloudHost() => const _WebHost();

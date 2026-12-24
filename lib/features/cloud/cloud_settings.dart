@@ -12,6 +12,7 @@ import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../inbox/inbox_format.dart' show inboxAge;
 import 'cloud_letters.dart';
+import 'cloud_notices.dart';
 import 'cloud_sign_out.dart';
 import 'cloud_words.dart';
 import 'order_status.dart' show OrdersScreen;
@@ -95,6 +96,14 @@ class CloudSettingsSection extends ConsumerWidget {
             title: AppText('What you asked for'),
             subtitle: AppText('What your computers were asked from this phone, and how it went'),
             onTap: () => pushScreen(context, (_) => const OrdersScreen()),
+          ),
+        if (state.notices case final notices?)
+          AppListTile(
+            key: const ValueKey('settings-cloud-notices'),
+            leading: Icon(apple ? CupertinoIcons.bell : Icons.notifications_outlined, color: notices.on && notices.problem == 'permission' ? c.warning : c.textMuted),
+            title: AppText('Notices'),
+            subtitle: AppText(!notices.on ? 'Off|notices' : notices.problem == 'permission' ? 'They need your permission again' : 'On|notices'),
+            onTap: () => pushScreen(context, (_) => const CloudNoticesScreen()),
           ),
         AppListTile(
           key: const ValueKey('settings-cloud-sign-out'),

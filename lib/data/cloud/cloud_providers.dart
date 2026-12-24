@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,6 +45,9 @@ final cloudSessionProvider = Provider<ConnectionManager>((ref) {
   return session;
 });
 
+/// How long the app waits for the cloud's projects when something of them was asked for.
+const cloudPatience = Duration(seconds: 30);
+
 /// The cloud as the screens see it.
 class CloudView {
   final CloudState state;
@@ -74,6 +78,9 @@ class CloudController extends Notifier<CloudView> {
 
   /// Signing out goes on until the cloud was told, or could not be.
   Future<String?>? _signingOut;
+
+  /// Those who wait for the projects (see [untilReadable]).
+  final _awaiting = <Completer<bool>>[];
 
   @override
   CloudView build() {
@@ -112,6 +119,7 @@ class CloudController extends Notifier<CloudView> {
           redirectUri: page.address,
           phone: (name: translations[language]?[phone.name] ?? phone.name, platform: phone.platform),
           language: language,
+          worker: 'notices-worker.js',
           onState: _heard,
           onFrame: (frame) => _transport?.receive(frame),
         ),
@@ -152,6 +160,12 @@ class CloudController extends Notifier<CloudView> {
       _transport ??= _connect();
     } else {
       _disconnect();
+    }
+    if (next.readable || !next.inside) {
+      for (final one in _awaiting) {
+        one.complete(next.readable);
+      }
+      _awaiting.clear();
     }
     // Signed out from somewhere else: said on screen, not only by projects that are gone.
     if (shown && before.signedIn && !next.signedIn && next.error != null) ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
@@ -206,6 +220,33 @@ class CloudController extends Notifier<CloudView> {
       return await _door?.confirm(computer.id, computer.letters ?? '') ?? 'not_found';
     } catch (_) {
       return 'not_found';
+    }
+  }
+
+  /// True once the projects can be read. False if nobody is in, or as soon as nobody is.
+  Future<bool> untilReadable() {
+    final now = state.state;
+    if (now.readable || !now.inside) return Future.value(now.readable);
+    final wait = Completer<bool>();
+    _awaiting.add(wait);
+    return wait.future;
+  }
+
+  /// What the person decides about the notices, and how it went (see [CloudDoor.setNotices]).
+  /// Nothing may be waited for before the script is called: a browser asks the person only inside the tap.
+  Future<String> setNotices({bool? on, bool? names, Map<String, bool>? computers}) =>
+      _asked((door) => door.setNotices(jsonEncode({'on': ?on, 'names': ?names, 'computers': ?computers})));
+
+  /// Asks [computer] for one, to see that they arrive.
+  Future<String> testNotices(String computer) => _asked((door) => door.testNotices(computer));
+
+  Future<String> _asked(Future<String> Function(CloudDoor door) ask) {
+    final door = _door;
+    if (door == null) return Future.value('failed');
+    try {
+      return ask(door).catchError((_) => 'failed');
+    } catch (_) {
+      return Future.value('failed');
     }
   }
 

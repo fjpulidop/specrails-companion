@@ -44,9 +44,10 @@ Optional: nothing goes to the cloud unless you put a project in one of its profi
 - the names and kinds of your computers and phones, and when each was last seen;
 - which computer is at work, on something it cannot name;
 - how many records there are, their size, when they change and who changed them;
-- when a phone asks a computer for something: which phone and which computer, when, its size, whether it is urgent and whether it was taken or answered.
+- when a phone asks a computer for something: which phone and which computer, when, its size, whether it is urgent and whether it was taken or answered;
+- which phones have notices on, from which computers, when a phone renews them and for which days.
 
-It does not see the names of your projects, your Specs, your missions or anything written in them, nor what is asked or answered. It could hide a change or an order, or delay it; it cannot make one up.
+It does not see the names of your projects, your Specs, your missions or anything written in them, nor what is asked or answered. It does not see your notices either: they do not go through it. It could hide a change or an order, or delay it; it cannot make one up.
 
 Deleting the account, on one of your computers in **Settings ▸ Profiles**, deletes all of that and the encrypted records, for good, except a random number with its date, to delete it again if the server ever goes back to a copy, and the GitHub number of an account that was invited or blocked by hand. The daily copies of the server go on having it, with the records as encrypted as they were, for up to about five weeks. The [privacy notice](https://specrails.dev/privacy) has the rest.
 
@@ -58,18 +59,26 @@ Deleting the account, on one of your computers in **Settings ▸ Profiles**, del
 
 - *It can* launch a saved Spec or a chain, stop, discard or deliver a Spec, answer a change its agent proposes, hold a chain, and write to the agent of a mission, answer it or interrupt it. An agent that receives a message works with the permissions it has on that computer.
 - *It cannot* write or edit a Spec, change its rules or limits, start a mission, merge, accept a command nobody had accepted on that computer, let anybody in, change keys or settings, or delete records.
-- Nothing is asked by opening the app, a link, an address or a notification: only by a tap on that very thing. What a computer answers is shown as plain text.
+- Nothing is asked by opening the app, a link, an address or a notice: only by a tap on that very thing. An address that somebody else wrote can only open a screen of your own projects, or the list of what waits for you. What a computer answers is shown as plain text.
 - The browser keeps which things were asked and how they ended. What you wrote is only kept sealed, and only until it has left; titles and what the computer said are never kept unencrypted.
+
+**Notices.** They are off until you turn them on, in the app's **Settings ▸ Notices**. Then the computers whose letters you compared on this phone, and where this phone's letters were compared too, send it a notice when an agent waits for you, when one answers what you wrote from here, and when a Spec stops or is ready. Turn them off for one computer on the phone, or for one phone on the computer, in **Settings ▸ Profiles**.
+
+- *Nobody on the way can read one.* Each computer encrypts it for that phone. The company that delivers it (Apple, Google or Mozilla, whichever your browser uses) sees that it comes from Specrails, the internet address of the computer, when it sends, to which phone, and which ones are about the same thing. It does not see what they say.
+- *Whoever holds the phone can*, with the screen locked too. That is why they name nothing unless you choose **With names**, which adds the project and the Spec or the mission.
+- *What a computer has to send them* does not let it read or ask for anything, and the server gives it to that computer sealed.
+- *They do not stop at once everywhere.* Turning them off, or signing out, ends them on the phone at that moment. If the browser could not do it, it is tried again the next time the app opens. What the company already has may still come out, for up to 12 hours. A computer you remove, if somebody made it go on, could send for up to a day; with the help of whoever runs the server, for up to about six weeks. Opening the app on the phone ends it.
 
 **A stolen phone** that is unlocked can open the app and read every project of every profile. It can also ask for everything in that first list, of each computer that accepts its orders: spend your agents' quota, stop or discard work, open pull requests and tell your agents what to do in the projects they have. So turn that on only where you use it.
 
-Remove the phone on any computer, in **Settings ▸ Profiles**: it receives nothing more, what is written after that uses a new key, and your computers stop doing what it asks as soon as they know. To stop one computer at once, turn off **Accept orders from** that phone there. What the phone had already read stays with whoever has it.
+Remove the phone on any computer, in **Settings ▸ Profiles**: it receives nothing more, what is written after that uses a new key, and your computers stop doing what it asks as soon as they know. To stop one computer at once, turn off **Accept orders from** that phone there. What the phone had already read stays with whoever has it, and notices that were already on their way may still come out, for up to 12 hours.
 
 This does not end a direct connection. If you also paired that phone with a computer, revoke it there too, in **Settings ▸ Mobile**, on each computer you paired it with. Desktop reminds you when you remove a phone, and can end the pairing of that computer in the same step.
 
 **You trust whoever serves the page.** companion.specrails.dev is a web app: whoever controls it, or manages to change what it sends, could use the keys of the phones that open it: read what they read, and ask what they can ask. This is the weakest point of the cloud on a phone, and why that address is kept apart:
 
 - everything it runs comes from its own address, and its Content Security Policy lets it talk only to the cloud and to the mailbox of the direct connection;
+- what shows the notices with the app closed ([`notices-worker.js`](web/cloud/notices-worker.js)) has no key, asks the network for nothing and never serves the page;
 - the script that has the keys is in this repository with its hash and the Desktop commit it comes from;
 - it has an FTP account of its own. Publishing checks the server's certificate, that the release was built and signed by this repository's workflow, and that what is live is what was uploaded.
 

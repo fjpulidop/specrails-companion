@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -31,7 +32,7 @@ class _Paired implements PeerTransport {
 
   /// [capabilities]: what it says it serves, when it is not what the fixture says.
   _Paired({Map<String, dynamic>? capabilities}) {
-    _answers.open(CloudDoorOptions(server: '', redirectUri: '', phone: (name: '', platform: ''), language: 'en', onState: (_) {}, onFrame: (frame) => CloudTransport((_) {}, () => null)..messages.listen(_messages.add)..receive(frame)));
+    _answers.open(CloudDoorOptions(server: '', redirectUri: '', phone: (name: '', platform: ''), language: 'en', worker: '', onState: (_) {}, onFrame: (frame) => CloudTransport((_) {}, () => null)..messages.listen(_messages.add)..receive(frame)));
     _answers.answer = (frame) => capabilities != null && frame['path'] == '/v1/capabilities'
         ? (status: 200, json: capabilities)
         : '${frame['path']}'.endsWith('specrails_projects')
@@ -267,6 +268,19 @@ void main() {
     }
     // A computer already compared is not offered again.
     expect(CloudState.parse('{"session":"in","reading":"ready","computers":[{"id":"c","name":"Studio","compared":true,"letters":"ABCD-1234"}]}').toCompare, isEmpty);
+  });
+
+  test('the notices are of whoever is in, and what is not understood of them is not said', () {
+    CloudNotices? read(Map<String, dynamic> state) => CloudState.parse(jsonEncode(state)).notices;
+    final now = FakeCloud.notices({'on': true, 'problem': 'new', 'computers': [{'id': 'c1', 'name': ' Studio ', 'wanted': true, 'stands': 'new', 'last': {'day': 'soon', 'how': 'taken', 'test': false}}, {'name': 'No id'}, 7]});
+    final notices = read({'session': 'in', 'notices': now})!;
+    expect((notices.can, notices.on, notices.names, notices.problem, notices.until), ('yes', true, false, null, null));
+    expect(notices.plain, (title: 'An agent is waiting for you', body: 'Open Companion to see what it needs.'));
+    final only = notices.computers.single;
+    expect((only.name, only.wanted, only.stands, only.accepts, only.last), ('Studio', true, '', false, null));
+    expect(read({'session': 'waiting', 'notices': now}), isNull);
+    expect(read({'session': 'in', 'notices': {...now, 'can': 'perhaps'}}), isNull);
+    expect(read({'session': 'in'}), isNull);
   });
 
   test('a paired computer comes first, and the two are never mixed', () async {

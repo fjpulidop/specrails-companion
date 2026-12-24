@@ -76,9 +76,14 @@ final cloudMissesProvider = FutureProvider.autoDispose<bool>((ref) async {
   // The list is told again when a profile opens; one that is new and has not opened, only by a look.
   ref.watch(projectsProvider);
   ref.watch(cloudProvider.select((view) => view.state.syncedAt));
-  final list = await mcp.read('specrails_projects', {'action': 'list', 'limit': 1});
-  return list.warnings.any(RegExp('still being prepared|brought up to date|cannot be read').hasMatch);
+  return await cloudMisses(mcp) ?? false;
 });
+
+/// The same, asked once. Null: there was no answer.
+Future<bool?> cloudMisses(McpClient mcp) async {
+  final list = await mcp.read('specrails_projects', {'action': 'list', 'limit': 1});
+  return list.ok ? list.warnings.any(RegExp('still being prepared|brought up to date|cannot be read').hasMatch) : null;
+}
 
 /// Desktop's MCP v2 tools through the gateway, answering in the app language.
 final mcpClientProvider = Provider<McpClient?>((ref) {

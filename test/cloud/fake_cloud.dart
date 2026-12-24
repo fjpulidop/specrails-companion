@@ -8,7 +8,7 @@ import 'package:specrails_companion/data/cloud/cloud_door.dart';
 /// and what it answers (`fixture.json`, which the page of the smoke test uses
 /// too). It keeps every call.
 class FakeCloud implements CloudHost, CloudDoor {
-  FakeCloud({String page = 'https://companion.specrails.dev/', this.ready = true, this.carries = false, Map<String, dynamic>? state}) : page = Uri.parse(page), now = state ?? {'session': 'out'};
+  FakeCloud({String page = 'https://companion.specrails.dev/', this.ready = true, this.carries = false, this.opened = false, Map<String, dynamic>? state}) : page = Uri.parse(page), now = state ?? {'session': 'out'};
 
   static final Map<String, dynamic> fixture = _aged(jsonDecode(File('test/cloud/fixture.json').readAsStringSync())) as Map<String, dynamic>;
 
@@ -55,11 +55,27 @@ class FakeCloud implements CloudHost, CloudDoor {
   /// It takes what is asked and does not answer.
   bool silent = false;
 
+  /// What a notice opened the page with, what hears the ones tapped later, and how each change of the notices goes.
+  String brought = '';
+  void Function(String brought)? tap;
+  String changed = 'done', tested = 'asked';
+
+  /// While it is not complete, a look at the cloud goes on.
+  Completer<void>? looking;
+
+  /// While it is not complete, a change of the notices or a test has no answer.
+  Completer<void>? deciding;
+
   /// It takes orders for the computers. What can be asked about each thing, by
   /// its item, and what was asked, newest first: both as the app is told them.
   final bool carries;
+
+  /// It has one project more, with ids as those of the real cloud: the ones an address may name.
+  final bool opened;
+  static String get project => fixture['opened']['project'] as String;
+  static String get mission => fixture['opened']['mission'] as String;
   final Map<String, Map<String, dynamic>> abouts = {
-    for (final MapEntry(:key, :value) in (jsonDecode(jsonEncode(_orders['about'])) as Map).entries) '$key': Map<String, dynamic>.from(value as Map),
+    for (final MapEntry(:key, :value) in (jsonDecode(jsonEncode({..._orders['about'] as Map, ...fixture['opened']['about'] as Map})) as Map).entries) '$key': Map<String, dynamic>.from(value as Map),
   };
   final orders = <Map<String, dynamic>>[];
 
@@ -117,6 +133,15 @@ class FakeCloud implements CloudHost, CloudDoor {
   void go(String address) => went.add(address);
   @override
   void reload() => calls.add('reload');
+  @override
+  String takeOpening() {
+    final taken = brought;
+    brought = '';
+    return taken;
+  }
+
+  @override
+  void hearOpenings(void Function(String brought) hear) => tap = hear;
 
   // ── The door ──
   @override
@@ -137,7 +162,10 @@ class FakeCloud implements CloudHost, CloudDoor {
   }
 
   @override
-  Future<void> refresh() async => calls.add('refresh');
+  Future<void> refresh() async {
+    calls.add('refresh');
+    await looking?.future;
+  }
 
   @override
   void send(String frame) {
@@ -157,6 +185,35 @@ class FakeCloud implements CloudHost, CloudDoor {
     if (!erases) throw StateError('no storage');
     await telling?.future;
     return told;
+  }
+
+  /// Notices that can be had, off until they are turned on; [over] replaces fields.
+  static Map<String, dynamic> notices([Map<String, dynamic> over = const {}]) => {...fixture['notices'] as Map<String, dynamic>, ...over};
+
+  @override
+  Future<String> setNotices(String change) async {
+    calls.add('notices $change');
+    await deciding?.future;
+    if (changed != 'done' && changed != 'not_told') return changed;
+    final had = now['notices'] as Map<String, dynamic>, asked = jsonDecode(change) as Map<String, dynamic>, wanted = asked.remove('computers') as Map? ?? const {};
+    final computers = [for (final one in had['computers'] as List) {...one as Map<String, dynamic>, 'wanted': wanted[one['id']] ?? one['wanted']}];
+    say({
+      ...now,
+      'notices': {
+        ...had, ...asked, 'computers': computers, if (changed == 'not_told') 'problem': 'not_told', //
+        'until': DateTime.now().toUtc().add(const Duration(days: 41)).toIso8601String(),
+        // With none that may, there are none.
+        if (!computers.any((one) => one['wanted'] == true)) 'on': false,
+      },
+    });
+    return changed;
+  }
+
+  @override
+  Future<String> testNotices(String computerId) async {
+    calls.add('test $computerId');
+    await deciding?.future;
+    return tested;
   }
 
   @override
@@ -207,7 +264,7 @@ class FakeCloud implements CloudHost, CloudDoor {
     _ => more ?? base,
   };
 
-  late final Map<String, dynamic> _answers = !carries ? fixture['answers'] as Map<String, dynamic> : _with(fixture['answers'], _orders['more']) as Map<String, dynamic>;
+  late final Map<String, dynamic> _answers = [if (carries) _orders['more'], if (opened) fixture['opened']['answers']].fold<Object?>(fixture['answers'], _with) as Map<String, dynamic>;
 
   /// What it answers when nobody says otherwise, to change a part of it.
   ({int status, Object? json}) usual(Map<String, dynamic> frame) => _fromFixture(frame);
@@ -225,6 +282,8 @@ class FakeCloud implements CloudHost, CloudDoor {
     final cards = '$name cards @$about', forCards = body['fields'] is List && (body['fields'] as List).contains('cards');
     final answers = _answers, key = forCards && answers.containsKey(cards) ? cards : answers.containsKey('$name @$about') ? '$name @$about' : name;
     if (!answers.containsKey(key)) {
+      // What it has of others and not of this one is not there.
+      if (const {'specrails_missions get', 'specrails_specs record state'}.contains(name)) return (status: 404, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_found', 'message': 'It is not there.'}});
       return (status: 409, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_available', 'message': 'The cloud does not keep this.'}});
     }
     var data = answers[key];

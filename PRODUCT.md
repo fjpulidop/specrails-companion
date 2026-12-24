@@ -33,7 +33,9 @@ A remote for a local-first agent workstation: it pairs directly with the person'
 - Phone features go through Desktop's `/v1` allow-list and `POST /v1/mcp/:tool`; nothing the phone can do is GUI-only on Desktop. The cloud answers the same calls from its copy, and says which ones it can.
 - The direct connection is preferred and the default. The two sources are never mixed, because nothing proves yet that a paired computer is one of the cloud's.
 - What a source cannot do is not shown, or says why: no button that leads nowhere.
-- Nothing read through the cloud is kept decrypted, in storage or in notifications. Neither is what is asked: a message that could not be sent goes back to its box, in memory only.
+- Nothing read through the cloud is kept decrypted in storage. Neither is what is asked: a message that could not be sent goes back to its box, in memory only.
+- Notices reach the phone with the app closed, once the person turns them on: only of the cloud, from the computers whose letters were compared. They name nothing unless the person wants names, which a phone shows with its screen locked.
+- A notice, an address or the strip that says what waits only shows a screen. None of them asks for anything, decides anything or marks anything as seen.
 - Asking says always which computer it goes to, leaves once and only with the person's tap on that very thing, and tells the truth about how it ended, also when that is not known.
 
 ## Brand Commitments

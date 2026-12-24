@@ -9,10 +9,13 @@ class CloudDoorOptions {
   final ({String name, String platform}) phone;
   final String language;
 
+  /// The script that shows the notices (`web/cloud/notices-worker.js`), beside the page.
+  final String worker;
+
   /// The state each time it changes, and each frame a Desktop would have sent.
   final void Function(CloudState state) onState;
   final void Function(String frame) onFrame;
-  const CloudDoorOptions({required this.server, required this.redirectUri, required this.phone, required this.language, required this.onState, required this.onFrame});
+  const CloudDoorOptions({required this.server, required this.redirectUri, required this.phone, required this.language, required this.worker, required this.onState, required this.onFrame});
 }
 
 /// The script that owns the keys and the data of the cloud (`web/cloud`), as
@@ -35,6 +38,15 @@ abstract class CloudDoor {
   /// the cloud was told: `done`, or `not_told` when it could not be. Null: a
   /// script from before that was said, and it went well.
   Future<String?> signOut();
+
+  /// [change]: JSON, `{on?, names?, computers?: {id: may}}`. To turn them on it
+  /// has to be called inside the tap: that is when a browser asks the person.
+  /// `done`, `not_told` (it is so here, and the cloud does not know it yet), `denied`,
+  /// `dismissed`, `install`, `unsupported`, `server` or `failed`.
+  Future<String> setNotices(String change);
+
+  /// That computer sends one soon: `asked`, `off`, `server`, `not_told` or `failed`.
+  Future<String> testNotices(String computerId);
   void close();
 }
 
@@ -49,6 +61,12 @@ abstract class CloudHost {
   Future<CloudDoor> open(CloudDoorOptions options);
   void go(String address);
   void reload();
+
+  /// What a notice opened the page with, once: what its address had after `#open=`, or ''.
+  String takeOpening();
+
+  /// The ones tapped while the page is open.
+  void hearOpenings(void Function(String brought) hear);
 }
 
 String _text(Object? value) => value is String ? value.trim() : '';
@@ -77,6 +95,92 @@ class CloudComputer {
   const CloudComputer({required this.id, required this.name, this.platform = '', this.lastSeen, this.compared = false, this.letters});
 }
 
+/// How one of the computers stands with the notices of this phone.
+class NoticeComputer {
+  final String id, name;
+
+  /// The person wants its notices.
+  final bool wanted;
+
+  /// `old` (its Specrails knows of none), `not_compared` (this phone's letters are
+  /// still to be compared there), `off` (turned off there), `waiting` (it has not
+  /// taken the last change yet) or `ready`. Empty: another word.
+  final String stands;
+
+  /// It does what this phone asks for.
+  final bool accepts;
+
+  /// How the last one it sent went, and the day. `test`: it was the last one asked for here.
+  final ({DateTime day, String how, bool test})? last;
+  const NoticeComputer({required this.id, required this.name, this.wanted = true, this.stands = '', this.accepts = false, this.last});
+}
+
+typedef NoticeText = ({String title, String body});
+
+/// The notices that reach this phone while the page is closed.
+class CloudNotices {
+  /// Whether it can have them: `yes`, `install` (only from the Home Screen),
+  /// `blocked` (the person said no to the browser), `unsupported` or `server`
+  /// (the cloud has none yet).
+  final String can;
+
+  /// What the person wants: any, and with names in them.
+  final bool on, names;
+
+  /// `permission` (the browser took it back), `not_told` (the cloud does not know the last change yet) or `failed`.
+  final String? problem;
+
+  /// None comes after this unless the page is opened before.
+  final DateTime? until;
+
+  /// What one says, without names and with them.
+  final NoticeText plain, named;
+  final List<NoticeComputer> computers;
+  const CloudNotices({
+    required this.can,
+    this.on = false,
+    this.names = false,
+    this.problem,
+    this.until,
+    this.plain = (title: '', body: ''),
+    this.named = (title: '', body: ''),
+    this.computers = const [],
+  });
+
+  static CloudNotices? parse(Object? raw) {
+    if (raw is! Map || !const {'yes', 'install', 'blocked', 'unsupported', 'server'}.contains(raw['can'])) return null;
+    final examples = raw['examples'];
+    NoticeText example(String which) {
+      final one = examples is Map ? examples[which] : null;
+      return one is Map ? (title: _text(one['title']), body: _text(one['body'])) : (title: '', body: '');
+    }
+
+    return CloudNotices(
+      can: raw['can'] as String,
+      on: raw['on'] == true,
+      names: raw['names'] == true,
+      problem: const {'permission', 'not_told', 'failed'}.contains(raw['problem']) ? raw['problem'] as String : null,
+      until: _time(raw['until']),
+      plain: example('plain'),
+      named: example('named'),
+      computers: [
+        for (final row in _rows(raw['computers']))
+          NoticeComputer(
+            id: row['id'] as String,
+            name: _text(row['name']),
+            wanted: row['wanted'] == true,
+            stands: const {'old', 'not_compared', 'off', 'waiting', 'ready'}.contains(row['stands']) ? row['stands'] as String : '',
+            accepts: row['accepts'] == true,
+            last: switch (row['last']) {
+              {'day': final String day, 'how': final String how, 'test': final Object? test} when DateTime.tryParse(day) != null => (day: DateTime.parse(day), how: how, test: test == true),
+              _ => null,
+            },
+          ),
+      ],
+    );
+  }
+}
+
 /// Where the phone stands with the cloud, as the script says it.
 class CloudState {
   /// `out`, `waiting` (signed in, no computer has let it in yet) or `in`.
@@ -94,6 +198,9 @@ class CloudState {
   final String reading;
   final DateTime? syncedAt;
   final bool offline, needsUpdate;
+
+  /// Null: signed out, or nothing is known of them (also a script from before there were any).
+  final CloudNotices? notices;
   const CloudState({
     this.session = 'out',
     this.error,
@@ -104,6 +211,7 @@ class CloudState {
     this.syncedAt,
     this.offline = false,
     this.needsUpdate = false,
+    this.notices,
   });
 
   static const out = CloudState();
@@ -142,6 +250,7 @@ class CloudState {
       syncedAt: _time(raw['syncedAt']),
       offline: raw['offline'] == true,
       needsUpdate: raw['needsUpdate'] == true,
+      notices: session == 'in' ? CloudNotices.parse(raw['notices']) : null,
     );
   }
 

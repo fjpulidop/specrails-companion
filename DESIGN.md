@@ -60,6 +60,11 @@ the brand only through the graphite palette and the N-a1 mark.
   What did not work stays a day, until it is closed or asked for again; the
   list in the settings has the last ones.
   Where a Spec or a mission is one of many, a small sign is enough.
+- What waits since the page was last seen is said once, in a strip under the nav
+  bar with **Open** and a cross. It lies over the page and moves nothing, takes
+  no tap until it is all there, and does not follow the person to another screen.
+- Notices are explained before they are turned on, with one button. What can be
+  decided about them comes after, with each choice shown as the phone will show it.
 - The letters that let a phone in are large, set apart one by one and read
   one by one by a screen reader: they are there to be compared, not copied.
 

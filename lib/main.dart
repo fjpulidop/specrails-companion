@@ -14,10 +14,13 @@ import 'core/theme_preference.dart';
 import 'core/theme_store.dart';
 import 'core/notifications.dart';
 import 'data/cloud/cloud_providers.dart';
+import 'data/cloud/cloud_strip.dart';
+import 'data/cloud/notice_opening.dart';
 import 'data/prefs_cache.dart';
 import 'data/spec_notifications.dart';
 import 'data/providers.dart';
 import 'data/rpc_channel.dart';
+import 'features/cloud/waiting_strip.dart';
 import 'features/welcome/welcome_flow.dart';
 
 Future<void> main() async {
@@ -71,6 +74,10 @@ class CompanionApp extends ConsumerStatefulWidget {
 class _CompanionAppState extends ConsumerState<CompanionApp> {
   late final AppLifecycleListener _lifecycle;
   StreamSubscription<void>? _preferences, _network;
+  late final _moves = _Moves(() {
+    ref.read(noticeOpeningProvider.notifier).movedOn();
+    ref.read(waitingStripProvider.notifier).movedOn();
+  });
   Future<void> _syncPreferences() async {
     try {
       final theme = await readThemePreference();
@@ -97,9 +104,12 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
       onResume: () {
         _syncPreferences();
         ref.read(reconnectControllerProvider)?.resume();
-        ref.read(cloudProvider.notifier).refresh();
+        ref.read(waitingStripProvider.notifier).back();
       },
-      onHide: () => ref.read(reconnectControllerProvider)?.suspend(),
+      onHide: () {
+        ref.read(reconnectControllerProvider)?.suspend();
+        ref.read(waitingStripProvider.notifier).hidden();
+      },
       onPause: () => ref.read(reconnectControllerProvider)?.suspend(),
     );
   }
@@ -125,13 +135,24 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
       theme: buildAppTheme(brightness: Brightness.light, platform: appPlatform),
       darkTheme: buildAppTheme(platform: appPlatform),
       themeMode: ref.watch(themeModeProvider),
+      navigatorObservers: [_moves],
       // The staging build looks like the real app, so it says what it is.
       builder: (context, child) {
-        final app = WebSafeArea(child: widget.surround?.call(child!) ?? child!);
+        final app = WebSafeArea(child: WaitingStripOver(child: widget.surround?.call(child!) ?? child!));
         return BuildInfo.isStaging ? Banner(message: 'STAGING', location: BannerLocation.topEnd, child: app) : app;
       },
       // Splash (desktop loading animation) → Welcome (Pairing | Demo) / Home.
       home: const SplashGate(),
     );
+  }
+}
+
+/// Tells when another screen opens over the one there is. A menu or a question is not one.
+class _Moves extends NavigatorObserver {
+  final VoidCallback onMove;
+  _Moves(this.onMove);
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null && route is PageRoute) onMove();
   }
 }

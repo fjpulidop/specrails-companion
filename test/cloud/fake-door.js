@@ -22,8 +22,8 @@
     : more ?? base
   // For pictures of a cloud that carries no orders: `sessionStorage.setItem('trial-orders', 'no')`.
   const carries = sessionStorage.getItem('trial-orders') !== 'no'
-  const { kinds, about: abouts, check, more } = fixture.orders
-  const answers = carries ? mixed(fixture.answers, more) : fixture.answers
+  const { kinds, check, more } = fixture.orders, abouts = { ...fixture.orders.about, ...fixture.opened.about }
+  const answers = mixed(carries ? mixed(fixture.answers, more) : fixture.answers, fixture.opened.answers)
   const capabilities = carries ? mixed(fixture.capabilities, { features: { orders: kinds } }) : fixture.capabilities
   const LETTERS = '7KQM-2XHD-9FTW-B4RC'
   const steps = {
@@ -38,13 +38,31 @@
     full: { session: 'out', error: 'no_room' },
     blocked: { session: 'out', error: 'blocked' },
   }
+  // The notices of this phone: null, as in a cloud that says nothing of them, with `sessionStorage.setItem('trial-notices', 'null')`.
+  let notices = JSON.parse(sessionStorage.getItem('trial-notices') ?? JSON.stringify(fixture.notices))
+  for (const one of notices?.computers ?? []) if (one.stands === 'waiting') one.stands = 'ready'
+  const NOTICES = {
+    en: { plain: ['An agent is waiting for you', 'Open Companion to see what it needs.'], named: ['An agent wants to change a criterion', 'Shop · Export the orders to CSV'] },
+    es: { plain: ['Un agente te espera', 'Abre Companion para ver qué necesita.'], named: ['Un agente quiere cambiar un criterio', 'Tienda · Exportar los pedidos a CSV'] },
+  }
   const empty = { session: 'out', account: null, approvers: [], computers: [], reading: 'nothing', syncedAt: null, offline: false }
 
   globalThis.specrailsCloud = {
     contract: 1,
-    async open({ redirectUri, onState, onFrame }) {
+    async open({ redirectUri, language, worker, onState, onFrame }) {
       let step = sessionStorage.getItem('trial-step') ?? 'out'
-      const state = () => JSON.stringify({ ...empty, ...aged(steps[step]) })
+      const examples = Object.fromEntries(Object.entries(NOTICES[language] ?? NOTICES.en).map(([key, [title, body]]) => [key, { title, body }]))
+      const state = () => JSON.stringify({ ...empty, ...aged(steps[step]), ...(worker && notices && steps[step].session === 'in' ? { notices: { ...aged(notices), examples } } : {}) })
+      const tell = how => {
+        notices = how && { ...notices, ...how }
+        sessionStorage.setItem('trial-notices', JSON.stringify(notices))
+        onState(state())
+      }
+      // Each change is taken a while later by the computers that can, and a test is sent then.
+      const taken = (sent = {}) => {
+        tell({ computers: notices.computers.map(({ last, ...one }) => one.stands === 'ready' ? { ...one, stands: 'waiting' } : one) })
+        setTimeout(() => tell({ computers: notices.computers.map(one => ({ ...one, ...(one.stands === 'waiting' ? { stands: 'ready' } : {}), ...(one.id === sent.id ? { last: sent.last } : {}) })) }), 4000)
+      }
       const go = next => {
         step = next
         sessionStorage.setItem('trial-step', next)
@@ -94,6 +112,8 @@
         // A mission read for its cards is another answer than the one its screen is drawn from.
         const cards = `${name} cards @${about}`
         const key = body.fields?.includes('cards') && cards in answers ? cards : `${name} @${about}` in answers ? `${name} @${about}` : name
+        // What it has of others and not of this one is not there.
+        if (!(key in answers) && ['specrails_missions get', 'specrails_specs record state'].includes(name)) return [404, { v: 2, ok: false, summary: '', error: { code: 'not_found', message: 'It is not there.' } }]
         if (!(key in answers)) return [409, { v: 2, ok: false, summary: '', error: { code: 'not_available', message: 'The cloud does not keep this.' } }]
         let data = aged(answers[key])
         if (body.options?.conversation) data = { records: data.records.filter(one => one.conversationId === body.options.conversation) }
@@ -128,8 +148,29 @@
           await new Promise(done => setTimeout(done, 3000))
           return 'not_told'
         },
+        // As the real one: the browser is asked inside the tap, before waiting for anything. It takes the worker, and leaves nothing anywhere.
+        setNotices(change) {
+          const { on, names, computers = {} } = JSON.parse(change), asked = on ? Notification.requestPermission() : null
+          return (async () => {
+            const said = await asked
+            if (on && said !== 'granted') { if (said === 'denied') tell({ can: 'blocked' }); return said === 'denied' ? 'denied' : 'dismissed' }
+            if (on) await navigator.serviceWorker.register(worker, { scope: './', updateViaCache: 'none' })
+            await new Promise(done => setTimeout(done, 400))
+            const rows = notices.computers.map(one => ({ ...one, wanted: computers[one.id] ?? one.wanted }))
+            tell({ on: (on ?? notices.on) && rows.some(one => one.wanted), names: names ?? notices.names, until: new Date(Date.now() + 41 * 86_400_000).toISOString(), computers: rows })
+            taken()
+            return 'done'
+          })()
+        },
+        // It cannot send one. With the page's worker there, the developer tools can (Application > Service workers > Push).
+        async testNotices(id) {
+          taken({ id, last: { day: new Date().toISOString().slice(0, 10), how: 'taken', test: true } })
+          return 'asked'
+        },
         close() {},
       }
+      // `specrailsTrialNotices({ can: 'blocked' })`: any part of `notices` in the fixture; null for none.
+      globalThis.specrailsTrialNotices = tell
       // For pictures: `specrailsTrial('offline')` in the page's console.
       globalThis.specrailsTrial = go
       // How the next orders end (`{ state: 'refused', code: 'commands', detail: '…' }`), or where they stay.

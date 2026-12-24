@@ -1,7 +1,8 @@
 # Puts a release's app of the cloud on https://companion.specrails.dev/ by FTP.
 # That page holds the keys of the person's projects: whoever can change it can
 # read them. So it has an FTP account of its own, every connection checks the
-# certificate, and only what the Release workflow signed is uploaded.
+# certificate, and only what the Release workflow signed is uploaded (a release
+# from before the notices also gets their worker, from `main`).
 # Off until its secrets exist (docs/releases.md). The Release workflow calls it;
 # run it by hand to publish any release again: an older tag is the rollback.
 name: Publish cloud app
@@ -91,6 +92,8 @@ jobs:
           tar -xzf specrails-companion-cloud.tar.gz -C site
           # Never a trial: its script and its fonts are stand-ins.
           jq -e '.channel == "cloud" and (has("trial") | not)' site/build-info.json
+          # A release from before the notices goes back with their worker: the phones that have it go on asking for it.
+          [ -f site/notices-worker.js ] || cp web/cloud/notices-worker.js site/
 
       # A file with a name nobody knows, seen through the address, says that this
       # is the folder it serves, also the first time, when there is nothing in it.

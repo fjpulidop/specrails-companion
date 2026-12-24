@@ -20,7 +20,7 @@ To try a change before it ships, run the app locally (`flutter run -d chrome`, o
 
 `https://companion.specrails.dev/` is another build of the same version (`--channel cloud`), in an address of its own because that page has the keys of the person's projects. A release carries it as `specrails-companion-cloud.tar.gz` once its script is in the repository ([web/cloud/README.md](../web/cloud/README.md)); until then the release says that it has none, and the app does not offer to sign in to the cloud.
 
-*Publish cloud app* puts it there, and does nothing until its secrets exist. It only takes a file that this repository's Release workflow built on `main`, never a trial one; every connection checks the certificate; and at the end it compares what is live with what was uploaded: every script, every header, and that http goes to https. To publish again or go back, run it by hand like the other one.
+*Publish cloud app* puts it there, and does nothing until its secrets exist. It only takes a file that this repository's Release workflow built on `main`, never a trial one; every connection checks the certificate; and at the end it compares what is live with what was uploaded: every script, every header, and that http goes to https. To publish again or go back, run it by hand like the other one: a release from before the notices goes back with their worker, which the phones that turned them on still ask for.
 
 The first time, in this order: the server of the cloud with phones, then this address, then the release whose app at specrails.dev/companion-app points to it. If one release does both, look at this address before telling anybody.
 

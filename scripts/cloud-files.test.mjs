@@ -83,7 +83,7 @@ test('a missing library stops the build and says how to bring it', async () => {
 test('what the address brings is out of it and of the history before anything else, and is given once', () => {
   const run = address => {
     const url = new URL(address), history = []
-    const page = { location: { hash: url.hash, search: url.search, pathname: url.pathname }, history: { replaceState: (...args) => history.push(args) } }
+    const page = { location: { hash: url.hash, search: url.search, pathname: url.pathname }, history: { replaceState: (...args) => history.push(args) }, addEventListener() {} }
     vm.runInNewContext(fs.readFileSync(path.join(CLOUD_DIR, 'address.js'), 'utf8'), page)
     return { history, take: page.specrailsAnswer }
   }

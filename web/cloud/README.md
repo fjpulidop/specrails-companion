@@ -4,12 +4,13 @@
 
 | File | What it is |
 |---|---|
-| `address.js` | The first script of the page: takes the answer of a sign-in out of the address and the history |
+| `address.js` | The first script of the page: takes out of the address and the history the answer of a sign-in, and what a notice opens |
+| `notices-worker.js` | Shows the notices and opens the page where a tapped one says. Written by hand. It is packaged at the root of the address, because a worker only answers for its own folder |
 | `companion-cloud.js` | Signs in, keeps the keys and opens the records. Built from Specrails Desktop |
 | `companion-cloud.json` | `{ contract, desktopCommit, sha256 }` of that script |
 | `libraries.json` | Source, licence, size and SHA-256 of the QR reader and of every font Flutter may ask for |
 
-Without the last three the build of this channel stops and says what is missing. The other channels do not need them.
+Without `companion-cloud.js`, `companion-cloud.json` and `libraries.json` the build of this channel stops and says what is missing. The other channels do not need them.
 
 ## Bring a new script
 
@@ -32,6 +33,12 @@ The list comes from the pinned Flutter and QR reader, so run the first one after
 
 `node scripts/cloud-files.mjs check` says what is missing.
 
+## The notices
+
+The script subscribes the browser, and the computers send. The app only draws them, turns them on, and opens what is tapped. What it may open is one closed list of forms, the same in the worker, in the app (`lib/core/notice_address.dart`) and in Desktop; `test/cloud/notice-addresses.json` has the good and the bad ones for all of them, and is a copy of Desktop's. Anything else opens nothing.
+
+Once published, the worker is served for ever: the phones that have it go on asking for it. So a release from before it goes back with it (`publish-cloud.yml`).
+
 ## Try it without them
 
 `test/cloud/trial-files.mjs` makes stand-ins for the script and the libraries:
@@ -49,6 +56,8 @@ In a trial, what is asked of a computer goes through its whole life in a few sec
 `sessionStorage.setItem('trial-told', 'no')` makes signing out end, a few seconds later, with a cloud that could not be told of it.
 
 `specrailsTrial('removed')` leaves the phone out of the cloud, as when it is removed or its account deleted; `'full'` and `'blocked'` are the other reasons for not coming in.
+
+For the notices, `specrailsTrialNotices({ can: 'blocked' })` puts any part of `notices` of `test/cloud/fixture.json`, and `sessionStorage.setItem('trial-notices', 'null')` with a reload shows a cloud that says nothing of them. A trial sends none, but once they are on, Chrome's developer tools can (Application ▸ Service workers ▸ Push), with `{"web_push":8030,"notification":{"title":"…","body":"…","lang":"en","tag":"t","navigate":"/#open=inbox"}}`. `#open=` after the address opens what a tapped one would.
 
 `build-info.json` says that it is a trial, and a trial is never published.
 

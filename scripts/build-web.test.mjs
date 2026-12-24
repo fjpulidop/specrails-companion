@@ -26,6 +26,7 @@ function flutterBuild(basePath) {
   write('canvaskit/canvaskit.js.symbols', 'x')
   for (const file of ['canvaskit.js', 'canvaskit.wasm', 'skwasm.wasm', 'chromium/canvaskit.js', 'chromium/canvaskit.wasm']) write(`canvaskit/${file}`, 'x')
   write('cloud/address.js', 'x')
+  write('cloud/notices-worker.js', 'x')
   write('cloud/README.md', 'x')
   write('signal.php', 'x')
   write('.last_build_id', 'x')
@@ -174,6 +175,12 @@ test('cloud: its own address, nothing from other sites, and headers that let the
   // Not optional: a host that cannot send them must not serve the page.
   assert.ok(rules.indexOf('</IfModule>') < rules.indexOf('Header always set'))
   assert.match(rules, /no-cache/)
+  // The worker of the notices: at the root, as it was written, and asked for again every time.
+  assert.equal(read(dir, 'notices-worker.js'), fs.readFileSync('web/cloud/notices-worker.js', 'utf8'))
+  assert.equal(fs.existsSync(path.join(dir, 'cloud/notices-worker.js')), false)
+  const revalidated = new RegExp(/<FilesMatch "([^"]+)">/.exec(rules)[1])
+  for (const file of ['notices-worker.js', 'zxing.js', 'index.html']) assert.match(file, revalidated)
+  assert.doesNotMatch('companion-cloud.js', revalidated)
 })
 
 test('the headers of the cloud, word for word', () => {
@@ -203,6 +210,9 @@ test('cloud: a package that lost its protection is refused, and a trial says it 
   assert.throws(broken(edit('index.html', /<script src="\/cloud\/companion-cloud[^>]*><\/script>/, '')), /before the cloud is there/)
   assert.throws(broken(edit('cloud/companion-cloud.js', 'globalThis', 'window')), /does not describe companion-cloud\.js/)
   assert.throws(broken(dir => fs.rmSync(path.join(dir, 'cloud/libraries/zxing.js'))), /QR reader/)
+  assert.throws(broken(dir => fs.rmSync(path.join(dir, 'notices-worker.js'))), /notices-worker\.js is not at the root/)
+  assert.throws(broken(edit('notices-worker.js', 'renotify', 'silent')), /notices-worker\.js is not at the root/)
+  assert.throws(broken(edit('.htaccess', '|notices-worker\\.js', '')), /does not have notices-worker\.js revalidated/)
 
   const dir = flutterBuild('/')
   const info = packageWeb(dir, { ...options('cloud', '/'), cloud: { ...cloudFiles(), server: 'http://127.0.0.1:4000', trial: true } })
@@ -219,7 +229,10 @@ test('no other channel carries anything of the cloud', () => {
     packageWeb(dir, options(channel, '/x/'))
     verifyPackage(dir, { channel, basePath: '/x/' })
     assert.equal(fs.existsSync(path.join(dir, 'cloud')), false)
-    assert.doesNotMatch(read(dir, '.htaccess'), /Content-Security-Policy/)
+    assert.equal(fs.existsSync(path.join(dir, 'notices-worker.js')), false)
+    assert.doesNotMatch(read(dir, '.htaccess'), /Content-Security-Policy|notices-worker/)
     assert.match(read(dir, 'index.html'), /flutter_bootstrap\.js\?v=[0-9a-f]+" async>/)
+    fs.writeFileSync(path.join(dir, 'notices-worker.js'), 'x')
+    assert.throws(() => verifyPackage(dir, { channel, basePath: '/x/' }), /do not belong in this channel/)
   }
 })

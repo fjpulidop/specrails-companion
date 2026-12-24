@@ -19,6 +19,7 @@ function site(change = () => {}) {
   write('.htaccess', ENGINE_TYPE + Object.entries(cloudHeaders()).map(([name, value]) => `Header always set ${name} "${value}"\n`).join(''))
   write('cloud/libraries/fonts/notosanssc/letters.woff2', 'x')
   write('cloud/companion-cloud.js', 'globalThis.specrailsCloud = { contract: 1 }')
+  write('notices-worker.js', fs.readFileSync('web/cloud/notices-worker.js', 'utf8'))
   write('index.html', '<base href="/"><meta charset="UTF-8"><body><script src="cloud/companion-cloud.js" defer></script><script src="app.js" defer></script>')
   // The smallest engine there is, started as Flutter starts its own.
   write('engine.wasm', Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]))
@@ -64,4 +65,11 @@ test('a folder that leaves the type of the engine to its host does not start the
 test('the script that opens the cloud has to run to its end and speak as the app does', { skip: !chrome && 'Chrome is not here' }, () => {
   assert.match(smoke(site(({ write }) => write('cloud/companion-cloud.js', 'global.x = 1'))).stderr, /Uncaught ReferenceError: global is not defined/)
   assert.match(smoke(site(({ write }) => write('cloud/companion-cloud.js', 'globalThis.specrailsCloud = { contract: 2 }'))).stderr, /speaks another contract/)
+})
+
+test('the worker of the notices has to install, and the page has to start with it there', { skip: !chrome && 'Chrome is not here' }, () => {
+  assert.match(smoke(site(({ write }) => write('notices-worker.js', 'nonsense('))).stderr, /Uncaught SyntaxError/)
+  // One that puts itself between the page and its files leaves it without them.
+  const between = site(({ write, read }) => write('notices-worker.js', `${read('notices-worker.js')}\nself.addEventListener('fetch', event => event.respondWith(Response.error()))`))
+  assert.match(smoke(between).stderr, /Chrome printed nothing/)
 })

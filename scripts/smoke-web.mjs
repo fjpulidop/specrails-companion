@@ -6,9 +6,10 @@
 //
 // The app of the cloud is opened at its real address (which here leads to this
 // computer, and nothing else leads anywhere), with the headers its .htaccess
-// sends: once in English and once in Chinese, whose letters are not in the app.
-// It fails on anything those headers stop, and unless the script that opens the
-// cloud ran to its end and speaks as this app does.
+// sends: in English, again with the worker of the notices installed, and in
+// Chinese, whose letters are not in the app. It fails on anything those headers
+// stop, and unless the script that opens the cloud ran to its end and speaks as
+// this app does.
 //
 // Chrome: $CHROME, or the usual install locations (GitHub's Ubuntu runners have it).
 import { execFile, execFileSync } from 'node:child_process'
@@ -22,6 +23,12 @@ import { CONTRACT } from './cloud-files.mjs'
 
 const CLOUD_HOST = 'companion.specrails.dev'
 const WAIT = '/smoke-wait'
+/** What the page says of the worker of the notices: whether it started with it, and how installing it went. */
+const INSTALL = `{
+  const say = (what, how) => document.documentElement.setAttribute(what, how), here = navigator.serviceWorker
+  say('data-worker-before', Boolean(here.controller))
+  here.register('notices-worker.js', { scope: './', updateViaCache: 'none' }).then(() => here.ready).then(() => say('data-worker', 'ready'), error => say('data-worker', error.message))
+}`
 
 const dir = path.resolve(process.argv[2] ?? 'build/companion-web')
 const base = /<base href="([^"]+)">/.exec(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'))[1]
@@ -71,7 +78,7 @@ const answer = (request, response) => {
   served.push(pathname)
   response.writeHead(200, { ...headers, 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' })
   // Its last line, here only: says what the page has once the script has run, and keeps it open until it asks for nothing more.
-  if (cloud && pathname === '/cloud/companion-cloud.js') response.end(`${fs.readFileSync(file, 'utf8')}\n;document.documentElement.setAttribute('data-cloud', globalThis.specrailsCloud?.contract); new Image().src = '${WAIT}'`)
+  if (cloud && pathname === '/cloud/companion-cloud.js') response.end(`${fs.readFileSync(file, 'utf8')}\n;document.documentElement.setAttribute('data-cloud', globalThis.specrailsCloud?.contract); new Image().src = '${WAIT}'\n${INSTALL}`)
   else fs.createReadStream(file).pipe(response)
 }
 
@@ -106,13 +113,16 @@ server.listen(0, '127.0.0.1', async () => {
   let failure = null
   try {
     const url = cloud ? `https://${CLOUD_HOST}${base}` : `http://127.0.0.1:${server.address().port}${base}`
-    for (const language of cloud ? ['en-US', 'zh-CN'] : ['en-US']) {
+    // The second visit starts with what the first one installed.
+    for (const [visit, language] of (cloud ? ['en-US', 'en-US', 'zh-CN'] : ['en-US']).entries()) {
       // The time it is given can run out while CanvasKit downloads on a slow runner.
       for (let attempt = 1; attempt <= 3; attempt++) {
         quiet = 2_000 * attempt
         const dom = await dump(url, language)
         failure = !/<flt-glass-pane|<flutter-view/.test(dom) ? `Flutter did not start (attempt ${attempt})`
           : cloud && !dom.includes(`data-cloud="${CONTRACT}"`) ? 'The script that opens the cloud did not load, or speaks another contract'
+          : cloud && !dom.includes('data-worker="ready"') ? `The worker of the notices was not installed: ${/data-worker="([^"]*)"/.exec(dom)?.[1] ?? 'it said nothing'}`
+          : visit === 1 && !dom.includes('data-worker-before="true"') ? 'The worker of the notices does not serve the page'
           : language === 'zh-CN' && !otherAlphabet() ? 'It asked for no Chinese font, so it shows none or gets it from somewhere else' : null
         if (!failure) break
       }

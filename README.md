@@ -37,6 +37,8 @@ From a Spec, a chain or a mission you can then ask a computer to:
 
 A computer does it only if you allow it there: **Settings ▸ Profiles ▸ Accept orders from** this phone. If it is off, what you ask waits for it for up to an hour, and you can cancel it meanwhile. **What you asked for**, in the app's settings, says how each one went.
 
+To know when an agent needs you with the app closed, turn on **Notices** in the app's settings. Your computers send them, so one that is off, asleep or without Specrails open sends nothing. They name no project unless you want them to: a phone shows them with its screen locked. On an iPhone or iPad they need the app on the Home Screen and iOS 16.4 or later.
+
 For everything else (writing or editing a Spec, its rules and limits, starting a mission, merging, accepting a command) use the computer, or connect the phone directly to it. If a profile is not there yet, the first screen says so, and which computer's letters are left to compare. A project you reach both ways shows as two things, and the direct connection comes first.
 
 To leave, choose **Sign out** in the app's settings: everything of the cloud is erased from the phone, and your projects stay where they were. If the cloud could not be told, the phone says so, unless the app was closed before it knew: it is out all the same, but it may still appear in your account until you remove it on a computer. Removing the phone on a computer, or deleting the whole account there (**Settings ▸ Profiles**), signs it out and erases the same the next time it reaches the cloud.
@@ -70,8 +72,9 @@ Only pair devices you trust: a paired device can control your Desktop within tho
 ```
 
 - **The server cannot read your projects.** Desktop encrypts them first, with keys that only your computers and the phones you let in have.
-- **What it does see:** your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which one is at work, and how many records there are, their size and when they change.
+- **What it does see:** your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which one is at work, which phones have notices on, and how many records there are, their size and when they change.
 - **On the phone** the copy stays encrypted and is only opened in memory. Signing out erases it.
+- **Notices** do not go through that server. Each computer encrypts its own for the phone and hands it to the company that delivers it there (Apple, Google or Mozilla), which sees the computer's internet address, when it sends and to which phone, but not what the notice says.
 - **Deleting the account**, on a computer, deletes everything the server has of it, except what the privacy notice explains. Its daily copies go on having it for up to about five weeks.
 - **A lost phone** that is unlocked can read, and ask the computers that accept its orders. Remove it on a computer, in **Settings ▸ Profiles**: it gets nothing more, but what it had read cannot be taken back. If you also paired it directly with a computer, that goes on until you remove it on that computer, in **Settings ▸ Mobile**.
 - **You trust the page.** It is a web app: whoever serves companion.specrails.dev, or manages to change it, could read what your phone reads and ask what it can ask.

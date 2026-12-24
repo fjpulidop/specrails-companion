@@ -18,8 +18,9 @@
 // - for demo (`lib/main_demo.dart`, the app linked to the Desktop demo on the same
 //   page), only what a frame inside a page needs: nothing to install or to index;
 // - for cloud, the app at the address that signs in to the cloud: the script
-//   that owns the keys, every library served from its own folder, no script
-//   written inside the page, and headers that let it reach nothing else.
+//   that owns the keys, the worker that shows notices, every library served from
+//   its own folder, no script written inside the page, and headers that let it
+//   reach nothing else.
 //
 // The two `--trial-…` options try that last one before its files are here, or
 // against a server of this computer. What they build says so and is not published.
@@ -58,6 +59,8 @@ const HTACCESS = `<IfModule mod_headers.c>
 /** The only server the cloud's app talks to, besides its own address and the mailbox of the direct link. */
 const CLOUD_SERVER = 'https://cloud.specrails.dev'
 const MAILBOX = 'https://specrails.dev/companion-signal.php'
+/** Shows the notices of the person's computers. At the root, whatever the version: a worker only answers for its own folder, and a phone goes on asking for it. */
+const WORKER = 'notices-worker.js'
 /** The parts of the engine this build uses; the rest of the folder is for other kinds of build. */
 const ENGINE = ['canvaskit.js', 'canvaskit.wasm', 'chromium/canvaskit.js', 'chromium/canvaskit.wasm']
 
@@ -187,6 +190,7 @@ export function packageWeb(dir, { channel, basePath, version, commit, licence, n
     fs.rmSync(at('canvaskit'), { recursive: true })
     fs.mkdirSync(at('cloud'))
     fs.copyFileSync(path.join(CLOUD_DIR, 'address.js'), at('cloud', 'address.js'))
+    fs.copyFileSync(path.join(CLOUD_DIR, WORKER), at(WORKER))
     fs.copyFileSync(path.join(cloud.files, 'companion-cloud.js'), at('cloud', 'companion-cloud.js'))
     // A trial's stand-ins are one file under hundreds of names: copied, they would fill the disk.
     if (cloud.trial) fs.symlinkSync(cloud.libraries, at('cloud', 'libraries'), 'dir')
@@ -208,7 +212,7 @@ export function packageWeb(dir, { channel, basePath, version, commit, licence, n
 
   fs.writeFileSync(at('LICENSE.txt'), licence)
   fs.writeFileSync(at('NOTICES.txt'), notices)
-  fs.writeFileSync(at('.htaccess'), channel === 'cloud' ? HTACCESS.replace('|build-info', '|zxing\\.js|build-info') + ENGINE_TYPE + htaccessHeaders(cloudHeaders(cloud.server)) : HTACCESS)
+  fs.writeFileSync(at('.htaccess'), channel === 'cloud' ? HTACCESS.replace('|build-info', '|zxing\\.js|notices-worker\\.js|build-info') + ENGINE_TYPE + htaccessHeaders(cloudHeaders(cloud.server)) : HTACCESS)
   const info = { channel, sourceCommit: commit, sourceVersion: version, bundleHash, ...(channel === 'cloud' && { cloudScript: sha(at('cloud', 'companion-cloud.js')), ...(cloud.trial && { trial: true }) }) }
   fs.writeFileSync(at('build-info.json'), `${JSON.stringify(info, null, 2)}\n`)
   return info
@@ -244,12 +248,14 @@ export function verifyPackage(dir, { channel, basePath, stagingIcons = STAGING_I
     check(read('flutter_bootstrap.js').includes(`canvasKitBaseUrl: "${basePath}build-${hash}/canvaskit/"`) && ENGINE.every(file => fs.existsSync(at(`build-${hash}`, 'canvaskit', file))), 'the engine does not come from this address')
     check(read('flutter_bootstrap.js').includes(`fontFallbackBaseUrl: "${basePath}cloud/libraries/fonts/"`), 'the fonts of other alphabets do not come from this address')
     check(fs.existsSync(at('cloud', 'libraries', 'zxing.js')), "the QR reader's library is missing")
+    check(fs.existsSync(at(WORKER)) && fs.readFileSync(at(WORKER)).equals(fs.readFileSync(path.join(CLOUD_DIR, WORKER))), `${WORKER} is not at the root: no notice would be shown`)
+    check(/<FilesMatch "[^"]*\|notices-worker\\\.js\|[^"]*">/.test(read('.htaccess')), `.htaccess does not have ${WORKER} revalidated`)
     check(!fs.existsSync(at('signal.php')), 'signal.php does not belong at this address')
     check(!fs.existsSync(at('flutter_service_worker.js')) && !read('flutter_bootstrap.js').includes('serviceWorkerSettings: {'), 'the app would wait for a worker that does nothing here')
     check(read('.htaccess').includes(ENGINE_TYPE), '.htaccess does not say what a .wasm file is, and the app would not start')
     const headers = info.trial ? Object.keys(cloudHeaders()) : htaccessHeaders(cloudHeaders()).trim().split('\n')
     for (const header of headers) check(read('.htaccess').includes(header), `.htaccess lacks ${header.split(' "')[0]}`)
-  } else check(!fs.existsSync(at('cloud')), 'the files of the cloud do not belong in this channel')
+  } else check(!fs.existsSync(at('cloud')) && !fs.existsSync(at(WORKER)), 'the files of the cloud do not belong in this channel')
   // Staging icons on every icon of a staging build, and on none of a production one.
   const touchIcon = fs.readFileSync(path.join(stagingIcons, 'apple-touch-icon.png')).toString('base64')
   check(read('index.html').includes(touchIcon) === (channel === 'staging'), 'the inline Home Screen icon does not match the channel')

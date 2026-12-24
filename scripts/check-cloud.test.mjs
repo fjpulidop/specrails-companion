@@ -15,7 +15,7 @@ function uploaded() {
     fs.writeFileSync(path.join(dir, file), text)
   }
   write('.htaccess', Object.entries(cloudHeaders()).map(([name, value]) => `Header always set ${name} "${value}"\n`).join(''))
-  for (const file of ['index.html', 'build-info.json', 'main.dart.js', 'cloud/companion-cloud.js', 'cloud/libraries/fonts/a.woff2', 'build-1/canvaskit/canvaskit.wasm']) write(file, `what ${file} says`)
+  for (const file of ['index.html', 'build-info.json', 'main.dart.js', 'cloud/companion-cloud.js', 'notices-worker.js', 'cloud/libraries/fonts/a.woff2', 'build-1/canvaskit/canvaskit.wasm']) write(file, `what ${file} says`)
   return dir
 }
 
@@ -38,7 +38,7 @@ const problems = (dir, change) => liveProblems(dir, URL_OF_IT, { request: host(d
 
 test('an address that serves what was uploaded, with its headers, is right', async () => {
   const dir = uploaded()
-  assert.deepEqual(whatRuns(dir), ['index.html', 'build-info.json', 'build-1/canvaskit/canvaskit.wasm', 'cloud/companion-cloud.js', 'main.dart.js'])
+  assert.deepEqual(whatRuns(dir), ['index.html', 'build-info.json', 'build-1/canvaskit/canvaskit.wasm', 'cloud/companion-cloud.js', 'main.dart.js', 'notices-worker.js'])
   assert.equal(Object.keys(headersOf(dir)).length, Object.keys(cloudHeaders()).length)
   assert.deepEqual(await problems(dir), [])
 })
@@ -46,6 +46,7 @@ test('an address that serves what was uploaded, with its headers, is right', asy
 test('a script that is another one, a header the host leaves out or changes, are said', async () => {
   const dir = uploaded()
   assert.deepEqual(await problems(dir, (file, answer) => { if (file === 'cloud/companion-cloud.js') answer.body = 'another' }), ['cloud/companion-cloud.js is not the one that was uploaded'])
+  assert.deepEqual(await problems(dir, (file, answer) => { if (file === 'notices-worker.js') answer.body = 'the one of before' }), ['notices-worker.js is not the one that was uploaded'])
   assert.deepEqual(await problems(dir, (file, answer) => { if (file === 'index.html') delete answer.headers['Content-Security-Policy'] }), ['index.html comes without Content-Security-Policy'])
   assert.deepEqual(await problems(dir, (file, answer) => { if (file === 'main.dart.js') answer.headers['Strict-Transport-Security'] = 'max-age=0' }), ['main.dart.js comes with another Strict-Transport-Security'])
 })

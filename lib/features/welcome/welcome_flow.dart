@@ -5,15 +5,20 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
+import '../../core/notice_address.dart';
 import '../../data/cloud/cloud_providers.dart';
+import '../../data/cloud/cloud_strip.dart';
+import '../../data/cloud/notice_opening.dart';
 import '../../data/inbox_providers.dart';
 import '../../data/mission_models.dart' show MobileCapabilities;
 import '../../data/mission_providers.dart';
 import '../../data/providers.dart';
 import '../../widgets/install_hint.dart';
 import '../../widgets/splash_mark.dart';
+import '../cloud/cloud_notices.dart';
 import '../cloud/cloud_screen.dart';
 import '../pairing/pairing_screen.dart';
+import '../settings/settings_screen.dart';
 import '../../widgets/swipe_back_route.dart';
 import '../../widgets/adaptive.dart';
 
@@ -38,16 +43,25 @@ class _SplashGateState extends ConsumerState<SplashGate> {
   /// than that it shows when it comes.
   static const _cloudWait = Duration(seconds: 4);
 
+  /// What a notice opens, also with other screens over this one.
+  late final ProviderSubscription<Opening?> _openings;
+
   @override
   void initState() {
     super.initState();
+    _openings = ProviderScope.containerOf(context, listen: false).listen(noticeOpeningProvider, (_, opening) {
+      if (opening?.at.place == NoticePlace.notices) _openNotices();
+    });
     Future.microtask(() async {
+      final stored = ref.read(desktopProvider.notifier).loadFromStore(), cloud = ref.read(cloudProvider.notifier).start(ref.read(cloudAnswerProvider));
+      final known = Future.wait([stored, cloud]);
+      if (!ref.read(noticeOpeningProvider.notifier).start(known)) ref.read(waitingStripProvider.notifier).opened(known).ignore();
       // Load the stored pairing, holding the splash only long enough not to
       // flash (none when the system asks for reduced motion).
       final reduceMotion = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
       await Future.wait([
-        ref.read(desktopProvider.notifier).loadFromStore(),
-        ref.read(cloudProvider.notifier).start(ref.read(cloudAnswerProvider)).timeout(_cloudWait, onTimeout: () {}),
+        stored,
+        cloud.timeout(_cloudWait, onTimeout: () {}),
         if (!reduceMotion) Future.delayed(const Duration(milliseconds: 700)),
       ]);
       if (mounted) setState(() => _ready = true);
@@ -56,6 +70,24 @@ class _SplashGateState extends ConsumerState<SplashGate> {
       ref.read(desktopProvider.notifier).tryReconnect().ignore();
     });
   }
+
+  @override
+  void dispose() {
+    _openings.close();
+    super.dispose();
+  }
+
+  /// After the change of source that may come with it, which closes whatever is open.
+  void _openNotices() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      if (!mounted || ref.read(noticeOpeningProvider)?.at.place != NoticePlace.notices) return;
+      if (_leaving) return _openNotices();
+      ref.read(noticeOpeningProvider.notifier).landed();
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      pushScreen(context, (_) => const SettingsScreen());
+      if (ref.read(cloudProvider).state.notices != null) pushScreen(context, (_) => const CloudNoticesScreen());
+    })
+    ..ensureVisualUpdate();
 
   /// Whether what is on screen comes from the cloud, and whether there is anything to read from there.
   static final _shown = Provider<({bool cloud, bool readable})>((ref) {
@@ -446,9 +478,10 @@ Desktop validates the phone’s token and its current permissions. Missions requ
 
 Signing in uses your GitHub account, and works only at companion.specrails.dev. Your projects reach the cloud encrypted by your computers with keys the server does not have, and are decrypted on your phone.
 
-- **What the server can see.** Your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which of your computers is at work, how many records there are, their size and when they change. When you ask a computer for something: from which phone, to which computer, when, its size and whether it was taken.
+- **What the server can see.** Your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which of your computers is at work, how many records there are, their size and when they change. When you ask a computer for something: from which phone, to which computer, when, its size and whether it was taken. If you turn on notices: which phones have them, from which computers, when a phone renews them and for which days.
 - **What it cannot see.** The names of your projects, your Specs, your missions or anything written in them, nor what you ask your computers for.
 - **What you ask your computers for.** It is sealed for one computer, which does it only if you turned on there, in Settings > Profiles, that it accepts orders from this phone. This phone keeps which things you asked for and how they ended, without their titles or what you wrote.
+- **Notices.** They are off until you turn them on. Your computers send them, encrypted for this phone, through the company that delivers the notifications of your browser: Apple, Google or Mozilla. That company sees that they come from Specrails, the internet address of the computer, when it sends, to which phone and which ones are about the same thing, but not what they say. Whoever holds this phone can read them, also with the screen locked, so they name nothing unless you choose names. After turning them off, signing out or removing this phone, one that was already on its way may still arrive, for up to 12 hours.
 - **Who can read them.** Your computers and the phones you let in after comparing letters. A phone keeps its copy encrypted, with a key the browser does not hand out, but whoever has it unlocked can open the app, read, and ask for things of the computers that accept its orders. If you lose it, remove it on one of your computers, in Settings > Profiles: it stops receiving anything new, your computers stop doing what it asks, and what is written after that uses a new key. What it had already read cannot be taken back. If you also paired it directly with a computer, that is another way in: remove it on each of those computers too, in Settings > Mobile.
 - **The page itself.** The app is a web page. Whoever serves it, or manages to change it, could change what it does, so you are trusting companion.specrails.dev as you trust an app you install.
 - **Signing out** erases from this phone everything that came from the cloud.

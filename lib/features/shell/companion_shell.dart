@@ -13,7 +13,10 @@ import '../../data/mission_models.dart';
 
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../core/notice_address.dart';
 import '../../data/cloud/cloud_providers.dart';
+import '../../data/cloud/cloud_strip.dart';
+import '../../data/cloud/notice_opening.dart';
 import '../../data/connection_manager.dart';
 import '../../data/inbox_providers.dart';
 import '../../data/mission_providers.dart';
@@ -27,6 +30,7 @@ import '../../widgets/splash_mark.dart';
 import '../inbox/inbox_format.dart';
 import '../today/continuity_banner.dart';
 import '../inbox/inbox_screen.dart';
+import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
 import '../cloud/cloud_notice.dart';
 import '../code/code_explorer_screen.dart';
@@ -144,6 +148,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   void initState() {
     super.initState();
     _menu = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+    // The strip would be over the first places of the menu, and what waits is one of them.
+    _menu.addStatusListener((status) {
+      if (status != AnimationStatus.dismissed) ref.read(waitingStripProvider.notifier).movedOn();
+    });
     _backDrag = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 220));
     _morph = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 260));
     _morph.addListener(() => navigationMorph.value = _morph.value);
@@ -153,9 +161,47 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       if (shown != null && mounted) setState(() => _sidebar = shown);
     }, onError: (_) {}));
     _gone = missionsGone.stream.listen(_letGo);
+    _source = ref.read(sourceProvider);
+    // Also with another screen over this one. Never while this one is being built.
+    _openings = ProviderScope.containerOf(context, listen: false).listen(noticeOpeningProvider, (_, opening) {
+      if (opening != null) WidgetsBinding.instance..addPostFrameCallback((_) => _openBrought())..ensureVisualUpdate();
+    }, fireImmediately: true);
   }
 
   StreamSubscription<String>? _gone;
+
+  /// What this home reads from. With another source there is another home.
+  late final DataSource _source;
+  late final ProviderSubscription<Opening?> _openings;
+
+  /// What a notice opens, or the strip that says what waits.
+  void _openBrought() {
+    if (!mounted) return;
+    final opening = ref.read(noticeOpeningProvider);
+    if (opening == null || opening.source != _source || opening.at.place == NoticePlace.notices) return;
+    final (:at, :projectName, :gone, source: _) = opening;
+    ref.read(noticeOpeningProvider.notifier).landed();
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    void onOpenMission(String id) => _openMission(at.project, projectName, id);
+    switch (at.place) {
+      case NoticePlace.mission:
+        onOpenMission(at.id);
+      case NoticePlace.spec:
+        _closeMenu();
+        openSpecScreen(context, projectId: at.project, specId: int.parse(at.id), onOpenMission: onOpenMission);
+      case NoticePlace.chain:
+        _closeMenu();
+        openChainScreen(context, projectId: at.project, chainId: at.id, onOpenMission: onOpenMission);
+      case NoticePlace.inbox:
+        _openInbox(at.id.isEmpty ? null : at.id);
+      case NoticePlace.notices:
+    }
+    if (gone) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: AppText('It is no longer there')));
+    }
+  }
 
   /// A mission archived or trashed leaves the navigation: Back and Forward
   /// no longer lead to it (it would open as an unknown conversation), its
@@ -194,6 +240,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   @override
   void dispose() {
     _gone?.cancel();
+    _openings.close();
     _menu.dispose();
     _backDrag.dispose();
     navigationMorph.value = 0;
@@ -297,6 +344,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   static bool _kept(_View v) => v.kind != _Kind.compose;
 
   void _show(_View view) {
+    _movedOn();
     if (view != _view) _capture();
     if (view != _view) {
       if (_kept(_view)) _history.add(_view);
@@ -439,12 +487,19 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     }
   }
 
+  /// What a notice was still looking for does not come over where the person goes, nor does the strip go with them.
+  void _movedOn() {
+    ref.read(noticeOpeningProvider.notifier).movedOn();
+    ref.read(waitingStripProvider.notifier).movedOn();
+  }
+
   /// To the screen seen before; with none, the menu opens instead.
   void _back() {
     if (_history.isEmpty) {
       _openMenu();
       return;
     }
+    _movedOn();
     HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
     _capture();
@@ -460,6 +515,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   /// Back to the screen Back just left.
   void _goForward() {
     if (_forward.isEmpty) return;
+    _movedOn();
     HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
     _capture();
