@@ -568,6 +568,36 @@ void main() {
       expect(cloud.sent, hasLength(2));
     });
 
+    testWidgets('a message that was delivered stays on screen until the conversation has it', (tester) async {
+      final cloud = _cloud();
+      await _start(tester, cloud);
+      await _mission(tester, 'm-export');
+      await tester.enterText(_key('mission-composer'), 'Also the phone.');
+      await tester.pump();
+      await _tap(tester, _key('mission-send'));
+      cloud.moves('o1', {'state': 'done'});
+      await _wait(tester);
+      expect(_key('order-o1'), findsNothing);
+      expect(_key('sent-o1'), findsOneWidget);
+      // Its agent began to work, and has not read it yet.
+      cloud.push({'type': 'mission.updated', 'projectId': 'p-shop', 'conversationId': 'm-export', 'event': 'message'});
+      await _wait(tester);
+      expect(_key('sent-o1'), findsOneWidget);
+      expect(find.text('Also the phone.'), findsOneWidget);
+      cloud.answer = (frame) {
+        final usual = cloud.usual(frame);
+        if (usual.json case {'data': {'messages': final List messages}}) {
+          final json = usual.json as Map;
+          return (status: 200, json: {...json, 'data': {...json['data'] as Map, 'messages': [...messages, {'id': '4', 'role': 'user', 'content': 'Also the phone.', 'created_at': DateTime.now().toUtc().toIso8601String()}]}});
+        }
+        return null;
+      };
+      cloud.push({'type': 'mission.updated', 'projectId': 'p-shop', 'conversationId': 'm-export', 'event': 'message'});
+      await _wait(tester);
+      expect(_key('sent-o1'), findsNothing);
+      expect(find.text('Also the phone.'), findsOneWidget);
+    });
+
     testWidgets('what is written while a message leaves stays, without what already went', (tester) async {
       final cloud = _cloud();
       await _start(tester, cloud);

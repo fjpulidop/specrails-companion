@@ -197,6 +197,9 @@ class FakeCloud implements CloudHost, CloudDoor {
 
   late final Map<String, dynamic> _answers = !carries ? fixture['answers'] as Map<String, dynamic> : _with(fixture['answers'], _orders['more']) as Map<String, dynamic>;
 
+  /// What it answers when nobody says otherwise, to change a part of it.
+  ({int status, Object? json}) usual(Map<String, dynamic> frame) => _fromFixture(frame);
+
   ({int status, Object? json}) _fromFixture(Map<String, dynamic> frame) {
     if (frame['path'] == '/v1/capabilities') {
       return (status: 200, json: carries ? _with(fixture['capabilities'], {'features': {'orders': _orders['kinds']}}) : fixture['capabilities']);

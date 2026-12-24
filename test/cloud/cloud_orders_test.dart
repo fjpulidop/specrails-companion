@@ -336,6 +336,33 @@ void main() {
       expect(asked.takeText(_export), 'Three.');
     });
 
+    test('a delivered message is on its way until it is among what was said after it was written', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+      final send = (await _about(app, _export)).of('mission.send')!, asked = app.read(ordersAskedProvider.notifier);
+      Future<void> deliver(String text) async {
+        final order = (await asked.ask(_export, send, to: 'c1', says: {'text': text}))!.order!;
+        cloud.moves(order.id, {'state': 'done'});
+        await pumpEventQueue();
+      }
+
+      List<String> left(List<(String, String)> said, [OrderItem? item]) =>
+          [for (final one in app.read(ordersAskedProvider).onTheirWay(item ?? _export, [for (final (id, text) in said) (id: id, text: text)])) one.text];
+      await deliver('Yes.');
+      await deliver('Yes.');
+      await deliver('And\n this.');
+      expect(send.seen, '3');
+      // The same words from before say nothing of these.
+      expect(left([('1', 'Yes.'), ('3', 'Yes.')]), ['Yes.', 'Yes.', 'And\n this.']);
+      expect(left([('3', 'Yes.'), ('4', 'Yes.')]), ['Yes.', 'And\n this.']);
+      expect(left([('4', 'Yes.'), ('5', 'And this.'), ('6', 'Yes.')]), isEmpty);
+      expect(left([], _spec3), isEmpty);
+      // They are told among the messages, and not as something that was asked.
+      expect([app.read(ordersAskedProvider).arriving, app.read(ordersAskedProvider).texts], [isEmpty, isEmpty]);
+      cloud.say({'session': 'out'});
+      await pumpEventQueue();
+      expect(app.read(ordersAskedProvider).sent, isEmpty);
+    });
+
     test('a change of key keeps the messages that are waiting; another account does not see them', () async {
       final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
       final send = (await _about(app, _export)).of('mission.send')!, asked = app.read(ordersAskedProvider.notifier);
