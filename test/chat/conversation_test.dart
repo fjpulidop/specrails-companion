@@ -26,7 +26,7 @@ import 'mission_feed_test.dart' show recordedTurns, Recorded;
 /// A Desktop with one mission, that says what each test puts in it.
 class _Desktop extends MissionRepository {
   _Desktop() : super(RpcChannel((_) {}));
-  List<Object?> messages = const [_asked];
+  List<Object?> messages = const [_asked], pending = const [];
   Map<String, Object?> live = const {'isStreaming': false, 'turn': null};
   List<McpOffer> offers = const [];
   int reads = 0;
@@ -52,7 +52,7 @@ class _Desktop extends MissionRepository {
   Future<MissionSnapshot> snapshot(String pid, String cid, {MissionSnapshot? known}) async {
     reads++;
     if (unread-- > 0) throw MissionRequestException(408, 'timeout');
-    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'live': live}, offers: offers);
+    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'pendingMessages': pending, 'live': live}, offers: offers);
     if (answers case final wait?) await wait.future;
     return said;
   }
@@ -67,6 +67,8 @@ class _Desktop extends MissionRepository {
   bool aborted = false;
   @override
   Future<void> abort(String pid, String cid) async => aborted = true;
+  @override
+  Future<void> edit(String pid, String cid, String id, String text) async => refuses == null ? null : throw refuses!;
 }
 
 const _asked = {'id': '0', 'role': 'user', 'content': 'Which rules contradict each other?', 'created_at': '2026-12-25 00:00:00.000', 'delivery_status': 'started'};
@@ -559,6 +561,43 @@ void main() {
       await _rest(tester, 200);
       expect(desktop.sent, hasLength(1));
     });
+  });
+
+  testWidgets('a message in the queue that could not be changed does not take the place of what is being written', (tester) async {
+    final desktop = _Desktop()
+      ..pending = const [{'queueId': 'q1', 'text': 'And the tests', 'deliveryMode': 'queue'}]
+      ..live = _live()
+      ..refuses = MissionRequestException(409, 'It is being answered already');
+    await open(tester, desktop);
+    final box = find.byKey(const ValueKey('mission-composer'));
+    await tester.enterText(box, 'Wait, let me look');
+    await tester.tap(find.text('And the tests', findRichText: true));
+    await _rest(tester, 600);
+    await tester.tap(find.text('Edit').last);
+    await _rest(tester, 600);
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'And the tests, all of them');
+    await tester.tap(find.text('Save'));
+    await _rest(tester, 600);
+    expect(tester.widget<TextField>(box).controller!.text, 'And the tests, all of them\nWait, let me look');
+  });
+
+  testWidgets('a message that is too long is kept whole, says so and does not go', (tester) async {
+    final desktop = _Desktop();
+    await open(tester, desktop);
+    final box = find.byKey(const ValueKey('mission-composer')), long = 'x' * messageTextMax, tooLong = find.byKey(const ValueKey('order-too-long'));
+    await tester.enterText(box, '$long and this is what matters');
+    await tester.pump();
+    expect(tester.widget<TextField>(box).controller!.text, endsWith('what matters'));
+    expect(tester.widget<Text>(tooLong).data, 'It is too long: 40025 of 40000 characters.');
+    await tester.tap(find.byKey(const ValueKey('mission-send')));
+    await _rest(tester, 200);
+    expect(desktop.sent, isEmpty);
+    await tester.enterText(box, long);
+    await tester.pump();
+    expect(tooLong, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('mission-send')));
+    await _rest(tester, 200);
+    expect(desktop.sent, hasLength(1));
   });
 
   testWidgets('a computer that stops answering in the middle of a turn is said at once, and what it said meanwhile is there after', (tester) async {

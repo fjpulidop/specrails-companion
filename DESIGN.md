@@ -108,7 +108,8 @@ the brand only through the graphite palette and the N-a1 mark.
   said in it too, and none of them moves the conversation.
 - What is written and not sent stays with its mission while the page is open,
   also when a notice takes the person to the cloud's copy of it. It is only in
-  memory, never stored, and forgotten on unpairing or signing out.
+  memory, never stored, and forgotten on unpairing or signing out. Nothing is
+  cut: a message that is too long says so, and does not go.
 - What is sent out of reach says that it goes out when the connection is back,
   and does, with any screen in front and also if the phone closed the page
   (`MissionOutbox`). It is kept beside the copy of the conversations and

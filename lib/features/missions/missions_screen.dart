@@ -1352,9 +1352,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         try {
           await repository.edit(widget.projectId, cid, message.id, edited);
         } catch (_) {
-          // A provider may claim the queued input while the edit dialog is open.
-          // Keep the user's revision as a new draft instead of silently losing it.
-          drafts.keep(cid, edited);
+          // A provider may claim the queued input while the edit dialog is open:
+          // what they wrote there goes to the box, with what it had.
+          drafts.giveBack(cid, edited);
           rethrow;
         }
       });
@@ -2183,8 +2183,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // Through the cloud: what the computer that has it lets be asked, and nothing else.
     final asksToWrite = _onlyReads ? _asks('mission.send') : null, asksToStop = _onlyReads ? _asks('mission.stop') : null;
     final stopping = _onlyReads ? asksToStop != null && (!hasText || asksToWrite == null) : _feed.answers && !hasText;
-    final length = _draft.text.trim().length, tooLong = _onlyReads && length > orderTextMax;
-    final canSend = _onlyReads ? asksToWrite != null && asksToWrite.open && !tooLong : _canSend;
+    final length = _draft.text.trim().length, max = _onlyReads ? orderTextMax : messageTextMax, tooLong = length > max;
+    final canSend = !tooLong && (_onlyReads ? asksToWrite != null && asksToWrite.open : _canSend);
     void submit() {
       if (!canSend || !hasText) return;
       HapticFeedback.lightImpact();
@@ -2207,7 +2207,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               if (tooLong)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                  child: Semantics(liveRegion: true, child: Text(context.trf('It is too long: {length} of {max} characters.', {'length': length, 'max': orderTextMax}), key: const ValueKey('order-too-long'), style: TextStyle(fontSize: 13, color: c.danger))),
+                  child: Semantics(liveRegion: true, child: Text(context.trf('It is too long: {length} of {max} characters.', {'length': length, 'max': max}), key: const ValueKey('order-too-long'), style: TextStyle(fontSize: 13, color: c.danger))),
                 ),
               // While the agent works, a typed message either waits for the
               // next turn or steers the current one.
@@ -2289,9 +2289,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                         controller: _draft,
                         enabled: _capabilities?.control == true || asksToWrite != null,
                         minLines: 1,
+                        // Nothing is cut: too long is said, and does not go.
                         maxLines: 6,
-                        // Through the cloud nothing is cut: too long is said, and does not go.
-                        maxLength: _onlyReads ? null : 40000,
                         textCapitalization: TextCapitalization.sentences,
                         style: TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0),
                         decoration: InputDecoration(
@@ -2935,7 +2934,7 @@ class _EditQueuedDialogState extends State<_EditQueuedDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const AppText('Edit queued message'),
-    content: TextField(controller: text, maxLines: 5, maxLength: 40000),
+    content: TextField(controller: text, maxLines: 5, maxLength: messageTextMax),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),

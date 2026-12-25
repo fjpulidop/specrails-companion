@@ -24,6 +24,9 @@ class MissionRequestException implements Exception {
   String toString() => message;
 }
 
+/// The longest message, in characters: Desktop shows no more of one.
+const messageTextMax = 40000;
+
 /// A mission's conversation screen and its controls through Desktop's MCP v2
 /// tools (`POST /v1/mcp/:tool`): the transcript as the phone renders it
 /// (`specrails_missions` get/list with `options.view: "mobile"`), sending,
