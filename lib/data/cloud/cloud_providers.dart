@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/build_info.dart';
 import '../../core/cloud_address.dart';
@@ -59,13 +60,22 @@ class CloudView {
   /// script is not there or does not start), `not_signed_out` or `not_told`
   /// (it is out, and the cloud does not know it).
   final String? problem;
-  const CloudView({this.state = CloudState.out, this.busy = false, this.problem});
 
-  CloudView copyWith({CloudState? state, bool? busy, String? Function()? problem}) =>
-      CloudView(state: state ?? this.state, busy: busy ?? this.busy, problem: problem == null ? this.problem : problem());
+  /// Why the phone was put out of the account, until the person signs in again
+  /// or goes back from the screen that says it (see [CloudController.putAway]).
+  final String? putOut;
+  const CloudView({this.state = CloudState.out, this.busy = false, this.problem, this.putOut});
+
+  /// Why the last sign-in did not work, or why the phone is out.
+  String? get error => state.error ?? putOut;
+
+  CloudView copyWith({CloudState? state, bool? busy, String? Function()? problem, String? Function()? putOut}) =>
+      CloudView(state: state ?? this.state, busy: busy ?? this.busy, problem: problem == null ? this.problem : problem(), putOut: putOut == null ? this.putOut : putOut());
 }
 
 class CloudController extends Notifier<CloudView> {
+  /// Where [CloudView.putOut] is kept: the script has nothing left of who was in by the next time the app opens.
+  static const _putOutKey = 'specrails.companion.cloud-put-out';
   CloudDoor? _door;
   Future<CloudDoor?>? _opening;
   CloudTransport? _transport;
@@ -97,7 +107,10 @@ class CloudController extends Notifier<CloudView> {
     if (answers) ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
     if (ref.read(cloudPlaceProvider) != CloudPlace.here) return;
     if (answers) state = state.copyWith(busy: true);
-    final door = await _open();
+    final opening = _open(), putOut = (await SharedPreferences.getInstance()).getString(_putOutKey);
+    if (!ref.mounted) return;
+    if (!state.state.signedIn) state = state.copyWith(putOut: () => putOut);
+    final door = await opening;
     if (!answers || !ref.mounted) return;
     if (door == null) {
       state = state.copyWith(busy: false);
@@ -162,9 +175,10 @@ class CloudController extends Notifier<CloudView> {
 
   void _heard(CloudState next) {
     if (!ref.mounted) return;
-    final before = state.state;
-    final shown = _sourceOf(demo: ref.read(demoModeProvider), choice: ref.read(sourceChoiceProvider), paired: ref.read(desktopProvider) != null, signedIn: before.signedIn) == DataSource.cloud;
-    state = state.copyWith(state: next);
+    // Signed out from somewhere else: said on screen, not only by projects that are gone.
+    final putOut = next.signedIn ? null : state.state.signedIn ? next.error : state.putOut;
+    if (putOut != state.putOut) _keepPutOut(putOut).ignore();
+    state = state.copyWith(state: next, putOut: () => putOut);
     if (next.readable) {
       _transport ??= _connect();
     } else {
@@ -176,13 +190,23 @@ class CloudController extends Notifier<CloudView> {
       }
       _awaiting.clear();
     }
-    // Signed out from somewhere else: said on screen, not only by projects that are gone.
-    if (shown && before.signedIn && !next.signedIn && next.error != null) ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
     // Signed out from here: at once, and only once. Telling the cloud may take a while more, and by then the person may be at something else.
     if (_leaving && !next.signedIn) {
       _leaving = false;
       ref.read(sourceChoiceProvider.notifier).choose(null);
     }
+  }
+
+  Future<void> _keepPutOut(String? why) async {
+    final prefs = await SharedPreferences.getInstance();
+    await (why == null ? prefs.remove(_putOutKey) : prefs.setString(_putOutKey, why));
+  }
+
+  /// The person knows why the phone is out, and goes on without the cloud.
+  void putAway() {
+    if (state.putOut == null) return;
+    _keepPutOut(null).ignore();
+    state = state.copyWith(state: CloudState.out, putOut: () => null);
   }
 
   CloudTransport _connect() {
@@ -326,23 +350,15 @@ class SourceChoice extends Notifier<DataSource?> {
 
 final sourceChoiceProvider = NotifierProvider<SourceChoice, DataSource?>(SourceChoice.new);
 
-/// Where the screens read from. A direct link shows more and does more, so it
-/// comes first whenever there is one.
-DataSource _sourceOf({required bool demo, required DataSource? choice, required bool paired, required bool signedIn}) => switch (choice) {
-  _ when demo => DataSource.desktop,
-  DataSource.cloud => DataSource.cloud,
-  _ => !paired && signedIn ? DataSource.cloud : DataSource.desktop,
-};
-
-/// Where the screens read from now.
-final sourceProvider = Provider<DataSource>(
-  (ref) => _sourceOf(
-    demo: ref.watch(demoModeProvider),
-    choice: ref.watch(sourceChoiceProvider),
-    paired: ref.watch(desktopProvider.select((desktop) => desktop != null)),
-    signedIn: ref.watch(cloudProvider.select((view) => view.state.signedIn)),
-  ),
-);
+/// Where the screens read from now. A direct link shows more and does more, so
+/// it comes first whenever there is one.
+final sourceProvider = Provider<DataSource>((ref) {
+  if (ref.watch(demoModeProvider)) return DataSource.desktop;
+  if (ref.watch(sourceChoiceProvider) == DataSource.cloud) return DataSource.cloud;
+  if (ref.watch(desktopProvider.select((desktop) => desktop != null))) return DataSource.desktop;
+  // A phone that was put out goes to where why is said.
+  return ref.watch(cloudProvider.select((view) => view.state.signedIn || view.putOut != null)) ? DataSource.cloud : DataSource.desktop;
+});
 
 /// The link of the source in use, or null when there is nothing to read from.
 ConnectionManager? watchSession(Ref ref) {

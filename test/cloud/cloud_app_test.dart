@@ -38,6 +38,7 @@ Future<ProviderContainer> _start(WidgetTester tester, FakeCloud cloud, {String a
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   FlutterSecureStorage.setMockInitialValues({if (desktop != null) 'specrails-companion.desktop': jsonEncode(desktop.toJson())});
   await tester.pumpWidget(ProviderScope(
+    key: UniqueKey(),
     overrides: [
       cloudHostProvider.overrideWithValue(cloud),
       cloudAnswerProvider.overrideWithValue(answer),
@@ -342,6 +343,80 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  group('why the phone was put out is said each time the app opens', () {
+    /// Put out, and opened again: by then its script has nothing of whoever was in.
+    Future<void> putOut(WidgetTester tester) async {
+      final cloud = FakeCloud(state: FakeCloud.inside());
+      await _start(tester, cloud);
+      cloud.say({'session': 'out', 'error': 'blocked'});
+      await _wait(tester);
+      for (var i = 0; i < 2; i++) {
+        await _start(tester, FakeCloud());
+        expect(_key('cloud-step-sign-in'), findsOneWidget);
+        expect(tester.widget<Text>(_key('cloud-trouble')).data, 'This GitHub account cannot use Specrails Cloud.');
+      }
+    }
+
+    /// Opened again, it is as if nobody had ever been in.
+    Future<void> isForgotten(WidgetTester tester) async {
+      expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
+      await _start(tester, FakeCloud());
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+    }
+
+    testWidgets('until one goes back from there', (tester) async {
+      await putOut(tester);
+      await tester.tap(_key('cloud-back'));
+      await _wait(tester);
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+      await tester.tap(_key('welcome-cloud'));
+      await _wait(tester);
+      expect(_key('cloud-trouble'), findsNothing);
+      await isForgotten(tester);
+    });
+
+    testWidgets('or signs in again', (tester) async {
+      await putOut(tester);
+      // One that is given up changes nothing.
+      await _start(tester, FakeCloud(state: {'session': 'out', 'error': 'access_denied'})..finished = 'failed', answer: '#error=access_denied&state=s');
+      expect(tester.widget<Text>(_key('cloud-trouble')).data, startsWith('You did not give permission on GitHub.'));
+      await _start(tester, FakeCloud());
+      expect(tester.widget<Text>(_key('cloud-trouble')).data, 'This GitHub account cannot use Specrails Cloud.');
+      final cloud = FakeCloud();
+      await _start(tester, cloud, answer: '#code=c&state=s');
+      cloud.say(FakeCloud.inside());
+      await _wait(tester);
+      expect(_key('cloud-home'), findsOneWidget);
+      await isForgotten(tester);
+    });
+
+    testWidgets('and not over the computer that the phone is paired with', (tester) async {
+      const paired = DesktopConnection(token: 't', hubName: 'Studio', hubInstanceId: 'h1', deviceId: 'd1');
+      final cloud = FakeCloud(state: FakeCloud.inside());
+      await _start(tester, cloud, desktop: paired);
+      cloud.say({'session': 'out', 'error': 'blocked'});
+      await _wait(tester);
+      final app = await _start(tester, FakeCloud(), desktop: paired);
+      expect(app.read(sourceProvider), DataSource.desktop);
+      // It is said where one would sign in.
+      Navigator.of(tester.element(find.byType(SplashGate))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+      await _wait(tester);
+      await tester.scrollUntilVisible(_key('settings-cloud-sign-in'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(_key('settings-cloud-sign-in'));
+      await _wait(tester);
+      expect(tester.widget<Text>(_key('cloud-trouble')).data, 'This GitHub account cannot use Specrails Cloud.');
+    });
+
+    testWidgets('signing out is no reason', (tester) async {
+      final cloud = FakeCloud(state: FakeCloud.inside());
+      final app = await _start(tester, cloud);
+      await app.read(cloudProvider.notifier).signOut();
+      await _wait(tester);
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+      await isForgotten(tester);
+    });
+  });
 
   testWidgets('the settings: the account, the computers, comparing the letters of one, and signing out', (tester) async {
     final cloud = FakeCloud(state: FakeCloud.inside());

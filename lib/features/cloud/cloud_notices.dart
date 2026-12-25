@@ -114,7 +114,7 @@ class _CloudNoticesScreenState extends ConsumerState<CloudNoticesScreen> {
       }
     });
     // A notice leads here, and by then the phone may be out of the account.
-    final (isOut, error) = ref.watch(cloudProvider.select((view) => (!view.state.signedIn, view.state.error)));
+    final (isOut, error) = ref.watch(cloudProvider.select((view) => (!view.state.signedIn, view.error)));
     return Scaffold(
       appBar: AppNavBar(floating: true, title: AppText('Notices')),
       body: ReadableWidth(
