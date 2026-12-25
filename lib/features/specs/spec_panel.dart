@@ -302,12 +302,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       return Padding(
         key: const ValueKey('spec-panel-loading'),
         padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
-        child: async.hasError
-            ? Column(children: [
-                Text(context.tr('The Spec could not be read'), style: TextStyle(fontSize: 14, color: c.textMuted)),
-                TextButton(onPressed: () => ref.invalidate(specStandingProvider(_key)), child: Text(context.tr('Try again'))),
-              ])
-            : const Center(child: CircularProgressIndicator()),
+        child: NotRead(async, context.tr('The Spec could not be read'), onAgain: () => ref.invalidate(specStandingProvider(_key))),
       );
     }
     final record = standing.record;

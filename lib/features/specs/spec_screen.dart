@@ -12,6 +12,7 @@ import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../board/specs_zone.dart' show SpecBodyView, trashSpec;
 import '../cloud/order_status.dart' show specItem;
+import '../project/project_live.dart';
 import 'intent_card.dart';
 import 'intent_card_parts.dart' show FromTheTop;
 import 'intent_gesture.dart';
@@ -19,6 +20,7 @@ import 'spec_dock.dart';
 import 'spec_merge.dart';
 import '../../widgets/action_dock.dart';
 import 'spec_panel.dart';
+import 'spec_ui.dart' show OutOfReach;
 
 /// One Spec as its own screen: opened from the pill of its mission, from a
 /// card of the board or from a row of the rails list.
@@ -107,6 +109,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
         children: [
           Column(
             children: [
+              const OutOfReach(),
               Expanded(
                 child: NotificationListener<ScrollNotification>(
                   onNotification: dock.onScroll,
@@ -144,7 +147,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
   }
 }
 
-/// Opens a Spec as its own screen.
+/// Opens a Spec as its own screen. It may be with nothing else of its project open.
 Future<void> openSpecScreen(
   BuildContext context, {
   required String projectId,
@@ -154,5 +157,5 @@ Future<void> openSpecScreen(
   Ticket? ticket,
 }) => pushScreen(
   context,
-  (_) => SpecScreen(projectId: projectId, specId: specId, missionId: missionId, onOpenMission: onOpenMission, ticket: ticket),
+  (_) => ProjectLive(projectId: projectId, child: SpecScreen(projectId: projectId, specId: specId, missionId: missionId, onOpenMission: onOpenMission, ticket: ticket)),
 );

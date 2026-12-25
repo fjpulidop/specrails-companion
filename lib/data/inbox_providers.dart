@@ -61,10 +61,8 @@ class InboxController extends Notifier<InboxState> {
       messages = mgr.messages.listen((m) {
         if (m['type'] == 'inbox.changed' || _cloudNews.contains(m['type']) && ref.read(sourceProvider) == DataSource.cloud) _nudge();
       });
-      var last = mgr.currentLink;
       link = mgr.linkState.listen((s) {
-        if (s == LinkState.online && last != LinkState.online) refresh();
-        last = s;
+        if (s == LinkState.online) refresh();
       });
       // The inbox spans projects: keep the nudge subscribed for every one of them.
       ref.listen(projectsProvider, (_, next) {

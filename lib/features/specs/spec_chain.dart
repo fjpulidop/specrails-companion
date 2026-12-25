@@ -17,6 +17,7 @@ import '../cloud/order_status.dart';
 import '../missions/missions_screen.dart' show effortLabel;
 import '../missions/model_picker.dart';
 import '../missions/status_pills.dart' show LiveDot, MissionPill;
+import '../project/project_live.dart';
 import 'intent_acts.dart' show actOnIntent;
 import 'intent_card_parts.dart' show CardQuiet, FromTheTop;
 import 'intent_gesture.dart';
@@ -435,34 +436,39 @@ class _ChainScreenState extends ConsumerState<ChainScreen> {
       // Its card says its name whole.
       appBar: AppNavBar(floating: true, title: Text(plan ? context.tr('Plan|chain') : chain?.name ?? context.tr('Chain'))),
       bottomNavigationBar: plan ? PlanGesture(projectId: projectId, chain: chain, card: _card) : null,
-      body: ReadableWidth(
-        child: RefreshIndicator(
-          onRefresh: () async => refreshSpecs(ref, projectId),
-          child: ListView(
-            key: const ValueKey('chain-screen'),
-            padding: const EdgeInsets.only(top: 12, bottom: 32),
-            children: [
-              if (chain != null) ...[
-                FromTheTop(
-                  of: plan,
-                  child: plan ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: PlanCard(key: _card, projectId: projectId, chain: chain, onOpenMission: open)) : SpecChainCard(projectId: projectId, chain: chain, onOpenMission: open),
-                ),
-                if (!chain.over && ref.watch(cloudOrdersProvider) != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: OrderNote(chainItem(projectId, chain.id))),
-              ] else
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 60),
-                  child: chains == null && !async.hasError ? const Center(child: CircularProgressIndicator()) : EmptyState(icon: Icons.link_off, message: context.tr('This chain is no longer there.')),
-                ),
-            ],
+      body: Column(children: [
+        const OutOfReach(),
+        Expanded(
+          child: ReadableWidth(
+            child: RefreshIndicator(
+              onRefresh: () async => refreshSpecs(ref, projectId),
+              child: ListView(
+                key: const ValueKey('chain-screen'),
+                padding: const EdgeInsets.only(top: 12, bottom: 32),
+                children: [
+                  if (chain != null) ...[
+                    FromTheTop(
+                      of: plan,
+                      child: plan ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: PlanCard(key: _card, projectId: projectId, chain: chain, onOpenMission: open)) : SpecChainCard(projectId: projectId, chain: chain, onOpenMission: open),
+                    ),
+                    if (!chain.over && ref.watch(cloudOrdersProvider) != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: OrderNote(chainItem(projectId, chain.id))),
+                  ] else
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 60),
+                      child: chains == null ? NotRead(async, context.tr('It could not be read.'), onAgain: () => ref.invalidate(specChainsProvider(projectId))) : EmptyState(icon: Icons.link_off, message: context.tr('This chain is no longer there.')),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
-      ),
+      ]),
     );
   }
 }
 
 Future<void> openChainScreen(BuildContext context, {required String projectId, required String chainId, ValueChanged<String>? onOpenMission}) =>
-    pushScreen(context, (_) => ChainScreen(projectId: projectId, chainId: chainId, onOpenMission: onOpenMission));
+    pushScreen(context, (_) => ProjectLive(projectId: projectId, child: ChainScreen(projectId: projectId, chainId: chainId, onOpenMission: onOpenMission)));
 
 /// Launching a chain: the agent builds its Specs alone, one after another.
 /// The limit is set here once and goes for every Spec that has not started;

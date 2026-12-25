@@ -247,7 +247,7 @@ void main() {
     expect(session.isOnline, isTrue);
     expect(transport.disposed, isTrue);
     expect(replacement.disposed, isFalse);
-    expect(states, isEmpty);
+    expect(states, [LinkState.online]);
     controller.dispose();
     session.dispose();
     await tester.pump();

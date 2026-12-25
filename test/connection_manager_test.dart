@@ -130,7 +130,7 @@ void main() {
     mgr.dispose();
   });
 
-  test('a new link takes over a live one: reads are asked again, writes are not repeated', () async {
+  test('a new link takes over a live one: reads are asked again, writes are not repeated, and the app reads what it missed', () async {
     final mgr = ConnectionManager();
     final old = FakeTransport(open: true), fresh = FakeTransport(open: true);
     mgr.adopt(old);
@@ -144,7 +144,7 @@ void main() {
     expect(again.single['path'], '/v1/projects');
     fresh.emit({'type': 'rpc_result', 'id': again.single['id'], 'status': 200, 'json': {}});
     expect((await read).ok, isTrue);
-    expect(states, isEmpty);
+    expect(states, [LinkState.online]);
     expect(old.disposed, isTrue);
     mgr.dispose();
   });

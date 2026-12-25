@@ -2,8 +2,10 @@
 // mark, and the sheets that ask the person for a text.
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsRole;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/providers.dart' show outOfReachProvider;
 import '../../widgets/adaptive.dart';
 
 class SpecHeading extends StatelessWidget {
@@ -80,6 +82,48 @@ class SpecLine extends StatelessWidget {
     );
     return onTap == null ? ReadApart(child: row) : Pressable(onTap: onTap, child: row);
   }
+}
+
+/// Over a Spec or a plan while nobody answers, as over a conversation: it is what was last received.
+class OutOfReach extends ConsumerWidget {
+  const OutOfReach({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(outOfReachProvider)) return const SizedBox.shrink();
+    final c = context.colors;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: ColoredBox(
+        color: c.info.withValues(alpha: .1),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(children: [
+            Icon(Icons.info_outline, size: 15, color: c.info),
+            const SizedBox(width: 8),
+            Expanded(child: Text(context.tr('Disconnected · showing the last received state.'), style: TextStyle(fontSize: 13, color: c.textPrimary))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// What has not been [read]: it is on its way or, when it could not be, [words] and a way to try again.
+class NotRead extends StatelessWidget {
+  final AsyncValue<Object?> read;
+  final String words;
+  final VoidCallback onAgain;
+  const NotRead(this.read, this.words, {super.key, required this.onAgain});
+
+  @override
+  Widget build(BuildContext context) => read.hasError
+      ? Column(children: [
+          Text(words, style: TextStyle(fontSize: 14, color: context.colors.textMuted)),
+          TextButton(onPressed: onAgain, child: Text(context.tr('Try again'))),
+        ])
+      : const Center(child: CircularProgressIndicator());
 }
 
 /// A compact button of a Spec's row or card (44 pt to the touch).

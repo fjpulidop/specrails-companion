@@ -21,6 +21,7 @@ import 'package:specrails_companion/features/specs/spec_pill.dart';
 import 'package:specrails_companion/features/specs/spec_rails_list.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/specs/spec_state_pill.dart';
+import 'connection_manager_test.dart' show FakeTransport;
 import 'spec_test_support.dart';
 
 Future<void> _settle(WidgetTester tester) async {
@@ -273,6 +274,39 @@ void main() {
     transport.emit({'type': 'ticket_updated', 'projectId': 'p1'});
     await Future<void>.delayed(Duration.zero);
     expect(told, [(title: '✅ Delivered', body: 'Shop · Export customers', projectId: 'p1'), (title: '⚠️ Stopped by: No progress', body: 'Search', projectId: 'p9')]);
+  });
+
+  testWidgets('a Spec is read again over a link that takes the place of another, and says when its computer is out of reach', (tester) async {
+    final manager = ConnectionManager()..adopt(FakeTransport());
+    addTearDown(manager.dispose);
+    var title = 'Export customers';
+    final mcp = FakeSpecMcp((op, _) => switch (op) {
+      'chains' => {'chains': []},
+      'summaries' => {'records': [summaryJson(recordJson(over: {'title': title}))]},
+      _ => standingJson(recordJson(over: {'title': title})),
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [connectionManagerProvider.overrideWithValue(manager), desktopSessionProvider.overrideWithValue(manager), specRepositoryProvider.overrideWithValue(SpecRepository(mcp))],
+      child: MaterialApp(theme: buildAppTheme(), home: Builder(builder: (context) => TextButton(onPressed: () => openSpecScreen(context, projectId: 'p1', specId: 7), child: const Text('Open')))),
+    ));
+    await tester.tap(find.text('Open'));
+    await _settle(tester);
+    expect(find.text('Export customers'), findsOneWidget);
+    title = 'Export the customers of a shop';
+    // The phone wakes: the link it had does not answer, and it is replaced without going offline.
+    final other = FakeTransport();
+    manager.adopt(other);
+    await _settle(tester);
+    expect(find.text(title), findsOneWidget);
+    const away = 'Disconnected · showing the last received state.';
+    other.emitState(PeerState.closed);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(away), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text(away), findsOneWidget);
+    manager.adopt(FakeTransport());
+    await _settle(tester);
+    expect(find.text(away), findsNothing);
   });
 
   testWidgets('a project kept live reads its Specs again when Desktop says one changed', (tester) async {
