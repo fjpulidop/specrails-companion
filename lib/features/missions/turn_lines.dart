@@ -220,6 +220,7 @@ String turnEndWords(BuildContext context, TurnEnd end) {
     'provider_inactivity' => context.tr('The provider stopped responding for too long, so the turn ended. Send your message again to continue.'),
     'tool_inactivity' => context.tr('A tool ran too long without any provider activity, so the turn ended. Send your message again to continue, or ask the agent to split the step.'),
     'policy_unenforceable' when end.provider != null => context.trf('{provider} can’t turn sub-agents off. Enable “Allow sub-agents” in this project’s settings, or use another provider for this mission.', provider),
+    _ when !end.failed => context.tr('Stopped'),
     _ => context.tr('The agent turn failed.'),
   };
 }
