@@ -18,7 +18,7 @@ String? cloudErrorText(BuildContext context, {String? error, String? problem}) {
     'github_unavailable' => 'GitHub is not answering. Try again in a while.',
     'too_many_phones' => 'This account already has as many phones as it can have. On one of your computers, remove one you no longer use in Settings > Profiles, and sign in again.',
     // The cloud says the same of a phone that was removed and of one whose account was deleted.
-    'signed_out' => 'This phone is no longer signed in: it may have been removed on one of your computers, or the account may have been deleted. Nothing of the cloud is left on it.',
+    'signed_out' => 'This phone is no longer signed in: it may have been removed on one of your computers, or the account may have been deleted. Nothing from the cloud is left on it.',
     'not_opened' => 'The cloud could not be opened on this page. Reload it.',
     'not_signed_out' => 'Signing out did not finish. Try again, or remove this phone on one of your computers, in Settings > Profiles.',
     'not_told' => 'You are signed out on this phone. Specrails Cloud could not be told, so this phone may still appear in your account: remove it on one of your computers, in Settings > Profiles.',

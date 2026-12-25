@@ -326,7 +326,7 @@ void main() {
       expect(find.text('Time: 4 h'), findsOneWidget);
       expect(find.text('Spend: No limit'), findsOneWidget);
       expect([...cloud.checks, ...cloud.sent], isEmpty);
-      expect(find.descendant(of: _key('order-place-c1'), matching: find.text('There now')), findsOneWidget);
+      expect(find.descendant(of: _key('order-place-c1'), matching: find.text('On now')), findsOneWidget);
       expect(find.descendant(of: _key('order-place-c6'), matching: find.text('Seen 3 h ago')), findsOneWidget);
       expect(tester.widget<Text>(_key('order-place-why-c5')).data, 'This project is not open there. Open it on that computer.');
       expect(tester.widget<Text>(_key('order-place-why-c3')).data, contains('Settings > Profiles: “Accept orders from”'));
@@ -413,7 +413,7 @@ void main() {
       expect(find.text(r'Spend: $5.00'), findsOneWidget);
       await _tap(tester, _key('order-place-c6'));
       expect(_key('order-check-silent'), findsOneWidget);
-      expect(find.textContaining('it starts when that computer is back, within the next hour'), findsOneWidget);
+      expect(find.textContaining('it starts when that computer is back, if that is within the next hour'), findsOneWidget);
       // Studio had it: what happens to what it did is said.
       expect(tester.widget<Text>(_key('order-takes-over')).data, startsWith('Studio stops building it'));
       expect(_on(tester, 'order-launch-confirm'), isTrue);

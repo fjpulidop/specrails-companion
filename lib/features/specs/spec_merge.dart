@@ -32,7 +32,7 @@ String mergeReasonText(BuildContext context, String? reason, String base) => swi
   'blocked' => context.tr('A rule of the repository does not let it be merged yet.'),
   'checking' => context.tr('GitHub is still working out whether it can be merged.'),
   'closed' => context.tr('The pull request is closed.'),
-  'foreign' => context.tr('Its address came with the Spec, and the pull request is not of any repository of this project. Specrails does not read it, merge it or close it. If it should be here, add its repository to the project.'),
+  'foreign' => context.tr('Its address came with the Spec, and the pull request does not belong to any repository of this project. Specrails does not read it, merge it or close it. If it should be here, add its repository to the project.'),
   _ => context.tr('GitHub could not be asked. It is read again in a moment.'),
 };
 
@@ -241,14 +241,14 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         : closed
         ? context.trf('{prs} was closed without being merged', {'prs': view.names})
         : foreign
-        ? context.trf('{prs} is not of this project', {'prs': view.names})
+        ? context.trf('{prs} is not from this project', {'prs': view.names})
         : context.trf('{prs} cannot be merged yet', {'prs': view.names});
     final words = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (widget.chainName case final name?)
         Padding(
           padding: const EdgeInsets.only(bottom: 2),
           child: Text(
-            context.trf('With its chain «{name}»: one pull request for all its Specs.', {'name': name}),
+            context.trf('With its chain “{name}”: one pull request for all its Specs.', {'name': name}),
             key: const ValueKey('spec-merge-chain'),
             maxLines: docked ? 1 : null,
             overflow: docked ? TextOverflow.ellipsis : null,

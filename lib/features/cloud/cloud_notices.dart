@@ -181,7 +181,7 @@ class _CloudNoticesScreenState extends ConsumerState<CloudNoticesScreen> {
       if (_cannot(notices) case final cannot?)
         _framed(cannot)
       else if (notices.problem == 'permission')
-        _framed(again('This phone no longer lets Companion show notices.', 'Allow them again', on: true, key: 'permission'))
+        _framed(again('This phone no longer lets Specrails show notices.', 'Allow them again', on: true, key: 'permission'))
       else if (notices.problem == 'failed')
         _framed(again(notices.on ? 'The notices could not be made ready on this phone.' : 'The notices could not be turned off completely on this phone.', 'Try again', on: notices.on, key: 'failed')),
       if (notices.problem == 'not_told')
@@ -213,7 +213,7 @@ class _CloudNoticesScreenState extends ConsumerState<CloudNoticesScreen> {
             ),
             const SizedBox(height: 10),
             AppText(
-              'Your computers tell this phone when an agent waits for you, when it answers what you wrote from here, and when a Spec stops or is ready. Also with Companion closed.',
+              'Your computers tell this phone when an agent waits for you, when it answers what you wrote from here, and when a Spec stops or one built alone is ready. Even with Companion closed.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 16, height: 1.4, color: c.textMuted),
             ),
@@ -275,7 +275,7 @@ class _CloudNoticesScreenState extends ConsumerState<CloudNoticesScreen> {
       if (_wentNote(['on']) case final note?) Padding(padding: const EdgeInsets.only(top: 16), child: note),
       AppListSection(
         header: context.tr('What they say'),
-        footer: context.tr('With names, whoever holds this phone reads them, with the screen locked too.'),
+        footer: context.tr('With names, whoever holds this phone can read them, even with the screen locked.'),
         children: [
           _choice(context, names: false, text: notices.plain, chosen: !notices.names),
           _choice(context, names: true, text: notices.named, chosen: notices.names),
@@ -382,7 +382,7 @@ class _CloudNoticesScreenState extends ConsumerState<CloudNoticesScreen> {
         'It sends nothing to this phone.'
       else ...[
         ?switch (computer.stands) {
-          'ready' => 'It is ready to tell you.',
+          'ready' => 'It is ready to send you notices.',
           'waiting' when isAsked => null,
           'waiting' => 'It does not have your last change yet. It gets it as soon as Specrails is open there.',
           'old' => 'Its Specrails has no notices yet. Update it there.',
@@ -408,7 +408,7 @@ class _CloudNoticesScreenState extends ConsumerState<CloudNoticesScreen> {
         ? null
         : switch (test) {
             null => null,
-            'asked' => 'Asked. It comes in about a minute if that computer is on. Close Companion to see how it arrives.',
+            'asked' => 'Requested. It comes in about a minute if that computer is on. Close Companion to see how it arrives.',
             'not_told' => 'Specrails Cloud could not be reached. Try again in a moment.',
             'off' => 'As it is now, that computer would not send it.',
             _ => 'It did not work. Try again in a moment.',
@@ -472,7 +472,7 @@ class _WhoSees extends StatelessWidget {
         'The company that delivers them to this phone (Apple, Google or Mozilla) sees that they come from Specrails, the internet address of your computer, when it sends, to which phone, and which ones are about the same thing.',
       ),
       _Fact(Icons.cloud_outlined, 'Specrails Cloud sees which of your computers may send them to this phone and when this phone renews that. Not what they say, nor whether they have names.'),
-      _Fact(Icons.smartphone, 'Whoever holds this phone reads them, with the screen locked too.'),
+      _Fact(Icons.smartphone, 'Whoever holds this phone can read them, even with the screen locked.'),
     ],
   );
 }

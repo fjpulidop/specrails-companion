@@ -300,7 +300,7 @@ void main() {
       ..answer = (frame) => frame['path'] == '/v1/mcp/specrails_projects' ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': <Object>[], 'total': 0}}) : null;
     await _start(tester, cloud, size: const Size(320, 568));
     expect(find.text('Nothing in the cloud yet'), findsOneWidget);
-    expect(find.textContaining('put a project in a profile of the cloud'), findsOneWidget);
+    expect(find.textContaining('put a project in a cloud profile'), findsOneWidget);
     expect(_key('cloud-home-menu'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -319,7 +319,7 @@ void main() {
 
   for (final (why, words) in [
     // The cloud does not say which of the two it was.
-    ('signed_out', 'it may have been removed on one of your computers, or the account may have been deleted. Nothing of the cloud is left on it.'),
+    ('signed_out', 'it may have been removed on one of your computers, or the account may have been deleted. Nothing from the cloud is left on it.'),
     ('not_invited', 'This GitHub account is not invited yet.'),
     ('blocked', 'This GitHub account cannot use Specrails Cloud.'),
   ]) {
@@ -551,10 +551,10 @@ void main() {
   testWidgets('a page left behind while it can still be read says so, and can be loaded again', (tester) async {
     final cloud = FakeCloud(state: FakeCloud.inside());
     await _start(tester, cloud);
-    expect(find.text('This page is behind'), findsNothing);
+    expect(find.text('This page is out of date'), findsNothing);
     cloud.say(FakeCloud.inside({'needsUpdate': true}));
     await _wait(tester);
-    expect(find.text('This page is behind'), findsOneWidget);
+    expect(find.text('This page is out of date'), findsOneWidget);
     await tester.ensureVisible(_key('cloud-reload'));
     await tester.tap(_key('cloud-reload'));
     expect(cloud.calls, contains('reload'));

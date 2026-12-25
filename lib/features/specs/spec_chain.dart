@@ -134,7 +134,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
   Future<void> _discard(SpecChain chain) async {
     final yes = await confirmSpecAction(
       context,
-      title: context.trf('Discard the chain «{name}»?', {'name': chain.name}),
+      title: context.trf('Discard the chain “{name}”?', {'name': chain.name}),
       body: context.tr('Its Specs that are not closed are discarded and it leaves the rails. Their work stays on its branch, and each Spec can be restored.'),
       action: context.tr('Discard the chain'),
       danger: true,

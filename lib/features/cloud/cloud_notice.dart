@@ -117,7 +117,7 @@ class _CloudMissing extends ConsumerWidget {
       if (state.needsUpdate)
         CloudNote(
           icon: Icons.system_update_alt,
-          text: 'This page is behind',
+          text: 'This page is out of date',
           actions: [TextButton(key: const ValueKey('cloud-reload'), onPressed: () => ref.read(cloudHostProvider)?.reload(), child: const AppText('Reload'))],
         ),
       if (ref.watch(cloudMissesProvider).value ?? false)
@@ -193,7 +193,7 @@ class CloudHome extends ConsumerWidget {
             const SizedBox(height: 16),
             AppText(
               empty
-                  ? 'On one of your computers, put a project in a profile of the cloud, in Settings > Profiles. It will show up here.'
+                  ? 'On one of your computers, put a project in a cloud profile, in Settings > Profiles. It will show up here.'
                   : asks
                   ? 'Your projects, their Specs and their missions are here, even with your computers off. From a Spec, a chain or a mission you can ask one of your computers to do something, if it accepts orders from this phone.'
                   : 'Your projects, their Specs and their missions are here, even with your computers off. To start or decide something, use a computer or connect this phone directly to it.',
@@ -252,7 +252,7 @@ class CloudOffer extends ConsumerWidget {
               children: [
                 Icon(isApple(context) ? CupertinoIcons.cloud : Icons.cloud_outlined, size: 22, color: c.textMuted),
                 const SizedBox(width: 12),
-                Expanded(child: AppText('Your computer does not answer. See the copy of the cloud', style: TextStyle(fontSize: 15, color: c.textPrimary))),
+                Expanded(child: AppText('Your computer does not answer. See the copy in the cloud', style: TextStyle(fontSize: 15, color: c.textPrimary))),
                 Icon(isApple(context) ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 17, color: c.textMuted),
               ],
             ),

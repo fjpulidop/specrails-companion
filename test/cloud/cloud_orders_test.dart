@@ -634,11 +634,11 @@ void main() {
       expect(orderRefusals.values.toSet(), hasLength(_refusals.length));
       const said = [
         'It was not done, for a reason this app does not know. Look at it on {computer}.',
-        'Leaving: it goes out as soon as there is a connection.', 'Waiting for {computer}.', 'Waiting for {computer} since {since}, until {until}.', '{computer} is on it.', //
+        'Not sent yet: it goes out as soon as there is a connection.', 'Waiting for {computer}.', 'Waiting for {computer} since {since}, until {until}.', '{computer} is on it.', //
         'Done. The change is on its way.', 'Done.', 'Not done.', 'It failed on {computer}. Look at it there before asking again.', 'Cancelled. Nothing was done.',
         '{computer} was not there, so nothing was done. Ask again if you still want it.', '{computer} had already begun: it could not be cancelled.', 'There is no connection, so it could not be cancelled. Try again when there is.',
         'Too much has been asked of the cloud in a short time, so it could not be cancelled. Cancel it again in a moment.',
-        'It could not be cancelled. Look at how it goes, and cancel it again if it still waits.', 'It can only be approved on {computer}. From here you can reject it.', 'It is not known how it ended on {computer}. Look at how it is before asking again.',
+        'It could not be cancelled. Look at how it is going, and cancel it again if it is still waiting.', 'It can only be approved on {computer}. From here you can reject it.', 'It is not known how it ended on {computer}. Look at how it is before asking again.',
         'Build it', 'Stop building it', 'Answer to a change', 'Deliver it', 'Discard it', 'Launch the chain', 'Put the chain on hold', 'Message for its agent', 'Answer to its agent', 'Interrupt its agent', 'Something you asked for',
       ];
       expect(translations.keys, hasLength(8));

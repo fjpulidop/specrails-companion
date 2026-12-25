@@ -30,7 +30,7 @@ const orderRefusals = {
   'fetch': '{computer} could not bring its repository up to date. Check its connection and its access to the repository, and ask again.',
   'base_branch': 'The branch it starts from is not in the remote repository. Push it from a computer and ask again.',
   'limit': 'A spending limit of {computer} is used up. Raise it there, or choose another computer.',
-  'findings': 'The review found something else that blocks. Look at the findings again before you decide.',
+  'findings': 'The review found something else that blocks it. Look at the findings again before you decide.',
   'only_there': 'It reaches outside Specrails, so it can only be answered on {computer}.',
   'built_alone': 'It is building a Spec with nobody present. Stop that Spec instead.',
   // Said here, before it leaves.
@@ -66,7 +66,7 @@ String? placeWhyWords(BuildContext context, OrderPlace place) => switch (place.w
 
 /// Whether a computer is there now, or when it was.
 String placeSeenWords(BuildContext context, OrderPlace place) => place.isThere(DateTime.now())
-    ? context.tr('There now')
+    ? context.tr('On now')
     : place.lastSeen == null
     ? context.tr('Not there now')
     : context.trf('Seen {when}', {'when': inboxAge(context, place.lastSeen!)});
@@ -99,7 +99,7 @@ String orderStateWords(BuildContext context, CloudOrder order, {bool arriving = 
   final computer = orderComputer(context, order.toName), name = {'computer': computer};
   if (order.neverLeft) return context.tr(orderRefusals['not_sent']!);
   return switch (order.state) {
-    'sending' => context.tr('Leaving: it goes out as soon as there is a connection.'),
+    'sending' => context.tr('Not sent yet: it goes out as soon as there is a connection.'),
     'waiting' => order.at == null || order.expiresAt == null
         ? context.trf('Waiting for {computer}.', name)
         : context.trf('Waiting for {computer} since {since}, until {until}.', {'since': cardTime(context, order.at!.toLocal()), 'until': cardTime(context, order.expiresAt!.toLocal()), ...name}),

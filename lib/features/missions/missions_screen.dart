@@ -1640,7 +1640,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     ? 'Connection lost. Trying again…'
                     : _onlyReads
                     ? 'No missions yet.'
-                    : 'Start a mission to discuss a Spec, plan changes or follow an implementation.',
+                    : 'Start a mission to discuss a Spec, plan changes or follow its build.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.textMuted),
               ),

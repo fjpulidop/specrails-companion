@@ -204,7 +204,7 @@ void main() {
     for (final controller in [null, DockController()]) {
       await tester.pumpWidget(specApp(mcp, SpecMergeRow(key: ValueKey(controller), projectId: 'p1', specId: 7, controller: controller)));
       await _settle(tester);
-      expect(find.text('#28 is not of this project'), findsOneWidget);
+      expect(find.text('#28 is not from this project'), findsOneWidget);
       final detail = tester.widget<Text>(find.byKey(const ValueKey('spec-merge-detail')));
       expect(detail.data, contains('Specrails does not read it, merge it or close it.'));
       expect(detail.maxLines, isNull);

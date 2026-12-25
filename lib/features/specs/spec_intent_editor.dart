@@ -247,7 +247,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           padding: const EdgeInsets.only(left: 24, top: 6),
           child: Wrap(spacing: 8, children: [
             SpecButton(context.tr(answer == null ? 'Answer' : 'Edit'), key: ValueKey('spec-intent-answer-$index'), filled: !question.settled, onPressed: _busy == null ? () => _answer(index, question) : null),
-            if (!question.settled) SpecButton(context.tr('You decide'), key: ValueKey('spec-intent-delegate-$index'), onPressed: _busy == null ? () => _item('delegate', question: index, delegated: true) : null),
+            if (!question.settled) SpecButton(context.tr('Let the agent decide'), key: ValueKey('spec-intent-delegate-$index'), onPressed: _busy == null ? () => _item('delegate', question: index, delegated: true) : null),
           ]),
         ),
       ]),

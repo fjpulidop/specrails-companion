@@ -386,16 +386,16 @@ class DemoIntroScreen extends ConsumerWidget {
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 8),
                 AppText(
-                  'This app is a companion for Specrails Desktop — the dashboard that runs AI coding pipelines on your own machine.',
+                  'This app goes with Specrails Desktop. From your phone you follow its missions, save Specs and answer what needs you.',
                   style: TextStyle(color: context.colors.textMuted, height: 1.45),
                 ),
                 const SizedBox(height: 20),
                 const _Step(n: '1', icon: Icons.desktop_mac_outlined, title: 'Specrails Desktop runs on your computer',
-                    body: 'Specrails Desktop manages your projects, Specs and AI agents locally.'),
+                    body: 'Your projects are there, and so are the agents that build their Specs.'),
                 const _Step(n: '2', icon: Icons.qr_code_2, title: 'Pairing shows a QR code',
-                    body: 'Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.'),
+                    body: 'On Desktop, in Settings → Mobile, turn on mobile access and choose “Pair web companion”.'),
                 const _Step(n: '3', icon: Icons.phone_iphone, title: 'Scan it with this app',
-                    body: 'Approve the device on Desktop. An encrypted WebRTC channel carries project data; a short-lived mailbox exchanges connection information. Network restrictions can affect connectivity.'),
+                    body: 'The phone then shows a code of its own: hold it up to the computer’s camera. From then on they talk directly to each other, encrypted. On some networks they may not reach each other.'),
                 const SizedBox(height: 20),
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -409,7 +409,7 @@ class DemoIntroScreen extends ConsumerWidget {
                     SizedBox(width: 10),
                     Expanded(
                       child: AppText(
-                        'The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.',
+                        'The demo uses sample data. You can look around, but not start or change anything.',
                         style: TextStyle(fontSize: 12.5, height: 1.4),
                       ),
                     ),
@@ -481,7 +481,7 @@ It reaches your projects in two ways: connected directly to a computer you paire
 
 ## Connected directly to a computer
 
-Pairing requires approval on Desktop. A short-lived signaling mailbox exchanges connection information to establish encrypted WebRTC communication. Project requests and live updates travel over that channel rather than through the mailbox. Network/ICE services may receive connection metadata.
+Pairing requires approval on Desktop. Pairing with a code and connecting again use a small mailbox at specrails.dev, where this phone and that computer leave their connection details (network addresses and identifiers) for up to 60 seconds. What you read and what you ask for travels straight between the two, encrypted, and never through the mailbox.
 
 Desktop validates the phone’s token and its current permissions. Missions require access to all projects, because a pinned project is context, not a security boundary for the agent. Pair only phones you trust, and revoke access in Desktop when needed.
 
@@ -489,14 +489,14 @@ Desktop validates the phone’s token and its current permissions. Missions requ
 
 Signing in uses your GitHub account, and works only at companion.specrails.dev. Your projects reach the cloud encrypted by your computers with keys the server does not have, and are decrypted on your phone.
 
-- **What the server can see.** Your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which of your computers is at work, how many records there are, their size and when they change. When you ask a computer for something: from which phone, to which computer, when, its size and whether it was taken. If you turn on notices: which phones have them, from which computers, when a phone renews them and for which days.
+- **What the server can see.** Your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which of your computers is at work, how many records there are, their size and when they change. When you ask a computer for something: from which phone, to which computer, when, its size, whether it is urgent and whether it was answered. If you turn on notices: which phones have them, from which computers, when a phone renews them and for which days.
 - **What it cannot see.** The names of your projects, your Specs, your missions or anything written in them, nor what you ask your computers for.
-- **What you ask your computers for.** It is sealed for one computer, which does it only if you turned on there, in Settings > Profiles, that it accepts orders from this phone. This phone keeps which things you asked for and how they ended, without their titles, and what a message said only until its computer has it.
-- **Notices.** They are off until you turn them on. Your computers send them, encrypted for this phone, through the company that delivers the notifications of your browser: Apple, Google or Mozilla. That company sees that they come from Specrails, the internet address of the computer, when it sends, to which phone and which ones are about the same thing, but not what they say. Whoever holds this phone can read them, also with the screen locked, so they name nothing unless you choose names. After turning them off, signing out or removing this phone, one that was already on its way may still arrive, for up to 12 hours. A computer you remove, if somebody made it go on, could send them for up to a day, or for longer with the help of whoever runs the server; turning that computer off in the notices of this phone ends it.
-- **Who can read them.** Your computers and the phones you let in after comparing letters. A phone keeps its copy encrypted, with a key the browser does not hand out, but whoever has it unlocked can open the app, read, and ask for things of the computers that accept its orders. If you lose it, remove it on one of your computers, in Settings > Profiles: it stops receiving anything new, your computers stop doing what it asks, and what is written after that uses a new key. What it had already read cannot be taken back. If you also paired it directly with a computer, that is another way in: remove it on each of those computers too, in Settings > Mobile.
+- **What you ask your computers for.** It is encrypted for one computer, which does it only if you let it accept orders from this phone, in Settings > Profiles on that computer. This phone keeps a list of what you asked for and how it ended, without titles. What a message said is kept only until that computer has it.
+- **Notices.** They are off until you turn them on. Your computers send them, encrypted for this phone, through the company that delivers the notifications of your browser: Apple, Google or Mozilla. That company sees that they come from Specrails, the internet address of the computer, when it sends, to which phone and which ones are about the same thing, but not what they say. Whoever holds this phone can read them, even with the screen locked, so they name nothing unless you choose names. After turning them off, signing out or removing this phone, one that was already on its way may still arrive, for up to 12 hours. A computer you remove, if somebody made it go on, could send them for up to a day, or for longer with the help of whoever runs the server; turning off that computer’s notices on this phone ends it.
+- **Who can read your projects.** Your computers and the phones you let in after comparing letters. A phone keeps its copy encrypted, with a key the browser does not hand out, but whoever has it unlocked can open the app, read, and ask things of the computers that accept its orders. If you lose it, remove it on one of your computers, in Settings > Profiles: it stops receiving anything new, your computers stop doing what it asks, and what is written after that uses a new key. What it had already read cannot be taken back. If you also paired it directly with a computer, that is another way in: remove it on each of those computers too, in Settings > Mobile.
 - **The page itself.** The app is a web page. Whoever serves it, or manages to change it, could change what it does, so you are trusting companion.specrails.dev as you trust an app you install.
 - **Signing out** erases from this phone everything that came from the cloud and what you had written and not sent.
-- **Deleting the account** is done on one of your computers, in Settings > Profiles. It deletes for good everything the server has of you, and signs out every computer and phone: this one erases its copy the next time it reaches the cloud. The daily copies of the server go on having what was deleted for up to about five weeks. It also keeps the random number that the account had and the date, to delete it again if it ever goes back to a copy, and the GitHub number of an account that was invited or blocked by hand.
+- **Deleting the account** is done on one of your computers, in Settings > Profiles. It deletes for good everything the server has about you, and signs out every computer and phone: this one erases its copy the next time it reaches the cloud. The daily copies of the server still have what was deleted for up to about five weeks. The company that hosts the server also makes its own copies. The server also keeps the random number that the account had and the date, to delete it again if it ever goes back to a copy, and the GitHub number of an account that was invited or blocked by hand.
 
 ## Stored and displayed data
 
@@ -508,7 +508,7 @@ Signing in uses your GitHub account, and works only at companion.specrails.dev. 
 - **Camera.** Camera access is used to scan the pairing QR code. Companion does not upload those camera frames as mission attachments.
 - **Accounts and tracking.** Pairing needs no account; only the cloud does. Companion does not include advertising or behavioral analytics.
 
-The AI providers configured on Desktop have their own data policies. The privacy notice of Specrails is at specrails.dev/privacy.
+The AI providers configured on Desktop have their own data policies. The privacy policy of Specrails is at specrails.dev/privacy.
 
 ## Contact
 

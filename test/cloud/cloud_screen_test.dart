@@ -111,7 +111,7 @@ void main() {
     final cloud = FakeCloud();
     browser.openedUrl = null;
     await _open(tester, cloud);
-    expect(find.descendant(of: _key('cloud-privacy'), matching: find.text('Privacy notice')), findsOneWidget);
+    expect(find.descendant(of: _key('cloud-privacy'), matching: find.text('Privacy policy')), findsOneWidget);
     expect(tester.getTopLeft(_key('cloud-privacy')).dy, greaterThan(tester.getBottomLeft(_key('cloud-sign-in')).dy));
     await tester.ensureVisible(_key('cloud-privacy'));
     await tester.tap(_key('cloud-privacy'));

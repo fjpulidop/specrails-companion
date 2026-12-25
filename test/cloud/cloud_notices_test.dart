@@ -265,7 +265,7 @@ void main() {
     final cloud = FakeCloud(state: _inside({'on': true}));
     await _open(tester, cloud);
     for (final (stands, words) in [
-      ('ready', 'It is ready to tell you.'),
+      ('ready', 'It is ready to send you notices.'),
       ('waiting', 'It gets it as soon as Specrails is open there.'),
       ('old', 'Update it there.'),
       ('not_compared', 'in Settings > Profiles.'),
@@ -386,13 +386,13 @@ void main() {
     cloud.deciding!.complete();
     await tester.pump();
     await tester.pump();
-    expect(find.textContaining('Asked. It comes in about a minute'), findsOneWidget);
+    expect(find.textContaining('Requested. It comes in about a minute'), findsOneWidget);
     // Until that computer takes it, that is all there is to say.
     await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('waiting')]}));
-    expect(find.textContaining('Asked.'), findsOneWidget);
+    expect(find.textContaining('Requested.'), findsOneWidget);
     expect(find.textContaining('your last change'), findsNothing);
     await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('ready', last: {'day': '2026-01-20', 'how': 'taken', 'test': true})]}));
-    expect(find.textContaining('Asked.'), findsNothing);
+    expect(find.textContaining('Requested.'), findsNothing);
     expect(find.textContaining('Your test was sent.'), findsOneWidget);
   });
 
@@ -401,14 +401,14 @@ void main() {
     await _open(tester, cloud);
     await _tap(tester, 'notices-test-c1');
     await tester.pump();
-    expect(find.textContaining('Asked.'), findsOneWidget);
+    expect(find.textContaining('Requested.'), findsOneWidget);
     final last = {'day': _dayAgo(0), 'how': 'taken', 'test': true};
     await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('ready', last: last)]}));
     expect(find.textContaining('Your test was sent.'), findsOneWidget);
     // Twenty minutes later its script says of it what it says of any other.
     await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('ready', last: {...last, 'test': false})]}));
-    expect([find.textContaining('Asked.').evaluate(), find.textContaining('Your test').evaluate()], everyElement(isEmpty));
-    expect(find.text('It is ready to tell you.'), findsOneWidget);
+    expect([find.textContaining('Requested.').evaluate(), find.textContaining('Your test').evaluate()], everyElement(isEmpty));
+    expect(find.text('It is ready to send you notices.'), findsOneWidget);
   });
 
   testWidgets('the day of the last one is said as it was here, today, yesterday or its date, and as in UTC of a computer that says no more than its day', (tester) async {
@@ -479,7 +479,7 @@ void main() {
     expect(words, allOf([
       contains('off, asleep or without Specrails open'), contains('cannot reach Specrails Cloud, until it can again'), contains('only on a computer, in Local'), //
       contains('where you have muted its notifications'), contains('in its own words'), contains('before Tue, Feb 3'), //
-      contains('sees that they come from Specrails, the internet address of your computer, when it sends, to which phone'), contains('Whoever holds this phone reads them'),
+      contains('sees that they come from Specrails, the internet address of your computer, when it sends, to which phone'), contains('Whoever holds this phone can read them'),
     ]));
   });
 
@@ -496,7 +496,7 @@ void main() {
     expect(row.label, contains('Studio'));
     await _tap(tester, 'notices-test-c1');
     await tester.pump();
-    expect(tester.getSemantics(find.textContaining('Asked.')), isSemantics(isLiveRegion: true));
+    expect(tester.getSemantics(find.textContaining('Requested.')), isSemantics(isLiveRegion: true));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     semantics.dispose();

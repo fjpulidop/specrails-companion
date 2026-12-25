@@ -57,7 +57,7 @@ Future<void> askToStop(BuildContext context, WidgetRef ref, OrderItem item, Orde
   final yes = await confirmSpecAction(
     context,
     title: context.trf('Stop building it on {computer}?', computer),
-    body: context.tr('Its agent is interrupted. What it did stays there, and it can go on from it later.'),
+    body: context.tr('Its agent is interrupted. What it did stays there, and it can go on from there later.'),
     action: context.tr('Stop'),
     danger: true,
   );
@@ -79,7 +79,7 @@ Future<void> askToDiscard(BuildContext context, WidgetRef ref, OrderItem item, O
 /// Which computer something goes to, and what happens when it is not there.
 String goesToWords(BuildContext context, OrderPlace at) {
   final computer = {'computer': orderComputer(context, at.name)};
-  return at.isThere(DateTime.now()) ? context.trf('It goes to {computer}.', computer) : context.trf('It goes to {computer}, which is not there now. It waits for it a while, and you can cancel it.', computer);
+  return at.isThere(DateTime.now()) ? context.trf('It goes to {computer}.', computer) : context.trf('It goes to {computer}, which is not there now. It waits for a while, and you can cancel it.', computer);
 }
 
 class GoesTo extends StatelessWidget {
@@ -133,7 +133,7 @@ class _OrderRowState extends ConsumerState<OrderRow> {
       OrderAnswer(order: final now?) => now.state == 'running' ? '{computer} had already begun: it could not be cancelled.' : null,
       OrderAnswer(code: 'offline') => 'There is no connection, so it could not be cancelled. Try again when there is.',
       OrderAnswer(code: 'slow_down') => 'Too much has been asked of the cloud in a short time, so it could not be cancelled. Cancel it again in a moment.',
-      _ => 'It could not be cancelled. Look at how it goes, and cancel it again if it still waits.',
+      _ => 'It could not be cancelled. Look at how it is going, and cancel it again if it is still waiting.',
     };
     if (said != null && messenger.mounted) {
       messenger

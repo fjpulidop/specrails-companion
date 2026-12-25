@@ -58,7 +58,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('spec-intent-accept-C1')));
     await _settle(tester);
     expect(find.byKey(const ValueKey('spec-intent-accept-C1')), findsNothing);
-    await tester.tap(find.text('You decide'));
+    await tester.tap(find.text('Let the agent decide'));
     await _settle(tester);
     expect(find.text('Left to the agent: it will decide and record why.'), findsOneWidget);
     expect(find.byKey(const ValueKey('spec-intent-ready')), findsOneWidget);
@@ -485,9 +485,9 @@ void main() {
       'members': [for (final (id, st) in members) {'id': id, 'title': 'Spec $id', 'state': st, 'criteria': {'total': 1, 'proven': 0}, 'finished': false}],
     };
     final cases = [
-      (chain('draft', [(7, 'saved'), (8, 'saved')]), 'It is the first of its chain «Tetris 3D»: building it gets the chain going, and the next Specs follow on the same branch.', true),
-      (chain('draft', [(6, 'saved'), (7, 'saved')]), 'It comes after #6 in its chain «Tetris 3D»: launch the chain, and its Specs are built in order.', false),
-      (chain('running', [(6, 'building'), (7, 'saved')]), 'The chain «Tetris 3D» starts it when its turn comes.', false),
+      (chain('draft', [(7, 'saved'), (8, 'saved')]), 'It is the first of its chain “Tetris 3D”: building it gets the chain going, and the next Specs follow on the same branch.', true),
+      (chain('draft', [(6, 'saved'), (7, 'saved')]), 'It comes after #6 in its chain “Tetris 3D”: launch the chain, and its Specs are built in order.', false),
+      (chain('running', [(6, 'building'), (7, 'saved')]), 'The chain “Tetris 3D” starts it when its turn comes.', false),
     ];
     for (final (index, (plan, words, offers)) in cases.indexed) {
       tester.view.physicalSize = const Size(430, 2400);
@@ -525,12 +525,12 @@ void main() {
       await tester.pumpWidget(specApp(desk.mcp, SpecPanel(key: ValueKey(state), projectId: 'p1', specId: 7)));
       await _settle(tester);
       if (standing == 'done') {
-        expect(find.text('With its chain «Synthwave»: one pull request for all its Specs.'), findsOneWidget);
+        expect(find.text('With its chain “Synthwave”: one pull request for all its Specs.'), findsOneWidget);
         expect(find.text('#28 can be merged into main'), findsOneWidget);
         expect(find.byKey(const ValueKey('spec-merge-with-chain')), findsNothing);
         expect([for (final c in desk.mcp.calls) if ((c['options'] as Map?)?['op'] == 'merge_state') (c['options'] as Map)['chain']], everyElement('K1'));
       } else {
-        expect(find.text('It is merged with its chain «Synthwave» once every Spec of it has finished.'), findsOneWidget);
+        expect(find.text('It is merged with its chain “Synthwave” once every Spec of it has finished.'), findsOneWidget);
         expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
       }
     }

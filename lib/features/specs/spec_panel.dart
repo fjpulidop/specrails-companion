@@ -391,9 +391,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     final String? chainOrder = plan == null || plan.state == 'done'
         ? null
         : plan.state == 'running'
-            ? context.trf('The chain «{name}» starts it when its turn comes.', {'name': plan.name})
+            ? context.trf('The chain “{name}” starts it when its turn comes.', {'name': plan.name})
             : first != null && first.id != record.id
-                ? context.trf('It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.', {'id': first.id, 'name': plan.name})
+                ? context.trf('It comes after #{id} in its chain “{name}”: launch the chain, and its Specs are built in order.', {'id': first.id, 'name': plan.name})
                 : null;
     final startsChain = plan != null && plan.state == 'draft' && chainOrder == null;
     return [
@@ -562,7 +562,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         const SizedBox(height: 16),
         Text(
           startsChain
-              ? context.trf('It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.', {'name': plan.name})
+              ? context.trf('It is the first of its chain “{name}”: building it gets the chain going, and the next Specs follow on the same branch.', {'name': plan.name})
               : context.tr('Saved. Build it with the agent, or let the agent build it alone.'),
           style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted),
         ),
@@ -596,7 +596,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         Padding(
           key: const ValueKey('spec-merge-with-chain'),
           padding: const EdgeInsets.only(top: 12),
-          child: Text(context.trf('It is merged with its chain «{name}» once every Spec of it has finished.', {'name': inChain.name}), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+          child: Text(context.trf('It is merged with its chain “{name}” once every Spec of it has finished.', {'name': inChain.name}), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
         ),
       const SizedBox(height: 8),
     ];

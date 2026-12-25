@@ -72,7 +72,7 @@ String reasonWords(BuildContext context, String reason) {
   if (taken == null) return reason;
   final place = taken[2];
   return place == null
-      ? context.trf('Taken over from {computer}. What it had not uploaded stays on that computer.', {'computer': taken[1]!})
+      ? context.trf('Taken over from {computer}. What it had not delivered stays on that computer.', {'computer': taken[1]!})
       : context.trf('Taken over from {computer}. Its work so far is in {place}.', {'computer': taken[1]!, 'place': place});
 }
 

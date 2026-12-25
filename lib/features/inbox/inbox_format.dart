@@ -65,8 +65,8 @@ String? inboxHeadline(BuildContext context, InboxItem item) {
   // Not known which computer yet: the reason of the row says who has it.
   final where = item.computer.isEmpty && item.why != null ? item.why! : context.trf(item.asks ? 'It is on {computer}.' : 'It is on {computer}. Here you only read it.', {'computer': orderComputer(context, item.computer)});
   return switch (waits) {
-    'word' => '${context.tr('Everything passes; publishing waits for your word.')} $where',
-    'findings' => '${context.tr('The reviews ran out and findings still block; only you can let it out as it is.')} $where',
+    'word' => '${context.tr('Everything passes; delivering it waits for your go-ahead.')} $where',
+    'findings' => '${context.tr('The reviews ran out and some findings still block it; only you can have it delivered as it is.')} $where',
     'workspace-plan' => '${context.tr(cardKindTitle(waits))} · $where',
     _ => '${context.tr('The mission asks you something.')} $where',
   };

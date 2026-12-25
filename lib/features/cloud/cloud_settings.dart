@@ -49,7 +49,7 @@ class CloudSettingsSection extends ConsumerWidget {
     }
     return AppListSection(
       header: context.tr('Cloud'),
-      footer: context.tr('Signing out erases everything of the cloud from this phone. Your projects stay on your computers and in the cloud.'),
+      footer: context.tr('Signing out erases from this phone everything that came from the cloud. Your projects stay on your computers and in the cloud.'),
       children: [
         AppListTile(
           key: const ValueKey('settings-cloud-account'),
@@ -63,7 +63,7 @@ class CloudSettingsSection extends ConsumerWidget {
             key: const ValueKey('settings-cloud-reload'),
             navigates: false,
             leading: Icon(Icons.system_update_alt, color: c.warning),
-            title: AppText('This page is behind'),
+            title: AppText('This page is out of date'),
             subtitle: AppText('Reload'),
             onTap: () => ref.read(cloudHostProvider)?.reload(),
           ),

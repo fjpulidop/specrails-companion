@@ -190,7 +190,7 @@ class _OrderLaunchSheetState extends ConsumerState<_OrderLaunchSheet> {
           Semantics(header: true, child: Text(context.tr(chain ? 'Launch the chain' : 'Launch this Spec'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4))),
           if (about != null && about.title.isNotEmpty) Text(about.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: muted),
           const SizedBox(height: 4),
-          Text(context.tr('There it is built with nobody present, and it counts in the spending of that computer.'), style: muted),
+          Text(context.tr('There it is built with nobody present, and what it spends counts on that computer.'), style: muted),
           if (!chain) ...[SpecHeading(context.tr('Limit')), _limits(can)],
           SpecHeading(context.tr('Where')),
           if (places.isEmpty) Text(context.tr('There is no other computer in your account to build it on.'), style: muted),
@@ -288,7 +288,7 @@ class _OrderLaunchSheetState extends ConsumerState<_OrderLaunchSheet> {
               Padding(
                 padding: _inset + const EdgeInsets.only(top: 8),
                 child: Text(
-                  context.trf('{computer} stops building it as soon as it finds out. What it had not uploaded stays on it. The other one goes on from the last thing that was uploaded.', {'computer': orderComputer(context, holder.name)}),
+                  context.trf('{computer} stops building it as soon as it finds out. What it had not delivered stays on it. The other one begins from what was delivered or, if nothing was, from the project\'s branch.', {'computer': orderComputer(context, holder.name)}),
                   key: const ValueKey('order-takes-over'),
                   style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary),
                 ),
@@ -305,7 +305,7 @@ class _OrderLaunchSheetState extends ConsumerState<_OrderLaunchSheet> {
     final words = _refused != null
         ? orderRefusalWords(context, _refused!.code, place.name)
         : waits
-        ? context.trf(silent ? '{computer} has not answered. If you launch it, it starts when that computer is back, within the next hour.' : 'Asking {computer} what it has…', name)
+        ? context.trf(silent ? '{computer} has not answered. If you launch it, it starts when that computer is back, if that is within the next hour.' : 'Asking {computer} what it has…', name)
         : check!.state == 'done'
         ? context.trf('It is not known what {computer} is missing. Ask again.', name)
         : orderStateWords(context, check);

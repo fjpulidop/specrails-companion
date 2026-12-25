@@ -89,7 +89,7 @@ class _Steps extends StatelessWidget {
       (
         Icons.qr_code_2_rounded,
         'Start pairing',
-        'In the desktop: Settings → Mobile → “Pair web companion”. A QR appears.',
+        'On Desktop: Settings → Mobile → “Pair web companion”. A QR appears.',
       ),
       (
         Icons.phone_iphone_rounded,

@@ -81,7 +81,7 @@ class CloudScreen extends ConsumerWidget {
           id: 'elsewhere',
           icon: Icons.open_in_browser,
           title: 'Signing in has its own address',
-          body: 'It is this same app, on the only page your cloud account answers to. If you want it on your Home Screen, add it from there.',
+          body: 'It is this same app, on the only page where your cloud account works. If you want it on your Home Screen, add it from there.',
           children: [
             const _Address(),
             const SizedBox(height: 16),
@@ -92,7 +92,7 @@ class CloudScreen extends ConsumerWidget {
         return _Step(
           id: 'install-first',
           icon: CupertinoIcons.square_arrow_up,
-          title: 'First, add it to your Home Screen',
+          title: 'First, add the app to your Home Screen',
           body: isSignInAnswer(ref.watch(cloudAnswerProvider))
               ? 'The sign-in came back to the browser instead of the app. Open Specrails from your Home Screen and sign in there.'
               : 'On an iPhone or iPad, a browser tab forgets what it keeps after a week without a visit. The app on your Home Screen does not.',
@@ -129,7 +129,7 @@ class CloudScreen extends ConsumerWidget {
       return _Step(
         id: 'update',
         icon: Icons.system_update_alt,
-        title: 'This page is behind',
+        title: 'This page is out of date',
         body: 'Your projects were written by a newer Specrails. Reload the page to bring it up to date.',
         children: [
           const _Reload(),
@@ -179,7 +179,7 @@ class CloudScreen extends ConsumerWidget {
         TextButton(
           key: const ValueKey('cloud-privacy'),
           onPressed: () => openExternal(cloudPrivacyNotice),
-          child: AppText('Privacy notice', style: TextStyle(fontSize: 13, color: context.colors.textMuted)),
+          child: AppText('Privacy policy', style: TextStyle(fontSize: 13, color: context.colors.textMuted)),
         ),
       ],
     );
@@ -191,7 +191,7 @@ class CloudScreen extends ConsumerWidget {
       return _Step(
         id: 'accept',
         icon: Icons.task_alt,
-        title: 'Now accept it on the computer',
+        title: 'Now let it in from the computer',
         body: context.trf('Checked here. On {computer}, say that the letters are the same and let this phone in. This page goes on by itself.', {'computer': computerName(context, confirmed)}),
         literal: true,
         children: [const _Working(), ...out],
@@ -217,11 +217,11 @@ class CloudScreen extends ConsumerWidget {
 
   Widget _preparing(BuildContext context, CloudState state, List<Widget> out) {
     if (state.reading == 'first') {
-      return _Step(id: 'first', title: 'Bringing your projects', body: 'The first time takes a little longer.', children: [const _Working(), ...out]);
+      return _Step(id: 'first', title: 'Getting your projects', body: 'The first time takes a little longer.', children: [const _Working(), ...out]);
     }
     // The cloud has not said yet what there is: not the same as a computer that has to prepare it.
     if (state.reading == 'nothing') {
-      return _Step(id: 'opening', title: 'Bringing your projects', body: 'One moment.', children: [const _Working(), ...out]);
+      return _Step(id: 'opening', title: 'Getting your projects', body: 'One moment.', children: [const _Working(), ...out]);
     }
     final compare = state.toCompare;
     return _Step(

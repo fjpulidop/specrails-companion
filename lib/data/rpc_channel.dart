@@ -41,7 +41,7 @@ const tierDisabledMessage = 'Turned off in Desktop settings (Settings ▸ MCP)';
 /// The same, naming the switch that is off: "MCP is on" alone does not tell
 /// the person which of its permissions refused (AI runs, edits, deletions).
 String tierDisabledMessageFor(Object? tier) => switch (tier) {
-      'ai-spawn' => 'AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)',
+      'ai-spawn' => 'AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI spawn)',
       'write' => 'Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)',
       'destructive' => 'Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)',
       _ => tierDisabledMessage,

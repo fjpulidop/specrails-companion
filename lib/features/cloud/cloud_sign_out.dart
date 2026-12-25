@@ -11,7 +11,7 @@ import 'cloud_words.dart';
 /// What did not work is told wherever the person is by then.
 Future<bool> confirmCloudSignOut(BuildContext context, WidgetRef ref) async {
   const title = 'Sign out of the cloud?';
-  const body = 'Everything of the cloud is erased from this phone. Your projects stay on your computers and in the cloud. To come back, sign in again and compare the letters with a computer.';
+  const body = 'Everything that came from the cloud is erased from this phone. Your projects stay on your computers and in the cloud. To come back, sign in again and compare the letters with a computer.';
   final bool? sure;
   if (isApple(context)) {
     sure = await showCupertinoModalPopup<bool>(
