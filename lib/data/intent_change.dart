@@ -54,6 +54,9 @@ class SettleQuestion extends IntentChange {
   /// The option by what it says: the agent may have put another in its place.
   String? get _chosen => option == null ? null : question.options[option!].text;
 
+  /// Where it is among the options of [now]. -1 when it took none, or that one is not there any more.
+  int optionIn(SpecQuestion now) => option == null ? -1 : now.options.indexWhere((other) => other.text == _chosen);
+
   SpecQuestion? _asked(SpecRecord record) => record.openQuestions.where((q) => q.question == question.question).firstOrNull;
 
   /// Its answer, and the danger it may say.
@@ -89,7 +92,7 @@ class SettleQuestion extends IntentChange {
   IntentChange? movedTo(SpecRecord now) {
     final at = now.openQuestions.indexWhere((q) => q.question == question.question);
     if (at == -1) return null;
-    final there = option == null ? null : now.openQuestions[at].options.indexWhere((other) => other.text == _chosen);
+    final there = option == null ? null : optionIn(now.openQuestions[at]);
     return there == -1 || at == position && there == option ? null : SettleQuestion(at, now.openQuestions[at], option: there, answer: answer, delegated: delegated);
   }
 }

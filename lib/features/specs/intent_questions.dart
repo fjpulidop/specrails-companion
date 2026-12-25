@@ -62,7 +62,7 @@ class IntentAnswers extends ConsumerWidget {
     if (going == null || reopened) {
       chosen = reopened ? question.options.indexWhere((option) => option.recommended) : chosenOption(question);
     } else {
-      chosen = going.option ?? -1;
+      chosen = going.optionIn(question);
     }
     final theirs = going == null ? isSettledByThem(question) : !reopened;
     final delegated = going == null ? question.delegated : going.delegated;

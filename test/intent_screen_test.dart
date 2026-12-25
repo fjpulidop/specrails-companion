@@ -15,6 +15,7 @@ import 'package:specrails_companion/features/specs/intent_gesture.dart';
 import 'package:specrails_companion/features/specs/spec_chain.dart';
 import 'package:specrails_companion/features/specs/spec_pill.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
+import 'package:specrails_companion/features/specs/spec_ui.dart' show ChoiceRow;
 import 'package:specrails_companion/features/today/spend_limits_screen.dart';
 import 'intent_test_support.dart';
 import 'spec_test_support.dart';
@@ -179,6 +180,18 @@ void main() {
         {'op': 'item', 'question': 0, 'asked': 'Who else is told?', 'open': true},
         {'op': 'item', 'question': 0, 'asked': 'Who else is told?', 'delegated': true},
       ]);
+    });
+
+    testWidgets('shows the one they pressed as chosen until it is written, wherever its agent puts it meanwhile', (tester) async {
+      final desk = await _open(tester, IntentDesk([intentJson()])), writes = desk.busy = Completer();
+      await pressOn(tester, 'intent-option-0-1');
+      final options = desk.record['openQuestions'][0]['options'] as List;
+      options.insert(0, options.removeAt(1));
+      await hears(tester);
+      expect([for (final row in tester.widgetList<ChoiceRow>(find.byType(ChoiceRow))) if (row.chosen) row.text], ['Nobody']);
+      writes.complete();
+      await goBy(tester);
+      expect(desk.record['openQuestions'][0]['answer'], 'Nobody');
     });
 
     testWidgets('that nobody recommends an answer to holds the gesture, which takes them there', (tester) async {
