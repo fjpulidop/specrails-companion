@@ -111,6 +111,19 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('with less motion it writes while words come, and thinks half a second after the last', (tester) async {
+    final feed = MissionFeed(_view({'isStreaming': false}))..begin(), stage = MissionStage()..take(const []);
+    await showOnPhone(tester, TurnStatus(feed: feed, stage: stage, style: const TextStyle(fontSize: 13)));
+    expect(wordsSeen(tester), 'Thinking…');
+    feed.hear(_says('1', 'I look at the notes.'));
+    stage.take(feed.rows, whole: true);
+    await tester.pump();
+    expect(wordsSeen(tester), 'Writing…');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 510)));
+    await tester.pump(const Duration(milliseconds: 510));
+    expect(wordsSeen(tester), startsWith('Thinking…'));
+  });
+
   testWidgets('it goes to another word when its time comes, without any news', (tester) async {
     final feed = MissionFeed(_view({'isStreaming': false}))..begin()..hear(_call('2', running: 1)), stage = MissionStage()..take(const []);
     Widget status() => TurnStatus(feed: feed, stage: stage, style: const TextStyle(fontSize: 13));

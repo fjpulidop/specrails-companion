@@ -21,6 +21,9 @@ class TurnWatch {
   bool _writing = false, _working = false;
   ({String key, DateTime at})? _over;
 
+  /// Some words came, and were seen at once.
+  void wrote(DateTime at) => _over = (key: 'Writing…', at: at);
+
   TurnSays says(MissionFeed feed, {required bool writing, bool stopping = false, bool away = false, required DateTime now}) {
     TurnSays say(String key, [Duration? until, Map<String, Object> values = const {}]) => (key: key, values: values, until: until);
     final turn = feed.turn, works = turn?.works ?? false;
@@ -67,7 +70,16 @@ class _TurnStatusState extends State<TurnStatus> {
   DateTime? _since;
 
   @override
+  void initState() {
+    super.initState();
+    widget.stage.cameWhole.addListener(_wrote);
+  }
+
+  void _wrote() => setState(() => _watch.wrote(DateTime.now()));
+
+  @override
   void dispose() {
+    widget.stage.cameWhole.removeListener(_wrote);
     _next?.cancel();
     super.dispose();
   }

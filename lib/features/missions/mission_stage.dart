@@ -107,13 +107,19 @@ class MissionStage {
   /// Words are coming out.
   final writing = ValueNotifier(false);
 
+  /// How many times some came and were seen at once: with less motion none come out little by little.
+  final cameWhole = ValueNotifier(0);
+
   SaidText said(FeedRow row) => _said[row.element]!;
 
   /// Everything of the turn of [row] is out, if the turn is over. A message
   /// without a turn is one by itself.
   bool isOut(FeedRow row) => !_busy.contains(_turnOf(row));
 
-  void dispose() => writing.dispose();
+  void dispose() {
+    writing.dispose();
+    cameWhole.dispose();
+  }
 
   static String _turnOf(FeedRow row) => row.message.turnId ?? row.element;
 
@@ -122,13 +128,15 @@ class MissionStage {
   /// after a cut, its page is hidden, or the person asked for less motion.
   /// Whether the list has to be drawn again.
   bool take(List<FeedRow> rows, {bool whole = false}) {
+    final sees = _opened, elements = <String>{}, now = _now();
     whole = whole || !_opened;
     _opened = true;
-    final elements = <String>{}, now = _now();
+    var came = false;
     for (final row in rows) {
       elements.add(row.element);
       if (!row.isSaid) continue;
       final said = _said[row.element];
+      if (sees && whole && row.open != null && row.text.length > (said?._text.length ?? 0)) came = true;
       if (said == null) {
         _said[row.element] = SaidText._(row.text, row.open == null, whole: whole, at: now);
       } else {
@@ -141,6 +149,7 @@ class MissionStage {
       _waitingSince.removeWhere((element, _) => !elements.contains(element));
       _onScreen.removeWhere((element) => !elements.contains(element));
     }
+    if (came) cameWhole.value++;
     final other = !identical(rows, _rows);
     _rows = rows;
     return _settle() || other;

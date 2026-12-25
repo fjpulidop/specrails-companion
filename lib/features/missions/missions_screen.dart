@@ -2057,7 +2057,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             Expanded(
               child: TurnStatus(key: ObjectKey(_stage), feed: _feed, stage: _stage, style: ActionDock.words(context), stopping: _stopping, away: _away),
             ),
-            if (cost != null)
+            // Until a turn ends nobody knows what the first one costs.
+            if (cost != null && cost > 0)
               Text(formatUsd(context, cost), style: TextStyle(fontSize: 13, color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()])),
           ],
         ),
@@ -2289,7 +2290,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       // One line: centred in the buttons' 40 pt; more lines grow
                       // the pill and the buttons stay at its foot.
                       child: Container(
-                        constraints: const BoxConstraints(minHeight: _composerLine),
+                        constraints: BoxConstraints(minHeight: _composerLineOf(context)),
                         alignment: Alignment.centerLeft,
                         child: TextField(
                         key: const ValueKey('mission-composer'),
@@ -3572,10 +3573,11 @@ class _ToEnd extends StatelessWidget {
   }
 }
 
-/// The composer's round send / stop button: presses down under the finger.
-/// The composer's line: one text line, the attach and send buttons.
+/// The composer's line: one of its text, and the buttons beside it, as tall.
 const double _composerLine = 40;
+double _composerLineOf(BuildContext context) => max(_composerLine, MediaQuery.textScalerOf(context).scale(isApple(context) ? 17 : 16) * 1.5 + 16);
 
+/// The composer's round send / stop button: presses down under the finger.
 class _SendButton extends StatelessWidget {
   final Color color, iconColor;
   final IconData icon;
@@ -3601,7 +3603,7 @@ class _SendButton extends StatelessWidget {
           // same 6-pt ring of pill around it on every side.
           child: SizedBox(
             width: _composerLine,
-            height: _composerLine,
+            height: _composerLineOf(context),
             child: Center(
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
@@ -3638,7 +3640,7 @@ class _RoundIconButton extends StatelessWidget {
       label: tooltip,
       child: Pressable(
         onTap: onPressed,
-        child: SizedBox(width: _composerLine, height: _composerLine, child: Center(child: child)),
+        child: SizedBox(width: _composerLine, height: _composerLineOf(context), child: Center(child: child)),
       ),
     ),
   );

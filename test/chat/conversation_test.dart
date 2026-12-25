@@ -489,6 +489,18 @@ void main() {
     expect(_bubbles(tester)['bubble-m1']!.bottom, greaterThan(bar.top - 40));
   });
 
+  testWidgets('the button beside the message box is in line with its words, whatever the size of the letters', (tester) async {
+    // Wide enough for what the box says when it is empty to be one line, with the letters of the tests.
+    await open(tester, _Desktop(), size: const Size(700, 844));
+    double middle(String key) => tester.getCenter(find.byKey(ValueKey(key))).dy;
+    for (final size in [1.0, 1.3, 1.6]) {
+      tester.platformDispatcher.textScaleFactorTestValue = size;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _rest(tester, 300);
+      expect(middle('mission-send'), closeTo(middle('mission-composer'), 1), reason: 'at $size');
+    }
+  });
+
   testWidgets('with less motion words are there as they come and nothing moves by itself', (tester) async {
     final desktop = _Desktop()
       ..messages = _long
@@ -500,6 +512,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('Two of them contradict each other.', findRichText: true), findsOneWidget);
+    expect(find.text('Writing…'), findsOneWidget);
     await tester.pump();
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
