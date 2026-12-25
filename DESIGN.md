@@ -86,8 +86,10 @@ the brand only through the graphite palette and the N-a1 mark.
   stop or a failure has its line there, with the words of the provider.
 - **Words come out as they are written** (`MissionStage`, `Reveal`): whole words,
   or characters in Chinese and Japanese, at a rhythm that catches up, lasts until
-  the next piece arrives and never leaps. Marks that are only half written are
-  not seen (`paintable`). The bubble that grew is the one that stays: nothing in
+  the next piece arrives and never leaps. An answer that is given whole, as some
+  models do after a tool, is written too: a thousand characters a second, and in
+  one second when it is longer. Marks that are only half written are not seen
+  (`paintable`). The bubble that grew is the one that stays: nothing in
   it is swapped, and closing it does not change its height. What nobody saw being
   written (opened in the middle, back from a cut or from another app) is there
   whole.
