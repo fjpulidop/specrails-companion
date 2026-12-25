@@ -479,6 +479,42 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('nothing of a mission is under the notch of a phone on its side', (tester) async {
+      void turn(double notch) {
+        tester.view.physicalSize = const Size(844, 390);
+        tester.view.padding = tester.view.viewPadding = FakeViewPadding(left: notch, right: notch, bottom: 21);
+      }
+
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      final desktop = _Desktop();
+      desktop.json = {
+        ...desktop.json,
+        'conversation': {'id': 'm', 'title': 'Checkout', 'provider': 'claude', 'elsewhere': {'name': 'Laptop'}},
+        'messages': [{'id': 'a1', 'role': 'assistant', 'content': 'It is done.'}],
+        'live': {'isStreaming': true, 'tool': 'Bash'},
+        'plan': {'title': 'Ship it', 'steps': [{'content': 'Read the code', 'status': 'completed'}]},
+      };
+      final (transport, _) = await _open(tester, desktop);
+      turn(59);
+      await _rest(tester, 500);
+      final strip = find.textContaining('Laptop').first;
+      for (final part in [strip, find.text('It is done.'), find.byKey(const ValueKey('dock-summary')), find.byKey(const ValueKey('mission-status')), find.byKey(const ValueKey('mission-held'))]) {
+        final place = tester.getRect(part);
+        expect(place.left, greaterThanOrEqualTo(59), reason: '$part');
+        expect(place.right, lessThanOrEqualTo(844 - 59), reason: '$part');
+      }
+      // The colour of what is said under the title goes from edge to edge.
+      expect(tester.getRect(find.ancestor(of: strip, matching: find.byType(Material)).first), isA<Rect>().having((r) => (r.left, r.right), 'edges', (0, 844)));
+      desktop.json = {...desktop.json, 'conversation': {'id': 'm', 'title': 'Checkout', 'provider': 'claude'}};
+      transport.emit(_news('updated'));
+      await _rest(tester, 1500);
+      final box = tester.getRect(find.byType(TextField));
+      expect(box.left, greaterThanOrEqualTo(59));
+      expect(box.right, lessThanOrEqualTo(844 - 59));
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('on the narrowest phone a pill ends inside its row', (tester) async {
       final desktop = _Desktop();
       desktop.json = {

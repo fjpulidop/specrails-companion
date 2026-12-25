@@ -25,4 +25,7 @@ class Breakpoints {
     final size = MediaQuery.sizeOf(context);
     return size.width > size.height && size.height < 480;
   }
+
+  /// What a phone on its side keeps free at its left and its right, for its notch.
+  static EdgeInsets sides(BuildContext context) => MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0);
 }

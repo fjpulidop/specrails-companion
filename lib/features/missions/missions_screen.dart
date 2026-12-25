@@ -1593,7 +1593,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text(full))),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 6, action == null ? 16 : 4, 6),
+          padding: EdgeInsets.fromLTRB(16, 6, action == null ? 16 : 4, 6) + Breakpoints.sides(context),
           child: Row(
             children: [
               Icon(error ? (isApple(context) ? CupertinoIcons.exclamationmark_circle : Icons.error_outline) : (isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline), size: 15, color: tone),
@@ -1808,7 +1808,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               child: ConversationView(
                 key: const ValueKey('mission-conversation'),
                 controller: _follow,
-                padding: EdgeInsets.fromLTRB(16, 16 + covered.top, 16, 16 + covered.bottom),
+                padding: EdgeInsets.fromLTRB(16, 16 + covered.top, 16, 16 + covered.bottom) + Breakpoints.sides(context),
                 items: items,
               ),
             ),
@@ -1816,7 +1816,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ),
       ),
       Positioned(
-        right: 14,
+        right: 14 + Breakpoints.sides(context).right,
         bottom: 12 + covered.bottom,
         child: ValueListenableBuilder(
           valueListenable: _follow.following,
@@ -1839,7 +1839,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final bg = Theme.of(context).scaffoldBackgroundColor;
     return CustomPaint(
       painter: _FadesOut(bg),
-      child: Column(
+      child: SafeArea(top: false, bottom: false, child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1873,7 +1873,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           else
             _composer(snapshot),
         ],
-      ),
+      )),
     );
   }
 
@@ -3337,7 +3337,7 @@ class _ActivityBar extends StatelessWidget {
           onTap();
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7) + Breakpoints.sides(context),
           child: Row(
             children: [
               const _Pulse(),
