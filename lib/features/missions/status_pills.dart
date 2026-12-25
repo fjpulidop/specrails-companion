@@ -64,12 +64,15 @@ class MissionStatusPills extends StatelessWidget {
           : SizedBox(
               key: const ValueKey('mission-status'),
               height: 42,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
-                itemCount: pills.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => pills[i],
+              child: LayoutBuilder(
+                builder: (_, row) => ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
+                  itemCount: pills.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  // None is wider than the row: its words end inside it, not at the edge of the screen.
+                  itemBuilder: (_, i) => ConstrainedBox(constraints: BoxConstraints(maxWidth: row.maxWidth - 28), child: pills[i]),
+                ),
               ),
             ),
     );
@@ -193,7 +196,7 @@ class _AgentsPill extends StatelessWidget {
         if (live) const LiveDot() else Icon(Icons.smart_toy_outlined, size: 15, color: c.textMuted),
         const SizedBox(width: 5),
         Text(count, style: _pillText(context, muted: !live)),
-        if (state != null) Text(' · $state', style: _pillText(context, muted: true)),
+        if (state != null) Flexible(child: Text(' · $state', maxLines: 1, overflow: TextOverflow.ellipsis, style: _pillText(context, muted: true))),
       ],
     );
   }
@@ -228,7 +231,7 @@ class _PlanPill extends StatelessWidget {
         if (extra != null) ...[
           const SizedBox(width: 6),
           if (plan.blocked > 0) ...[Icon(Icons.report_outlined, size: 13, color: c.warning), const SizedBox(width: 3)],
-          Text(extra, style: _pillText(context, muted: plan.blocked == 0).copyWith(color: plan.blocked > 0 ? c.warning : null)),
+          Flexible(child: Text(extra, maxLines: 1, overflow: TextOverflow.ellipsis, style: _pillText(context, muted: plan.blocked == 0).copyWith(color: plan.blocked > 0 ? c.warning : null))),
         ],
       ],
     );

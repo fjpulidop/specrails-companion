@@ -2091,7 +2091,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (dock != null && !isTyping && !pills.isEmpty && Breakpoints.isLow(context)) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.end,
-        children: [Expanded(flex: 3, child: dock), Expanded(flex: 2, child: pills)],
+        children: [Expanded(child: dock), Expanded(child: pills)],
       );
     }
     return Column(

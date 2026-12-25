@@ -92,6 +92,22 @@ void main() {
     expect(find.byType(LiveDot), findsNothing);
   });
 
+  testWidgets('on the narrowest phone the pill of a Spec and that of a plan end inside their row', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    final live = recordJson(state: 'building', over: {'mode': 'live'});
+    final chain = SpecChain.fromJson({
+      'id': 'K1', 'name': 'Import and export the customers', 'state': 'running', 'standing': 'working', 'total': 1, 'done': 0,
+      'members': [{'id': 11, 'title': 'Export', 'state': 'building', 'criteria': {'total': 3, 'proven': 0}}],
+    });
+    for (final pill in [SpecPill(summary: _summary(live), standing: _standing(live)), PlanPill(chain: chain, onTap: () {})]) {
+      await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Scaffold(body: MissionStatusPills(key: UniqueKey(), lead: [pill]))));
+      expect(tester.getRect(find.byType(MissionPill)).right, lessThanOrEqualTo(320 - 14), reason: '$pill');
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('the chip of a Spec names its rail and the rule that stopped it', (tester) async {
     late BuildContext context;
     await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Builder(builder: (c) {

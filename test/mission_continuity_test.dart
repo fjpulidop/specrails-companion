@@ -479,6 +479,20 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('on the narrowest phone a pill ends inside its row', (tester) async {
+      final desktop = _Desktop();
+      desktop.json = {
+        ...desktop.json,
+        'plan': {'title': 'Ship it', 'steps': [for (var i = 0; i < 12; i++) {'content': 'Step $i', 'status': 'blocked'}]},
+      };
+      await _open(tester, desktop);
+      tester.view.physicalSize = const Size(320, 568);
+      await _rest(tester, 500);
+      expect(tester.getRect(find.byKey(const ValueKey('pill-plan'))).right, lessThanOrEqualTo(320 - 14));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('the halo and the pills say it while it works, and go when it ends', (tester) async {
       final desktop = _Desktop();
       desktop.json = {

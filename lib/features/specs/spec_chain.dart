@@ -391,9 +391,11 @@ class PlanPill extends StatelessWidget {
       children: [
         if (chain.standing == 'working' || intent?.stage == 'checking') LiveDot(color: c.info) else Icon(waits ? Icons.pending_actions_outlined : Icons.link, size: 16, color: tone ?? c.textMuted),
         const SizedBox(width: 6),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 280),
-          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary)),
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary)),
+          ),
         ),
       ],
     );
