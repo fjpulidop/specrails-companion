@@ -3542,7 +3542,8 @@ class _ToEnd extends StatelessWidget {
               excludeSemantics: true,
               child: Pressable(
                 key: const ValueKey('jump-to-latest'),
-                onTap: onPressed,
+                // Out of sight it is not reached with a keyboard either.
+                onTap: isShown ? onPressed : null,
                 child: Container(
                   constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                   padding: EdgeInsets.symmetric(horizontal: news == 0 ? 0 : 14),

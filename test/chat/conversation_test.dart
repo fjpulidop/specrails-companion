@@ -17,6 +17,7 @@ import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'package:specrails_companion/features/missions/mission_content.dart' show CopyTurnButton;
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/turn_lines.dart';
+import 'package:specrails_companion/widgets/adaptive.dart' show Pressable;
 
 import '../connection_manager_test.dart' show FakeTransport;
 import '../support/said_twice.dart';
@@ -621,10 +622,17 @@ void main() {
     await open(tester, _Desktop()..messages = _long);
     final copies = find.descendant(of: find.byKey(_conversation), matching: find.byType(CopyTurnButton));
     bool isReached() => copies.evaluate().any((button) => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<CopyTurnButton>() == button.widget);
+    final toEnd = find.byKey(const ValueKey('jump-to-latest'));
+    bool isHiddenReached() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Pressable>() == toEnd.evaluate().single.widget;
+    // Backwards from the message box: what goes just before it.
+    await tester.tap(find.byKey(const ValueKey('mission-composer')));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     for (var i = 0; i < 20 && !isReached(); i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
+      expect(isHiddenReached(), isFalse, reason: 'at the end there is no button that goes to it');
     }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     expect(isReached(), isTrue);
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
