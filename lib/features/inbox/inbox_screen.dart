@@ -303,7 +303,7 @@ class _OfflineBanner extends StatelessWidget {
         child: Row(children: [
           Icon(Icons.wifi_off, size: 16, color: context.colors.warning),
           const SizedBox(width: 8),
-          const Expanded(child: AppText('Offline. Showing what Desktop last sent.', style: TextStyle(fontSize: 12))),
+          const Expanded(child: AppText('Disconnected · showing the last received state.', style: TextStyle(fontSize: 12))),
         ]),
       );
 }
