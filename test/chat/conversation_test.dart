@@ -19,6 +19,7 @@ import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/turn_lines.dart';
 
 import '../connection_manager_test.dart' show FakeTransport;
+import '../support/said_twice.dart';
 import 'mission_drafts_test.dart' show Store;
 import 'mission_feed_test.dart' show recordedTurns, Recorded;
 
@@ -640,6 +641,7 @@ void main() {
     final heard = [for (final one in tester.takeAnnouncements()) one.message];
     expect(heard.first, 'Agent is working…');
     expect(heard.last, 'Agent replied');
+    expect(saidTwice, findsNothing);
     final said = [for (final m in turn.end['messages'] as List) if (m['role'] == 'assistant') spokenStart(m['content'] as String)];
     expect(heard, hasLength(said.length + 2));
     for (final (index, start) in said.indexed) {

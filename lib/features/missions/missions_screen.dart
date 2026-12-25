@@ -2861,12 +2861,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       }
     }
 
+    // The turn that goes on in another computer is known by its rows alone.
+    final newest = _snapshot?.mission.elsewhere?.workingSince == null ? null : rows.lastOrNull?.message;
+    final there = newest?.role == 'user' || newest?.end != null ? null : newest?.turnId;
     // The last thing the agent said in each turn that is over, once all of it is out.
     final ends = <String>{}, told = <String>{}, elements = <String>{};
     for (final row in rows.reversed) {
       elements.add(row.element);
-      if (!row.isSaid || !told.add(row.message.turnId ?? row.element)) continue;
-      if (row.open == null && !_feed.isLive(row.message.turnId) && _stage.isOut(row)) ends.add(row.element);
+      final turn = row.message.turnId;
+      if (!row.isSaid || !told.add(turn ?? row.element)) continue;
+      if (row.open == null && !_feed.isLive(turn) && (turn == null || turn != there) && _stage.isOut(row)) ends.add(row.element);
     }
     sendAfter((after) => after == '');
     for (final row in rows) {
