@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/mission_drafts.dart';
 import 'package:specrails_companion/data/providers.dart';
@@ -77,6 +78,7 @@ void main() {
 
   test('a moment in which the cloud cannot be read forgets nothing, and signing out all of it', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
     final cloud = FakeCloud();
     final app = ProviderContainer(overrides: [cloudHostProvider.overrideWithValue(cloud), reconnectControllerProvider.overrideWithValue(null)]);
     addTearDown(app.dispose);

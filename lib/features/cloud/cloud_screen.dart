@@ -40,7 +40,10 @@ class CloudScreen extends ConsumerWidget {
                         key: const ValueKey('cloud-back'),
                         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                         icon: Icon(isApple(context) ? CupertinoIcons.chevron_back : Icons.arrow_back),
-                        onPressed: () => ref.read(sourceChoiceProvider.notifier).choose(null),
+                        onPressed: () {
+                          ref.read(cloudProvider.notifier).putAway();
+                          ref.read(sourceChoiceProvider.notifier).choose(null);
+                        },
                       ),
                     const Spacer(),
                     const LanguagePicker(),
@@ -152,7 +155,7 @@ class CloudScreen extends ConsumerWidget {
   }
 
   Widget _signIn(BuildContext context, WidgetRef ref, CloudView view) {
-    final trouble = cloudErrorText(context, error: view.state.error, problem: view.problem);
+    final trouble = cloudErrorText(context, error: view.error, problem: view.problem);
     return _Step(
       id: 'sign-in',
       icon: isApple(context) ? CupertinoIcons.cloud : Icons.cloud_outlined,
