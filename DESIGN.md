@@ -105,7 +105,9 @@ the brand only through the graphite palette and the N-a1 mark.
   message is sent and until the last word is out; then what can be done with the
   answer takes its height, and what it asks appears. With the keyboard up it is
   the only line there. A failure, a stop on its way and a lost connection are
-  said in it too, and none of them moves the conversation.
+  said in it too, and none of them moves the conversation. It says "Sending…",
+  and not that anybody thinks, when a message takes over two seconds to arrive;
+  and with the connection lost the light round the header's buttons is not green.
 - What is written and not sent stays with its mission while the page is open,
   also when a notice takes the person to the cloud's copy of it. It is only in
   memory, never stored, and forgotten on unpairing or signing out. Nothing is

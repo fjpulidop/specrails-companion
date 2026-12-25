@@ -15,7 +15,7 @@ typedef TurnSays = ({String key, Map<String, Object> values, Duration? until});
 /// What is said of a turn while it runs: the truth of now, and not the last
 /// tool that was called.
 class TurnWatch {
-  static const _lingers = Duration(milliseconds: 500), _quiet = Duration(seconds: 45);
+  static const _lingers = Duration(milliseconds: 500), _quiet = Duration(seconds: 45), _arrives = Duration(seconds: 2);
 
   /// What it was at when it was last asked, and the last of the two that is over.
   bool _writing = false, _working = false;
@@ -24,7 +24,8 @@ class TurnWatch {
   /// Some words came, and were seen at once.
   void wrote(DateTime at) => _over = (key: 'Writing…', at: at);
 
-  TurnSays says(MissionFeed feed, {required bool writing, bool stopping = false, bool away = false, required DateTime now}) {
+  /// [sentAt]: when the message that it answers left, while nobody has said that it arrived.
+  TurnSays says(MissionFeed feed, {required bool writing, bool stopping = false, bool away = false, DateTime? sentAt, required DateTime now}) {
     TurnSays say(String key, [Duration? until, Map<String, Object> values = const {}]) => (key: key, values: values, until: until);
     final turn = feed.turn, works = turn?.works ?? false;
     if (_writing && !writing) _over = (key: 'Writing…', at: now);
@@ -33,6 +34,11 @@ class TurnWatch {
     _working = works;
     if (stopping) return say('Stopping…');
     if (away || feed.retrying) return say('Connection lost. Trying again…');
+    // Nobody thinks about what has not arrived yet.
+    if (sentAt != null && !(feed.lastNews?.isAfter(sentAt) ?? false)) {
+      final left = _arrives - now.difference(sentAt);
+      return left <= Duration.zero ? say('Sending…') : say('Thinking…', left);
+    }
     final quiet = writing || feed.lastNews == null ? null : _quiet - now.difference(feed.lastNews!);
     if (quiet != null && quiet <= Duration.zero) return say(works ? 'Still working…' : 'Still thinking…');
     if (works) {
@@ -56,8 +62,11 @@ class TurnStatus extends StatefulWidget {
   /// The person asked it to stop, and it has not yet; the link with the
   /// computer is lost.
   final bool stopping, away;
+
+  /// When the message that it answers left, while nobody has said that it arrived.
+  final DateTime? sentAt;
   final TextStyle style;
-  const TurnStatus({super.key, required this.feed, required this.stage, required this.style, this.stopping = false, this.away = false});
+  const TurnStatus({super.key, required this.feed, required this.stage, required this.style, this.stopping = false, this.away = false, this.sentAt});
   @override
   State<TurnStatus> createState() => _TurnStatusState();
 }
@@ -89,7 +98,7 @@ class _TurnStatusState extends State<TurnStatus> {
 
   Widget _line(BuildContext context, {required bool writing}) {
     _since = widget.feed.turn?.since ?? _since;
-    final says = _watch.says(widget.feed, writing: writing, stopping: widget.stopping, away: widget.away, now: DateTime.now());
+    final says = _watch.says(widget.feed, writing: writing, stopping: widget.stopping, away: widget.away, sentAt: widget.sentAt, now: DateTime.now());
     _next?.cancel();
     _next = says.until == null
         ? null
