@@ -513,12 +513,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
   }
 
-  /// Mission news that only adds to what is on screen: worth a fresh read, but
-  /// not one each.
-  static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_usage', 'agent_input_receipt', 'agent_resident_state'};
-
-  /// Of those, what has been used and what is loaded. The end of the turn is
-  /// read anyway, so while it goes on they are only looked at now and then.
+  /// Of the minor news, what has been used and what is loaded. The end of the
+  /// turn is read anyway, so while it goes on they are only looked at now and then.
   static const _counts = {'agent_context_usage', 'agent_usage', 'agent_resident_state'};
 
   /// What says that a turn begins: what the last one did is past.
@@ -540,8 +536,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       }
       if (type != 'mission.updated') return;
       final news = '${event['event'] ?? ''}';
-      // What is only said or done in a conversation changes nothing in the list of missions.
-      if (news != 'agent_stream' && !_minorNews.contains(news)) _listStale = true;
+      if (movesMissions(news)) _listStale = true;
       if (event['conversationId'] != _selected) return _scheduleList();
       _hear(news, event);
     });
@@ -593,7 +588,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           // What waited is being answered: its bubble says so at once.
           'agent_dequeued' => 50,
           _ when _counts.contains(news) && _feed.working && _feed.inPieces => 30000,
-          _ when _minorNews.contains(news) => 2500,
+          // Worth a fresh read, but not one each.
+          _ when minorMissionNews.contains(news) => 2500,
           _ => 350,
         };
         _schedule(after: Duration(milliseconds: wait));

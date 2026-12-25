@@ -14,6 +14,7 @@ import '../../widgets/common.dart';
 import '../board/specs_zone.dart' show SpecBodyView, trashSpec;
 import '../cloud/order_status.dart' show specItem;
 import '../inbox/what_waits_in_view.dart';
+import '../project/project_live.dart';
 import 'intent_card.dart';
 import 'intent_card_parts.dart' show FromTheTop;
 import 'intent_gesture.dart';
@@ -146,7 +147,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
   }
 }
 
-/// Opens a Spec as its own screen.
+/// Opens a Spec as its own screen. It may be with nothing else of its project open.
 Future<void> openSpecScreen(
   BuildContext context, {
   required String projectId,
@@ -156,5 +157,5 @@ Future<void> openSpecScreen(
   Ticket? ticket,
 }) => pushScreen(
   context,
-  (_) => SpecScreen(projectId: projectId, specId: specId, missionId: missionId, onOpenMission: onOpenMission, ticket: ticket),
+  (_) => ProjectLive(projectId: projectId, child: SpecScreen(projectId: projectId, specId: specId, missionId: missionId, onOpenMission: onOpenMission, ticket: ticket)),
 );

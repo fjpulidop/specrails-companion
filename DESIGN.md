@@ -38,9 +38,9 @@ the brand only through the graphite palette and the N-a1 mark.
   menu away and brings it back; the choice is kept, and under 1280 opening a
   mission folds it on its own.
 - Menu: title + link status; **Needs you** with how many wait, **Projects**
-  (collapsible), **Recents** (missions, a blue dot while working, "See all").
-  Settings (round, bottom-left), search and New mission (filled, bottom-right)
-  float at its foot.
+  (collapsible), **Recents** (missions, a blue dot while working, "See all";
+  they follow what moves while the menu is on show). Settings (round,
+  bottom-left), search and New mission (filled, bottom-right) float at its foot.
 - Mission chat (`MissionsScreen` with `asPage`): nav bar = menu/back, title,
   status line ("Working…", provider · model) and the actions menu; tapping the
   title opens the mission's details sheet (model, repositories, apps).

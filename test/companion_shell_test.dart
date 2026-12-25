@@ -18,8 +18,9 @@ import 'package:specrails_companion/widgets/common.dart';
 import 'connection_manager_test.dart' show FakeTransport;
 import 'support/said_twice.dart';
 
-class _Missions extends MissionRepository {
-  _Missions() : super(RpcChannel((_) {}));
+/// The missions of a computer that may be out of reach.
+class _AwayMissions extends MissionRepository {
+  _AwayMissions() : super(RpcChannel((_) {}));
   bool isAway = true;
   @override
   Future<MobileCapabilities> capabilities() async => const MobileCapabilities(version: 3, missions: true, control: true);
@@ -30,6 +31,17 @@ class _Missions extends MissionRepository {
 class _DemoOn extends DemoModeNotifier {
   @override
   bool build() => true;
+}
+
+/// The missions of two projects, by their titles, and which were read.
+class _Missions extends DemoMissionRepository {
+  final titles = {'shop': ['Checkout across web and API'], 'blog': <String>[]};
+  final read = <String>[];
+  @override
+  Future<List<Mission>> missions(String pid) async {
+    read.add(pid);
+    return [for (final title in titles[pid]!) Mission(id: title, title: title, running: title == titles[pid]!.last)];
+  }
 }
 
 Future<void> _phone(WidgetTester tester) async {
@@ -324,7 +336,7 @@ void main() {
 
   testWidgets('without a connection the menu says so, and not that there are no missions', (tester) async {
     await _phone(tester);
-    final session = ConnectionManager(), missions = _Missions();
+    final session = ConnectionManager(), missions = _AwayMissions();
     addTearDown(session.dispose);
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -408,6 +420,59 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final (name, size) in [('over the home screen', const Size(390, 844)), ('beside it', const Size(1366, 1024))]) {
+    testWidgets('a mission that begins on the computer comes into the menu while it is $name', (tester) async {
+      await _size(tester, size);
+      final link = FakeTransport(open: true), manager = ConnectionManager()..adopt(link), computer = _Missions();
+      addTearDown(manager.dispose);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          connectionManagerProvider.overrideWithValue(manager),
+          missionRepositoryProvider.overrideWithValue(computer),
+          projectsProvider.overrideWith((ref) async => [Project(id: 'shop', name: 'Shop', providers: const ['claude']), Project(id: 'blog', name: 'Blog', providers: const ['claude'])]),
+        ],
+        child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+      ));
+      await _wait(tester);
+      // Desktop says of a project only what the phone asked to hear.
+      final heard = link.sent.lastWhere((frame) => frame['type'] == 'subscribe');
+      expect([heard['topics'], heard['projects']], [contains('missions'), containsAll(['shop', 'blog'])]);
+      Future<void> says(String event) async {
+        link.emit({'type': 'mission.updated', 'projectId': 'blog', 'conversationId': 'm', 'event': event});
+        await tester.pump();
+      }
+
+      final button = find.byKey(const ValueKey('open-menu'));
+      if (button.evaluate().isNotEmpty) {
+        // Closed, it is not read: it is when it opens.
+        computer.read.clear();
+        await says('agent_live');
+        await tester.pump(const Duration(seconds: 2));
+        expect(computer.read, isEmpty);
+        await tester.tap(button);
+        await _wait(tester);
+      }
+      expect(find.text('Checkout across web and API').hitTestable(), findsOneWidget);
+      computer.read.clear();
+      computer.titles['blog']!.add('A page for the authors');
+      for (final event in ['agent_live', 'agent_title', 'agent_message_updated']) {
+        await says(event);
+      }
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(find.text('A page for the authors').hitTestable(), findsOneWidget);
+      expect(find.text('Checkout across web and API').hitTestable(), findsOneWidget);
+      expect(computer.read, ['blog'], reason: 'only the project that says so, and once');
+      // What it says and does meanwhile changes no list.
+      await says('agent_stream');
+      await says('agent_tool');
+      await tester.pump(const Duration(seconds: 2));
+      expect(computer.read, ['blog']);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 1));
+    });
+  }
 
   testWidgets('connected directly, a waiting decision on the home screen opens the list of what waits, which has the buttons that decide', (tester) async {
     await _phone(tester);

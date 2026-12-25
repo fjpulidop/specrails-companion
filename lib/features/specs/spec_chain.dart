@@ -19,6 +19,7 @@ import '../inbox/what_waits_in_view.dart';
 import '../missions/missions_screen.dart' show effortLabel;
 import '../missions/model_picker.dart';
 import '../missions/status_pills.dart' show LiveDot, MissionPill;
+import '../project/project_live.dart';
 import 'intent_acts.dart' show actOnIntent;
 import 'intent_card_parts.dart' show CardQuiet, FromTheTop;
 import 'intent_gesture.dart';
@@ -464,7 +465,7 @@ class _ChainScreenState extends ConsumerState<ChainScreen> {
 }
 
 Future<void> openChainScreen(BuildContext context, {required String projectId, required String chainId, ValueChanged<String>? onOpenMission}) =>
-    pushScreen(context, (_) => ChainScreen(projectId: projectId, chainId: chainId, onOpenMission: onOpenMission));
+    pushScreen(context, (_) => ProjectLive(projectId: projectId, child: ChainScreen(projectId: projectId, chainId: chainId, onOpenMission: onOpenMission)));
 
 /// Launching a chain: the agent builds its Specs alone, one after another.
 /// The limit is set here once and goes for every Spec that has not started;

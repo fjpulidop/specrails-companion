@@ -120,6 +120,7 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(missionsMovedProvider, (_, _) => _load());
     final c = context.colors;
     final rows = _rows;
     final projectNames = {

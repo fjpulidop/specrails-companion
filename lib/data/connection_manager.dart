@@ -218,7 +218,7 @@ class ConnectionManager {
   }
 
   /// Topics the app follows for every project, whatever screen is open.
-  static const appWideTopics = {'inbox', 'rails'};
+  static const appWideTopics = {'inbox', 'rails', 'missions'};
 
   void subscribe(Set<String> projects, Set<String> topics) {
     _projects = projects;
@@ -227,9 +227,10 @@ class ConnectionManager {
   }
 
   /// Keep the app-level topics flowing for [projects] whatever a project screen
-  /// subscribes to: the inbox nudge (`inbox.changed`) and the Specs and chains
-  /// (`rails`, for the delivered/stopped notifications) span every project, so
-  /// they are merged into, never replaced by, the per-project subscription.
+  /// subscribes to: the inbox nudge (`inbox.changed`), the Specs and chains
+  /// (`rails`, for the delivered/stopped notifications) and the missions (the
+  /// menu lists them) span every project, so they are merged into, never
+  /// replaced by, the per-project subscription.
   void subscribeInbox(Set<String> projects) {
     _inboxProjects = projects;
     _resubscribe();
