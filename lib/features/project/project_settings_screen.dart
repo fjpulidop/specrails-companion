@@ -202,16 +202,14 @@ class _ProjectSettingsScreenState extends ConsumerState<ProjectSettingsScreen> {
         AppListSection(
           header: context.tr('Environment'),
           children: [
-            ListTile(
-              title: const AppText('Agent environment'),
-              trailing: SizedBox(
-                width: 190,
-                child: AppSegmented<String>(
-                  key: const ValueKey('ps-env-mode'),
-                  segments: {'minimal': context.tr('Minimal'), 'inherit': context.tr('Inherit')},
-                  value: '${env['agentEnvMode'] ?? 'minimal'}',
-                  onChanged: (v) => _set('env', {'agentEnvMode': v}),
-                ),
+            AppChoiceTile(
+              title: context.tr('Agent environment'),
+              width: 190,
+              choice: AppSegmented<String>(
+                key: const ValueKey('ps-env-mode'),
+                segments: {'minimal': context.tr('Minimal'), 'inherit': context.tr('Inherit')},
+                value: '${env['agentEnvMode'] ?? 'minimal'}',
+                onChanged: (v) => _set('env', {'agentEnvMode': v}),
               ),
             ),
             _switch('ps-env-files', 'Copy env files into worktrees', env['worktreeEnvFiles'] == true, (v) => _set('env', {'worktreeEnvFiles': v})),

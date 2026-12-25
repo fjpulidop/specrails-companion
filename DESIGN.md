@@ -198,6 +198,8 @@ the brand only through the graphite palette and the N-a1 mark.
 - Type: the system face — San Francisco on iOS/macOS native, Roboto on
   Android. iOS body 17 pt with −0.4 tracking; Material body 16. Nav titles
   17 pt semibold (iOS) / 20 pt (Material). Menu title 28 pt bold.
+- Letters grow as the phone is set to, also on a screen 320 wide: what stands
+  beside the name of a row goes under it before a word breaks (`AppChoiceTile`).
 - Bars: iOS 44 pt (52 with a status line), translucent `background` at 86 %
   with a 20 px backdrop blur and a 0.5 px hairline; Material 56 / 64.
 - Touch targets ≥ 44 pt (iOS) / 48 dp (Android).
