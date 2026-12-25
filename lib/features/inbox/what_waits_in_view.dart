@@ -2,37 +2,59 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The lists on screen that say what waits for the person. Whoever is about to
+import '../../core/notice_address.dart';
+import '../../data/cloud/cloud_door.dart';
+import '../../data/cloud/notice_opening.dart' show placeOf;
+import '../../data/inbox_models.dart';
+
+/// What is on screen that says what waits for the person, or what happened. Whoever is about to
 /// say it over them asks here first, and neither knows the other.
 class WhatWaitsLists {
-  final _lists = <_SaysWhatWaitsState>{};
+  final _all = <_SaysWhatWaitsState>{};
 
-  /// The person has one of them in front. As of the last frame: to be asked after one, not while the screen is built.
-  bool get isAnyInView => _lists.any((list) => list._isInView);
+  /// The ones that the person has in front. As of the last frame: to be asked after one, not while the screen is built.
+  List<SaysWhatWaits> get inView => [for (final one in _all) if (one._isInView) one.widget];
+
+  /// One of them is a list of what waits.
+  bool get isAnyInView => inView.any((one) => one.counts != null);
 }
 
 final whatWaitsListsProvider = Provider<WhatWaitsLists>((_) => WhatWaitsLists());
 
-/// Around a list that says what waits for the person.
+/// Around what says something of what the person may not have seen: a list, a row, or its own screen.
 class SaysWhatWaits extends ConsumerStatefulWidget {
+  /// What it is about by name. Once the person has had it in front for a moment, that is seen.
+  final bool Function(CloudNews one)? names;
+
+  /// For a list: all that it has or leads to, also what is not named on the screen. It is not said over it.
+  final bool Function(CloudNews one)? counts;
+
+  /// Nothing at all is said over it.
+  final bool isQuiet;
   final Widget child;
-  const SaysWhatWaits({super.key, required this.child});
+  const SaysWhatWaits({super.key, this.names, this.counts, this.isQuiet = false, required this.child});
+
+  /// The screen of what is [here]: a mission, a Spec or a chain.
+  SaysWhatWaits.own(NoticeAddress here, {Key? key, required Widget child}) : this(key: key, names: (one) => one.where == here, child: child);
+
+  /// A row of what waits.
+  SaysWhatWaits.row(InboxItem row, {Key? key, required Widget child}) : this(key: key, names: (one) => one.waits && one.where == placeOf(row), child: child);
   @override
   ConsumerState<SaysWhatWaits> createState() => _SaysWhatWaitsState();
 }
 
 class _SaysWhatWaitsState extends ConsumerState<SaysWhatWaits> {
-  late final WhatWaitsLists _all;
+  late final WhatWaitsLists _lists;
 
   @override
   void initState() {
     super.initState();
-    _all = ref.read(whatWaitsListsProvider).._lists.add(this);
+    _lists = ref.read(whatWaitsListsProvider).._all.add(this);
   }
 
   @override
   void dispose() {
-    _all._lists.remove(this);
+    _lists._all.remove(this);
     super.dispose();
   }
 

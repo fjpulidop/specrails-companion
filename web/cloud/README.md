@@ -37,6 +37,10 @@ The list comes from the pinned Flutter and QR reader, so run the first one after
 
 The script subscribes the browser, and the computers send. The app only draws them, turns them on, and opens what is tapped. What it may open is one closed list of forms, the same in the worker, in the app (`lib/core/notice_address.dart`) and in Desktop; `test/cloud/notice-addresses.json` has the good and the bad ones for all of them, and is a copy of Desktop's. Anything else opens nothing.
 
+What they say is also in the app, for whoever has none or only sees the app come to the front: the script gives in `news` what waits and what happened in the last day, by the same rule, and the app tells it with `seen` what the person has had in front. With a script that has no `news`, the app says what it can by its list of what waits.
+
+The worker carries the icon inside, because the browser waits for it before it shows anything. It is `web/icons/Icon-192.png`, and its test says so if one of the two changes.
+
 They are written in the language of the app, which tells it to the script when it opens it, and again with `speak` when the person changes it. A script without `speak` goes on in the one it was opened with.
 
 Once published, the worker is served for ever: the phones that have it go on asking for it. So a release from before it goes back with it (`publish-cloud.yml`).
@@ -60,6 +64,8 @@ In a trial, what is asked of a computer goes through its whole life in a few sec
 `specrailsTrial('removed')` leaves the phone out of the cloud, as when it is removed or its account deleted; `'full'` and `'blocked'` are the other reasons for not coming in.
 
 For the notices, `specrailsTrialNotices({ can: 'blocked' })` puts any part of `notices` of `test/cloud/fixture.json`, and `sessionStorage.setItem('trial-notices', 'null')` with a reload shows a cloud that says nothing of them. A trial sends none, but once they are on, Chrome's developer tools can (Application ▸ Service workers ▸ Push), with `{"web_push":8030,"notification":{"title":"…","body":"…","lang":"en","tag":"t","navigate":"/#open=inbox"}}`. `#open=` after the address opens what a tapped one would.
+
+`specrailsTrialNews('ready', 'answers')` makes the things of those kinds in `news` of the same file happen now, and `sessionStorage.setItem('trial-news', 'null')` with a reload shows a script that says nothing of them.
 
 `build-info.json` says that it is a trial, and a trial is never published.
 

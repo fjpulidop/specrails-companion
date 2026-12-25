@@ -249,6 +249,16 @@ class CloudController extends Notifier<CloudView> {
   /// Asks [computer] for one, to see that they arrive.
   Future<String> testNotices(String computer) => _asked((door) => door.testNotices(computer));
 
+  /// See [CloudDoor.saysNews].
+  bool get saysNews => _door?.saysNews ?? false;
+
+  /// The person has had these in front (see [CloudNews.key]). What could not be told is only so while the app is open.
+  void seen(Iterable<String> keys) {
+    try {
+      _door?.seen(jsonEncode([...keys]));
+    } catch (_) {/* said again another time */}
+  }
+
   Future<String> _asked(Future<String> Function(CloudDoor door) ask) {
     final door = _door;
     if (door == null) return Future.value('failed');

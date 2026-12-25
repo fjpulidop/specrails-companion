@@ -290,10 +290,21 @@ final projectsProvider = FutureProvider<List<Project>>((ref) async {
   return repo.listProjects();
 });
 
+/// What is read of a project stays when its screen goes, and whoever reads it
+/// again as it changes (`ProjectLive`) goes with it. So it hears that by itself:
+/// it is read again at once, or, with nobody looking, when it is next shown.
+void rereadOn(Ref ref, String pid, bool Function(String type) changes) {
+  final frames = ref.watch(connectionManagerProvider)?.messages.listen((m) {
+    if (m['projectId'] == pid && changes('${m['type']}')) ref.invalidateSelf();
+  });
+  ref.onDispose(() => frames?.cancel());
+}
+
 final ticketsProvider = FutureProvider.family<List<Ticket>, String>((
   ref,
   pid,
 ) async {
+  rereadOn(ref, pid, (type) => type.startsWith('ticket_'));
   final repo = ref.watch(repoProvider);
   if (repo == null) return const [];
   return repo.tickets(pid);

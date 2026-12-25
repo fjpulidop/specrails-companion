@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/core/cloud_address.dart';
 import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/core/notice_address.dart';
 import 'package:specrails_companion/data/cloud/cloud_door.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/cloud/cloud_transport.dart';
@@ -295,6 +296,22 @@ void main() {
     expect(read({'session': 'in'}), isNull);
   });
 
+  test('what is new is of whoever is in; what this app has no words or no screen for is left out', () {
+    List<CloudNews>? read(Object? news, {String session = 'in'}) => CloudState.parse(jsonEncode({'session': session, 'reading': 'ready', 'news': news})).news;
+    final ready = FakeCloud.newsOf('Search by phone number'), one = read([ready])!.single;
+    expect((one.key, one.kind, one.waits, one.seen, one.title, one.projectName), ('spec/p-shop/1#ready', 'ready', false, false, 'Search by phone number', 'Shop'));
+    expect((one.where, one.at), (const NoticeAddress(NoticePlace.spec, project: 'p-shop', id: '1'), DateTime.parse('${ready['at']}').toLocal()));
+    expect([for (final one in read(FakeCloud.news())!) (one.kind, one.waits, one.seen)], [('answers', false, true), ('waits_delivery', true, true), ('waits_card', true, true), ('ready', false, true), ('stopped', true, true)]);
+    for (final wrong in [{...ready, 'kind': 'melted'}, {...ready, 'place': 'settings'}, {...ready, 'id': 'one'}, {...ready, 'project': 7}, {...ready}..remove('key'), 'ready', null]) {
+      expect(read([wrong, ready]), hasLength(1), reason: '$wrong');
+    }
+    // Names are of others, and a field may be missing.
+    final odd = read([{...ready, 'title': 'Delete \u202Etxt.exe', 'projectName': null, 'at': 'soon', 'seen': 'yes'}])!.single;
+    expect((odd.title, odd.projectName, odd.at, odd.seen), ('Delete txt.exe', '', null, false));
+    expect(read(const []), isEmpty);
+    expect([read(null), read('ready'), read([ready], session: 'waiting'), read([ready], session: 'out')], everyElement(isNull));
+  });
+
   test('a paired computer comes first, and the two are never mixed', () async {
     final cloud = FakeCloud(), app = _app(cloud);
     await _controller(app).start();
@@ -447,6 +464,30 @@ void main() {
       expect(app.read(projectsProvider).value, isEmpty);
     });
   }
+
+  test('the lists of a project are old once something of them changes, also while it is not on show, and nothing is asked until then', () async {
+    final cloud = FakeCloud(carries: true), app = _app(cloud);
+    await _controller(app).start();
+    cloud.say(FakeCloud.inside());
+    await app.read(mobileCapabilitiesProvider.future);
+    Future<List<String>> read([Map<String, dynamic>? frame]) async {
+      if (frame != null) cloud.push(frame);
+      await pumpEventQueue();
+      final before = cloud.asked.length;
+      await Future.wait([for (final list in [ticketsProvider('p-shop'), specSummariesProvider('p-shop'), specRailsProvider('p-shop'), specChainsProvider('p-shop')]) app.read(list.future)]);
+      return cloud.asked.sublist(before);
+    }
+
+    const specs = ['specrails_specs record summaries', 'specrails_specs record rails', 'specrails_specs record chains'];
+    expect(await read(), containsAll(['specrails_specs list', ...specs]));
+    expect([await read(), await read({'type': 'spec_record_updated', 'projectId': 'p-garden'})], [isEmpty, isEmpty]);
+    expect(await read({'type': 'ticket_updated', 'projectId': 'p-shop'}), ['specrails_specs list']);
+    // A chain says how each of its Specs stands.
+    for (final type in ['spec_record_updated', 'spec_chain_updated']) {
+      expect(await read({'type': type, 'projectId': 'p-shop'}), specs);
+    }
+    expect(await read(), isEmpty);
+  });
 
   test('nothing read through the cloud reaches the storage of the phone', () async {
     final cache = await PrefsCache.create();

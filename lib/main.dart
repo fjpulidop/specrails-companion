@@ -14,12 +14,13 @@ import 'core/theme_preference.dart';
 import 'core/theme_store.dart';
 import 'core/notifications.dart';
 import 'data/cloud/cloud_providers.dart';
-import 'data/cloud/cloud_strip.dart';
+import 'data/cloud/cloud_senders.dart';
 import 'data/cloud/notice_opening.dart';
 import 'data/prefs_cache.dart';
 import 'data/spec_notifications.dart';
 import 'data/providers.dart';
 import 'data/rpc_channel.dart';
+import 'features/cloud/news_strip.dart';
 import 'features/cloud/waiting_strip.dart';
 import 'features/welcome/welcome_flow.dart';
 
@@ -76,7 +77,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
   StreamSubscription<void>? _preferences, _network;
   late final _moves = _Moves(() {
     ref.read(noticeOpeningProvider.notifier).movedOn();
-    ref.read(waitingStripProvider.notifier).movedOn();
+    ref.read(newsStripProvider.notifier).movedOn();
   });
   Future<void> _syncPreferences() async {
     try {
@@ -104,11 +105,11 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
       onResume: () {
         _syncPreferences();
         ref.read(reconnectControllerProvider)?.resume();
-        ref.read(waitingStripProvider.notifier).back();
+        ref.read(newsStripProvider.notifier).back();
       },
       onHide: () {
         ref.read(reconnectControllerProvider)?.suspend();
-        ref.read(waitingStripProvider.notifier).hidden();
+        ref.read(newsStripProvider.notifier).hidden();
       },
       onPause: () => ref.read(reconnectControllerProvider)?.suspend(),
     );
@@ -126,6 +127,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
   Widget build(BuildContext context) {
     ref.watch(reconnectControllerProvider);
     ref.watch(specNewsAnnouncerProvider);
+    ref.watch(removedSenderProvider);
     return MaterialApp(
       title: 'Specrails Companion',
       locale: Locale(ref.watch(languageProvider)),

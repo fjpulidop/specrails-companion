@@ -8,13 +8,15 @@ import '../../data/cloud/notice_opening.dart';
 import '../../data/inbox_models.dart';
 import '../../data/inbox_providers.dart';
 import '../inbox/inbox_format.dart';
+import '../inbox/news_format.dart';
 import '../inbox/what_waits_in_view.dart';
+import 'news_strip.dart';
 
-/// Over the whole app, the newest thing that began to wait while the person did not see it. An iPhone may only open
-/// the app when a notice is tapped, without saying which.
+/// Over the whole app, what the person has not seen. An iPhone may only open the app when a notice is tapped,
+/// without saying which, and what comes while the app is being used is nowhere else on most of its screens.
 ///
 /// Nothing under it moves, and it takes no tap until it is all there: a finger on its way touches what it was going to touch.
-/// While a list that says what waits is in view, it is not there: it would cover what it repeats.
+/// While what it would say is on the screen by itself, it is not there: it would cover what it repeats.
 class WaitingStripOver extends ConsumerStatefulWidget {
   final Widget child;
   const WaitingStripOver({super.key, required this.child});
@@ -43,16 +45,51 @@ class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
     });
   }
 
+  /// What a script that says what is new has to say.
+  Widget? _news() {
+    final news = ref.watch(newsStripProvider), one = news.length == 1 ? news.single : null;
+    if (news.isEmpty) return null;
+    return _Strip(
+      key: ValueKey(Object.hashAllUnordered([for (final one in news) one.key])),
+      icon: one == null ? inboxKindIcon(InboxKind.other) : newsIcon(one),
+      color: one == null ? inboxKindColor(context, InboxKind.other) : newsColor(context, one),
+      text: one == null ? context.trf('{n} things new from your agents', {'n': news.length}) : newsLine(context, one),
+      action: one == null ? 'See' : 'Open',
+      onAction: () {
+        ref.read(newsStripProvider.notifier).close();
+        ref.read(noticeOpeningProvider.notifier).openNews(one);
+      },
+      onClose: ref.read(newsStripProvider.notifier).close,
+    );
+  }
+
+  /// With one from before, what it can be known of by its list of what waits.
+  Widget? _waiting() {
+    final row = ref.watch(waitingStripProvider), strip = ref.read(waitingStripProvider.notifier);
+    if (row == null) return null;
+    _look();
+    // It goes as soon as what it says does not wait any more.
+    ref.listen(visibleInboxProvider, (_, rows) {
+      if (!rows.any((one) => one.id == row.id)) strip.close();
+    });
+    if (!_isNews) return null;
+    return _Strip(
+      key: ValueKey(row.id),
+      icon: inboxKindIcon(row.kind),
+      color: inboxKindColor(context, row.kind),
+      text: context.trf('Waiting for you: {title}', {'title': inboxTitle(context, row)}),
+      action: 'Open',
+      onAction: () {
+        strip.close();
+        ref.read(noticeOpeningProvider.notifier).openRow(row);
+      },
+      onClose: strip.close,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final row = ref.watch(waitingStripProvider);
-    if (row != null) {
-      _look();
-      // It goes as soon as what it says does not wait any more.
-      ref.listen(visibleInboxProvider, (_, rows) {
-        if (!rows.any((one) => one.id == row.id)) ref.read(waitingStripProvider.notifier).close();
-      });
-    }
+    final strip = _news() ?? _waiting();
     final reduce = MediaQuery.disableAnimationsOf(context);
     // Beside the menu of a wide screen, never over it.
     final side = MediaQuery.sizeOf(context).width >= 900 ? Alignment.topRight : Alignment.topCenter;
@@ -82,7 +119,7 @@ class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
                   );
                 },
               ),
-              child: row == null || !_isNews ? const SizedBox.shrink() : _Strip(row, key: ValueKey(row.id)),
+              child: strip ?? const SizedBox.shrink(),
             ),
           ),
         ),
@@ -91,21 +128,17 @@ class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
   }
 }
 
-class _Strip extends ConsumerWidget {
-  final InboxItem row;
-  const _Strip(this.row, {super.key});
+class _Strip extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String text, action;
+  final VoidCallback onAction, onClose;
+  const _Strip({super.key, required this.icon, required this.color, required this.text, required this.action, required this.onAction, required this.onClose});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.colors, strip = ref.read(waitingStripProvider.notifier);
-    final open = TextButton(
-      key: const ValueKey('strip-open'),
-      onPressed: () {
-        strip.close();
-        ref.read(noticeOpeningProvider.notifier).openRow(row);
-      },
-      child: AppText('Open'),
-    );
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final open = TextButton(key: const ValueKey('strip-open'), onPressed: onAction, child: AppText(action));
     // With large letters the button goes under the words, which would have no room beside it.
     final isLarge = MediaQuery.textScalerOf(context).scale(10) > 13;
     return Padding(
@@ -129,14 +162,15 @@ class _Strip extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(inboxKindIcon(row.kind), size: 20, color: inboxKindColor(context, row.kind)),
+                      Icon(icon, size: 20, color: color),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
+                          // What happened takes a line or two before the title.
                           child: Text(
-                            context.trf('Waiting for you: {title}', {'title': inboxTitle(context, row)}),
-                            maxLines: 2,
+                            text,
+                            maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 15, height: 1.3, color: c.textPrimary),
                           ),
@@ -147,7 +181,7 @@ class _Strip extends ConsumerWidget {
                       MergeSemantics(
                         child: Semantics(
                           label: context.tr('Dismiss'),
-                          child: IconButton(key: const ValueKey('strip-close'), onPressed: strip.close, icon: Icon(Icons.close_rounded, size: 18, color: c.textMuted)),
+                          child: IconButton(key: const ValueKey('strip-close'), onPressed: onClose, icon: Icon(Icons.close_rounded, size: 18, color: c.textMuted)),
                         ),
                       ),
                     ],

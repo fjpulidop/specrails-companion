@@ -1015,6 +1015,22 @@ void main() {
       expect(_key('spec-elsewhere'), findsOneWidget);
     });
 
+    testWidgets('a chain of the tray opens its own screen, where it can be asked for, and not what Desktop would offer', (tester) async {
+      final cloud = _cloud();
+      cloud.answer = (frame) => '${frame['path']}'.endsWith('specrails_inbox') ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': [
+        {
+          'ref': 'inbox:k1', 'id': 'k1', 'kind': 'chain', 'project': 'p-shop', 'projectId': 'p-shop', 'projectName': 'Shop', 'title': 'Finding customers', 'at': '2026-12-23T10:00:00Z', 'subject': 'chain:shop/K1', 'mission': 'mission:m-export', //
+          'state': {'version': '1', 'hold': {'kind': 'elsewhere', 'reason': 'Studio, another computer, has the whole chain K1: here it can only be read.'}},
+        },
+      ], 'total': 1}}) : null;
+      await _start(tester, cloud);
+      Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: InboxScreen())));
+      await _wait(tester);
+      await _tap(tester, _key('inbox-open-k1'));
+      expect(find.byWidgetPredicate((one) => one is ChainScreen && one.chainId == 'K1' && one.projectId == 'p-shop'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a small sign on the Spec and on the mission while it goes on', (tester) async {
       final cloud = _cloud();
       final app = await _start(tester, cloud);

@@ -8,12 +8,25 @@ import '../inbox_providers.dart';
 import '../mcp_client.dart';
 import '../mission_providers.dart';
 import '../providers.dart';
+import 'cloud_door.dart' show CloudNews;
+import 'cloud_news.dart';
 import 'cloud_providers.dart';
 import 'cloud_strip.dart';
 
 /// What has to be opened now. The screen of [source] does it: a change of source brings another one.
 /// [gone]: what was asked for is not there any more, and this is in its place.
 typedef Opening = ({NoticeAddress at, String projectName, bool gone, DataSource source});
+
+/// Where what a row of Needs you says is seen: its Spec, its chain or its mission. With none of them, that list.
+NoticeAddress placeOf(InboxItem row) {
+  NoticeAddress at(NoticePlace place, String id) => NoticeAddress(place, project: row.projectId, id: id);
+  return switch (row) {
+    InboxItem(:final specId?) => at(NoticePlace.spec, '$specId'),
+    InboxItem(:final chainId?) => at(NoticePlace.chain, chainId),
+    InboxItem(:final mission?) => at(NoticePlace.mission, mission),
+    _ => at(NoticePlace.inbox, row.id),
+  };
+}
 
 /// What a notice opens when it is tapped. It comes as an address of the page,
 /// which anybody can write: it only ever shows a screen of the person's own
@@ -57,15 +70,13 @@ class NoticeOpening extends Notifier<Opening?> {
   }
 
   /// A row of Needs you, from outside of it.
-  void openRow(InboxItem row) {
-    NoticeAddress of(NoticePlace place, String id) => NoticeAddress(place, project: row.projectId, id: id);
-    _show(switch (row) {
-      InboxItem(:final specId?) => of(NoticePlace.spec, '$specId'),
-      InboxItem(:final chainId?) => of(NoticePlace.chain, chainId),
-      InboxItem(:final mission?) => of(NoticePlace.mission, mission),
-      _ => of(NoticePlace.inbox, row.id),
-    }, projectName: row.projectName);
-  }
+  void openRow(InboxItem row) => _show(placeOf(row), projectName: row.projectName);
+
+  /// What is new, from outside of its list: [one], or the list of all when there are more.
+  void openNews([CloudNews? one]) => _show(one?.where ?? const NoticeAddress(NoticePlace.inbox), projectName: one?.projectName ?? '');
+
+  /// What was tapped is still being looked for, or its screen is about to come.
+  bool get isLooking => _timer != null;
 
   /// It is open: nobody else has to do it.
   void landed() => _end();
@@ -157,7 +168,7 @@ class NoticeOpening extends Notifier<Opening?> {
     try {
       if (at.place == NoticePlace.inbox) {
         await ref.read(inboxProvider.notifier).refresh();
-        return not(ref.read(visibleInboxProvider).isNotEmpty ? true : null);
+        return not(ref.read(visibleInboxProvider).isNotEmpty || (ref.read(cloudNewsProvider)?.any((one) => !one.waits) ?? false) ? true : null);
       }
       final mcp = ref.read(mcpClientProvider);
       if (mcp == null) return not(null);
@@ -170,11 +181,12 @@ class NoticeOpening extends Notifier<Opening?> {
     }
   }
 
-  /// Asked as its own screen does: that what is asked for is of that project is looked at there.
+  /// Asked for as its own screen does: that it is of that project is looked at there.
   Future<bool> _has(McpClient mcp, NoticeAddress at) async {
     final env = switch (at.place) {
       NoticePlace.mission => await mcp.read('specrails_missions', {'action': 'get', 'ref': 'mission:${at.id}', 'project': at.project, 'options': {'view': 'mobile', 'cards': 'all'}}),
-      NoticePlace.spec => await mcp.read('specrails_specs', {'action': 'record', 'project': at.project, 'ref': at.id, 'options': {'op': 'state'}}),
+      // By its card and not by what was done of it, which one in the trash has too.
+      NoticePlace.spec => await mcp.read('specrails_specs', {'action': 'get', 'project': at.project, 'ref': at.id}),
       _ => await mcp.read('specrails_specs', {'action': 'record', 'project': at.project, 'options': {'op': 'chains'}}),
     };
     if (!env.ok && env.errorCode != 'not_found') throw StateError('not read');

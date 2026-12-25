@@ -12,6 +12,7 @@ import 'package:specrails_companion/core/notifications.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/core/translations.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
+import 'package:specrails_companion/data/cloud/cloud_senders.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/cloud/cloud_notices.dart';
 import 'package:specrails_companion/features/cloud/cloud_settings.dart';
@@ -24,6 +25,9 @@ Map<String, dynamic> _computer(String stands, {String id = 'c1', String name = '
     {'id': id, 'name': name, 'wanted': wanted, 'stands': stands, 'accepts': accepts, 'last': ?last};
 
 Map<String, dynamic> _inside([Map<String, dynamic> notices = const {}]) => FakeCloud.inside({'notices': FakeCloud.notices(notices)});
+
+/// The day that it was in UTC some days ago, as the computers write it.
+String _dayAgo(int days) => DateTime.now().toUtc().subtract(Duration(days: days)).toIso8601String().substring(0, 10);
 
 /// What is said of the inside of a browser, or of a phone as a thing without a name, in any of the languages.
 final _notForPeople = RegExp(r'service.?worker|\bpush\b|subscri|suscri|abonn|iscrizion|subscriç|device|dispositiv|appareil|gerät|设备|订阅|デバイス|端末|サブスク', caseSensitive: false);
@@ -40,10 +44,12 @@ final _states = [
       for (final (at, stands) in ['ready', 'waiting', 'old', 'not_compared', 'off'].indexed) _computer(stands, id: 's$at', accepts: false),
       for (final (at, how) in ['taken', 'gone', 'refused', 'unreachable', 'no_pass'].indexed) _computer('ready', id: 'l$at', last: {'day': '2026-01-20', 'how': how, 'test': false}),
       _computer('ready', id: 't', last: {'day': '2026-01-20', 'how': 'taken', 'test': true}),
+      for (final ago in [0, 1]) _computer('ready', id: 'd$ago', last: {'day': _dayAgo(ago), 'how': 'taken', 'test': false}),
       _computer('ready', id: 'n', wanted: false),
     ],
   }),
   FakeCloud.inside(),
+  {'session': 'out', 'error': 'signed_out'},
 ];
 
 Future<ProviderContainer> _open(
@@ -67,6 +73,8 @@ Future<ProviderContainer> _open(
     inAndroidTabProvider.overrideWithValue(tab),
   ]);
   addTearDown(app.dispose);
+  // As the app does.
+  app.listen(removedSenderProvider, (_, _) {});
   await app.read(cloudProvider.notifier).start();
   await tester.pumpWidget(UncontrolledProviderScope(
     container: app,
@@ -172,7 +180,7 @@ void main() {
     final cloud = FakeCloud(state: _inside());
     await _open(tester, cloud);
     for (final (can, words) in [
-      ('install', 'Open Companion from there.'),
+      ('install', 'Open Specrails from there.'),
       ('blocked', 'Allow them in its settings'),
       ('unsupported', 'use Chrome or Firefox'),
       ('server', 'You do not have to do anything'),
@@ -209,11 +217,12 @@ void main() {
     expect(_key('notices-went'), findsNothing);
     // On, it is said beside what was tapped, and not at the top of a long page.
     cloud.changed = 'failed';
-    for (final key in ['notices-names', 'notices-wanted-c3', 'notices-off']) {
+    for (final (key, went) in [('notices-names', 'notices-went'), ('notices-wanted-c1', 'notices-came-c1'), ('notices-wanted-c3', 'notices-came-c3'), ('notices-off', 'notices-went')]) {
       await _tap(tester, key);
       await tester.pump();
-      expect(_key('notices-went').hitTestable(), findsOneWidget, reason: key);
-      expect(tester.getTopLeft(_key('notices-went')).dy - tester.getBottomLeft(_key(key)).dy, inInclusiveRange(0, 260), reason: key);
+      expect(_key(went).hitTestable(), findsOneWidget, reason: key);
+      expect(tester.getTopLeft(_key(went)).dy - tester.getBottomLeft(_key(key)).dy, inInclusiveRange(0, 260), reason: key);
+      expect(find.textContaining('It did not work.'), findsOneWidget, reason: key);
     }
   });
 
@@ -272,13 +281,91 @@ void main() {
   });
 
   testWidgets('one that was removed is not in the list any more, and under it what that means', (tester) async {
-    final cloud = FakeCloud(state: _inside({'on': true, 'computers': [_computer('ready'), _computer('ready', id: 'c2', name: 'Laptop')]}));
+    final cloud = FakeCloud(state: _inside({'on': true, 'computers': [_computer('ready'), _computer('ready', id: 'c3', name: 'Workshop')]}));
     await _open(tester, cloud);
-    expect(await _words(tester), contains('Laptop'));
+    expect(await _words(tester), contains('Workshop'));
     await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('ready')]}));
     final words = await _words(tester);
-    expect(words, isNot(contains('Laptop')));
+    expect(words, isNot(contains('Workshop')));
     expect(words, contains(endsWith('When one is removed, it leaves this list and can send nothing more to this phone. If it stays, turn off its notices here.')));
+  });
+
+  group('a computer that could tell this phone something was removed', () {
+    final both = _inside({'on': true, 'computers': [_computer('ready'), _computer('ready', id: 'c3', name: 'Workshop')]}), one = _inside({'on': true, 'computers': [_computer('ready')]});
+    const done = 'Done: the computer that was removed can no longer tell this phone anything.';
+
+    testWidgets('with the page closed: the screen that its notice opens says so at the top, once', (tester) async {
+      await _open(tester, FakeCloud(state: both));
+      await tester.pumpWidget(const SizedBox());
+      final cloud = FakeCloud(state: _inside({'on': true, 'problem': 'not_told', 'computers': [_computer('ready')]}));
+      await _open(tester, cloud);
+      await tester.pump();
+      // Until the cloud has that, it may still be able to.
+      expect(find.text(done), findsNothing);
+      await _say(tester, cloud, one);
+      await tester.pump();
+      expect(find.text(done).hitTestable(), findsOneWidget);
+      expect(tester.getSemantics(find.text(done)), isSemantics(isLiveRegion: true));
+      expect(tester.getTopLeft(find.text(done)).dy, lessThan(tester.getTopLeft(_key('notices-plain')).dy));
+      // For as long as they are there, whatever is said meanwhile.
+      await _say(tester, cloud, one);
+      await tester.pump();
+      expect(find.text(done), findsOneWidget);
+      for (var i = 0; i < 2; i++) {
+        await tester.pumpWidget(const SizedBox());
+        await _open(tester, FakeCloud(state: one));
+        await tester.pump();
+        expect(find.text(done), findsNothing);
+      }
+    });
+
+    testWidgets('and what this phone keeps to know it is which ones could, and no longer than the notices are on', (tester) async {
+      final cloud = FakeCloud(state: _inside({'on': true, 'computers': [_computer('ready'), _computer('ready', id: 'c3', name: 'Workshop'), _computer('ready', id: 'c4', name: 'Attic', wanted: false)]}));
+      await _open(tester, cloud);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList(RemovedSender.prefsKey), ['c1', 'c3']);
+      for (final (how, state) in [('turned off', _inside({'on': false})), ('signed out', {'session': 'out'})]) {
+        await _say(tester, cloud, both);
+        await tester.pump();
+        expect(prefs.getStringList(RemovedSender.prefsKey), hasLength(2));
+        await _say(tester, cloud, state);
+        await tester.pump();
+        expect(prefs.getStringList(RemovedSender.prefsKey), isNull, reason: how);
+        await _say(tester, cloud, one);
+        await tester.pump();
+        expect(find.text(done), findsNothing, reason: how);
+      }
+    });
+
+    testWidgets('one that the person told not to is no news', (tester) async {
+      final cloud = FakeCloud(state: both);
+      await _open(tester, cloud);
+      await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('ready'), _computer('ready', id: 'c3', name: 'Workshop', wanted: false)]}));
+      await tester.pump();
+      await _say(tester, cloud, one);
+      await tester.pump();
+      expect(find.text(done), findsNothing);
+    });
+  });
+
+  testWidgets('one whose letters are still to be compared is there too, says that it sends nothing, and leads to them', (tester) async {
+    await _open(tester, FakeCloud(state: _inside({'on': true})));
+    final row = _key('notices-compare-c2');
+    await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
+    for (final words in ['Laptop', 'It sends nothing until you compare the letters.']) {
+      expect(find.descendant(of: row, matching: find.text(words)), findsOneWidget);
+    }
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CloudComputerScreen>(find.byType(CloudComputerScreen)).id, 'c2');
+  });
+
+  testWidgets('out of the account it says so: there is nothing to come by looking again', (tester) async {
+    await _open(tester, FakeCloud(state: {'session': 'out', 'error': 'signed_out'}));
+    expect(find.textContaining('This phone is no longer signed in'), findsOneWidget);
+    expect(find.textContaining('Look again in a moment'), findsNothing);
+    await _open(tester, FakeCloud(state: FakeCloud.inside()));
+    expect(find.textContaining('Look again in a moment'), findsOneWidget);
   });
 
   testWidgets('how the last one went, in words; a test that arrived says what to look at', (tester) async {
@@ -307,6 +394,40 @@ void main() {
     await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('ready', last: {'day': '2026-01-20', 'how': 'taken', 'test': true})]}));
     expect(find.textContaining('Asked.'), findsNothing);
     expect(find.textContaining('Your test was sent.'), findsOneWidget);
+  });
+
+  testWidgets('a test that arrived is not asked for again once it is no longer news', (tester) async {
+    final cloud = FakeCloud(state: _inside({'on': true}));
+    await _open(tester, cloud);
+    await _tap(tester, 'notices-test-c1');
+    await tester.pump();
+    expect(find.textContaining('Asked.'), findsOneWidget);
+    final last = {'day': _dayAgo(0), 'how': 'taken', 'test': true};
+    await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('ready', last: last)]}));
+    expect(find.textContaining('Your test was sent.'), findsOneWidget);
+    // Twenty minutes later its script says of it what it says of any other.
+    await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('ready', last: {...last, 'test': false})]}));
+    expect([find.textContaining('Asked.').evaluate(), find.textContaining('Your test').evaluate()], everyElement(isEmpty));
+    expect(find.text('It is ready to tell you.'), findsOneWidget);
+  });
+
+  testWidgets('the day of the last one is said as it was here, today, yesterday or its date, and as in UTC of a computer that says no more than its day', (tester) async {
+    final cloud = FakeCloud(state: _inside({'on': true})), now = DateTime.now(), dawn = DateTime(now.year, now.month, now.day);
+    await _open(tester, cloud);
+    Map<String, Object> sentAt(DateTime at) => {'day': '2026-01-01', 'at': at.toUtc().toIso8601String()};
+    for (final (last, words) in [
+      (sentAt(dawn), 'today'),
+      (sentAt(dawn.subtract(const Duration(minutes: 1))), 'yesterday'),
+      (sentAt(DateTime(2026, 1, 20, 0, 5)), 'Tue, Jan 20'),
+      (sentAt(DateTime(2026, 1, 20, 23, 55)), 'Tue, Jan 20'),
+      ({'day': _dayAgo(0)}, 'today'),
+      ({'day': _dayAgo(1)}, 'yesterday'),
+      ({'day': '2026-01-20'}, 'Tue, Jan 20'),
+      ({'day': '2026-01-20', 'at': 'soon'}, 'Tue, Jan 20'),
+    ]) {
+      await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('ready', last: {...last, 'how': 'taken', 'test': false})]}));
+      expect(find.text('The last one was sent: $words.'), findsOneWidget, reason: '$last');
+    }
   });
 
   for (final dark in [false, true]) {
@@ -356,7 +477,8 @@ void main() {
     await _open(tester, FakeCloud(state: _inside({'on': true, 'until': '2026-02-03T12:00:00Z'})));
     final words = (await _words(tester)).join('\n');
     expect(words, allOf([
-      contains('off, asleep or without Specrails open'), contains('only on a computer, in Local'), contains('in its own words'), contains('before Tue, Feb 3'), //
+      contains('off, asleep or without Specrails open'), contains('cannot reach Specrails Cloud, until it can again'), contains('only on a computer, in Local'), //
+      contains('where you have muted its notifications'), contains('in its own words'), contains('before Tue, Feb 3'), //
       contains('sees that they come from Specrails, the internet address of your computer, when it sends, to which phone'), contains('Whoever holds this phone reads them'),
     ]));
   });
@@ -384,8 +506,11 @@ void main() {
     testWidgets('$language: every state fits, also small with large text and lying down, with nothing left in English nor any word of the inside', (tester) async {
       final english = translations['en']!.values.toSet();
       for (final (at, size, text) in [(0, const Size(320, 568), 1.8), (1, const Size(844, 390), 1.3), (2, const Size(390, 844), 1.0)]) {
-        final cloud = FakeCloud(state: _inside());
+        SharedPreferences.setMockInitialValues({RemovedSender.prefsKey: ['c1', 'c9']});
+        final cloud = FakeCloud(state: _inside({'on': true}));
         await _open(tester, cloud, language: language, size: size, text: text, dark: at == 0, tab: at == 1, platform: at.isEven ? TargetPlatform.iOS : TargetPlatform.android);
+        await tester.pump();
+        expect(_key('notices-removed'), findsOneWidget);
         for (final state in _states) {
           await _say(tester, cloud, state);
           final words = await _words(tester);
@@ -393,6 +518,7 @@ void main() {
           // What a notice says comes from the script, in the language it was opened with.
           final own = [for (final notice in (FakeCloud.notices()['examples'] as Map).values) ...(notice as Map).values];
           expect(words.where(_notForPeople.hasMatch), isEmpty);
+          expect(words.where((word) => word.contains('..')), isEmpty);
           if (language != 'en') expect(words.where((word) => word.length > 12 && english.contains(word) && !own.contains(word)), isEmpty, reason: '$state');
         }
         await tester.pumpWidget(const SizedBox());

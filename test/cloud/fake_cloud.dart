@@ -8,7 +8,7 @@ import 'package:specrails_companion/data/cloud/cloud_door.dart';
 /// and what it answers (`fixture.json`, which the page of the smoke test uses
 /// too). It keeps every call.
 class FakeCloud implements CloudHost, CloudDoor {
-  FakeCloud({String page = 'https://companion.specrails.dev/', this.ready = true, this.carries = false, this.opened = false, Map<String, dynamic>? state}) : page = Uri.parse(page), now = state ?? {'session': 'out'};
+  FakeCloud({String page = 'https://companion.specrails.dev/', this.ready = true, this.carries = false, this.opened = false, this.willSayNews = false, Map<String, dynamic>? state}) : page = Uri.parse(page), now = state ?? {'session': 'out'};
 
   static final Map<String, dynamic> fixture = _aged(jsonDecode(File('test/cloud/fixture.json').readAsStringSync())) as Map<String, dynamic>;
 
@@ -169,6 +169,8 @@ class FakeCloud implements CloudHost, CloudDoor {
   Future<void> refresh() async {
     calls.add('refresh');
     await looking?.future;
+    // One that went well has a time. Out of reach, nothing moves.
+    if (options != null && now['session'] == 'in' && now['offline'] != true) say({...now, 'syncedAt': DateTime.now().toUtc().toIso8601String()});
   }
 
   @override
@@ -189,6 +191,34 @@ class FakeCloud implements CloudHost, CloudDoor {
     if (!erases) throw StateError('no storage');
     await telling?.future;
     return told;
+  }
+
+  /// What is new, as a script that says it does: all of it seen but [unseen], by their titles.
+  static List<Map<String, dynamic>> news([Set<String> unseen = const {}]) => [for (final one in fixture['news'] as List) {...one as Map<String, dynamic>, 'seen': !unseen.contains(one['title'])}];
+
+  /// One of them, which nobody has seen; [over] replaces fields.
+  static Map<String, dynamic> newsOf(String title, [Map<String, dynamic> over = const {}]) => {...news({title}).singleWhere((one) => one['title'] == title), ...over};
+
+  /// These have just come, or happened again. There is no more of [gone], by their titles.
+  void hears(List<Map<String, dynamic>> more, {Set<String> gone = const {}}) => say({
+    ...now,
+    'news': [...more, for (final one in now['news'] as List) if (!gone.contains((one as Map)['title']) && !more.any((other) => other['key'] == one['key'])) one],
+  });
+
+  /// Its script says what is new, and has not looked at everything yet.
+  final bool willSayNews;
+  @override
+  bool get saysNews => willSayNews || now['news'] != null;
+
+  /// The titles of what its script has as seen.
+  Set<String> get had => {for (final one in now['news'] as List) if ((one as Map)['seen'] == true) '${one['title']}'};
+
+  @override
+  void seen(String keys) {
+    calls.add('seen $keys');
+    final told = jsonDecode(keys) as List;
+    // It keeps it before it says it.
+    scheduleMicrotask(() => say({...now, 'news': [for (final one in now['news'] as List) {...one as Map<String, dynamic>, if (told.contains(one['key'])) 'seen': true}]}));
   }
 
   /// Notices that can be had, off until they are turned on; [over] replaces fields.
@@ -289,7 +319,7 @@ class FakeCloud implements CloudHost, CloudDoor {
     final answers = _answers, key = forCards && answers.containsKey(cards) ? cards : answers.containsKey('$name @$about') ? '$name @$about' : name;
     if (!answers.containsKey(key)) {
       // What it has of others and not of this one is not there.
-      if (const {'specrails_missions get', 'specrails_specs record state'}.contains(name)) return (status: 404, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_found', 'message': 'It is not there.'}});
+      if (const {'specrails_missions get', 'specrails_specs get', 'specrails_specs record state'}.contains(name)) return (status: 404, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_found', 'message': 'It is not there.'}});
       return (status: 409, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_available', 'message': 'The cloud does not keep this.'}});
     }
     var data = answers[key];

@@ -8,6 +8,7 @@ import { CLOUD_DIR } from './cloud-files.mjs'
 
 const code = fs.readFileSync(path.join(CLOUD_DIR, 'notices-worker.js'), 'utf8')
 const addresses = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../test/cloud/notice-addresses.json'), 'utf8'))
+const ICON = `data:image/png;base64,${fs.readFileSync(path.join(CLOUD_DIR, '../icons/Icon-192.png')).toString('base64')}`
 const SCOPE = 'https://companion.specrails.dev/'
 const LANGUAGES = ['en', 'es', 'fr', 'de', 'pt', 'it', 'zh', 'ja']
 
@@ -47,14 +48,19 @@ test('it listens to nothing but its own start, what arrives and a tap', async ()
   assert.deepEqual(one.did, ['skipWaiting', 'claim'])
 })
 
-test('it asks the network for nothing, keeps nothing and says nothing to the page', () => {
+test('it asks the network for nothing, keeps nothing and says nothing to the page', async () => {
   assert.doesNotMatch(code, /\b(fetch|XMLHttpRequest|WebSocket|importScripts|import|caches|indexedDB|postMessage|console)\b/)
+  // Nor does the browser, to show what it says: the icon of the app comes with it.
+  const one = worker()
+  await one.push(message())
+  assert.ok(one.shown[0].icon === ICON, 'the icon is not that of the app')
+  assert.deepEqual(Object.entries(one.shown[0]).filter(([key]) => ['badge', 'image', 'actions'].includes(key)), [])
 })
 
 test('a notice is shown as it came, once, in the place of the one before of the same thing', async () => {
   const one = worker()
   await one.push(message())
-  assert.deepEqual(one.shown.map(({ data, ...rest }) => [rest, { ...data }]), [[{ title: 'An agent is waiting for you', body: 'Open Companion to see what it needs.', lang: 'en', tag: 'abc', renotify: true, icon: 'icons/Icon-192.png' }, { open: 'inbox' }]])
+  assert.deepEqual(one.shown.map(({ data, ...rest }) => [rest, { ...data }]), [[{ title: 'An agent is waiting for you', body: 'Open Companion to see what it needs.', lang: 'en', tag: 'abc', renotify: true, icon: ICON }, { open: 'inbox' }]])
 })
 
 test('it opens only the addresses that the app knows; any other one opens Needs you', async () => {

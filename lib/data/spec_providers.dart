@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'mission_providers.dart';
+import 'providers.dart';
 import 'spec_models.dart';
 import 'spec_repository.dart';
 
@@ -14,9 +15,12 @@ final specRepositoryProvider = Provider<SpecRepository?>((ref) {
   return SpecRepository(mcp);
 });
 
+/// A Spec or a chain of a project changed. A chain says how each of its Specs stands.
+bool _ofSpecs(String type) => type == 'spec_record_updated' || type == 'spec_chain_updated';
+
 /// One summary per Spec of a project, by spec id. Empty when Desktop serves none.
-/// Re-read when a `spec_record_updated` arrives (see `ProjectLive`).
 final specSummariesProvider = FutureProvider.family<Map<int, SpecSummary>, String>((ref, pid) async {
+  rereadOn(ref, pid, _ofSpecs);
   final repo = ref.watch(specRepositoryProvider);
   if (repo == null) return const {};
   return repo.summaries(pid);
@@ -38,6 +42,7 @@ final specStandingProvider = FutureProvider.autoDispose.family<SpecStanding, ({S
 
 /// The Specs of a project that the agent builds with nobody present.
 final specRailsProvider = FutureProvider.family<SpecRails, String>((ref, pid) async {
+  rereadOn(ref, pid, _ofSpecs);
   final repo = ref.watch(specRepositoryProvider);
   if (repo == null) return const SpecRails();
   return repo.rails(pid);
@@ -45,6 +50,7 @@ final specRailsProvider = FutureProvider.family<SpecRails, String>((ref, pid) as
 
 /// The chains of a project: several Specs in order, launched at once.
 final specChainsProvider = FutureProvider.family<List<SpecChain>, String>((ref, pid) async {
+  rereadOn(ref, pid, _ofSpecs);
   final repo = ref.watch(specRepositoryProvider);
   if (repo == null) return const [];
   return repo.chains(pid);

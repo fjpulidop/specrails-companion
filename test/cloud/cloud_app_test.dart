@@ -12,6 +12,7 @@ import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/board/specs_zone.dart';
 import 'package:specrails_companion/features/cloud/cloud_settings.dart';
+import 'package:specrails_companion/features/inbox/inbox_screen.dart';
 import 'package:specrails_companion/features/pairing/pairing_screen.dart';
 import 'package:specrails_companion/features/settings/settings_screen.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
@@ -256,6 +257,24 @@ void main() {
     await _wait(tester);
     expect(_key('spec-panel-stopped'), findsOneWidget);
     expect(_beyond(cloud), isEmpty);
+  });
+
+  testWidgets('read from the cloud, a row of what waits on the first screen opens its own thing; its title, the list', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside(), carries: true);
+    await _start(tester, cloud);
+    for (final (row, screen) in [('p-shop:delivery:8', find.byWidgetPredicate((one) => one is SpecScreen && one.specId == 8)), ('p-shop:stopped:2', find.byWidgetPredicate((one) => one is SpecScreen && one.specId == 2))]) {
+      await tester.tap(_key('needs-you-$row'));
+      await _wait(tester, 12);
+      expect(screen, findsOneWidget, reason: row);
+      expect(find.byType(InboxScreen, skipOffstage: false), findsNothing);
+      Navigator.of(tester.element(find.byType(SpecScreen))).pop();
+      await _wait(tester, 12);
+    }
+    await tester.tap(find.descendant(of: _key('needs-you'), matching: find.byType(InkWell)).first);
+    await _wait(tester);
+    expect(find.byType(InboxScreen), findsOneWidget);
+    expect([...cloud.sent, ...cloud.checks], isEmpty);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the first screen fits lying down with large letters and three things waiting: what does not is a scroll away', (tester) async {

@@ -41,6 +41,8 @@
   // The notices of this phone: null, as in a cloud that says nothing of them, with `sessionStorage.setItem('trial-notices', 'null')`.
   let notices = JSON.parse(sessionStorage.getItem('trial-notices') ?? JSON.stringify(fixture.notices))
   for (const one of notices?.computers ?? []) if (one.stands === 'waiting') one.stands = 'ready'
+  // What is new and what of it has been seen: null, as with a script that says nothing of it, with `sessionStorage.setItem('trial-news', 'null')`.
+  let news = JSON.parse(sessionStorage.getItem('trial-news') ?? JSON.stringify(fixture.news))
   const NOTICES = {
     en: { plain: ['An agent is waiting for you', 'Open Companion to see what it needs.'], named: ['An agent wants to change a criterion', 'Shop · Export the orders to CSV'] },
     es: { plain: ['Un agente te espera', 'Abre Companion para ver qué necesita.'], named: ['Un agente quiere cambiar un criterio', 'Tienda · Exportar los pedidos a CSV'] },
@@ -52,7 +54,16 @@
     async open({ redirectUri, language, worker, onState, onFrame }) {
       let step = sessionStorage.getItem('trial-step') ?? 'out', spoken = language
       const examples = () => Object.fromEntries(Object.entries(NOTICES[spoken] ?? NOTICES.en).map(([key, [title, body]]) => [key, { title, body }]))
-      const state = () => JSON.stringify({ ...empty, ...aged(steps[step]), ...(worker && notices && steps[step].session === 'in' ? { notices: { ...aged(notices), examples: examples() } } : {}) })
+      const state = () => JSON.stringify({
+        ...empty, ...aged(steps[step]),
+        ...(worker && notices && steps[step].session === 'in' ? { notices: { ...aged(notices), examples: examples() } } : {}),
+        ...(news && steps[step].reading === 'ready' ? { news: aged(news) } : {}),
+      })
+      const hear = next => {
+        news = next
+        sessionStorage.setItem('trial-news', JSON.stringify(news))
+        onState(state())
+      }
       const tell = how => {
         notices = how && { ...notices, ...how }
         sessionStorage.setItem('trial-notices', JSON.stringify(notices))
@@ -113,7 +124,7 @@
         const cards = `${name} cards @${about}`
         const key = body.fields?.includes('cards') && cards in answers ? cards : `${name} @${about}` in answers ? `${name} @${about}` : name
         // What it has of others and not of this one is not there.
-        if (!(key in answers) && ['specrails_missions get', 'specrails_specs record state'].includes(name)) return [404, { v: 2, ok: false, summary: '', error: { code: 'not_found', message: 'It is not there.' } }]
+        if (!(key in answers) && ['specrails_missions get', 'specrails_specs get', 'specrails_specs record state'].includes(name)) return [404, { v: 2, ok: false, summary: '', error: { code: 'not_found', message: 'It is not there.' } }]
         if (!(key in answers)) return [409, { v: 2, ok: false, summary: '', error: { code: 'not_available', message: 'The cloud does not keep this.' } }]
         let data = aged(answers[key])
         if (body.options?.conversation) data = { records: data.records.filter(one => one.conversationId === body.options.conversation) }
@@ -134,7 +145,14 @@
           setTimeout(() => { if (step === 'preparing') go('in') }, 6000)
           return 'done'
         },
-        async refresh() {},
+        async refresh() {
+          await new Promise(done => setTimeout(done, 300))
+          onState(state())
+        },
+        seen(keys) {
+          const had = JSON.parse(keys)
+          hear(news.map(one => had.includes(one.key) ? { ...one, seen: true } : one))
+        },
         send(frame) {
           const asked = JSON.parse(frame)
           if (asked.type !== 'rpc') return
@@ -175,10 +193,16 @@
       }
       // `specrailsTrialNotices({ can: 'blocked' })`: any part of `notices` in the fixture; null for none.
       globalThis.specrailsTrialNotices = tell
+      // These kinds of the fixture's news have just come: `specrailsTrialNews('ready', 'answers')`.
+      globalThis.specrailsTrialNews = (...kinds) => hear([
+        ...news.filter(one => kinds.includes(one.kind)).map(one => ({ ...one, at: new Date().toISOString(), seen: false })),
+        ...news.filter(one => !kinds.includes(one.kind)),
+      ])
       // For pictures: `specrailsTrial('offline')` in the page's console.
       globalThis.specrailsTrial = go
       // How the next orders end (`{ state: 'refused', code: 'commands', detail: '…' }`), or where they stay.
       globalThis.specrailsTrialOrders = (end, stay = null) => { ends = end; stays = stay }
+      if (!news) delete door.seen
       return door
     },
   }

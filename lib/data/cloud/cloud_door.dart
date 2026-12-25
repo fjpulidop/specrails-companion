@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import '../../core/notice_address.dart';
+import 'cloud_orders.dart' show plainText;
+
 /// What the app gives the cloud's script when it opens it.
 class CloudDoorOptions {
   /// The cloud, and the address its sign-in comes back to.
@@ -47,6 +50,12 @@ abstract class CloudDoor {
 
   /// That computer sends one soon: `asked`, `off`, `server`, `not_told` or `failed`.
   Future<String> testNotices(String computerId);
+
+  /// It says what is new ([CloudState.news]), once it has looked at everything. A script from before it could never does.
+  bool get saysNews;
+
+  /// The person has had these in front: JSON, the [CloudNews.key] of each. One that says nothing of them does nothing.
+  void seen(String keys);
 
   /// The app is in another language now, and what the notices say and their examples go with it.
   /// A script from before it could goes on in the one it was opened with.
@@ -114,7 +123,7 @@ class NoticeComputer {
   /// It does what this phone asks for.
   final bool accepts;
 
-  /// How the last one it sent went, and the day. `test`: it was the last one asked for here.
+  /// How the last one it sent went, and the day, which is one of UTC when that computer says no more. `test`: it was the last one asked for here.
   final ({DateTime day, String how, bool test})? last;
   const NoticeComputer({required this.id, required this.name, this.wanted = true, this.stands = '', this.accepts = false, this.last});
 }
@@ -176,12 +185,61 @@ class CloudNotices {
             stands: const {'old', 'not_compared', 'off', 'waiting', 'ready'}.contains(row['stands']) ? row['stands'] as String : '',
             accepts: row['accepts'] == true,
             last: switch (row['last']) {
-              {'day': final String day, 'how': final String how, 'test': final Object? test} when DateTime.tryParse(day) != null => (day: DateTime.parse(day), how: how, test: test == true),
+              final Map last && {'day': final String day, 'how': final String how, 'test': final Object? test} when DateTime.tryParse('${day}T00:00Z') != null => (
+                day: _time(last['at'])?.toLocal() ?? DateTime.parse('${day}T00:00Z'),
+                how: how,
+                test: test == true,
+              ),
               _ => null,
             },
           ),
       ],
     );
+  }
+}
+
+/// Something the person may not have seen: what waits for them, or what happened in the last day. By the same
+/// rule as the notices, and also without them.
+class CloudNews {
+  static const _waits = {'stopped', 'waits_you', 'waits_change', 'waits_card', 'waits_delivery'}, _happened = {'ready', 'ready_chain', 'ended', 'ended_limit', 'answers'};
+
+  /// The same thing has always the same one, and the next time that it happens has another.
+  final String key;
+  final String kind;
+
+  /// Null: it goes on, and it is not known since when.
+  final DateTime? at;
+
+  /// Its mission, its Spec or its chain.
+  final NoticeAddress where;
+  final String projectName, title;
+  final bool seen;
+  const CloudNews({required this.key, required this.kind, required this.where, this.at, this.projectName = '', this.title = '', this.seen = false});
+
+  /// It waits for the person. What only happened does not.
+  bool get waits => _waits.contains(kind);
+
+  /// The same, once the person has had it in front.
+  CloudNews get had => CloudNews(key: key, kind: kind, at: at, where: where, projectName: projectName, title: title, seen: true);
+
+  /// Null: a script from before it said them, or nothing has been read yet. One that this app has no words or no screen for is left out.
+  static List<CloudNews>? parse(Object? raw) {
+    if (raw is! List) return null;
+    CloudNews? one(Map row) {
+      final key = _word(row['key']), kind = row['kind'], project = _word(row['project']), id = _word(row['id']);
+      final place = const {'mission': NoticePlace.mission, 'spec': NoticePlace.spec, 'chain': NoticePlace.chain}[row['place']];
+      if (key == null || project == null || id == null || place == null || !(_waits.contains(kind) || _happened.contains(kind))) return null;
+      if (place == NoticePlace.spec && int.tryParse(id) == null) return null;
+      return CloudNews(
+        key: key, kind: kind as String, at: _time(row['at'])?.toLocal(), where: NoticeAddress(place, project: project, id: id), //
+        projectName: plainText(row['projectName'], max: 80), title: plainText(row['title']), seen: row['seen'] == true,
+      );
+    }
+
+    return [
+      for (final row in raw)
+        if (row is Map) ?one(row),
+    ];
   }
 }
 
@@ -205,6 +263,9 @@ class CloudState {
 
   /// Null: signed out, or nothing is known of them (also a script from before there were any).
   final CloudNotices? notices;
+
+  /// The newest first. Null: see [CloudNews.parse].
+  final List<CloudNews>? news;
   const CloudState({
     this.session = 'out',
     this.error,
@@ -216,6 +277,7 @@ class CloudState {
     this.offline = false,
     this.needsUpdate = false,
     this.notices,
+    this.news,
   });
 
   static const out = CloudState();
@@ -255,6 +317,7 @@ class CloudState {
       offline: raw['offline'] == true,
       needsUpdate: raw['needsUpdate'] == true,
       notices: session == 'in' ? CloudNotices.parse(raw['notices']) : null,
+      news: session == 'in' ? CloudNews.parse(raw['news']) : null,
     );
   }
 

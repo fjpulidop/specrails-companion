@@ -15,7 +15,6 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/notice_address.dart';
 import '../../data/cloud/cloud_providers.dart';
-import '../../data/cloud/cloud_strip.dart';
 import '../../data/cloud/notice_opening.dart';
 import '../../data/connection_manager.dart';
 import '../../data/inbox_providers.dart';
@@ -34,6 +33,7 @@ import '../inbox/what_waits_in_view.dart';
 import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
 import '../cloud/cloud_notice.dart';
+import '../cloud/news_strip.dart';
 import '../code/code_explorer_screen.dart';
 import '../missions/all_missions_screen.dart';
 import '../search/global_search.dart';
@@ -151,7 +151,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     _menu = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
     // The strip would be over the first places of the menu, and what waits is one of them.
     _menu.addStatusListener((status) {
-      if (status != AnimationStatus.dismissed) ref.read(waitingStripProvider.notifier).movedOn();
+      if (status != AnimationStatus.dismissed) ref.read(newsStripProvider.notifier).movedOn();
     });
     _backDrag = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 220));
     _morph = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 260));
@@ -491,7 +491,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   /// What a notice was still looking for does not come over where the person goes, nor does the strip go with them.
   void _movedOn() {
     ref.read(noticeOpeningProvider.notifier).movedOn();
-    ref.read(waitingStripProvider.notifier).movedOn();
+    ref.read(newsStripProvider.notifier).movedOn();
   }
 
   /// To the screen seen before; with none, the menu opens instead.
@@ -629,7 +629,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     final v = _view;
     switch (v.kind) {
       case _Kind.mission:
-        final chat = ProjectLive(
+        final chat = SaysWhatWaits.own(NoticeAddress(NoticePlace.mission, project: v.projectId!, id: v.missionId!), child: ProjectLive(
           key: ValueKey('live-${v.projectId}'),
           projectId: v.projectId!,
           child: MissionsScreen(
@@ -644,7 +644,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
             // A branch opens as its own screen, in the history like any mission.
             onOpenMission: (id) => _openMission(v.projectId!, v.projectName!, id),
           ),
-        );
+        ));
         // A wide tablet keeps the project's missions beside the chat, as
         // Mail keeps a mailbox beside the message.
         if (wide) return _beside(v, chat);
@@ -841,7 +841,8 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
               AnimatedBuilder(
                 animation: _menu,
                 builder: (context, child) => Offstage(offstage: _menu.value == 0, child: child),
-                child: RepaintBoundary(child: SizedBox(width: menuWidth, child: _panel(wide: false))),
+                // Its first places are where the strip would be.
+                child: SaysWhatWaits(isQuiet: true, child: RepaintBoundary(child: SizedBox(width: menuWidth, child: _panel(wide: false)))),
               ),
               // Only a translation and a fade change per frame: the chat is
               // its own layer (no repaint), its corners and edge shadow are
@@ -1346,18 +1347,22 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: apple ? -0.6 : 0, color: c.textPrimary),
+                          // The light beside it says its name and how recent it is, for whoever does not see them.
+                          child: ExcludeSemantics(
+                            excluding: cloud,
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: apple ? -0.6 : 0, color: c.textPrimary),
+                            ),
                           ),
                         ),
                         const LinkPill(),
                       ],
                     ),
                   ),
-                  if (cloud) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: CloudFreshness()),
+                  if (cloud) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: ExcludeSemantics(child: CloudFreshness())),
                   if (_searching) ..._searchResults(context, row, header)
                   else ...[
                   // What waits on the person comes first.
@@ -1871,6 +1876,9 @@ class _HomeScroll extends StatelessWidget {
 
 /// "Needs you": the decisions waiting on the person, first thing on the
 /// home screen — up to three, oldest wait shown, the rest one tap away.
+///
+/// A row opens the list at it, which has the buttons that decide. The list of
+/// the cloud has none: there a row opens what it is about.
 class _NeedsYou extends ConsumerWidget {
   final void Function([String? focus]) onOpen;
   const _NeedsYou({required this.onOpen});
@@ -1880,9 +1888,10 @@ class _NeedsYou extends ConsumerWidget {
     final items = ref.watch(visibleInboxProvider);
     if (items.isEmpty) return const SizedBox.shrink();
     final c = context.colors;
-    final apple = isApple(context);
+    final apple = isApple(context), fromCloud = ref.watch(sourceProvider) == DataSource.cloud;
     final shown = items.take(3).toList();
     return SaysWhatWaits(
+      counts: (one) => one.waits,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
         child: Material(
@@ -1915,11 +1924,11 @@ class _NeedsYou extends ConsumerWidget {
                 ),
               ),
               for (final item in shown)
-                InkWell(
+                SaysWhatWaits.row(item, child: InkWell(
                   key: ValueKey('needs-you-${item.id}'),
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    onOpen(item.id);
+                    fromCloud ? ref.read(noticeOpeningProvider.notifier).openRow(item) : onOpen(item.id);
                   },
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
@@ -1947,7 +1956,7 @@ class _NeedsYou extends ConsumerWidget {
                       ),
                     ),
                   ),
-                ),
+                )),
               const SizedBox(height: 6),
             ],
           ),

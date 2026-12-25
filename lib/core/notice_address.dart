@@ -8,6 +8,12 @@ class NoticeAddress {
   /// A mission, a Spec or a chain: its project in the cloud, and which one it is there.
   final String project, id;
   const NoticeAddress(this.place, {this.project = '', this.id = ''});
+
+  @override
+  bool operator ==(Object other) => other is NoticeAddress && other.place == place && other.project == project && other.id == id;
+
+  @override
+  int get hashCode => Object.hash(place, project, id);
 }
 
 /// The same forms as the worker's (`web/cloud/notices-worker.js`), and nothing is decoded.

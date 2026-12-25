@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
+import '../../core/notice_address.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/cloud/cloud_order_providers.dart';
@@ -11,6 +12,7 @@ import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../board/specs_zone.dart' show SpecBodyView, trashSpec;
 import '../cloud/order_status.dart' show specItem;
+import '../inbox/what_waits_in_view.dart';
 import 'spec_dock.dart';
 import 'spec_merge.dart';
 import '../../widgets/action_dock.dart';
@@ -88,7 +90,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
             ),
         ],
       ),
-      body: Stack(
+      body: SaysWhatWaits.own(NoticeAddress(NoticePlace.spec, project: projectId, id: '$specId'), child: Stack(
         children: [
           Column(
             children: [
@@ -124,7 +126,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
           ),
           if (overlay) Positioned(left: 0, right: 0, bottom: 0, child: actions),
         ],
-      ),
+      )),
     );
   }
 }

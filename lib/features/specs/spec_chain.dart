@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
+import '../../core/notice_address.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart';
@@ -13,6 +14,7 @@ import '../../data/models.dart' show Project;
 import '../../data/providers.dart' show projectsProvider;
 import '../cloud/order_launch_sheet.dart';
 import '../cloud/order_status.dart';
+import '../inbox/what_waits_in_view.dart';
 import '../missions/missions_screen.dart' show effortLabel;
 import '../missions/model_picker.dart';
 import '../missions/status_pills.dart' show LiveDot, MissionPill;
@@ -374,14 +376,13 @@ class ChainScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(specChainsProvider(projectId));
-    final chains = async.value;
     SpecChain? chain;
-    for (final item in chains ?? const <SpecChain>[]) {
+    for (final item in async.value ?? const <SpecChain>[]) {
       if (item.id == chainId) chain = item;
     }
     return Scaffold(
       appBar: AppNavBar(floating: true, title: Text(chain?.name ?? context.tr('Chain'))),
-      body: ReadableWidth(
+      body: SaysWhatWaits.own(NoticeAddress(NoticePlace.chain, project: projectId, id: chainId), child: ReadableWidth(
         child: RefreshIndicator(
           onRefresh: () async => refreshSpecs(ref, projectId),
           child: ListView(
@@ -403,12 +404,13 @@ class ChainScreen extends ConsumerWidget {
               ] else
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 60),
-                  child: chains == null && !async.hasError ? const Center(child: CircularProgressIndicator()) : EmptyState(icon: Icons.link_off, message: context.tr('This chain is no longer there.')),
+                  // It may have come since they were last read.
+                  child: async.isLoading && !async.hasError ? const Center(child: CircularProgressIndicator()) : EmptyState(icon: Icons.link_off, message: context.tr('This chain is no longer there.')),
                 ),
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

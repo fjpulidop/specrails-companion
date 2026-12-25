@@ -216,7 +216,8 @@ void main() {
       await tester.drag(home, const Offset(0, -500));
       await _wait(tester);
       expect(find.descendant(of: _strip, matching: find.text('Waiting for you: Taxes on the invoice')), findsOneWidget);
-      await tester.drag(home, const Offset(0, 900));
+      // A finger under it: on it, the page does not move.
+      await tester.dragFrom(const Offset(422, 360), const Offset(0, 900));
       await _wait(tester);
       expect(_strip, findsNothing);
     });
@@ -364,7 +365,7 @@ void main() {
         await _told(tester, 'Taxes on the invoice', language: language, size: size, text: text);
         expect(tester.takeException(), isNull, reason: '$size');
         final at = tester.getRect(_strip);
-        expect(at.left >= 0 && at.right <= size.width && at.height < 170, isTrue, reason: '$size $at');
+        expect(at.left >= 0 && at.right <= size.width && at.height < size.height * .4, isTrue, reason: '$size $at');
         expect(find.descendant(of: _strip, matching: find.text(translations[language]!['Open']!)), findsOneWidget);
         expect(tester.getSemantics(_key('strip-close')), isSemantics(label: translations[language]!['Dismiss'], isButton: true, hasTapAction: true));
         expect(tester.getSize(_key('strip-close')).shortestSide, greaterThanOrEqualTo(44));

@@ -362,7 +362,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a waiting decision on the home screen opens the Inbox', (tester) async {
+  testWidgets('connected directly, a waiting decision on the home screen opens the Inbox, which has the buttons that decide', (tester) async {
     await _phone(tester);
     await tester.pumpWidget(ProviderScope(
       overrides: [demoModeProvider.overrideWith(_DemoOn.new)],

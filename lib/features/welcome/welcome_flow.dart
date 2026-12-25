@@ -17,6 +17,7 @@ import '../../widgets/install_hint.dart';
 import '../../widgets/splash_mark.dart';
 import '../cloud/cloud_notices.dart';
 import '../cloud/cloud_screen.dart';
+import '../inbox/what_waits_in_view.dart';
 import '../pairing/pairing_screen.dart';
 import '../settings/settings_screen.dart';
 import '../../widgets/swipe_back_route.dart';
@@ -210,8 +211,9 @@ class _SplashScreen extends StatelessWidget {
   const _SplashScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: SplashBackdrop(child: SplashMark(width: 136)),
+    return const SaysWhatWaits(
+      isQuiet: true,
+      child: Scaffold(body: SplashBackdrop(child: SplashMark(width: 136))),
     );
   }
 }

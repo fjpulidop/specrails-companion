@@ -181,6 +181,18 @@ void main() {
     expect(_did(cloud), isEmpty);
   });
 
+  testWidgets('a Spec that is in the trash is not there any more, though what was done of it is still told', (tester) async {
+    final cloud = _cloud()..brought = _spec;
+    cloud.answer = (frame) => '${frame['path']}'.endsWith('specrails_specs') && (frame['body'] as Map)['action'] == 'get'
+        ? (status: 404, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_found', 'message': 'no'}})
+        : null;
+    await _start(tester, cloud);
+    expect(find.byType(SpecScreen), findsNothing);
+    expect(find.byType(InboxScreen), findsOneWidget);
+    expect(find.text(_gone), findsOneWidget);
+    expect(_did(cloud), isEmpty);
+  });
+
   testWidgets('a choice made before is the one that comes back', (tester) async {
     final cloud = _cloud();
     final app = await _start(tester, cloud, desktop: _studio);

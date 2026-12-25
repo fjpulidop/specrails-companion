@@ -35,7 +35,8 @@ A remote for a local-first agent workstation: it pairs directly with the person'
 - What a source cannot do is not shown, or says why: no button that leads nowhere.
 - Nothing read through the cloud is kept decrypted in storage. Neither is what is asked: a message that could not be sent goes back to its box, in memory only.
 - Notices reach the phone with the app closed, once the person turns them on: only of the cloud, from the computers whose letters were compared. They name nothing unless the person wants names, which a phone shows with its screen locked.
-- A notice, an address or the strip that says what waits only shows a screen. None of them asks for anything, decides anything or marks anything as seen.
+- What happened in the last day (a Spec that is ready, an agent that answered) is in Needs you too, under what waits, and what the person has not seen is said over any screen. That is so without notices as well: a tap on one may only bring the app to the front.
+- A notice, an address or the strip that says what is new only shows a screen. None of them asks for anything or decides anything. What the person has seen is only for this phone to know what is new, and changes nothing on a computer.
 - Asking says always which computer it goes to, leaves once and only with the person's tap on that very thing, and tells the truth about how it ended, also when that is not known.
 
 ## Brand Commitments

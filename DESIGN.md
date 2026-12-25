@@ -63,11 +63,19 @@ the brand only through the graphite palette and the N-a1 mark.
   What did not work stays a day, until it is closed or asked for again; the
   list in the settings has the last ones.
   Where a Spec or a mission is one of many, a small sign is enough.
-- What waits since the page was last seen is said once, in a strip under the nav
-  bar with **Open** and a cross. It lies over the page and moves nothing, takes
-  no tap until it is all there, and does not follow the person to another screen.
-  A list in view that already says it (the card of the first screen, Needs you)
-  keeps it away: a new list of that kind goes inside `SaysWhatWaits`.
+- Needs you has what waits and, under it, **What happened** in the last day: the
+  same card, with nothing to decide and a dot in `primary` on what was not seen
+  (a blue one is of what is working). The number of the menu counts only what
+  waits.
+- What the person has not seen, whichever of the two it is, is said in a strip
+  under the nav bar with a cross: one thing by its name, with **Open**; several
+  by how many, with **See**, which leads to Needs you. It lies over the page and
+  moves nothing, takes no tap until it is all there, and does not follow the
+  person to another screen. What comes while the app is being used goes by itself
+  after eight seconds; what there was on opening it or on coming back stays.
+- Seen is what was in front for a second: in the strip, in a list, or its own
+  mission, Spec or chain. Nothing is said over what already says it, so a new
+  list or screen of that kind goes inside `SaysWhatWaits`.
 - Notices are explained before they are turned on, with one button. What can be
   decided about them comes after, with each choice shown as the phone will show it.
 - The letters that let a phone in are large, set apart one by one and read

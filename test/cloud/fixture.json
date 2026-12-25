@@ -1336,6 +1336,13 @@
       "specrails_missions get @m-prices": {"conversation": {"id": "m-prices", "title": "Prices in several currencies", "provider": "claude", "model": "sonnet", "updated_at": "ago:9", "elsewhere": {"name": "Studio"}}, "messages": [{"id": "1", "role": "user", "content": "Some shops sell in two currencies.", "created_at": "ago:11", "delivery_receipt": "read"}, {"id": "2", "role": "assistant", "content": "The price list keeps one amount per product. I need to know which one rules when they differ.", "created_at": "ago:9", "delivery_receipt": "read"}], "pendingMessages": [], "live": {"isStreaming": false}, "cards": [], "truncated": false}
     }
   },
+  "news": [
+    {"key": "mission/0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41/7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37#answers@2", "kind": "answers", "at": "ago:6", "project": "0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41", "projectName": "Bakery", "place": "mission", "id": "7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37", "title": "Orders for the weekend", "seen": true},
+    {"key": "spec/p-shop/8#waits_delivery", "kind": "waits_delivery", "at": "ago:7", "project": "p-shop", "projectName": "Shop", "place": "spec", "id": "8", "title": "Taxes on the invoice", "seen": true},
+    {"key": "mission/p-shop/m-prices#waits_card@2:0", "kind": "waits_card", "at": "ago:9", "project": "p-shop", "projectName": "Shop", "place": "mission", "id": "m-prices", "title": "Prices in several currencies", "seen": true},
+    {"key": "spec/p-shop/1#ready", "kind": "ready", "at": "ago:50", "project": "p-shop", "projectName": "Shop", "place": "spec", "id": "1", "title": "Search by phone number", "seen": true},
+    {"key": "spec/p-shop/2#stopped", "kind": "stopped", "at": "ago:180", "project": "p-shop", "projectName": "Shop", "place": "spec", "id": "2", "title": "Send the receipt by email", "seen": true}
+  ],
   "notices": {"can": "yes", "on": false, "names": false, "until": null, "examples": {"plain": {"title": "An agent is waiting for you", "body": "Open Companion to see what it needs."}, "named": {"title": "An agent wants to change a criterion", "body": "Shop · Export the orders to CSV"}}, "computers": [{"id": "c1", "name": "Studio", "wanted": true, "stands": "ready", "accepts": true}, {"id": "c3", "name": "Workshop", "wanted": true, "stands": "not_compared", "accepts": false}]},
   "opened": {
     "project": "0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41",

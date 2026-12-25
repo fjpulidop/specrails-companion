@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../inbox_models.dart';
 import '../inbox_providers.dart';
+import 'cloud_door.dart' show CloudDoor;
 import 'cloud_providers.dart';
 
 /// The newest thing that began to wait for the person while they did not see
 /// the page, for the strip that says so. Only of the cloud: a computer
-/// connected directly tells its own.
+/// connected directly tells its own. And only with a script that does not say
+/// itself what has not been seen ([CloudDoor.saysNews]).
 class WaitingStrip extends Notifier<InboxItem?> {
   /// What already waited when the page was last seen. Null: there is nothing to compare with.
   Set<String>? _known;
@@ -69,7 +71,7 @@ class WaitingStrip extends Notifier<InboxItem?> {
     final isReadable = await ref.read(cloudProvider.notifier).untilReadable().timeout(cloudPatience, onTimeout: () => false);
     if (isOn() && isReadable && ref.read(sourceProvider) == DataSource.cloud) await ref.read(inboxProvider.notifier).refresh();
     if (!isOn()) return;
-    final isHere = isReadable && ref.read(sourceProvider) == DataSource.cloud;
+    final isHere = isReadable && ref.read(sourceProvider) == DataSource.cloud && !ref.read(cloudProvider.notifier).saysNews;
     // Newest first.
     final news = isHere ? ref.read(visibleInboxProvider).where((row) => !snoozeKeys(row).any(known.contains)).firstOrNull : null;
     // Out of reach, the copy is the one of before, and a phone that wakes up may take a moment to have a connection: it is looked for again when the cloud answers.
