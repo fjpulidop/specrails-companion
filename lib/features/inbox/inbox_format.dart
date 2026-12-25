@@ -19,6 +19,7 @@ String inboxKindLabel(BuildContext context, InboxKind kind) => context.tr(switch
       InboxKind.amendment => 'Amendment asked',
       InboxKind.delivery => 'Ready to deliver',
       InboxKind.intent => 'Intent',
+      InboxKind.start => 'It could not start',
       InboxKind.chain => 'Chain waiting',
       InboxKind.limit => 'Limit reached',
       InboxKind.jira => 'Jira sync',
@@ -35,7 +36,7 @@ Color inboxKindColor(BuildContext context, InboxKind kind) {
   return switch (kind) {
     InboxKind.amendment || InboxKind.question || InboxKind.intent => c.primary,
     InboxKind.delivery => c.success,
-    InboxKind.stopped || InboxKind.chain || InboxKind.mission || InboxKind.limit => c.warning,
+    InboxKind.stopped || InboxKind.start || InboxKind.chain || InboxKind.mission || InboxKind.limit => c.warning,
     InboxKind.jira => c.danger,
     InboxKind.other => c.textMuted,
   };
@@ -46,6 +47,7 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
       InboxKind.amendment => Icons.help_outline,
       InboxKind.delivery => Icons.outbox_outlined,
       InboxKind.intent => Icons.fact_check_outlined,
+      InboxKind.start => Icons.play_disabled_outlined,
       InboxKind.chain => Icons.link,
       InboxKind.limit => Icons.savings_outlined,
       InboxKind.jira => Icons.sync_problem_outlined,

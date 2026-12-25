@@ -56,6 +56,15 @@ Future<bool> actOnIntent(BuildContext context, WidgetRef ref, SpecKey key, Futur
   return _told(host, await ref.read(intentActsProvider(key).notifier).act(action));
 }
 
+/// Takes back their yes to it. What had been written by then is kept, and they are told where.
+Future<void> takeBackYes(BuildContext context, WidgetRef ref, SpecKey key, Future<McpEnvelope> Function(SpecRepository repo) undo) async {
+  if (demoGuard(context, ref)) return;
+  final host = ScaffoldMessenger.of(context), env = await ref.read(intentActsProvider(key).notifier).act(undo);
+  final places = [for (final place in env?.data['keptIn'] as List? ?? const []) '$place'].join(', ');
+  if (!_told(host, env) || places.isEmpty) return;
+  _say(host, (context) => '${context.tr('Something had already been written while it was starting')}${context.tr('. |between sentences')}${context.trf('It is kept in {places}.', {'places': places})}', seconds: 30);
+}
+
 /// Leaves to the agent something the reader marked, or words of theirs that lost their place.
 Future<bool> askTheAgent(BuildContext context, WidgetRef ref, SpecKey key, {String? mark, IntentChange? unwritten}) async {
   if (demoGuard(context, ref)) return false;
@@ -78,7 +87,6 @@ void _say(ScaffoldMessengerState host, String Function(BuildContext context) wor
   ..showSnackBar(SnackBar(content: Text(words(host.context)), persist: false, duration: Duration(seconds: seconds)));
 
 String agreeRefusalText(BuildContext context, McpEnvelope env) => switch (refusalOf(env)) {
-  'no-repository' => specRefusalText(context, env) ?? context.tr(needsGitText),
   'auto-checking' => context.tr(autoCheckIsOnItText),
   'being-built' => switch (RegExp(r'This mission is building #(\d+)').firstMatch(env.errorMessage ?? '')?.group(1)) {
     final other? => missionBuildsText(context, other),

@@ -16,6 +16,7 @@ import '../project/project_live.dart';
 import 'intent_card.dart';
 import 'intent_card_parts.dart' show FromTheTop;
 import 'intent_gesture.dart';
+import 'spec_build_gesture.dart';
 import 'spec_dock.dart';
 import 'spec_merge.dart';
 import '../../widgets/action_dock.dart';
@@ -75,7 +76,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
     final overlay = target != null && !standing!.pendingDelivery;
     // An Intent they can agree to has its gesture there, and everything else about it on its card.
     final agrees = standing != null && isIntentCard(ref, standing) && standing.summary.intent != null && standing.elsewhere == null && ref.watch(canSpecProvider('agree'));
-    final foot = agrees && !isBeingLookedAt(standing);
+    final builds = standing != null && isBuiltFromHere(context, ref, to, standing), foot = builds || agrees && !isBeingLookedAt(standing);
     final Widget actions = agrees
         ? IntentGesture(to: to)
         : SpecDock(
@@ -86,6 +87,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
             missionId: missionId,
             onStarted: open,
             target: target,
+            builds: builds,
           );
     return Scaffold(
       // Its texts are written in sheets of their own: the keyboard moves nothing here.

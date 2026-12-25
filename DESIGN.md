@@ -112,6 +112,10 @@ the brand only through the graphite palette and the N-a1 mark.
   over the gesture, which leads there first.
 - What is recommended is already chosen, with what it writes under it. What was
   decided can be turned over, and back.
+- Saved, it is read in the same order, and is built from where the yes was
+  (`SpecBuildGesture`).
+- Amber is only for what to be careful with, and green for what is proven. Being
+  ready is neither.
 - Nobody agrees from a list or a notice, nor through the cloud: there the card
   is only read. With a Desktop that knows nothing of it (`summary.intent`), an
   Intent is edited part by part, as before.

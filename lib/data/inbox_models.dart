@@ -15,13 +15,14 @@ import 'mcp_client.dart';
 /// - `jira`: a write to Jira that failed for good;
 /// - `mission`: a mission that stopped waiting for its provider's network;
 /// - `question`: a mission whose card waits for a choice. Only through the cloud: Desktop's list has none.
-enum InboxKind { stopped, amendment, delivery, intent, chain, limit, jira, mission, question, other }
+enum InboxKind { stopped, amendment, delivery, intent, start, chain, limit, jira, mission, question, other }
 
 InboxKind _kind(Object? v) => switch (v) {
       'stopped' => InboxKind.stopped,
       'amendment' => InboxKind.amendment,
       'delivery' => InboxKind.delivery,
       'intent' => InboxKind.intent,
+      'start' => InboxKind.start,
       'chain' => InboxKind.chain,
       'limit' => InboxKind.limit,
       'jira' => InboxKind.jira,

@@ -29,6 +29,16 @@ Future<String?> missionForSpec(WidgetRef ref, String pid, SpecRecord record, Str
   return missions.create(pid, provider: providers.isEmpty ? 'claude' : providers.first);
 }
 
+/// Builds a Spec with the person. The mission it is being built in; null when it did not start.
+Future<String?> buildSpecLive(BuildContext context, WidgetRef ref, {required String projectId, required SpecRecord record, String? missionId}) async {
+  String? mission;
+  final env = await runSpecAction(context, ref, projectId, (repo) async {
+    mission = await missionForSpec(ref, projectId, record, missionId);
+    return repo.start(projectId, record.id, 'live', conversation: mission);
+  });
+  return env == null ? null : mission;
+}
+
 /// Launching a Spec on a rail: the agent builds it with nobody present, until
 /// it is delivered or a rule stops it. The rules are set here, by the person,
 /// before it goes. True when it went through; [onStarted] gets its mission.

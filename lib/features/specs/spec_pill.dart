@@ -8,13 +8,15 @@ import 'intent_state.dart';
 import 'spec_words.dart';
 
 /// What the pill of a mission's Spec says in a few words: what waits for the
-/// person first, else where the Spec stands, and how far it is.
-({String headline, String? meta}) specPillWords(BuildContext context, SpecSummary summary, SpecStanding? standing) {
+/// person first, else where the Spec stands, and how far it is. [bare]: only how
+/// it is, that does not say of what.
+({String headline, String? meta, bool bare}) specPillWords(BuildContext context, SpecSummary summary, SpecStanding? standing) {
   // The standing arrives a moment after the summary: until it is the same Spec, only the summary speaks.
   final known = standing != null && standing.record.id == summary.id ? standing : null;
   final tasks = known?.personTasks ?? const <PersonTask>[];
   final task = tasks.isNotEmpty ? tasks.first.kind : summary.pendingAmendments > 0 ? 'amendment' : summary.state == 'stopped' ? 'stopped' : null;
   final String headline;
+  var bare = false;
   if (task != null) {
     headline = context.tr(switch (task) {
       'amendment' => 'The agent asks to amend a criterion',
@@ -26,12 +28,14 @@ import 'spec_words.dart';
   } else if (summary.intent case final intent? when intentStages.contains(intent.stage)) {
     final looking = known != null && isBeingLookedAt(known);
     headline = summary.criteria == 0 && !looking ? context.tr('Defining the Intent') : intentStageWords(context, intent, record: known?.record, gaps: known == null ? const [] : missingOf(known), looking: looking).says;
+    bare = summary.criteria > 0 && !looking && intent.stage == 'ready' && known?.record.autoCheck?.running != true;
   } else if (summary.state == 'intent') {
     headline = summary.criteria == 0 ? context.tr('Defining the Intent') : countWords(context, summary.criteria, 'Intent with {count} criterion', 'Intent with {count} criteria');
   } else if (summary.state == 'building' || summary.state == 'delivered') {
     headline = known?.standing != null ? railStandingLabel(context, known!.standing!) : summary.state == 'building' ? context.tr(summary.alone ? 'Working alone' : 'Building it with you') : specStateLabel(context, 'delivered');
   } else {
     headline = specStateLabel(context, summary.state);
+    bare = true;
   }
   String? meta;
   if (summary.state == 'intent') {
@@ -45,7 +49,7 @@ import 'spec_words.dart';
       if (known?.usage?.workedMs != null && summary.state == 'building') workedWords(known!.usage!.workedMs!),
     ].join(' · ');
   }
-  return (headline: headline, meta: meta);
+  return (headline: headline, meta: meta, bare: bare);
 }
 
 /// The Spec of the mission, in the row above the message box: what is being
@@ -68,9 +72,10 @@ class SpecPill extends StatelessWidget {
     final waits = (known?.personTasks.isNotEmpty ?? false) || summary.needsPerson || intent?.stage == 'asks';
     final tone = intent != null ? intentTone(context, intent) : specTone(context, summary.state, standing: known?.standing, waits: waits);
     final live = intent?.stage == 'checking' || summary.intent != null && known != null && isBeingLookedAt(known) || !waits && (summary.state == 'building' || known?.standing == 'watching-ci') && (working || known?.usage?.turnLive == true || known?.delivering == true);
-    final text = keptWords(context, known?.kept) ?? (words.meta == null ? words.headline : '${words.headline} · ${words.meta}');
+    final what = context.tr(summary.state == 'intent' ? 'Intent' : 'Spec'), kept = keptWords(context, known?.kept);
+    final text = kept ?? (words.meta == null ? words.headline : '${words.headline} · ${words.meta}');
     return MissionPill(
-      semantics: '${context.tr(summary.state == 'intent' ? 'Intent' : 'Spec')}: $text',
+      semantics: '$what: $text',
       tint: tone,
       onTap: onTap,
       children: [
@@ -78,7 +83,7 @@ class SpecPill extends StatelessWidget {
         const SizedBox(width: 6),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 280),
-          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary)),
+          child: Text(kept == null && words.bare ? '$what · $text' : text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary)),
         ),
       ],
     );

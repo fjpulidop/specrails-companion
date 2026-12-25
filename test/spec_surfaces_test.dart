@@ -67,7 +67,7 @@ void main() {
     expect(await _pill(tester, _summary(intent), standing: _standing(intent)), 'Intent with 1 criterion · 1 thing left before saving');
     final ready = recordJson(state: 'intent');
     expect(await _pill(tester, _summary(ready), standing: _standing(ready)), 'Intent with 2 criteria · Ready to save');
-    expect(await _pill(tester, _summary(recordJson())), 'Saved');
+    expect(await _pill(tester, _summary(recordJson())), 'Spec · Saved');
     final alone = recordJson(state: 'building', over: {'mode': 'alone', 'proofs': [{'criterionId': 'C1', 'kind': 'test'}]});
     expect(await _pill(tester, _summary(alone)), 'Working alone · 1/2 shown');
     expect(await _pill(tester, _summary(alone), standing: _standing(alone, over: {'standing': 'paused-quota', 'usage': {'workedMs': 1080000, 'spentUsd': 1, 'turns': 2, 'turnLive': false}})), 'Paused: usage limit · 1/2 shown · 18 min');

@@ -128,9 +128,10 @@ final inboxAnnouncerProvider = Provider<void Function(InboxItem item)>(
 
 /// What a new row's notification says: its title, and for a lost connection that it was
 /// lost (the mission's title alone would not tell why it needs the person). The same for an
-/// Intent: what it asks, or that it is ready.
+/// Intent: what it asks, or that it is ready; and for what could not start: why.
 String inboxAnnouncementBody(InboxItem item, String language) {
   if (item.kind == InboxKind.intent) return [item.title, ?(item.detail ?? item.why)].join(' · ');
+  if (item.kind == InboxKind.start) return [item.title, ?item.why].join(' · ');
   if (item.kind != InboxKind.mission) return item.title;
   final words = translations[language] ?? const <String, String>{};
   return '${words['Connection lost'] ?? 'Connection lost'} · ${item.title}';

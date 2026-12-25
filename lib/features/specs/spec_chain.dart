@@ -18,7 +18,7 @@ import '../missions/missions_screen.dart' show effortLabel;
 import '../missions/model_picker.dart';
 import '../missions/status_pills.dart' show LiveDot, MissionPill;
 import '../project/project_live.dart';
-import 'intent_acts.dart' show actOnIntent;
+import 'intent_acts.dart' show takeBackYes;
 import 'intent_card_parts.dart' show CardQuiet, FromTheTop;
 import 'intent_gesture.dart';
 import 'intent_plan.dart';
@@ -37,7 +37,7 @@ import 'spec_words.dart';
 
 /// Where a chain stands, in a word or two.
 String chainStandingLabel(BuildContext context, String standing) => context.tr(switch (standing) {
-  'ready' => 'Ready to launch|chain',
+  'ready' => 'Saved|chain',
   'working' => 'Working|chain',
   'checks' => 'Waiting for its checks|chain',
   'stopped' => 'A Spec stopped|chain',
@@ -178,7 +178,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
                 context.tr('Undo'),
                 key: ValueKey('chain-undo-${chain.id}'),
                 icon: Icons.undo,
-                onPressed: _busy == null ? () => _run('undo', () => actOnIntent(context, ref, (pid: pid, id: chain.current!), (repo) => repo.undoChain(pid, chain.id))) : null,
+                onPressed: _busy == null ? () => _run('undo', () => takeBackYes(context, ref, (pid: pid, id: chain.current!), (repo) => repo.undoChain(pid, chain.id))) : null,
               ),
             ),
           const SizedBox(height: 6),
@@ -221,7 +221,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
                   )
                 else if (chain.state == 'draft' && launches)
                   SpecButton(
-                    context.tr('Launch…|chain'),
+                    context.tr('Build the plan…'),
                     key: ValueKey('chain-launch-${chain.id}'),
                     icon: Icons.play_arrow,
                     filled: true,
@@ -270,11 +270,11 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           child: Wrap(spacing: 8, runSpacing: 8, children: [
             if (launch != null)
               SpecButton(
-                context.tr(chain.launched ? 'Launch it again…' : 'Launch…|chain'),
+                context.tr(chain.launched ? 'Launch it again…' : 'Build the plan…'),
                 key: ValueKey('order-chain-launch-${chain.id}'),
                 icon: Icons.play_arrow,
                 filled: true,
-                onPressed: open(launch) ? () => showOrderLaunchSheet(context, item: item, can: launch) : null,
+                onPressed: open(launch) ? () => showOrderLaunchSheet(context, item: item, can: launch, isPlan: !chain.launched) : null,
               ),
             if (hold != null)
               SpecButton(
@@ -369,7 +369,7 @@ class PlanPill extends StatelessWidget {
       if (keptWords(context, chain.kept, plan: true) case final pressed?) return pressed;
       final intent = chain.intent;
       final left = chain.unsaved == 0
-          ? context.tr('Ready to launch|chain')
+          ? context.tr('Saved|plan')
           : intent != null && intentStages.contains(intent.stage)
           ? intentStageWords(context, intent).says
           : countWords(context, chain.unsaved, '{count} not saved yet', '{count} not saved yet');
@@ -592,10 +592,10 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
       written: _written,
       ends: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (_failure != null) Padding(key: const ValueKey('chain-launch-failure'), padding: const EdgeInsets.only(bottom: 12), child: Text(_failure!, style: TextStyle(fontSize: 13, height: 1.35, color: c.danger))),
-        SheetEnds(busy: _busy, SpecButton(context.tr('Launch'), key: const ValueKey('chain-launch-confirm'), filled: true, busy: _busy, onPressed: _busy || !_valid ? null : _confirm)),
+        SheetEnds(busy: _busy, SpecButton(context.tr('Build the plan'), key: const ValueKey('chain-launch-confirm'), filled: true, busy: _busy, onPressed: _busy || !_valid ? null : _confirm)),
       ]),
       children: [
-        Text(context.tr('Launch the chain'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: c.textPrimary)),
+        Text(context.tr('Build the plan'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: c.textPrimary)),
         const SizedBox(height: 6),
         Text(
           context.tr('The agent builds each Spec alone, one after another: the next one starts when the one before it is delivered and its checks pass. They share one branch and end in one pull request.'),

@@ -209,9 +209,10 @@ void main() {
       _ => {'chain': now},
     });
     await tester.pumpWidget(specApp(mcp, SpecChainCard(projectId: 'p1', chain: SpecChain.fromJson(now))));
+    expect(find.text('Build the plan…'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chain-launch-K1')));
     await _settle(tester);
-    expect(find.text('Launch the chain'), findsOneWidget);
+    expect(find.text('Build the plan'), findsNWidgets(2));
     expect(find.text('Who builds its Specs'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const ValueKey('chain-launch-engine-label'))).data, 'Codex · gpt-5 · High');
     // It opens on the project's own limit: launching as it is sets nothing of its own on any Spec.
@@ -227,7 +228,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('chain-launch-confirm')));
     await tester.tap(find.byKey(const ValueKey('chain-launch-confirm')));
     await _settle(tester);
-    expect(find.text('Launch the chain'), findsNothing);
+    expect(find.byKey(const ValueKey('chain-launch-sheet')), findsNothing);
     expect(mcp.changes.last, {'op': 'launch_chain', 'chain': 'K1', 'rules': {'budget': {'minutes': 20.0, 'spendUsd': 3.0}}, 'engine': {'provider': 'codex', 'model': 'gpt-5', 'effort': 'high'}});
 
     now = chainJson(state: 'running', standing: 'working', current: 11);
@@ -285,7 +286,7 @@ void main() {
     }
 
     expect(await words(chainJson(standing: 'plan', members: [memberJson(1, 'saved'), memberJson(2, 'intent'), memberJson(3, 'intent')])), 'Plan of 3 Specs · 2 not saved yet');
-    expect(await words(chainJson(members: [memberJson(1, 'saved')])), 'Plan of 1 Spec · Ready to launch');
+    expect(await words(chainJson(members: [memberJson(1, 'saved')])), 'Plan of 1 Spec · Saved');
     final read = {'intent': {'stage': 'checking'}};
     expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read}), 'Plan of 1 Spec · Auto Check is reading it with fresh eyes');
     expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read, 'kept': {'then': 'alone'}}), 'Build the plan · As soon as it is read');

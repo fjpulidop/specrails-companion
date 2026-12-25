@@ -14,10 +14,12 @@ import '../../widgets/common.dart';
 import '../cloud/order_launch_sheet.dart';
 import '../cloud/order_status.dart';
 import 'intent_card.dart';
+import 'intent_card_parts.dart' show outcomeStyle;
 import 'intent_gesture.dart';
 import 'intent_moves.dart';
 import 'spec_actions.dart';
 import 'spec_agreed.dart';
+import 'spec_build_gesture.dart';
 import 'spec_intent_editor.dart';
 import 'spec_intent_reading.dart';
 import 'spec_launch_sheet.dart';
@@ -52,7 +54,7 @@ class SpecPanel extends ConsumerStatefulWidget {
   /// Shows the title: off where the host already does.
   final bool heading;
 
-  /// The screen hosts pending tasks and the merge in its action dock, and the gesture that agrees to an Intent at its foot.
+  /// The screen hosts pending tasks and the merge in its action dock, and what agrees to an Intent or builds a saved Spec at its foot.
   final bool actionsDocked;
 
   /// The card of an Intent, for whoever hosts its gesture.
@@ -111,12 +113,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
   }
 
   Future<void> _buildLive(SpecStanding standing) => _run('live', () async {
-    String? mission;
-    final env = await runSpecAction(context, ref, _pid, (repo) async {
-      mission = await missionForSpec(ref, _pid, standing.record, widget.missionId);
-      return repo.start(_pid, standing.record.id, 'live', conversation: mission);
-    });
-    if (env != null && mission != null) _started(mission!, live: true);
+    final mission = await buildSpecLive(context, ref, projectId: _pid, record: standing.record, missionId: widget.missionId);
+    if (mission != null) _started(mission, live: true);
   });
 
   Future<void> _amend(SpecStanding standing, String change, {SpecCriterion? criterion}) async {
@@ -379,23 +377,11 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     final chains = ref.watch(specChainsProvider(_pid)).value ?? const <SpecChain>[];
     final inChain = state == 'delivered' ? chainOfSpec(chains, record.id) : null;
     final merge = mergeTargetOf(standing, chains);
-    // A saved Spec of a chain keeps the chain's order: the chain starts its own Specs once running, and
-    // until it is launched only its first one to be built starts by itself (the chain then runs).
-    final plan = state == 'saved' ? chainOfSpec(chains, record.id) : null;
-    final first = plan?.members.where((m) => m.state != 'discarded' && !m.finished).firstOrNull;
-    final String? chainOrder = plan == null || plan.state == 'done'
-        ? null
-        : plan.state == 'running'
-            ? context.trf('The chain «{name}» starts it when its turn comes.', {'name': plan.name})
-            : first != null && first.id != record.id
-                ? context.trf('It comes after #{id} in its chain «{name}»: launch the chain, and its Specs are built in order.', {'id': first.id, 'name': plan.name})
-                : null;
-    final startsChain = plan != null && plan.state == 'draft' && chainOrder == null;
+    final waits = state == 'saved' ? placeInChain(context, ref, _key).waits : null;
     return [
-      if (record.problem.isNotEmpty) ...[SpecHeading(context.tr('Problem')), Text(record.problem, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
-      if (record.outcome.isNotEmpty) ...[SpecHeading(context.tr('Outcome')), Text(record.outcome, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
+      // In the order of the card they agreed to: what it does, how they will see it, and what is true when it is done.
+      if (record.outcome.isNotEmpty) ReadApart(child: Padding(padding: const EdgeInsets.only(top: 10), child: Text(record.outcome, key: const ValueKey('spec-outcome'), style: outcomeStyle(context)))),
       ...specAgreedOn(context, _key, record),
-      SpecRepositoriesSection(pid: _pid, standing: standing),
       if (delivery != null) ...[
         const SizedBox(height: 12),
         for (final (index, url) in delivery.pullRequests.indexed)
@@ -529,6 +515,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               ],
             ),
       ],
+      if (record.problem.isNotEmpty) ...[SpecHeading(context.tr('Problem')), Text(record.problem, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
+      SpecRepositoriesSection(pid: _pid, standing: standing),
       SpecHeading(context.tr('Rules and limit')),
       if (usage != null && (state == 'building' || state == 'stopped' || state == 'delivered')) ...[
         if (usage.workedMs != null) _meter(context.tr('Time'), workedWords(usage.workedMs!), standing.rules.minutes == null ? null : minutesWords(standing.rules.minutes!), used.time),
@@ -546,26 +534,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         for (final line in log) SpecLine(icon: Icons.chevron_right, text: logLineText(context, line), trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
       ],
       ...specFolds(context, _key, record),
-      // What the person can do next comes last, after everything it rests on (as on Desktop): no scrolling back up for it.
-      if (state == 'saved' && chainOrder != null) ...[
-        const SizedBox(height: 16),
-        Text(chainOrder, key: const ValueKey('spec-chain-order'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
-      ],
-      if (state == 'saved' && chainOrder == null && _can('start')) ...[
-        const SizedBox(height: 16),
-        Text(
-          startsChain
-              ? context.trf('It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.', {'name': plan.name})
-              : context.tr('Saved. Build it with the agent, or let the agent build it alone.'),
-          style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted),
-        ),
-        const SizedBox(height: 10),
-        Row(children: [
-          Expanded(child: SpecButton(context.tr('Leave it to build alone…|spec'), key: const ValueKey('spec-build-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null)),
-          if (_canLive) const SizedBox(width: 10),
-          if (_canLive) Expanded(child: SpecButton(context.tr('Build it now'), key: const ValueKey('spec-build-live'), filled: true, busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)),
-        ]),
-      ],
+      if (waits != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(waits, key: const ValueKey('spec-chain-order'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted))),
+      if (!widget.actionsDocked && isBuiltFromHere(context, ref, _key, standing)) Padding(padding: const EdgeInsets.only(top: 16), child: SpecBuildGesture(to: _key, standing: standing, missionId: widget.missionId, onOpenMission: widget.onOpenMission)),
       if (state == 'building') ...[
         const SizedBox(height: 12),
         Text(context.tr(record.alone ? (ref.read(onlyReadsProvider) ? 'The agent decides, records each decision and delivers by itself.' : 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.') : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),

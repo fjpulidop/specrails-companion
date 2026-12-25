@@ -12,6 +12,8 @@ import 'intent_card_parts.dart';
 import 'intent_folds.dart';
 import 'intent_plan.dart' show isPlanUndoable;
 import 'intent_sketch.dart';
+import 'spec_actions.dart';
+import 'spec_build_gesture.dart';
 import 'spec_ui.dart';
 
 /// What they agreed to besides its text and its criteria: how they will see it, and what to be careful with.
@@ -20,6 +22,7 @@ List<Widget> specAgreedOn(BuildContext context, SpecKey to, SpecRecord record) {
   return [
     if (record.seeing case final seeing?) Padding(key: const ValueKey('spec-seeing'), padding: const EdgeInsets.only(top: 12), child: ReadApart(child: Text(context.trf('How you will see it: {how}', {'how': seeing}), style: style))),
     if (record.sketch case final sketch?) Padding(padding: const EdgeInsets.only(top: 12), child: IntentSketch(to: to, sketch: sketch)),
+    if (carefulOf(record).isNotEmpty) const SizedBox(height: 6),
     for (final text in carefulOf(record)) CarefulLine(text),
   ];
 }
@@ -73,12 +76,13 @@ class SpecAgreedLines extends ConsumerWidget {
     // A yes to a whole plan is taken back whole, on its chain.
     final plan = chainOfSpec(ref.watch(specChainsProvider(to.pid)).value ?? const [], to.id);
     final undo = standing.undoable && standing.elsewhere == null && ref.watch(canSpecProvider('undo')) && (plan == null || !isPlanUndoable(ref, to.pid, plan));
-    final failed = record.state == 'saved' ? record.notStarted?.reason : null;
+    // Where it can be built, what there is to press says it.
+    final failed = record.state == 'saved' && !isBuiltFromHere(context, ref, to, standing) ? record.notStarted : null;
     if (said == null && !undo && failed == null) return const SizedBox.shrink();
     return Column(key: const ValueKey('spec-agreed'), crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (said != null) Padding(padding: const EdgeInsets.only(top: 4), child: CardSaid(context.trf('You said: “{words}”', {'words': said}))),
-      if (failed != null) SpecLine(key: const ValueKey('spec-not-started'), icon: Icons.warning_amber_rounded, color: context.colors.warning, text: context.trf('It is saved, but it could not start: {reason}', {'reason': failed})),
-      if (undo) Transform.translate(offset: const Offset(-8, 0), child: CardQuiet(context.tr('Undo'), key: const ValueKey('spec-undo'), icon: Icons.undo, onPressed: () => actOnIntent(context, ref, to, (repo) => repo.undo(to.pid, to.id)))),
+      if (failed != null) SpecLine(key: const ValueKey('spec-not-started'), icon: Icons.warning_amber_rounded, color: context.colors.warning, text: context.trf('It is saved, but it could not start: {reason}', {'reason': notStartedText(context, failed)})),
+      if (undo) Transform.translate(offset: const Offset(-8, 0), child: CardQuiet(context.tr('Undo'), key: const ValueKey('spec-undo'), icon: Icons.undo, onPressed: () => takeBackYes(context, ref, to, (repo) => repo.undo(to.pid, to.id)))),
     ]);
   }
 }

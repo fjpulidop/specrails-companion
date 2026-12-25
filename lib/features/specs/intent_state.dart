@@ -60,8 +60,9 @@ class IntentStageMark extends StatelessWidget {
       return SizedBox.square(dimension: size, child: Center(child: LiveDot(color: c.info)));
     }
     final (icon, color) = switch (view.stage) {
-      'ready' => (Icons.check_circle_outline, c.success),
-      'asks' => (Icons.help_outline, c.warning),
+      // Read is not done: the colour of what is done is for what is proven, and amber for what to be careful with.
+      'ready' => (Icons.visibility_outlined, c.primary),
+      'asks' => (Icons.help_outline, c.primary),
       'failed' => (Icons.error_outline, c.danger),
       'incomplete' => (Icons.pending_outlined, c.textMuted),
       _ => (Icons.radio_button_unchecked, c.textMuted),
@@ -113,11 +114,10 @@ class IntentStateLine extends StatelessWidget {
   }
 }
 
-/// The colour an Intent speaks in where it is only named: live work, a question that waits for the person, or none.
+/// The colour an Intent speaks in where it is only named: live work, what waits for the person, or none.
 Color? intentTone(BuildContext context, IntentView view) => switch (view.stage) {
   'checking' => context.colors.info,
-  'asks' => context.colors.warning,
-  'ready' => context.colors.success,
+  'asks' || 'ready' => context.colors.primary,
   'failed' => context.colors.danger,
   _ => null,
 };

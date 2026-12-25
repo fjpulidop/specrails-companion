@@ -110,7 +110,6 @@ Future<void> fold(WidgetTester tester, String phase) async {
   expectGap();
   expect(tester.getSize(dock).height, lessThan(before));
   final expected = switch (phase) {
-    'saved' => '#7 · Saved',
     'building' => '#7 · Working alone · It gave the agent its first turn.',
     'stopped' => '#7 · The Spec stopped · SDK',
     _ => '#7 · Ready to deliver: it waits for your go-ahead',
@@ -329,7 +328,7 @@ void main() {
     expect(inside(find.textContaining('Working alone')), findsOneWidget);
   });
 
-  for (final phase in ['saved', 'building', 'stopped', 'decision']) {
+  for (final phase in ['building', 'stopped', 'decision']) {
     testWidgets('C6 $phase folds, expands, and leaves room for the end', (tester) async {
       final now = state(
         phase == 'decision' ? 'building' : phase,

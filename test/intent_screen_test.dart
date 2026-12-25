@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +9,7 @@ import 'package:specrails_companion/data/intent_providers.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/spec_models.dart';
-import 'package:specrails_companion/features/missions/status_pills.dart' show LiveDot;
+import 'package:specrails_companion/features/missions/status_pills.dart' show LiveDot, MissionPill;
 import 'package:specrails_companion/features/shell/companion_shell.dart';
 import 'package:specrails_companion/features/specs/intent_gesture.dart';
 import 'package:specrails_companion/features/specs/spec_chain.dart';
@@ -663,10 +664,58 @@ void main() {
       expect(find.descendant(of: _by('spec-criterion-C2'), matching: _says('The agent added it after you agreed')), findsOneWidget);
     });
 
-    testWidgets('and it could not start, it says why', (tester) async {
-      await _open(tester, IntentDesk([intentJson(over: {'state': 'saved', 'openQuestions': [], 'notStarted': {'reason': 'The checkout could not be made.'}})]));
-      expect(_says('It is saved, but it could not start: The checkout could not be made.'), findsOneWidget);
+    testWidgets('only to save it, it is built from where their yes was', (tester) async {
+      final desk = await _open(tester, IntentDesk([intentJson(over: {'state': 'saved', 'openQuestions': []})]), size: const Size(390, 844));
+      expect([_by('spec-build-live').hitTestable(), _by('spec-build-alone').hitTestable()], [findsOneWidget, findsOneWidget]);
+      await pressOn(tester, 'spec-build-live');
+      expect([desk.acts.last['op'], _missions], ['start', ['mission-1']]);
     });
+
+    testWidgets('to build it, it is not asked for again while that is made ready', (tester) async {
+      final desk = await _open(tester, IntentDesk([intentJson()])), starts = desk.busy = Completer();
+      await pressOn(tester, 'intent-agree-alone');
+      // It is saved before it starts.
+      desk.record..['state'] = 'saved'..['agreed'] = {'at': '2030-01-01T10:00:00Z', 'then': 'alone', 'from': 'phone'};
+      await hears(tester);
+      await goBy(tester);
+      await pressOn(tester, 'spec-build-live');
+      await pressOn(tester, 'spec-build-alone');
+      expect([desk.acts.length, tester.any(find.byType(BottomSheet)), tester.any(_says('Saved. Build it'))], [1, false, false]);
+      starts.complete();
+      await goBy(tester);
+    });
+
+    for (final (why, says) in [
+      ({'reason': 'The checkout could not be made.'}, 'The checkout could not be made.'),
+      ({'reason': 'fatal: HEAD', 'code': 'repository_has_no_commits'}, 'This project’s repository has no commits yet. Make the first one, and build it again.'),
+      ({'reason': 'A reason of a Spec is 1000 characters at most.', 'code': 'too-long'}, 'It is too long: 1000 characters at most'),
+      ({'reason': 'no-repository', 'code': 'no-repository', 'details': ['7']}, '#7 does not say which repositories it is built in. Choose them on the Spec.'),
+    ]) {
+      testWidgets('and it could not start, it says why over what builds it: $says', (tester) async {
+        await _open(tester, IntentDesk([intentJson(over: {'state': 'saved', 'openQuestions': [], 'notStarted': why})]), size: const Size(390, 844));
+        expect([_says('It is saved, but it could not start: $says').hitTestable(), _by('spec-build-live').hitTestable()], [findsOneWidget, findsOneWidget]);
+      });
+    }
+
+    testWidgets('and taken back when something had been written, it says where that is kept', (tester) async {
+      final desk = await _open(tester, IntentDesk([intentJson()]));
+      await pressOn(tester, 'intent-agree-save');
+      desk.answers['undo'] = [{...desk.standing(7), 'keptIn': ['spec/7-cancel']}];
+      await pressOn(tester, 'spec-undo');
+      expect(_says('It is kept in spec/7-cancel.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('amber is for what to be careful with, and green for what is done', (tester) async {
+    for (final over in [const <String, Object?>{'openQuestions': []}, {'openQuestions': [whoAnswers()]}]) {
+      await tester.pumpWidget(const SizedBox());
+      final desk = await _open(tester, IntentDesk([intentJson(over: over)])), c = tester.element(_by('intent-card')).colors;
+      final standing = SpecStanding.fromJson(desk.standing(7));
+      List<Color?> shown() => [for (final icon in tester.widgetList<Icon>(find.byType(Icon))) icon.color];
+      expect(shown().where({c.warning, c.success}.contains), isEmpty);
+      await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Scaffold(body: SpecPill(summary: standing.summary, standing: standing))));
+      expect([shown().where({c.warning, c.success}.contains), tester.widget<MissionPill>(find.byType(MissionPill)).tint], [isEmpty, c.primary]);
+    }
   });
 
   testWidgets('the pill of its mission says how it stands, and beats while somebody is at it', (tester) async {
@@ -681,7 +730,7 @@ void main() {
     expect(await pill(IntentDesk([intentJson(over: _reading)])), ('Auto Check is reading it with fresh eyes', true));
     expect(await pill(IntentDesk([intentJson(over: _reading)])..kept[7] = 'live'), ('Build it now · As soon as it is read', true));
     expect(await pill(IntentDesk([intentJson(over: {'openQuestions': [whoAnswers()]})])), ('One question waits for you', false));
-    expect(await pill(IntentDesk([intentJson()])), ('Ready', false));
+    expect(await pill(IntentDesk([intentJson()])), ('Intent · Ready', false));
   });
 
   group('for whoever reads it another way', () {

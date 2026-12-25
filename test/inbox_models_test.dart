@@ -51,8 +51,8 @@ void main() {
 
     test('every kind Desktop sends is read; a mission row is about its mission, a limit row carries its limit', () {
       InboxKind kindOf(String kind) => InboxItem.fromMcp({'ref': 'inbox:p:$kind:x', 'kind': kind})!.kind;
-      expect(['stopped', 'amendment', 'delivery', 'intent', 'chain', 'limit', 'jira', 'mission'].map(kindOf), [
-        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.intent, InboxKind.chain, InboxKind.limit, InboxKind.jira, InboxKind.mission,
+      expect(['stopped', 'amendment', 'delivery', 'intent', 'start', 'chain', 'limit', 'jira', 'mission'].map(kindOf), [
+        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.intent, InboxKind.start, InboxKind.chain, InboxKind.limit, InboxKind.jira, InboxKind.mission,
       ]);
       final mission = InboxItem.fromMcp({
         'ref': 'inbox:p1:mission:m:network-wait:0', 'kind': 'mission', 'title': 'Overnight importer', 'subject': 'mission:m',
@@ -80,6 +80,11 @@ void main() {
       expect(inboxAnnouncementBody(ready, 'en'), 'Cancel a booking · It is ready and waits for your yes.');
       final asks = inboxItem('p1:intent:7', kind: InboxKind.intent, title: 'Cancel a booking', detail: 'Who else is told?', why: 'One question only you can answer holds it back.');
       expect(inboxAnnouncementBody(asks, 'en'), 'Cancel a booking · Who else is told?');
+    });
+
+    test('what could not start is announced with why', () {
+      final saved = inboxItem('p1:start:7', kind: InboxKind.start, title: 'Cancel a booking', why: 'It is saved, but it could not start: every rail is busy.');
+      expect(inboxAnnouncementBody(saved, 'en'), 'Cancel a booking · It is saved, but it could not start: every rail is busy.');
     });
 
     test('is tolerant: unknown kinds, missing fields and junk never throw', () {

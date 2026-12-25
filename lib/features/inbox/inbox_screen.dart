@@ -71,7 +71,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   /// What the row is about: its Spec, its mission, or its options.
   Future<void> _open(InboxItem item) async {
     final go = _go(item);
-    final spec = item.specId, plan = item.kind == InboxKind.intent ? item.chainId : null;
+    final spec = item.specId, plan = item.kind == InboxKind.intent || item.kind == InboxKind.start ? item.chainId : null;
     if (plan != null) return openChainScreen(context, projectId: item.projectId, chainId: plan, onOpenMission: go.mission);
     if (spec != null && item.kind != InboxKind.chain) return go.spec!(spec);
     final mission = item.mission;

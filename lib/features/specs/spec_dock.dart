@@ -16,6 +16,7 @@ import '../cloud/order_status.dart';
 import '../missions/mission_attachments.dart';
 import 'intent_acts.dart' show editIntentText;
 import 'spec_merge.dart';
+import 'spec_build_gesture.dart';
 import 'spec_pill.dart';
 import 'spec_tasks.dart';
 import 'spec_ui.dart';
@@ -29,6 +30,9 @@ class SpecDock extends ConsumerStatefulWidget {
   final String? missionId;
   final ValueChanged<String>? onStarted;
   final DockController controller;
+
+  /// It is saved and nothing of it waits for them: what there is to do is to build it.
+  final bool builds;
   const SpecDock({
     super.key,
     required this.projectId,
@@ -38,6 +42,7 @@ class SpecDock extends ConsumerStatefulWidget {
     this.target,
     this.missionId,
     this.onStarted,
+    this.builds = false,
   });
 
   @override
@@ -130,6 +135,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         tools: actions.isEmpty ? null : tools,
       );
     }
+    if (widget.builds && s != null) return SpecBuildGesture(to: (pid: pid, id: id), standing: s, missionId: widget.missionId, onOpenMission: widget.onStarted, before: [if (told.isNotEmpty) OrderRows(item)], tools: actions);
     final stopped = record?.state == 'stopped' && (task == null || task.kind == 'stopped');
     final running = record?.state == 'building' && task == null;
     final stop = record?.stop;

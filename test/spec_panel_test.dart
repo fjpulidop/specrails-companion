@@ -258,6 +258,12 @@ void main() {
     expect(opened, ['conv-1']);
   });
 
+  testWidgets('a saved Spec is read in the order of the card they agreed to', (tester) async {
+    await _panel(tester, standingJson(recordJson(over: {'decisions': [{'id': 'D1', 'text': 'Commas between the columns.', 'reason': '', 'by': 'agent'}]})));
+    final places = [for (final text in ['The list can be exported as CSV.', 'There is an Export button.', 'Commas between the columns.', 'People copy the list by hand.', 'RULES AND LIMIT']) tester.getTopLeft(find.textContaining(text).first).dy];
+    expect(places, [...places]..sort());
+  });
+
   testWidgets('what the person can do next is the last thing on a saved Spec, after its criteria and rules', (tester) async {
     await _panel(tester, standingJson(recordJson(over: {'conversationId': 'conv-1'})));
     final buttons = tester.getTopLeft(find.byKey(const ValueKey('spec-build-live'))).dy;
@@ -482,7 +488,7 @@ void main() {
     };
     final cases = [
       (chain('draft', [(7, 'saved'), (8, 'saved')]), 'It is the first of its chain «Tetris 3D»: building it gets the chain going, and the next Specs follow on the same branch.', true),
-      (chain('draft', [(6, 'saved'), (7, 'saved')]), 'It comes after #6 in its chain «Tetris 3D»: launch the chain, and its Specs are built in order.', false),
+      (chain('draft', [(6, 'saved'), (7, 'saved')]), 'It comes after #6 in its chain «Tetris 3D»: its Specs are built in order.', false),
       (chain('running', [(6, 'building'), (7, 'saved')]), 'The chain «Tetris 3D» starts it when its turn comes.', false),
     ];
     for (final (index, (plan, words, offers)) in cases.indexed) {
