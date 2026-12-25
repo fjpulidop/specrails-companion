@@ -2,11 +2,12 @@ import 'dart:math';
 
 /// How the text of a message that is being written comes out: evenly, whatever
 /// the size of the pieces it arrives in. What waits when something arrives is
-/// spread over a short window; a lot of text gets a longer one, never more than
-/// 600 ms. It is counted in time, not in frames, so a slow or a paused frame is
-/// made up for by the next one. (The same as Desktop's, held by the same cases;
-/// only the phone gets its pieces over a network, some further apart than that
-/// window.)
+/// spread over a short window. An answer that is given whole, as some models do
+/// after a tool, is written too: a thousand characters a second, and in one
+/// second when it is longer. It is counted in time, not in frames, so a slow or
+/// a paused frame is made up for by the next one. (The same as Desktop's, held
+/// by the same cases; only the phone gets its pieces over a network, some
+/// further apart than that window.)
 class Reveal {
   /// How far it is, in UTF-16 units; it has decimals.
   final double position;
@@ -29,7 +30,7 @@ class Reveal {
   /// text that ends changes nothing: what waits goes on coming out as it was.
   Reveal arrived(int length, {double lastingMs = 0}) {
     if (length <= this.length) return this;
-    final waiting = length - position, rate = waiting / max(revealWindowMs(waiting), min(lastingMs, revealMaxMs));
+    final waiting = length - position, rate = waiting / max(revealWindowMs(waiting), min(lastingMs, _lastingMaxMs));
     return Reveal(position: position, length: length, rate: rate > _slowest ? rate : _slowest);
   }
 
@@ -41,10 +42,11 @@ class Reveal {
   bool get isOut => position >= length;
 }
 
-const revealMs = 200.0, revealMaxMs = 600.0;
-const _lumpUnitsPerMs = 2.8, _slowest = 0.045;
+/// [_lastingMaxMs]: a piece that is later than this is waited for with nothing left to come out.
+const _leastMs = 200.0, _mostMs = 1000.0, _lastingMaxMs = 600.0;
+const _unitsPerMs = 1.0, _slowest = 0.045;
 
-double revealWindowMs(double waiting) => (waiting / _lumpUnitsPerMs).clamp(revealMs, revealMaxMs);
+double revealWindowMs(double waiting) => (waiting / _unitsPerMs).clamp(_leastMs, _mostMs);
 
 const _longestWord = 24;
 final _space = RegExp(r'\s');

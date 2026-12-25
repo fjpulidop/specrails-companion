@@ -210,8 +210,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// Where one is in it: each time a mission is opened it has its own.
   FollowController _follow = FollowController();
 
-  /// The last thing said when its end was let go of.
-  String? _leftAt;
+  /// The last thing said when its end was let go of, and how the last turn had
+  /// ended the last time one was there.
+  String? _leftAt, _endSeen;
 
   /// What comes was not seen being written: the mission has just been opened,
   /// or comes back after a cut or from the background.
@@ -242,13 +243,28 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _reader = null;
     _missed = true;
     _stopping = false;
-    _followed();
+    _keepPlace();
     _live.value = _snapshot;
     _processes = seen.processes[key] ?? const [];
     _activity.value = const [];
   }
 
-  void _followed() => _leftAt = _follow.following.value ? null : _stage.shown.where(_isSpoken).lastOrNull?.element ?? '';
+  void _followed() {
+    // What the bar says to whoever was not there goes when they are.
+    if (_follow.following.value && _endUnseen) setState(() {});
+    _keepPlace();
+  }
+
+  void _keepPlace() {
+    _leftAt = _follow.following.value ? null : _stage.shown.where(_isSpoken).lastOrNull?.element ?? '';
+    _endSeen = _lastEnd?.element;
+  }
+
+  /// The last turn ended since the end of the conversation was let go of.
+  bool get _endUnseen {
+    final end = _lastEnd;
+    return end != null && end.element != _endSeen;
+  }
 
   static bool _isSpoken(FeedRow row) => row.message.role != 'system';
 
@@ -1189,7 +1205,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   MissionMessage? get _lastSpoken => _feed.rows.where(_isSpoken).lastOrNull?.message;
 
   /// How the last turn ended when it did not by itself, while nobody has said anything since.
-  TurnEnd? get _lastEnd => _feed.rows.reversed.takeWhile((row) => !_isSpoken(row)).map((row) => row.message.end).nonNulls.firstOrNull;
+  FeedRow? get _lastEnd => _feed.rows.reversed.takeWhile((row) => !_isSpoken(row)).where((row) => row.message.end != null).firstOrNull;
 
   void _onWritten() {
     if (_selected case final id?) _drafts.keep(id, _draft.text);
@@ -1443,7 +1459,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final away = manager == null ? _repo == null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink) != LinkState.online;
     final cloud = ref.watch(sourceProvider) == DataSource.cloud ? ref.watch(cloudProvider.select((view) => view.state)) : null;
     final copy = cloud != null && cloud.offline, elsewhere = _snapshot?.mission.elsewhere;
-    final isLost = away || (manager?.isSilent ?? false);
+    // Back on line, what is on the screen is still of before the cut until it has been read again.
+    final isLost = away || (manager?.isSilent ?? false) || (_away && _missed && _selected != null);
     if (isLost != _away) {
       _away = isLost;
       // Not while the page is being built.
@@ -1982,7 +1999,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         : older != null
         ? _cardActions(older.id.split(':${older.kind}:').first, older.kind, int.tryParse(older.id.split(':').last) ?? 0)
         : const <CardAction>[];
-    final failed = _inline, end = working ? null : _lastEnd;
+    final failed = _inline, end = working ? null : _lastEnd?.message.end;
     final stopped = !working && (end?.failed ?? last?.status == 'failed');
     final enabled = snapshot.offers.where(
       (o) => !o.off && !o.weighty && o.needs.isEmpty && (_capabilities?.canMcp(o.tool, '${o.args['action']}') ?? false),
@@ -1994,7 +2011,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final at = _about?.at;
     final cards = at == null ? const <OrderCan>[] : [for (final can in _about!.can) if (can.kind == 'mission.card') can];
     final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty || cards.isNotEmpty;
-    final error = failed != null || stopped, pills = _statusPills(snapshot);
+    // How it ended is told in the conversation: the bar is for what can be pressed, or for whoever is not there.
+    final told = end != null && retry == null && (_follow.following.value || !_endUnseen);
+    final error = failed != null || stopped && !told, pills = _statusPills(snapshot);
     final spec = _missionSpec;
     final cost = snapshot.usage?.costUsd ?? (spec == null ? null : ref.watch(specStandingProvider((pid: widget.projectId, id: spec.id))).value?.usage?.wholeSpentUsd);
     Widget? dock;
@@ -3547,7 +3566,8 @@ class _ToEnd extends StatelessWidget {
               excludeSemantics: true,
               child: Pressable(
                 key: const ValueKey('jump-to-latest'),
-                onTap: onPressed,
+                // Out of sight it is not reached with a keyboard either.
+                onTap: isShown ? onPressed : null,
                 child: Container(
                   constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                   padding: EdgeInsets.symmetric(horizontal: news == 0 ? 0 : 14),

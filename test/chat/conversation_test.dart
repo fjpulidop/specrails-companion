@@ -17,6 +17,7 @@ import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'package:specrails_companion/features/missions/mission_content.dart' show CopyTurnButton;
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/turn_lines.dart';
+import 'package:specrails_companion/widgets/adaptive.dart' show Pressable;
 
 import '../connection_manager_test.dart' show FakeTransport;
 import '../support/said_twice.dart';
@@ -359,6 +360,49 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Try again').hitTestable(), findsOneWidget);
   });
 
+  group('a failure with nothing to press', () {
+    final bar = find.byKey(const ValueKey('dock-summary')), line = find.descendant(of: find.byType(TurnEndLine), matching: find.text('The servers are overloaded'));
+    late _Desktop desktop;
+    late FakeTransport transport;
+    Future<void> working(WidgetTester tester) async {
+      desktop = _Desktop()
+        ..messages = _long
+        ..live = _live();
+      (transport, _) = await open(tester, desktop);
+    }
+
+    Future<void> fails(WidgetTester tester) async {
+      desktop
+        ..messages = [..._long, _end('failed', 'other', detail: 'The servers are overloaded')]
+        ..live = _atRest;
+      transport.emit(_news('agent_done'));
+      await _rest(tester);
+    }
+
+    testWidgets('is told once, where it happened', (tester) async {
+      await working(tester);
+      await fails(tester);
+      expect(line.hitTestable(), findsOneWidget);
+      expect(bar, findsNothing);
+      await tester.drag(find.byKey(_conversation), const Offset(0, 300));
+      await _rest(tester, 300);
+      expect(bar, findsNothing, reason: 'they have read it');
+    });
+
+    testWidgets('is told over the box to who was not there, until they are', (tester) async {
+      await working(tester);
+      await tester.drag(find.byKey(_conversation), const Offset(0, 300));
+      await _rest(tester, 300);
+      await fails(tester);
+      expect(line.hitTestable(), findsNothing);
+      expect(find.descendant(of: bar, matching: find.textContaining('The agent turn failed.')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('jump-to-latest')));
+      await _rest(tester);
+      expect(line.hitTestable(), findsOneWidget);
+      expect(bar, findsNothing);
+    });
+  });
+
   testWidgets('opened in the middle of a text it is all there, and goes on from there', (tester) async {
     final desktop = _Desktop()
       ..messages = _long
@@ -391,8 +435,15 @@ void main() {
     expect(find.text('Connection lost. Trying again…'), findsOneWidget);
     expect(find.textContaining('Disconnected'), findsOneWidget);
     expect(_bubbles(tester)['bubble-m1'], rectMoreOrLessEquals(at, epsilon: .6), reason: 'what says it moves nothing');
-    desktop.live = _live(piece: {'id': 'm1', 'startedAt': '2026-12-25T00:01:00.000Z'}, text: 'Two of them contradict each other.');
+    final answers = Completer<void>();
+    desktop
+      ..live = _live(piece: {'id': 'm1', 'startedAt': '2026-12-25T00:01:00.000Z'}, text: 'Two of them contradict each other.')
+      ..answers = answers;
     transport.emitState(PeerState.connected);
+    await _rest(tester, 400);
+    expect(find.textContaining('Disconnected'), findsNothing);
+    expect(find.text('Connection lost. Trying again…'), findsOneWidget, reason: 'what is on the screen is of before the cut until it has been read again');
+    answers.complete();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
     await tester.pump(const Duration(milliseconds: 20));
@@ -583,10 +634,17 @@ void main() {
     await open(tester, _Desktop()..messages = _long);
     final copies = find.descendant(of: find.byKey(_conversation), matching: find.byType(CopyTurnButton));
     bool isReached() => copies.evaluate().any((button) => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<CopyTurnButton>() == button.widget);
+    final toEnd = find.byKey(const ValueKey('jump-to-latest'));
+    bool isHiddenReached() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Pressable>() == toEnd.evaluate().single.widget;
+    // Backwards from the message box: what goes just before it.
+    await tester.tap(find.byKey(const ValueKey('mission-composer')));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     for (var i = 0; i < 20 && !isReached(); i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
+      expect(isHiddenReached(), isFalse, reason: 'at the end there is no button that goes to it');
     }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     expect(isReached(), isTrue);
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {

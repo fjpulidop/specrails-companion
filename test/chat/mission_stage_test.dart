@@ -36,16 +36,17 @@ void main() {
     expect(stage.moving, isFalse);
   });
 
-  test('two thousand characters at once come out within 600 ms, a few words a frame', () {
+  test('two thousand characters given at once are written in a second, a few words a frame', () {
     final stage = opened()..take([said('a', _words)]);
     final text = stage.said(stage.shown.single);
     var before = 0, largest = 0;
-    for (var frame = 0; frame < 36; frame++) {
+    for (var frame = 0; frame < 60; frame++) {
       stage.advance(_frame);
+      if (frame == 30) expect(text.seen.length, closeTo(1000, 50));
       largest = [largest, text.seen.length - before].reduce((a, b) => a > b ? a : b);
       before = text.seen.length;
     }
-    expect(largest, lessThanOrEqualTo(60));
+    expect(largest, lessThanOrEqualTo(40));
     stage.advance(_frame);
     expect(text.isWhole, isTrue);
     expect(stage.moving, isFalse, reason: 'nothing ticks when nothing waits');
@@ -85,7 +86,7 @@ void main() {
   });
 
   test('nothing waits more than a second', () {
-    final stage = opened()..take([said('a', _words), said('b', _words), said('c', _words), said('d', 'The end.')]);
+    final long = _words.substring(0, 800), stage = opened()..take([said('a', long), said('b', long), said('c', long), said('d', 'The end.')]);
     pass(stage, 990);
     expect([for (final row in stage.shown) row.element], ['a', 'b']);
     pass(stage, 40);
@@ -104,8 +105,8 @@ void main() {
     expect(text.seen, seen);
     expect(identical(stage.said(stage.shown.single), text), isTrue);
     stage.advance(_frame);
-    expect(text.seen.length - seen.length, inInclusiveRange(1, 60));
-    pass(stage, 420);
+    expect(text.seen.length - seen.length, inInclusiveRange(1, 40));
+    pass(stage, 820);
     expect(text.isWhole, isTrue);
   });
 
@@ -208,8 +209,8 @@ void main() {
         expect(writing, lessThanOrEqualTo(1), reason: 'one thing at a time');
         if (outAt < 0 && t >= last && !stage.moving) outAt = (t - last).round();
       }
-      // 600 ms are 36 frames, and each is cut after a whole word.
-      expect(largest, lessThanOrEqualTo(max(60, lump ~/ 36 + 16)));
+      // A second is 60 frames, and each is cut after a whole word.
+      expect(largest, lessThanOrEqualTo(max(40, lump ~/ 60 + 16)));
       expect(outAt, lessThanOrEqualTo(1200));
       expect([for (final row in stage.shown) row.message.id], [for (final row in MissionFeed(view(turn.end)).rows) row.message.id]);
       expect(stage.shown.where((row) => row.isSaid).every((row) => stage.said(row).isWhole), isTrue);
