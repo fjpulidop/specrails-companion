@@ -251,23 +251,20 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
               child: Text(_failure!, key: const ValueKey('spec-launch-failure'), style: TextStyle(fontSize: 14, height: 1.35, color: c.danger)),
             ),
           const SizedBox(height: 14),
-          Row(children: [
-            Expanded(child: SpecButton(context.tr('Cancel'), onPressed: _busy ? null : () => Navigator.pop(context, false))),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SpecButton(
-                context.tr(switch (purpose) {
-                  SpecLaunchPurpose.launch => 'Launch',
-                  SpecLaunchPurpose.relaunch => 'Relaunch',
-                  SpecLaunchPurpose.rules => 'Save the rules',
-                }),
-                key: const ValueKey('spec-launch-confirm'),
-                filled: true,
-                busy: _busy,
-                onPressed: _rules.valid ? _confirm : null,
-              ),
+          SheetEnds(
+            busy: _busy,
+            SpecButton(
+              context.tr(switch (purpose) {
+                SpecLaunchPurpose.launch => 'Launch',
+                SpecLaunchPurpose.relaunch => 'Relaunch',
+                SpecLaunchPurpose.rules => 'Save the rules',
+              }),
+              key: const ValueKey('spec-launch-confirm'),
+              filled: true,
+              busy: _busy,
+              onPressed: _rules.valid ? _confirm : null,
             ),
-          ]),
+          ),
         ],
       ),
     );

@@ -583,11 +583,7 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
         Text(context.tr('The other rules stay as the project has them. They are changed on Desktop.'), style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
         if (_failure != null) Padding(key: const ValueKey('chain-launch-failure'), padding: const EdgeInsets.only(top: 10), child: Text(_failure!, style: TextStyle(fontSize: 13, height: 1.35, color: c.danger))),
         const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: SpecButton(context.tr('Cancel'), onPressed: _busy ? null : () => Navigator.of(context).pop(false))),
-          const SizedBox(width: 10),
-          Expanded(child: SpecButton(context.tr('Launch'), key: const ValueKey('chain-launch-confirm'), filled: true, busy: _busy, onPressed: _busy || !_valid ? null : _confirm)),
-        ]),
+        SheetEnds(busy: _busy, SpecButton(context.tr('Launch'), key: const ValueKey('chain-launch-confirm'), filled: true, busy: _busy, onPressed: _busy || !_valid ? null : _confirm)),
       ]),
     );
   }

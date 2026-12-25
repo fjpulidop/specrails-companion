@@ -1,6 +1,7 @@
 // Small pieces the Spec's screens share: a section heading, a line with its
 // mark, and the sheets that ask the person for a text.
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsRole;
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../widgets/adaptive.dart';
@@ -89,6 +90,88 @@ class SpecButton extends StatelessWidget {
   }
 }
 
+/// A few choices of which one stands, one under the other.
+class ChoiceGroup extends StatelessWidget {
+  final String label;
+  final List<Widget> children;
+  const ChoiceGroup({super.key, required this.label, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      role: SemanticsRole.radioGroup,
+      label: label,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: c.border)),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Material(type: MaterialType.transparency, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
+        ),
+      ),
+    );
+  }
+}
+
+/// One of them.
+class ChoiceRow extends StatelessWidget {
+  final String text;
+  final bool chosen, divided;
+  final VoidCallback? onTap;
+  const ChoiceRow({super.key, required this.text, required this.chosen, this.divided = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: chosen,
+      enabled: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        child: Ink(
+          color: chosen ? c.primary.withValues(alpha: .06) : null,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            decoration: divided ? BoxDecoration(border: Border(top: BorderSide(color: c.border))) : null,
+            padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                height: MediaQuery.textScalerOf(context).scale(21),
+                child: Center(child: Icon(chosen ? Icons.radio_button_checked : Icons.radio_button_unchecked, size: 20, color: chosen ? c.primary : c.textMuted)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Letters so large that two things hardly fit side by side.
+bool hasLargeLetters(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 13;
+
+/// How a sheet ends: what it does, and leaving it as it was.
+class SheetEnds extends StatelessWidget {
+  final Widget done;
+
+  /// What it does is under way: it is not left meanwhile.
+  final bool busy;
+  const SheetEnds(this.done, {super.key, this.busy = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final leave = SpecButton(context.tr('Cancel'), onPressed: busy ? null : () => Navigator.pop(context));
+    return hasLargeLetters(context)
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [done, const SizedBox(height: 8), leave])
+        : Row(children: [Expanded(child: leave), const SizedBox(width: 10), Expanded(child: done)]);
+  }
+}
+
 /// Asks for one text in a sheet over the keyboard. Null when the person backs out.
 Future<String?> askSpecText(BuildContext context, {required String title, String initial = '', String? hint, required String action, int minLines = 2, bool allowEmpty = false}) {
   final controller = TextEditingController(text: initial);
@@ -118,13 +201,7 @@ Future<String?> askSpecText(BuildContext context, {required String title, String
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: SpecButton(ctx.tr('Cancel'), onPressed: () => Navigator.pop(ctx))),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SpecButton(action, key: const ValueKey('spec-text-done'), filled: true, onPressed: allowEmpty || controller.text.trim().isNotEmpty ? () => Navigator.pop(ctx, controller.text.trim()) : null),
-              ),
-            ]),
+            SheetEnds(SpecButton(action, key: const ValueKey('spec-text-done'), filled: true, onPressed: allowEmpty || controller.text.trim().isNotEmpty ? () => Navigator.pop(ctx, controller.text.trim()) : null)),
           ],
         )),
       ),
@@ -171,12 +248,18 @@ Future<CriterionDraft?> askSpecCriterion(BuildContext context, {required String 
                     onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 12),
-                  AppSegmented<bool>(
-                    key: const ValueKey('spec-criterion-kind'),
-                    segments: {false: ctx.tr('Can be checked'), true: ctx.tr('For you to judge')},
-                    value: forPerson,
-                    onChanged: (v) => setState(() => forPerson = v),
-                  ),
+                  if (hasLargeLetters(ctx))
+                    ChoiceGroup(key: const ValueKey('spec-criterion-kind'), label: title, children: [
+                      ChoiceRow(text: ctx.tr('Can be checked'), chosen: !forPerson, onTap: () => setState(() => forPerson = false)),
+                      ChoiceRow(text: ctx.tr('For you to judge'), chosen: forPerson, divided: true, onTap: () => setState(() => forPerson = true)),
+                    ])
+                  else
+                    AppSegmented<bool>(
+                      key: const ValueKey('spec-criterion-kind'),
+                      segments: {false: ctx.tr('Can be checked'), true: ctx.tr('For you to judge')},
+                      value: forPerson,
+                      onChanged: (v) => setState(() => forPerson = v),
+                    ),
                   const SizedBox(height: 12),
                 ],
                 if (withReason) ...[
@@ -192,13 +275,7 @@ Future<CriterionDraft?> askSpecCriterion(BuildContext context, {required String 
                   ),
                   const SizedBox(height: 12),
                 ],
-                Row(children: [
-                  Expanded(child: SpecButton(ctx.tr('Cancel'), onPressed: () => Navigator.pop(ctx))),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: SpecButton(action, key: const ValueKey('spec-criterion-done'), filled: true, onPressed: ready ? () => Navigator.pop(ctx, (text: wording.text.trim(), judgement: forPerson, reason: reason.text.trim())) : null),
-                  ),
-                ]),
+                SheetEnds(SpecButton(action, key: const ValueKey('spec-criterion-done'), filled: true, onPressed: ready ? () => Navigator.pop(ctx, (text: wording.text.trim(), judgement: forPerson, reason: reason.text.trim())) : null)),
               ],
             ),
           );
