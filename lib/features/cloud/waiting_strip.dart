@@ -15,7 +15,7 @@ import 'news_strip.dart';
 /// Over the whole app, what the person has not seen. An iPhone may only open the app when a notice is tapped,
 /// without saying which, and what comes while the app is being used is nowhere else on most of its screens.
 ///
-/// Nothing under it moves, and it takes no tap until it is all there: a finger on its way touches what it was going to touch.
+/// Nothing under it moves but what asks to ([BelowStrip]), and it takes no tap until it is all there: a finger on its way touches what it was going to touch.
 /// While what it would say is on the screen by itself, it is not there: it would cover what it repeats.
 class WaitingStripOver extends ConsumerStatefulWidget {
   final Widget child;
@@ -27,6 +27,7 @@ class WaitingStripOver extends ConsumerStatefulWidget {
 
 class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
   static const _entrance = Duration(milliseconds: 400);
+  final _box = GlobalKey();
 
   /// Nothing under it says what waits, as of the last frame.
   bool _isNews = false;
@@ -104,26 +105,66 @@ class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
           child: SafeArea(
             top: false,
             bottom: false,
-            child: AnimatedSwitcher(
-              duration: _entrance,
-              reverseDuration: const Duration(milliseconds: 160),
-              layoutBuilder: (current, previous) => Stack(alignment: side, children: [...previous, ?current]),
-              transitionBuilder: (child, animation) => AnimatedBuilder(
-                animation: animation,
-                child: child,
-                builder: (context, child) {
-                  final shown = reduce ? 1.0 : Curves.easeOutCubic.transform(animation.value);
-                  return IgnorePointer(
-                    ignoring: animation.status != AnimationStatus.completed,
-                    child: Opacity(opacity: shown, child: Transform.translate(offset: Offset(0, -12 * (1 - shown)), child: child)),
-                  );
-                },
+            child: NotificationListener<SizeChangedLayoutNotification>(
+              onNotification: (_) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  // One that says only what waits is there because no list of it is in view: it does not push it further away.
+                  if (mounted) ref.read(_stripHeightProvider.notifier).measured(ref.read(newsStripProvider).isEmpty ? 0 : _box.currentContext!.size!.height);
+                });
+                return true;
+              },
+              child: SizeChangedLayoutNotifier(
+                key: _box,
+                child: AnimatedSwitcher(
+                  duration: _entrance,
+                  reverseDuration: const Duration(milliseconds: 160),
+                  layoutBuilder: (current, previous) => Stack(alignment: side, children: [...previous, ?current]),
+                  transitionBuilder: (child, animation) => AnimatedBuilder(
+                    animation: animation,
+                    child: child,
+                    builder: (context, child) {
+                      final shown = reduce ? 1.0 : Curves.easeOutCubic.transform(animation.value);
+                      return IgnorePointer(
+                        ignoring: animation.status != AnimationStatus.completed,
+                        child: Opacity(opacity: shown, child: Transform.translate(offset: Offset(0, -12 * (1 - shown)), child: child)),
+                      );
+                    },
+                  ),
+                  child: strip ?? const SizedBox.shrink(),
+                ),
               ),
-              child: strip ?? const SizedBox.shrink(),
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// How tall it is while it is there.
+class _StripHeight extends Notifier<double> {
+  @override
+  double build() => 0;
+  void measured(double height) => state = height;
+}
+
+final _stripHeightProvider = NotifierProvider<_StripHeight, double>(_StripHeight.new);
+
+/// Around what is first under the nav bar, where it would be covered: it goes down with the strip and comes back when
+/// that is gone. While it moves it takes no tap: the finger was on its way to something else.
+class BelowStrip extends ConsumerWidget {
+  final Widget child;
+  const BelowStrip({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final height = ref.watch(_stripHeightProvider), room = height == 0 ? 0.0 : height + 8;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: room),
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : _WaitingStripOverState._entrance,
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, top, child) => IgnorePointer(ignoring: top != room, child: Padding(padding: EdgeInsets.only(top: top), child: child)),
     );
   }
 }

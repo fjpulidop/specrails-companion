@@ -71,8 +71,10 @@ the brand only through the graphite palette and the N-a1 mark.
   under the nav bar with a cross: one thing by its name, with **Open**; several
   by how many, with **See**, which leads to Needs you. It lies over the page and
   moves nothing, takes no tap until it is all there, and does not follow the
-  person to another screen. What comes while the app is being used goes by itself
-  after eight seconds; what there was on opening it or on coming back stays.
+  person to another screen. Only the home's card of what waits, which begins where
+  the strip is, goes down to leave it room and comes back after it (`BelowStrip`).
+  What comes while the app is being used goes by itself after eight seconds; what
+  there was on opening it or on coming back stays.
 - Seen is what was in front for a second: in the strip, in a list, or its own
   mission, Spec or chain. Nothing is said over what already says it, so a new
   list or screen of that kind goes inside `SaysWhatWaits`.
