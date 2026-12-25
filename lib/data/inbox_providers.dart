@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/localization.dart';
 import '../core/notifications.dart';
@@ -115,8 +116,10 @@ class InboxController extends Notifier<InboxState> {
     if (seen == null || ref.read(demoModeProvider) || ref.read(sourceProvider) == DataSource.cloud) return;
     final fresh = snapshot.items.where((i) => !seen.contains(i.id) && !snoozeKeys(i).any(ref.read(inboxSnoozeProvider).containsKey)).toList();
     final announce = ref.read(inboxAnnouncerProvider);
+    // An Intent waits each time its agent is done with it, also with its card in front: while the app is open, the count says so.
+    final isInFront = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     for (final item in fresh.take(3)) {
-      announce(item);
+      if (!isInFront || item.kind != InboxKind.intent) announce(item);
     }
   }
 }
@@ -128,8 +131,10 @@ final inboxAnnouncerProvider = Provider<void Function(InboxItem item)>(
 );
 
 /// What a new row's notification says: its title, and for a lost connection that it was
-/// lost (the mission's title alone would not tell why it needs the person).
+/// lost (the mission's title alone would not tell why it needs the person). The same for an
+/// Intent: what it asks, or that it is ready.
 String inboxAnnouncementBody(InboxItem item, String language) {
+  if (item.kind == InboxKind.intent) return [item.title, ?(item.detail ?? item.why)].join(' · ');
   if (item.kind != InboxKind.mission) return item.title;
   final words = translations[language] ?? const <String, String>{};
   return '${words['Connection lost'] ?? 'Connection lost'} · ${item.title}';

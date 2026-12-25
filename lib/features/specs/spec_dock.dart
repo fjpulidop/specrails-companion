@@ -101,7 +101,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     final title = intent ? record!.title : ticket?.title ?? record?.title ?? '';
     final legacy = record == null && ref.watch(specRepositoryProvider) == null;
     final actions = [
-      if ((intent ? ref.watch(canSpecProvider('edit')) : update && title.isNotEmpty) && !holdsRedaction(title))
+      if ((intent ? s!.elsewhere == null && ref.watch(canSpecProvider('edit')) : update && title.isNotEmpty) && !holdsRedaction(title))
         IconButton(
           key: const ValueKey('dock-edit'),
           tooltip: context.tr('Edit'),

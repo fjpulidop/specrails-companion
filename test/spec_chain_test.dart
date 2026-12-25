@@ -259,6 +259,9 @@ void main() {
 
     expect(await words(chainJson(standing: 'plan', members: [memberJson(1, 'saved'), memberJson(2, 'intent'), memberJson(3, 'intent')])), 'Plan of 3 Specs · 2 not saved yet');
     expect(await words(chainJson(members: [memberJson(1, 'saved')])), 'Plan of 1 Spec · Ready to launch');
+    final read = {'intent': {'stage': 'checking'}};
+    expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read}), 'Plan of 1 Spec · Auto Check is reading it with fresh eyes');
+    expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read, 'kept': {'then': 'alone'}}), 'Build the plan · As soon as it is read');
     expect(await words(chainJson(state: 'running', standing: 'working', done: 1)), 'Milestone 1 · Working · 1/3 finished');
     expect(await words(chainJson(state: 'running', standing: 'stopped', done: 1, current: 12)), 'Milestone 1 · A Spec stopped · 1/3 finished');
   });

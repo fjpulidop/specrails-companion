@@ -1,0 +1,346 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/mcp_client.dart';
+import 'package:specrails_companion/data/rpc_channel.dart';
+import 'package:specrails_companion/data/spec_providers.dart';
+import 'package:specrails_companion/data/spec_repository.dart';
+import 'spec_test_support.dart';
+
+typedef Json = Map<String, dynamic>;
+List<Json> _maps(Object? raw) => [for (final e in raw is List ? raw : const []) e as Json];
+
+/// A question with an answer that is recommended, one that is not, and one that says what to be careful with.
+Json whoIsTold() => {
+  'question': 'Who else is told?',
+  'changes': 'With a table of eight, the kitchen may have bought for it.',
+  'options': [
+    {'text': 'The restaurant, by email', 'recommended': true, 'criteria': [{'text': 'The restaurant gets an email.'}]},
+    {'text': 'Nobody'},
+    {'text': 'Everybody who was invited', 'careful': 'They never gave their address to the restaurant.', 'criteria': [{'text': 'Everybody who was invited gets an email.'}]},
+  ],
+};
+
+/// A question nobody recommends an answer to: everything waits for it.
+Json whoAnswers() => {
+  'question': 'Who answers for a table of eight?',
+  'options': [{'text': 'The kitchen'}, {'text': 'The manager'}],
+};
+
+/// An Intent as Desktop holds it, read and with nothing left but the person's yes; [over] replaces fields of the record.
+Json intentJson({int id = 7, Json over = const {}}) => jsonDecode(jsonEncode(recordJson(id: id, state: 'intent', over: {
+  'conversationId': 'mission-1',
+  'title': 'Cancel a booking',
+  'problem': 'Whoever wants to cancel has to call.',
+  'outcome': 'Whoever booked a table can cancel it themselves.',
+  'constraints': [],
+  'outOfScope': [],
+  'criteria': [
+    {...criterionJson('C1', 'My bookings has a button to cancel each one.', accepted: false, by: 'agent'), 'shown': 'npm test -- bookings'},
+    criterionJson('C2', 'A cancelled table can be booked again.', accepted: false, by: 'agent'),
+  ],
+  'openQuestions': [whoIsTold()],
+  'decisions': [
+    {
+      'id': 'D1',
+      'text': 'The two hours count in the time of the restaurant.',
+      'reason': 'As the emails count them.',
+      'by': 'agent',
+      'defining': true,
+      'otherwise': {'text': 'In the time of whoever booked', 'careful': 'Somebody travelling could cancel too late.'},
+    },
+  ],
+  'readerSeen': 'h1',
+  'reading': {'state': 'done', 'round': 1},
+  ...over,
+}))) as Json;
+
+Json markJson(String id, {String criterion = 'C2', String text = 'It does not say how soon.', String? suggestion}) =>
+    {'id': id, 'about': 'criterion', 'criterionId': criterion, 'text': text, 'suggestion': ?suggestion, 'state': 'open'};
+
+/// Desktop with one project, as far as the card of an Intent and of a plan
+/// need it: it holds the Specs of a test and does with them what they ask for.
+class IntentDesk extends McpClient {
+  final Map<int, Json> records;
+
+  /// The Specs of its plan `K1`, in order.
+  final List<int> plan;
+
+  /// It says which yes it holds until what it is given to has been read.
+  bool saysKept;
+  final kept = <Object, String>{};
+
+  /// What it answers instead, once each, by operation.
+  final answers = <String, List<Json>>{};
+
+  /// While there is one, what changes something waits for it.
+  Completer<void>? busy;
+  bool offline = false;
+
+  /// The Auto Check of the whole plan.
+  Json? planCheck;
+
+  /// What it says of its Specs while another computer has them.
+  String? elsewhere;
+
+  /// What it says with each Spec of the project they are in.
+  Json project = const {};
+  final _said = <String, McpEnvelope>{};
+  final calls = <Json>[];
+  IntentDesk(Iterable<Json> records, {this.plan = const [], this.saysKept = true}) : records = {for (final r in records) r['id'] as int: r}, super(RpcChannel((_) {}), language: () => 'en');
+
+  /// The acts that reached it, as `op` and its options.
+  List<Json> get acts => [for (final c in calls) if (!isMcpRead(c)) {...c['options'] as Json, 'patch': ?c['patch']}];
+  Json get record => records.values.first;
+
+  static Json refusal(String code, [Json more = const {}]) => {'error': {'code': 'conflict', 'backendCode': code, 'message': code, ...more}};
+
+  static String _hash(Object? what) => jsonEncode(what).hashCode.toUnsigned(32).toRadixString(16).padLeft(16, '0');
+  static bool _reading(Json r) => const {'reading', 'settling'}.contains((r['reading'] as Map?)?['state']);
+
+  Json? view(Json r) {
+    if (r['state'] != 'intent') return null;
+    final questions = _maps(r['openQuestions']), open = [for (final m in _maps(r['marks'])) if (m['state'] == 'open') m['id']];
+    final waits = questions.any((q) => q['answer'] == null && q['delegated'] != true && !_maps(q['options']).any((o) => o['recommended'] == true));
+    final words = {...r}..removeWhere((field, _) => const {'marks', 'reading', 'autoCheck'}.contains(field)), reading = (r['reading'] as Map?)?['state'];
+    return {
+      'stage': _reading(r) || (r['autoCheck'] as Map?)?['state'] == 'running'
+          ? 'checking'
+          : '${r['outcome']}'.isEmpty || _maps(r['criteria']).isEmpty
+          ? 'incomplete'
+          : reading == 'failed'
+          ? 'failed'
+          : waits
+          ? 'asks'
+          : reading == null || (r['reading'] as Map)['after'] != null
+          ? 'unread'
+          : 'ready',
+      'asks': questions.where((q) => q['settledBy'] == null).length,
+      'small': (r['small'] as Map?)?['on'] == true,
+      'looked': true,
+      'version': _hash([words, open]),
+      'words': _hash(words),
+    };
+  }
+
+  Json standing(int id) {
+    final r = records[id]!, held = kept[id];
+    return standingJson(r, over: {
+      'summary': {...summaryJson(r), 'intent': ?view(r)},
+      if (r['agreed'] != null && r['proofs'] is List && (r['proofs'] as List).isEmpty) 'undoable': true,
+      if (saysKept) 'kept': held == null ? null : {'then': held},
+      ...project,
+    });
+  }
+
+  Json _chain() {
+    final steps = [for (final id in plan) records[id]!], views = [for (final r in steps) ?view(r)], held = kept['K1'];
+    const order = ['checking', 'incomplete', 'failed', 'asks', 'unread', 'ready'];
+    views.sort((a, b) => order.indexOf('${a['stage']}').compareTo(order.indexOf('${b['stage']}')));
+    final launched = steps.any((r) => r['state'] == 'building');
+    return {
+      'id': 'K1',
+      'name': 'Points for every purchase',
+      'state': launched ? 'running' : 'draft',
+      'standing': launched ? 'working' : 'plan',
+      'total': steps.length,
+      'done': 0,
+      'conversationId': 'mission-1',
+      'current': plan.first,
+      'members': [for (final r in steps) {'id': r['id'], 'title': r['title'], 'state': r['state']}],
+      if (saysKept) 'kept': held == null ? null : {'then': held},
+      'autoCheck': ?planCheck,
+      if (views.isNotEmpty) 'intent': {...views.first, 'asks': views.fold<int>(0, (n, v) => n + (v['asks'] as int)), 'version': _hash([for (final r in steps) view(r)?['version']]), 'words': _hash([for (final r in steps) view(r)?['words']])},
+    };
+  }
+
+  /// Auto Check ends reading [id]: with [marks] it would still change, or because it could not. What was held goes on, if it can.
+  void reads(int id, {List<Json> marks = const [], bool fails = false}) {
+    final r = records[id]!..['reading'] = {'state': fails ? 'failed' : 'done', 'round': 1};
+    (r['marks'] as List).addAll(marks);
+    for (final (it, all) in [(id as Object, [r]), ('K1' as Object, [for (final step in plan) records[step]!])]) {
+      if (!all.contains(r) || all.any(_reading)) continue;
+      final then = kept.remove(it);
+      if (then != null && marks.isEmpty && !fails) _agreed(all, then);
+    }
+  }
+
+  void _agreed(List<Json> all, String then) {
+    for (final (index, r) in all.indexed) {
+      for (final q in _maps(r['openQuestions']).where((q) => q['answer'] == null && q['delegated'] != true)) {
+        final option = _maps(q['options']).firstWhere((o) => o['recommended'] == true);
+        _settle(r, q, {'answer': option['text'], 'settledBy': 'recommended'}, option);
+      }
+      for (final c in _maps(r['criteria'])) {
+        c['accepted'] = true;
+      }
+      r['agreed'] = {'at': '2030-01-01T10:00:0${r['id']}Z', 'then': then, 'from': 'phone'};
+      r['state'] = then == 'save' || index > 0 ? 'saved' : 'building';
+      if (then == 'alone') r['mode'] = 'alone';
+    }
+  }
+
+  void _reopen(Json r) {
+    r..['state'] = 'intent'..remove('agreed')..remove('mode');
+    for (final q in _maps(r['openQuestions']).where((q) => q['settledBy'] == 'recommended')) {
+      _settle(r, q, const {}, null);
+    }
+  }
+
+  /// Settles a question, or opens it: what the answer before wrote goes, and what this one brings is written.
+  void _settle(Json r, Json q, Json settled, Json? option) {
+    final criteria = r['criteria'] as List, gone = {for (final w in _maps(q['wrote'])) w['id']};
+    criteria.removeWhere((c) => gone.contains((c as Map)['id']));
+    q..remove('answer')..remove('delegated')..remove('settledBy')..remove('wrote')..addAll(settled);
+    final wrote = [for (final (i, item) in _maps(option?['criteria']).indexed) {'id': 'C${criteria.length + i + 1}', 'text': item['text']}];
+    criteria.addAll([for (final w in wrote) criterionJson(w['id'] as String, w['text'] as String, accepted: false, by: 'agent')]);
+    if (wrote.isNotEmpty) q['wrote'] = wrote;
+  }
+
+  /// Null once it is done; its refusal when what it is about is not there.
+  Json? _item(Json r, Json o) {
+    final criteria = _maps(r['criteria']), questions = _maps(r['openQuestions']);
+    if (o['question'] is int && (questions.length <= (o['question'] as int) || o['asked'] != null && questions[o['question'] as int]['question'] != o['asked'])) return refusal('changed-since');
+    if (o['criterion'] != null && !criteria.any((c) => c['id'] == o['criterion'] && c['retiredBy'] == null)) return refusal('unknown-criterion');
+    if (o['question'] case final int at) {
+      final q = questions[at], option = o['option'] is int ? _maps(q['options'])[o['option'] as int] : null;
+      final answer = option == null ? o['answer'] : option['text'];
+      _settle(r, q, {
+        'answer': ?answer,
+        if (o['delegated'] == true) 'delegated': true,
+        if (o['open'] != true) 'settledBy': 'person',
+      }, option);
+    } else if (o['decision'] != null) {
+      final d = _maps(r['decisions']).firstWhere((d) => d['id'] == o['decision']);
+      final was = d['turned'] ?? {'text': d['text']};
+      if (o['back'] == true) {
+        d..['text'] = was['text']..remove('turned');
+      } else {
+        d..['turned'] = was..['text'] = o['instead'] ?? d['otherwise']['text'];
+      }
+    } else if (o['small'] != null) {
+      r['small'] = {'on': o['small'], 'by': 'person'};
+    } else if (o['criterion'] != null) {
+      final c = criteria.firstWhere((c) => c['id'] == o['criterion']);
+      if (o['remove'] == true) c['retiredBy'] = 'person';
+      if (o['text'] != null) c..['text'] = o['text']..['accepted'] = true..['proposedBy'] = 'person';
+      if (o['shown'] != null) c['shown'] = o['shown'];
+    } else {
+      (r['criteria'] as List).add(criterionJson('C${criteria.length + 1}', '${o['text']}', kind: '${o['kind'] ?? 'checkable'}'));
+    }
+    for (final m in _maps(r['marks'])) {
+      if ((o['answers'] as List?)?.contains(m['id']) ?? false) m['state'] = 'resolved';
+    }
+    return null;
+  }
+
+  /// What it holds is for the words the Intent had: written over, it lets go of it.
+  Json _do(String? op, int? id, Json o, Json args) {
+    final before = id == null ? null : view(records[id]!)?['words'], done = _done(op, id, o, args);
+    if (id != null && op != null && view(records[id]!)?['words'] != before) kept..remove(id)..remove(plan.contains(id) ? 'K1' : null);
+    return done;
+  }
+
+  Json _done(String? op, int? id, Json o, Json args) {
+    if (answers[op] case final waiting? when waiting.isNotEmpty) return waiting.removeAt(0);
+    switch (op) {
+      case 'summaries':
+        return {'records': [for (final id in records.keys) standing(id)['summary']]};
+      case 'rails':
+        return {'rails': [], 'capacity': 3};
+      case 'chains':
+        return {'chains': [if (plan.isNotEmpty) _chain()]};
+      case 'sketch':
+        return {'html': '<p>How it will look</p>'};
+      case 'agree' || 'agree_chain':
+        final all = id != null ? [records[id]!] : [for (final step in plan) records[step]!], it = id ?? 'K1' as Object, then = '${o['then']}';
+        final now = id != null ? view(records[id]!) : _chain()['intent'] as Json?;
+        if (now == null) return refusal('not-an-intent');
+        if (o['seen'] != now['version']) return refusal('changed-since');
+        if (all.any(_reading)) {
+          if (!saysKept) return refusal('not-sufficient');
+          kept[it] = then;
+          return {if (id == null) 'chain': _chain() else ...standing(id), 'kept': {'then': then}};
+        }
+        _agreed(all, then);
+        return {if (id == null) 'chain': _chain() else ...standing(id), if (then != 'save') 'started': {'mode': then, 'conversationId': all.first['conversationId']}};
+      case 'undo' || 'undo_chain':
+        if (kept.remove(id ?? 'K1') == null) (id != null ? [records[id]!] : [for (final step in plan) records[step]!]).forEach(_reopen);
+        return id != null ? standing(id) : {'chain': _chain()};
+      case 'auto_check' || 'stop_auto_check':
+        records[id]!['autoCheck'] = {'state': op == 'auto_check' ? 'running' : 'stopped', 'pass': 1, 'maxPasses': 2};
+      case 'auto_check_chain' || 'stop_auto_check_chain':
+        planCheck = {'state': op == 'auto_check_chain' ? 'running' : 'stopped', 'total': plan.length, 'done': 0};
+        return {'chain': _chain()};
+      case 'edit':
+        records[id]!.addAll(args['patch'] as Json);
+      case 'dismiss':
+        _maps(records[id]!['marks']).firstWhere((m) => m['id'] == o['mark'])['state'] = 'dismissed';
+      case 'ask_agent':
+        return {'ref': 'spec:proj/$id', 'asked': true};
+      case 'item':
+        if (_item(records[id]!, o) case final refused?) return refused;
+    }
+    return id == null ? {} : standing(id);
+  }
+
+  /// As the phone reads: while Desktop is out of reach, what it said last.
+  @override
+  Future<McpEnvelope> read(String tool, Map<String, dynamic> args) async {
+    final asked = jsonEncode(args), answer = await call(tool, args);
+    return offline ? _said[asked] ?? answer : _said[asked] = answer;
+  }
+
+  @override
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
+    calls.add(jsonDecode(jsonEncode(args)) as Json);
+    if (offline) return McpEnvelope.failure('offline', 'Desktop is unreachable. Retry when connected.', status: 0);
+    if (busy case final busy? when !isMcpRead(args)) await busy.future;
+    final o = args['options'] is Map ? Json.from(args['options'] as Map) : <String, dynamic>{};
+    final data = _do(o['op'] as String?, int.tryParse('${args['ref'] ?? ''}'.split('/').last), o, args), error = data['error'];
+    return McpEnvelope.fromJson(jsonDecode(jsonEncode({
+      'v': 2,
+      'ok': error is! Map,
+      'summary': error is Map ? error['message'] : '',
+      if (elsewhere != null) 'state': {'hold': {'kind': 'elsewhere', 'reason': elsewhere}},
+      if (error is Map) 'error': error else 'data': data,
+    })) as Json, tool: tool);
+  }
+}
+
+/// [screen] on a phone over [desktop]. It is as tall as it takes to see all of it at once.
+Future<void> openOn(WidgetTester tester, McpClient desktop, Widget screen, {String language = 'en', double letters = 1, Size size = const Size(390, 2600), List<Override> overrides = const []}) async {
+  tester.view..physicalSize = size..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(ProviderScope(
+    overrides: [specRepositoryProvider.overrideWithValue(SpecRepository(desktop)), ...overrides],
+    child: MaterialApp(
+      theme: buildAppTheme(),
+      locale: Locale(language),
+      supportedLocales: languageNames.keys.map(Locale.new).toList(),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(letters)), child: child!),
+      home: screen,
+    ),
+  ));
+  await goBy(tester);
+}
+
+/// A second goes by: what was asked for is there, and what moved has stopped.
+Future<void> goBy(WidgetTester tester, [int seconds = 1]) async {
+  for (var i = 0; i < seconds * 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Presses what [key] names, and lets what it does happen.
+Future<void> pressOn(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(ValueKey(key)));
+  await goBy(tester);
+}

@@ -10,6 +10,10 @@ String? _text(Object? raw) => raw is String && raw.isNotEmpty ? raw : null;
 int _int(Object? raw) => raw is num ? raw.toInt() : 0;
 double? _double(Object? raw) => raw is num ? raw.toDouble() : null;
 
+/// A criterion that a choice of the person wrote: its words then, and the ones it had. With none [before], it added it.
+typedef WrittenCriterion = ({String id, String text, String? before});
+List<WrittenCriterion> _wrote(Object? raw) => [for (final item in _maps(raw)) (id: '${item['id'] ?? ''}', text: '${item['text'] ?? ''}', before: _text(_map(item['before'])['text']))];
+
 /// Why it is only read here: another of the person's computers has it. Null for any other wait, or for none.
 String? _elsewhere(Object? hold) => hold is Map && hold['kind'] == 'elsewhere' ? _text(hold['reason']) : null;
 
@@ -47,7 +51,10 @@ class SpecCriterion {
   /// Worded by the agent: it waits for the person to accept it.
   final bool byAgent;
   final bool retired;
-  const SpecCriterion({required this.id, required this.text, this.judgement = false, this.accepted = false, this.byAgent = false, this.retired = false});
+
+  /// How it will be shown to be met, and what the person had read before the agent reworded it.
+  final String? shown, before;
+  const SpecCriterion({required this.id, required this.text, this.judgement = false, this.accepted = false, this.byAgent = false, this.retired = false, this.shown, this.before});
 
   factory SpecCriterion.fromJson(Map<String, dynamic> j) => SpecCriterion(
     id: '${j['id'] ?? ''}',
@@ -56,6 +63,8 @@ class SpecCriterion {
     accepted: j['accepted'] == true,
     byAgent: j['proposedBy'] == 'agent',
     retired: _text(j['retiredBy']) != null,
+    shown: _text(j['shown']),
+    before: _text(j['before']),
   );
 }
 
@@ -65,11 +74,37 @@ class SpecQuestion {
 
   /// Left for the agent to decide.
   final bool delegated;
-  const SpecQuestion({required this.question, this.answer, this.delegated = false});
+
+  /// The answers it offers; none when it only takes a written one.
+  final List<QuestionOption> options;
+
+  /// What the answer changes, as an example.
+  final String? changes;
+
+  /// The person settled it, or its recommended answer was taken without them
+  /// touching it. Neither: nobody has, or it was left to whoever builds it.
+  final bool byPerson, byRecommendation;
+
+  /// The criteria that its answer wrote.
+  final List<WrittenCriterion> wrote;
+
+  /// The person's own words that answered it, when it was talking.
+  final String? said;
+  const SpecQuestion({required this.question, this.answer, this.delegated = false, this.options = const [], this.changes, this.byPerson = false, this.byRecommendation = false, this.wrote = const [], this.said});
 
   bool get settled => answer != null || delegated;
 
-  factory SpecQuestion.fromJson(Map<String, dynamic> j) => SpecQuestion(question: '${j['question'] ?? ''}', answer: _text(j['answer']), delegated: j['delegated'] == true);
+  factory SpecQuestion.fromJson(Map<String, dynamic> j) => SpecQuestion(
+    question: '${j['question'] ?? ''}',
+    answer: _text(j['answer']),
+    delegated: j['delegated'] == true,
+    options: _maps(j['options']).map(QuestionOption.fromJson).toList(),
+    changes: _text(j['changes']),
+    byPerson: j['settledBy'] == 'person',
+    byRecommendation: j['settledBy'] == 'recommended',
+    wrote: _wrote(j['wrote']),
+    said: _text(_map(j['said'])['text']),
+  );
 }
 
 /// What the fresh reader marked in an Intent.
@@ -81,7 +116,14 @@ class ReaderMark {
   final String about;
   final String? criterionId, suggestion;
   final bool open;
-  const ReaderMark({required this.id, required this.text, this.about = 'question', this.criterionId, this.suggestion, this.open = true});
+
+  /// How it was settled, in words, and where that is (a path, or `conversation`). [answeredBy]: the
+  /// criterion or the decision that settled it.
+  final String? settled, where, answeredBy;
+
+  /// Who settled it: `agent`, `person` or `builder` (it was left to them); null when nobody says.
+  final String? settledBy;
+  const ReaderMark({required this.id, required this.text, this.about = 'question', this.criterionId, this.suggestion, this.open = true, this.settled, this.where, this.answeredBy, this.settledBy});
 
   factory ReaderMark.fromJson(Map<String, dynamic> j) => ReaderMark(
     id: '${j['id'] ?? ''}',
@@ -90,16 +132,48 @@ class ReaderMark {
     criterionId: _text(j['criterionId']),
     suggestion: _text(j['suggestion']),
     open: (j['state'] ?? 'open') == 'open',
+    settled: _text(_map(j['settled'])['text']),
+    where: _text(_map(j['settled'])['where']),
+    answeredBy: _text(j['answeredBy']),
+    settledBy: _text(_map(j['settled'])['by']) ?? (j['state'] == 'dismissed' ? 'person' : null),
   );
 }
 
 class SpecDecision {
   final String id, text, reason;
   final bool byAgent, outsideSpec;
-  const SpecDecision({required this.id, required this.text, this.reason = '', this.byAgent = true, this.outsideSpec = false});
 
-  factory SpecDecision.fromJson(Map<String, dynamic> j) =>
-      SpecDecision(id: '${j['id'] ?? ''}', text: '${j['text'] ?? ''}', reason: '${j['reason'] ?? ''}', byAgent: j['by'] != 'person', outsideSpec: j['outsideSpec'] == true);
+  /// Taken while the Intent was being defined: the person agreed to it with the rest.
+  final bool defining;
+
+  /// The other reasonable way, with what it writes and what to be careful with.
+  final QuestionOption? otherwise;
+
+  /// What the agent had decided, when the person turned it over: [text] is then what they want.
+  final String? turned;
+
+  /// The criteria that turning it over wrote.
+  final List<WrittenCriterion> wrote;
+
+  /// The person's own words that turned it over, when it was talking.
+  final String? said;
+  const SpecDecision({required this.id, required this.text, this.reason = '', this.byAgent = true, this.outsideSpec = false, this.defining = false, this.otherwise, this.turned, this.wrote = const [], this.said});
+
+  /// The person took the other way it offers.
+  bool get takenOtherwise => turned != null && otherwise?.text == text;
+
+  factory SpecDecision.fromJson(Map<String, dynamic> j) => SpecDecision(
+    id: '${j['id'] ?? ''}',
+    text: '${j['text'] ?? ''}',
+    reason: '${j['reason'] ?? ''}',
+    byAgent: j['by'] != 'person',
+    outsideSpec: j['outsideSpec'] == true,
+    defining: j['defining'] == true,
+    otherwise: _text(_map(j['otherwise'])['text']) == null ? null : QuestionOption.fromJson(_map(j['otherwise'])),
+    turned: _text(_map(j['turned'])['text']),
+    wrote: _wrote(_map(j['turned'])['wrote']),
+    said: _text(_map(_map(j['turned'])['said'])['text']),
+  );
 }
 
 /// A criterion that somebody asked to add, change or retire after the Spec was saved.
@@ -113,7 +187,13 @@ class SpecAmendment {
   /// `pending` (it waits for the person), `applied` or `rejected`.
   final String state;
   final bool byAgent;
-  const SpecAmendment({required this.id, required this.change, required this.criterionId, this.reason = '', this.before, this.after, this.state = 'applied', this.byAgent = true});
+
+  /// The agent did it with nobody there: it was decided the moment it was asked for.
+  final bool alone;
+
+  /// The person's own words it came from.
+  final String? said;
+  const SpecAmendment({required this.id, required this.change, required this.criterionId, this.reason = '', this.before, this.after, this.state = 'applied', this.byAgent = true, this.alone = false, this.said});
 
   bool get pending => state == 'pending';
 
@@ -126,6 +206,8 @@ class SpecAmendment {
     after: _text(j['after']),
     state: '${j['state'] ?? 'applied'}',
     byAgent: j['by'] != 'person',
+    alone: j['by'] == 'agent' && j['at'] != null && j['decidedAt'] == j['at'],
+    said: _text(_map(j['said'])['text']),
   );
 }
 
@@ -313,6 +395,27 @@ class SpecRecord {
 
   /// Since when it is as it is.
   final DateTime? updatedAt;
+
+  /// What the agent saw in the project while defining it.
+  final SpecFound? found;
+
+  /// How the person will see the result, and what its last criteria wait for (a step of a plan).
+  final String? seeing, completes;
+  final SpecSketch? sketch;
+
+  /// Whether it goes the lighter way of a small change, and whether the person said so. Null: nobody did.
+  final ({bool on, bool byPerson})? small;
+
+  /// What it may collide with (the law, money, safety, other people's data), whatever is chosen.
+  final List<String> careful;
+  final IntentReading? reading;
+  final SpecAutoCheck? autoCheck;
+
+  /// The yes of the person that saved it.
+  final SpecAgreed? agreed;
+
+  /// It was saved and its build could not start: why.
+  final String? notStarted;
   const SpecRecord({
     required this.id,
     this.state = 'intent',
@@ -336,6 +439,16 @@ class SpecRecord {
     this.repositoryIds = const [],
     this.read = false,
     this.updatedAt,
+    this.found,
+    this.seeing,
+    this.completes,
+    this.sketch,
+    this.small,
+    this.careful = const [],
+    this.reading,
+    this.autoCheck,
+    this.agreed,
+    this.notStarted,
   });
 
   factory SpecRecord.fromJson(Object? raw) {
@@ -363,6 +476,16 @@ class SpecRecord {
       repositoryIds: _strings(j['repositoryIds']),
       read: j['readerSeen'] != null,
       updatedAt: DateTime.tryParse('${j['updatedAt'] ?? ''}')?.toLocal(),
+      found: SpecFound.fromJson(j['found']),
+      seeing: _text(j['seeing']),
+      completes: _text(j['completes']),
+      sketch: SpecSketch.fromJson(j['sketch']),
+      small: _map(j['small'])['on'] is bool ? (on: _map(j['small'])['on'] as bool, byPerson: _map(j['small'])['by'] == 'person') : null,
+      careful: _strings(j['careful']),
+      reading: IntentReading.fromJson(j['reading']),
+      autoCheck: SpecAutoCheck.fromJson(j['autoCheck']),
+      agreed: SpecAgreed.fromJson(j['agreed']),
+      notStarted: _text(_map(j['notStarted'])['reason']),
     );
   }
 
@@ -439,6 +562,10 @@ class SpecSummary {
 
   /// Another computer has it: which one and what it does with it, in Desktop's words.
   final String? elsewhere;
+
+  /// How the card of an Intent stands. Null once it is saved, and from a Desktop
+  /// that does not say it: there the Intent is edited part by part, as before.
+  final IntentView? intent;
   const SpecSummary({
     required this.id,
     this.ref,
@@ -458,6 +585,7 @@ class SpecSummary {
     this.prUrl,
     this.missing = const [],
     this.elsewhere,
+    this.intent,
   });
 
   factory SpecSummary.fromJson(Object? raw) {
@@ -481,6 +609,7 @@ class SpecSummary {
       prUrl: _text(_map(j['delivery'])['prUrl']),
       missing: _strings(j['missing']),
       elsewhere: _elsewhere(j['hold']),
+      intent: IntentView.fromJson(j['intent']),
     );
   }
 
@@ -619,6 +748,7 @@ class SpecStanding {
 
   /// The project's repositories a Spec can be built in, when it has several (Desktop names them).
   final List<SpecRepositoryRef> repositories;
+  String repositoryName(String id) => repositories.where((r) => r.id == id).firstOrNull?.name ?? id;
 
   /// Another computer has it (see [SpecSummary.elsewhere]).
   final String? elsewhere;
@@ -626,6 +756,12 @@ class SpecStanding {
   /// What whoever answers cannot know, by its name (`lastVerification`…): that it is
   /// missing says nothing about the Spec.
   final Set<String> notKnown;
+
+  /// The yes that saved it can still be taken back: nothing has been built.
+  final bool undoable;
+
+  /// The yes that Desktop itself holds until the Intent is read, whoever gave it. Null when Desktop does not say.
+  final HeldYes? kept;
   const SpecStanding({
     required this.record,
     required this.summary,
@@ -644,6 +780,8 @@ class SpecStanding {
     this.repositories = const [],
     this.elsewhere,
     this.notKnown = const {},
+    this.undoable = false,
+    this.kept,
   });
 
   factory SpecStanding.fromJson(Map<String, dynamic> j, {String? elsewhere}) {
@@ -667,6 +805,8 @@ class SpecStanding {
       repositories: [for (final r in _maps(j['repositories'])) ?SpecRepositoryRef.fromJson(r)],
       elsewhere: elsewhere,
       notKnown: _strings(j['notKnown']).toSet(),
+      undoable: j['undoable'] == true,
+      kept: _heldYes(j),
     );
   }
 
@@ -856,7 +996,17 @@ class SpecChain {
 
   /// Another computer has it: which one, in Desktop's words. It is only read here.
   final String? elsewhere;
-  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.branch, this.builtBy, this.prUrl, this.members = const [], this.elsewhere});
+
+  /// A plan that is still being defined: how all its Intents stand together. Null
+  /// once it is saved, and from a Desktop that does not say it.
+  final IntentView? intent;
+
+  /// The Auto Check that goes through all its Intents, one after another.
+  final PlanAutoCheck? autoCheck;
+
+  /// The yes to the whole plan that Desktop holds until it is read (see [SpecStanding.kept]).
+  final HeldYes? kept;
+  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.branch, this.builtBy, this.prUrl, this.members = const [], this.elsewhere, this.intent, this.autoCheck, this.kept});
 
   factory SpecChain.fromJson(Map<String, dynamic> j) => SpecChain(
     id: '${j['id'] ?? ''}',
@@ -876,9 +1026,13 @@ class SpecChain {
     prUrl: _text(j['prUrl']),
     builtBy: _text(_map(j['builtBy'])['provider']) == null ? null : (provider: _text(_map(j['builtBy'])['provider'])!, model: _text(_map(j['builtBy'])['model']), effort: _text(_map(j['builtBy'])['effort'])),
     members: [for (final e in (j['members'] is List ? j['members'] as List : const [])) if (e is Map) ChainMember.fromJson(Map<String, dynamic>.from(e))],
+    intent: IntentView.fromJson(j['intent']),
+    autoCheck: PlanAutoCheck.fromJson(j['autoCheck']),
+    kept: _heldYes(j),
   );
 
   bool get launched => state != 'draft';
+  bool get autoChecking => autoCheck?.state == 'running';
 
   /// Its pull request was closed without being merged: launching it again builds its Specs again, or it is given up.
   bool get prClosed => heldReason == 'prClosed';
@@ -983,4 +1137,148 @@ class MergeView {
     resolver: j['resolver'] is num ? (j['resolver'] as num).toInt() : null,
     resolving: _text(_map(j['resolving'])['reason']),
   );
+}
+
+/// A criterion that a choice would write: a new one, or other words for the one named.
+class PreparedCriterion {
+  final String? id, shown;
+  final String text;
+
+  /// Null: as the one it rewords.
+  final bool? judgement;
+  const PreparedCriterion({this.id, required this.text, this.shown, this.judgement});
+
+  factory PreparedCriterion.fromJson(Map<String, dynamic> j) =>
+      PreparedCriterion(id: _text(j['id']), text: '${j['text'] ?? ''}', shown: _text(j['shown']), judgement: j['kind'] == null ? null : j['kind'] == 'judgement');
+}
+
+/// One answer a question offers, or the other way of a decision: its words,
+/// what choosing it writes and what to be careful with if it is chosen.
+class QuestionOption {
+  final String text;
+  final bool recommended;
+  final List<PreparedCriterion> criteria;
+  final String? careful;
+  const QuestionOption({required this.text, this.recommended = false, this.criteria = const [], this.careful});
+
+  factory QuestionOption.fromJson(Map<String, dynamic> j) =>
+      QuestionOption(text: '${j['text'] ?? ''}', recommended: j['recommended'] == true, criteria: _maps(j['criteria']).map(PreparedCriterion.fromJson).toList(), careful: _text(j['careful']));
+}
+
+/// How the card of an Intent stands, as Desktop works it out.
+class IntentView {
+  /// `incomplete`, `checking`, `failed`, `asks` (a question without a
+  /// recommended answer waits), `unread` or `ready`.
+  final String stage;
+
+  /// Questions nobody has touched, with a recommended answer or without.
+  final int asks;
+  final bool small;
+
+  /// False: it was written without opening the project.
+  final bool looked;
+
+  /// Which Intent the person has in front. Their yes sends it back, so that it
+  /// never agrees to one they have not seen.
+  final String version;
+
+  /// The same of its words alone: nothing that comes and goes while it is read moves it.
+  final String words;
+  const IntentView({required this.stage, this.asks = 0, this.small = false, this.looked = true, this.version = '', this.words = ''});
+
+  static IntentView? fromJson(Object? raw) => raw is Map && _text(raw['stage']) != null
+      ? IntentView(stage: raw['stage'] as String, asks: _int(raw['asks']), small: raw['small'] == true, looked: raw['looked'] != false, version: '${raw['version'] ?? ''}', words: '${raw['words'] ?? ''}')
+      : null;
+}
+
+/// How the fresh reader's look at an Intent goes.
+class IntentReading {
+  /// `reading`, `settling` (the agent has the marks), `done`, `failed` or `not-looked`.
+  final String state;
+  final String? detail;
+
+  /// The criteria reworded after its last look.
+  final Set<String> after;
+  const IntentReading({required this.state, this.detail, this.after = const {}});
+
+  static IntentReading? fromJson(Object? raw) =>
+      raw is Map && _text(raw['state']) != null ? IntentReading(state: raw['state'] as String, detail: _text(raw['detail']), after: _strings(_map(raw['after'])['criteria']).toSet()) : null;
+}
+
+/// An Auto Check that settles by itself all that is left, up to the save.
+class SpecAutoCheck {
+  /// `running`, `saved`, `needs-you`, `stopped` or `failed`.
+  final String state;
+  final String? detail;
+
+  /// Which of its readings it is at, and how many it makes at most.
+  final int pass, maxPasses;
+  const SpecAutoCheck({required this.state, this.detail, this.pass = 1, this.maxPasses = 1});
+
+  bool get running => state == 'running';
+
+  static SpecAutoCheck? fromJson(Object? raw) => raw is Map && _text(raw['state']) != null
+      ? SpecAutoCheck(state: raw['state'] as String, detail: _text(raw['detail']), pass: _int(raw['pass']), maxPasses: _int(raw['maxPasses']))
+      : null;
+}
+
+/// The same for a whole plan, one Intent after another.
+class PlanAutoCheck {
+  /// `running`, `done`, `stopped` (by the person) or `failed`.
+  final String state;
+
+  /// How many Intents it goes through, and how many it has gone through.
+  final int total, done;
+  const PlanAutoCheck({required this.state, this.total = 0, this.done = 0});
+
+  static PlanAutoCheck? fromJson(Object? raw) => raw is Map && _text(raw['state']) != null ? PlanAutoCheck(state: raw['state'] as String, total: _int(raw['total']), done: _int(raw['done'])) : null;
+}
+
+/// The person's yes: when they gave it, what they asked to follow and, when it was in words, which.
+class SpecAgreed {
+  final String at;
+
+  /// `live`, `alone` or `save`.
+  final String then;
+  final String? said;
+  const SpecAgreed({this.at = '', required this.then, this.said});
+
+  static SpecAgreed? fromJson(Object? raw) => raw is Map ? SpecAgreed(at: '${raw['at'] ?? ''}', then: '${raw['then'] ?? 'save'}', said: _text(_map(raw['said'])['text'])) : null;
+}
+
+/// A yes that waits in Desktop for the reading to end: what follows it (`live`,
+/// `alone` or `save`), or null when none waits.
+typedef HeldYes = ({String? then});
+
+HeldYes? _heldYes(Map<String, dynamic> j) => j.containsKey('kept') ? (then: _text(_map(j['kept'])['then'])) : null;
+
+/// The sketch that was agreed on; the page itself is asked for apart.
+class SpecSketch {
+  final String hash;
+  final String? note;
+  const SpecSketch({required this.hash, this.note});
+
+  static SpecSketch? fromJson(Object? raw) => raw is Map ? SpecSketch(hash: '${raw['hash'] ?? ''}', note: _text(raw['note'])) : null;
+}
+
+/// What the agent saw in the project while defining: where to start, never what to do.
+class SpecFound {
+  final List<({String path, String? symbol, String why})> places;
+  final String? today;
+  final List<String> reuse, commands, discarded;
+  const SpecFound({this.places = const [], this.today, this.reuse = const [], this.commands = const [], this.discarded = const []});
+
+  bool get isEmpty => places.isEmpty && today == null && reuse.isEmpty && commands.isEmpty && discarded.isEmpty;
+
+  static SpecFound? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final found = SpecFound(
+      places: [for (final p in _maps(raw['places'])) (path: '${p['path'] ?? ''}', symbol: _text(p['symbol']), why: '${p['why'] ?? ''}')],
+      today: _text(raw['today']),
+      reuse: _strings(raw['reuse']),
+      commands: _strings(raw['commands']),
+      discarded: _strings(raw['discarded']),
+    );
+    return found.isEmpty ? null : found;
+  }
 }

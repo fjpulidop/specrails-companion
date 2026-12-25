@@ -214,7 +214,7 @@ void main() {
     await tester.tap(find.text('#1 · Legacy card'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
     expect(find.byType(SpecScreen), findsOneWidget);
-    expect(find.text('Spec #1'), findsOneWidget);
+    expect(find.text('Intent #1'), findsOneWidget);
     // A card from before Specs had criteria keeps its original text at hand.
     expect(find.byKey(const ValueKey('spec-original-text')), findsOneWidget);
     Navigator.of(tester.element(find.byType(SpecScreen))).pop();

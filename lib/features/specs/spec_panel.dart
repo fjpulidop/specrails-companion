@@ -6,13 +6,18 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart';
+import '../../data/intent_providers.dart' show toIntent;
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
 import '../cloud/order_launch_sheet.dart';
 import '../cloud/order_status.dart';
+import 'intent_card.dart';
+import 'intent_gesture.dart';
+import 'intent_moves.dart';
 import 'spec_actions.dart';
+import 'spec_agreed.dart';
 import 'spec_intent_editor.dart';
 import 'spec_intent_reading.dart';
 import 'spec_launch_sheet.dart';
@@ -47,9 +52,12 @@ class SpecPanel extends ConsumerStatefulWidget {
   /// Shows the title: off where the host already does.
   final bool heading;
 
-  /// The screen hosts pending tasks and the merge in its action dock.
+  /// The screen hosts pending tasks and the merge in its action dock, and the gesture that agrees to an Intent at its foot.
   final bool actionsDocked;
-  const SpecPanel({super.key, required this.projectId, required this.specId, this.missionId, this.onOpenMission, this.heading = true, this.actionsDocked = false});
+
+  /// The card of an Intent, for whoever hosts its gesture.
+  final GlobalKey<IntentCardState>? card;
+  const SpecPanel({super.key, required this.projectId, required this.specId, this.missionId, this.onOpenMission, this.heading = true, this.actionsDocked = false, this.card});
 
   @override
   ConsumerState<SpecPanel> createState() => _SpecPanelState();
@@ -58,6 +66,7 @@ class SpecPanel extends ConsumerStatefulWidget {
 class _SpecPanelState extends ConsumerState<SpecPanel> {
   Timer? _timer;
   String? _busy;
+  late final GlobalKey<IntentCardState> _card = widget.card ?? GlobalKey<IntentCardState>();
 
   ({String pid, int id}) get _key => (pid: widget.projectId, id: widget.specId);
 
@@ -222,6 +231,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
   Set<String> _moves(SpecStanding standing) {
     final record = standing.record, state = record.state;
     return {
+      if (isIntentCard(ref, standing) && standing.elsewhere == null) ...intentMoves(ref, standing),
       if (record.conversationId != null && record.conversationId != widget.missionId && widget.onOpenMission != null) 'open',
       if ((state == 'saved' || state == 'building' || state == 'stopped') && _can('rule')) 'rules',
       if (state == 'delivered' && _can('close')) 'close',
@@ -245,6 +255,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ...intentMoveTiles(ctx, moves, onPick: (move) => Navigator.pop(ctx, move)),
             if (moves.contains('open'))
               ListTile(key: const ValueKey('spec-more-open'), leading: const Icon(Icons.chat_bubble_outline), title: Text(ctx.tr('Open its conversation')), onTap: () => Navigator.pop(ctx, 'open')),
             if (moves.contains('rules'))
@@ -277,6 +288,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         await _discard(standing);
       case 'ask-discard':
         await _run('discard', () => askToDiscard(context, ref, _item, about!.of('spec.discard')!, about.at!));
+      default:
+        await doIntentMove(context, ref, _key, record, picked);
     }
   }
 
@@ -306,7 +319,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       ..watch(ordersAskedProvider);
     // The dock of its screen says how what was asked goes, unless the dock is the one of its merge.
     final rowsHere = !widget.actionsDocked || mergeTargetOf(standing, ref.watch(specChainsProvider(_pid)).value ?? const []) != null;
-    return Padding(
+    final card = isIntentCard(ref, standing);
+    final more = _moves(standing).isEmpty ? null : IconButton(key: const ValueKey('spec-panel-more'), tooltip: context.tr('More actions'), icon: Icon(Icons.more_horiz, color: c.textMuted), onPressed: _busy == null ? () => _more(standing) : null);
+    final panel = Padding(
       key: ValueKey('spec-panel-${record.state}'),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
       child: Column(
@@ -317,12 +332,14 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(record.title.isEmpty ? context.tr('Untitled') : record.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
             ),
-          Row(children: [
-            Text('#${record.id}', style: TextStyle(fontSize: 13, color: c.textMuted, fontFamily: monoFont, fontFamilyFallback: monoFallback)),
-            const SizedBox(width: 8),
-            Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing))),
-            if (_moves(standing).isNotEmpty) IconButton(key: const ValueKey('spec-panel-more'), tooltip: context.tr('More actions'), icon: Icon(Icons.more_horiz, color: c.textMuted), onPressed: _busy == null ? () => _more(standing) : null),
-          ]),
+          if (!card)
+            Row(children: [
+              Text('#${record.id}', style: TextStyle(fontSize: 13, color: c.textMuted, fontFamily: monoFont, fontFamilyFallback: monoFallback)),
+              const SizedBox(width: 8),
+              Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing))),
+              ?more,
+            ]),
+          if (!card) SpecAgreedLines(to: _key, standing: standing),
           if (standing.elsewhere case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, _item, where)),
           if (standing.branch != null)
             Padding(
@@ -336,7 +353,10 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
           const SizedBox(height: 4),
           if (rowsHere) OrderRows(_item),
           if (!widget.actionsDocked) SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started, onLive: (mission) => _started(mission, live: true)),
-          if (record.state == 'intent' && !_can('edit'))
+          if (card) ...[
+            IntentCard(key: _card, to: _key, standing: standing, aside: more),
+            if (!widget.actionsDocked) Padding(padding: const EdgeInsets.only(top: 16), child: IntentGesture(to: _key, card: _card)),
+          ] else if (record.state == 'intent' && !_can('edit'))
             SpecIntentReading(projectId: _pid, standing: standing)
           else if (record.state == 'intent')
             SpecIntentEditor(projectId: _pid, standing: standing)
@@ -346,6 +366,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         ],
       ),
     );
+    return widget.actionsDocked ? panel : AgreeHost(to: toIntent(_key), card: _card, onOpenMission: (mission) => _started(mission, live: true), child: panel);
   }
 
   List<Widget> _built(SpecStanding standing) {
@@ -378,6 +399,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     return [
       if (record.problem.isNotEmpty) ...[SpecHeading(context.tr('Problem')), Text(record.problem, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
       if (record.outcome.isNotEmpty) ...[SpecHeading(context.tr('Outcome')), Text(record.outcome, style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))],
+      ...specAgreedOn(context, _key, record),
       SpecRepositoriesSection(pid: _pid, standing: standing),
       if (delivery != null) ...[
         const SizedBox(height: 12),
@@ -423,6 +445,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
                 'retired' => 'Retired',
                 _ => 'Nothing shows it yet',
               }),
+              ?sinceAgreedText(context, record, criterion.id),
+              // What was agreed to show it, until something does; the ones they judge, always.
+              if (criterion.shown != null && how != 'retired' && (proof == null || criterion.judgement)) context.trf('How it is shown: {how}', {'how': criterion.shown!}),
               if (proof != null && how != 'retired') proof.command.isNotEmpty ? proof.command : (proof.note ?? proof.artifact ?? ''),
             ].where((line) => line.isNotEmpty).toList(),
             onTap: canAmend && !criterion.retired ? () => _criterionMenu(standing, criterion) : null,
@@ -489,14 +514,10 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
           ),
         if (settled > 0) Text(countWords(context, settled, '{count} finding settled', '{count} findings settled'), style: TextStyle(fontSize: 13, color: c.textMuted)),
       ],
-      if (record.decisions.isNotEmpty || record.amendments.any((a) => !a.pending)) ...[
+      if (record.decisions.isNotEmpty || record.amendments.any((a) => !a.pending) || record.openQuestions.any((q) => q.settled)) ...[
         SpecHeading(context.tr('Decisions and amendments')),
-        for (final decision in record.decisions)
-          SpecLine(
-            icon: Icons.alt_route,
-            text: '${decision.id}  ${decision.text}',
-            under: [if (decision.reason.isNotEmpty) decision.reason, [context.tr(decision.byAgent ? 'the agent' : 'you'), if (decision.outsideSpec) context.tr('repair outside the Spec')].join(' · ')],
-          ),
+        ...specAnswers(context, record),
+        for (final decision in record.decisions) SpecLine(icon: Icons.alt_route, text: '${decision.id}  ${decision.text}', under: decisionWords(context, decision)),
         for (final amendment in record.amendments)
           if (!amendment.pending)
             SpecLine(
@@ -506,7 +527,11 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
                 'retired' => context.trf('Retired {id}: “{before}”', {'id': amendment.criterionId, 'before': amendment.before ?? ''}),
                 _ => context.trf('Changed {id}: “{before}” → “{after}”', {'id': amendment.criterionId, 'before': amendment.before ?? '', 'after': amendment.after ?? ''}),
               },
-              under: [if (amendment.reason.isNotEmpty) amendment.reason, [context.tr(amendment.byAgent ? 'the agent' : 'you'), if (amendment.state == 'rejected') context.tr('rejected')].join(' · ')],
+              under: [
+                if (amendment.reason.isNotEmpty) amendment.reason,
+                if (amendment.said != null) context.trf('You said: “{words}”', {'words': amendment.said!}),
+                [context.tr(amendment.byAgent ? 'the agent' : 'you'), if (amendment.state == 'rejected') context.tr('rejected')].join(' · '),
+              ],
             ),
       ],
       SpecHeading(context.tr('Rules and limit')),
@@ -527,6 +552,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         SpecHeading(context.tr('What the supervisor did')),
         for (final line in log) SpecLine(icon: Icons.chevron_right, text: logLineText(context, line), trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
       ],
+      ...specFolds(context, _key, record),
       // What the person can do next comes last, after everything it rests on (as on Desktop): no scrolling back up for it.
       if (state == 'saved' && chainOrder != null) ...[
         const SizedBox(height: 16),
@@ -542,9 +568,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         ),
         const SizedBox(height: 10),
         Row(children: [
-          Expanded(child: SpecButton(context.tr('Launch on a rail…'), key: const ValueKey('spec-build-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null)),
+          Expanded(child: SpecButton(context.tr('Leave it to build alone…|spec'), key: const ValueKey('spec-build-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null)),
           if (_canLive) const SizedBox(width: 10),
-          if (_canLive) Expanded(child: SpecButton(context.tr('Build it live'), key: const ValueKey('spec-build-live'), filled: true, busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)),
+          if (_canLive) Expanded(child: SpecButton(context.tr('Build it now'), key: const ValueKey('spec-build-live'), filled: true, busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)),
         ]),
       ],
       if (state == 'building') ...[

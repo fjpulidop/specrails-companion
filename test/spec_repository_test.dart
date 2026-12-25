@@ -99,6 +99,94 @@ void main() {
     ]);
   });
 
+  test('what is settled of an Intent goes out by its place, with the question that was read', () async {
+    final mcp = FakeSpecMcp((_, _) => {});
+    final repo = SpecRepository(mcp);
+    await repo.settle('p1', 7, 0, asked: 'Who is told?', option: 1);
+    await repo.settle('p1', 7, 0, asked: 'Who is told?', answer: 'The kitchen.');
+    await repo.settle('p1', 7, 1, asked: 'Which colour?', delegated: true);
+    await repo.settle('p1', 7, 1, asked: 'Which colour?');
+    // With a path taken out it is not the question Desktop has.
+    await repo.settle('p1', 7, 2, asked: 'Is it in [path]?', option: 0);
+    await repo.turn('p1', 7, 'D1');
+    await repo.turn('p1', 7, 'D1', instead: 'In the time of Madrid.');
+    await repo.turn('p1', 7, 'D1', back: true);
+    await repo.item('p1', 7, criterion: 'C1', text: 'Clearer.', shown: 'npm test', answers: ['M1']);
+    await repo.item('p1', 7, criterion: 'C1', shown: '');
+    await repo.small('p1', 7, true);
+    await repo.askAgent('p1', 7, mark: 'M1');
+    await repo.autoCheck('p1', 7);
+    await repo.stopAutoCheck('p1', 7);
+    await repo.autoCheckChain('p1', 'K1');
+    await repo.stopAutoCheckChain('p1', 'K1');
+    await repo.undo('p1', 7);
+    await repo.undoChain('p1', 'K1');
+    expect(mcp.changes, [
+      {'op': 'item', 'question': 0, 'asked': 'Who is told?', 'option': 1, 'ref': '7'},
+      {'op': 'item', 'question': 0, 'asked': 'Who is told?', 'answer': 'The kitchen.', 'ref': '7'},
+      {'op': 'item', 'question': 1, 'asked': 'Which colour?', 'delegated': true, 'ref': '7'},
+      {'op': 'item', 'question': 1, 'asked': 'Which colour?', 'open': true, 'ref': '7'},
+      {'op': 'item', 'question': 2, 'option': 0, 'ref': '7'},
+      {'op': 'item', 'decision': 'D1', 'turn': true, 'ref': '7'},
+      {'op': 'item', 'decision': 'D1', 'instead': 'In the time of Madrid.', 'ref': '7'},
+      {'op': 'item', 'decision': 'D1', 'back': true, 'ref': '7'},
+      {'op': 'item', 'criterion': 'C1', 'text': 'Clearer.', 'shown': 'npm test', 'answers': ['M1'], 'ref': '7'},
+      {'op': 'item', 'criterion': 'C1', 'shown': '', 'ref': '7'},
+      {'op': 'item', 'small': true, 'ref': '7'},
+      {'op': 'ask_agent', 'mark': 'M1', 'ref': '7'},
+      {'op': 'auto_check', 'ref': '7'},
+      {'op': 'stop_auto_check', 'ref': '7'},
+      {'op': 'auto_check_chain', 'chain': 'K1'},
+      {'op': 'stop_auto_check_chain', 'chain': 'K1'},
+      {'op': 'undo', 'ref': '7'},
+      {'op': 'undo_chain', 'chain': 'K1'},
+    ]);
+  });
+
+  group('the yes to an Intent', () {
+    const read = '00000000000000a1', other = '00000000000000b2';
+
+    /// Desktop asking once more before it does it, about the [version] it has now.
+    Map<String, dynamic> asking(String version, Map<String, dynamic> args) => {
+      'error': {'code': 'confirmation_required', 'message': 'Confirm.', 'confirmToken': 'tok', 'preview': {'effect': 'It is built.', 'version': version}, 'resend': {'tool': SpecRepository.tool, 'args': args}},
+    };
+
+    test('is given once more by itself when Desktop asks about what they read', () async {
+      final mcp = FakeSpecMcp((op, args) => args['confirm'] == 'tok' ? {'started': {'at': 'now'}} : asking(read, args));
+      final repo = SpecRepository(mcp);
+      expect((await repo.agree('p1', 7, then: 'live', seen: read)).ok, isTrue);
+      expect((await repo.agreeChain('p1', 'K1', then: 'alone', seen: read, decided: true)).ok, isTrue);
+      final one = {'op': 'agree', 'then': 'live', 'seen': read, 'ref': '7'}, plan = {'op': 'agree_chain', 'chain': 'K1', 'then': 'alone', 'seen': read, 'decided': true};
+      expect(mcp.changes, [one, one, plan, plan]);
+      expect([for (final call in mcp.calls) call['confirm']], [null, 'tok', null, 'tok']);
+    });
+
+    test('is never given to anything else', () async {
+      final mcp = FakeSpecMcp((_, args) => asking(other, args));
+      final answer = await SpecRepository(mcp).agree('p1', 7, then: 'live', seen: read);
+      expect([answer.errorCode, mcp.calls.length], ['changed-since', 1]);
+    });
+
+    test('is not repeated when Desktop asks again', () async {
+      final mcp = FakeSpecMcp((_, args) => asking(read, args));
+      final answer = await SpecRepository(mcp).agree('p1', 7, then: 'live', seen: read);
+      expect([answer.ok, answer.errorCode, mcp.calls.length], [false, 'changed-since', 2]);
+    });
+
+    test('comes back with what Desktop says when it does not take it', () async {
+      final mcp = FakeSpecMcp((_, _) => {'error': {'code': 'to-decide', 'message': 'Something first.', 'needs': {'place': {'running': 1, 'most': 1}}}});
+      final answer = await SpecRepository(mcp).agree('p1', 7, then: 'alone', seen: read);
+      expect([answer.errorCode, answer.error['needs'], mcp.calls.length], ['to-decide', {'place': {'running': 1, 'most': 1}}, 1]);
+    });
+  });
+
+  test('the sketch is read as it is, and there may be none', () async {
+    final mcp = FakeSpecMcp((_, args) => args['ref'] == '7' ? {'ref': 'spec:p/7', 'html': '<h1>My bookings</h1>', 'hash': 'h'} : {'error': {'code': 'not_found', 'message': 'None.'}});
+    final repo = SpecRepository(mcp);
+    expect([await repo.sketch('p1', 7), await repo.sketch('p1', 8)], ['<h1>My bookings</h1>', null]);
+    expect(mcp.changes, isEmpty);
+  });
+
   test('work that takes minutes is asked again while Desktop says it is still running', () async {
     var asked = 0;
     final mcp = FakeSpecMcp((op, _) => ++asked < 3 ? {'running': true, 'elapsedMs': asked * 45000} : {'delivered': true});

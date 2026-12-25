@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart' show personTasksOf;
+import '../../data/intent_providers.dart' show toIntent;
 import '../../data/mission_providers.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
@@ -13,6 +14,9 @@ import '../../widgets/common.dart';
 import '../board/specs_zone.dart' show SpecBodyView, trashSpec;
 import '../cloud/order_status.dart' show specItem;
 import '../inbox/what_waits_in_view.dart';
+import 'intent_card.dart';
+import 'intent_card_parts.dart' show FromTheTop;
+import 'intent_gesture.dart';
 import 'spec_dock.dart';
 import 'spec_merge.dart';
 import '../../widgets/action_dock.dart';
@@ -39,6 +43,7 @@ class SpecScreen extends ConsumerStatefulWidget {
 
 class _SpecScreenState extends ConsumerState<SpecScreen> {
   final dock = DockController();
+  final _card = GlobalKey<IntentCardState>();
 
   @override
   void dispose() {
@@ -46,36 +51,46 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
     super.dispose();
   }
 
+  ValueChanged<String>? get _open => widget.onOpenMission == null
+      ? null
+      : (String id) {
+          Navigator.of(context).pop();
+          widget.onOpenMission!(id);
+        };
+
   @override
-  Widget build(BuildContext context) {
-    final projectId = widget.projectId, specId = widget.specId, missionId = widget.missionId;
-    final open = widget.onOpenMission == null
-        ? null
-        : (String id) {
-            Navigator.of(context).pop();
-            widget.onOpenMission!(id);
-          };
+  Widget build(BuildContext context) => AgreeHost(to: toIntent((pid: widget.projectId, id: widget.specId)), card: _card, onOpenMission: _open, child: _screen(context));
+
+  Widget _screen(BuildContext context) {
+    final projectId = widget.projectId, specId = widget.specId, missionId = widget.missionId, open = _open;
     final c = context.colors;
     final card = widget.ticket;
-    final recorded = ref.watch(specSummariesProvider(projectId)).value?.containsKey(specId) ?? true;
+    final summaries = ref.watch(specSummariesProvider(projectId)).value, recorded = summaries?.containsKey(specId) ?? true;
     final standing = ref.watch(specStandingProvider((pid: projectId, id: specId))).value;
+    final isIntent = (standing?.record.state ?? summaries?[specId]?.state) == 'intent';
     final target = standing == null || personTasksOf(standing, ref.watch(orderAboutProvider(specItem(projectId, specId))).value).any((task) => task.kind == 'amendment')
         ? null
         : mergeTargetOf(standing, ref.watch(specChainsProvider(projectId)).value ?? const []);
     final overlay = target != null && !standing!.pendingDelivery;
-    final actions = SpecDock(
-      projectId: projectId,
-      specId: specId,
-      controller: dock,
-      ticket: card,
-      missionId: missionId,
-      onStarted: open,
-      target: target,
-    );
+    // An Intent they can agree to has its gesture there, and everything else about it on its card.
+    final agrees = standing != null && isIntentCard(ref, standing) && standing.summary.intent != null && standing.elsewhere == null && ref.watch(canSpecProvider('agree'));
+    final Widget actions = agrees
+        ? IntentGesture(to: (pid: projectId, id: specId), card: _card)
+        : SpecDock(
+            projectId: projectId,
+            specId: specId,
+            controller: dock,
+            ticket: card,
+            missionId: missionId,
+            onStarted: open,
+            target: target,
+          );
     return Scaffold(
+      // Its texts are written in sheets of their own: the keyboard moves nothing here.
+      resizeToAvoidBottomInset: !agrees,
       appBar: AppNavBar(
         floating: true,
-        title: Text('Spec #$specId'),
+        title: Text('${isIntent ? 'Intent' : 'Spec'} #$specId'),
         actions: [
           if (card != null && ref.watch(offersProvider((tool: 'specrails_specs', action: 'delete'))))
             IconButton(
@@ -102,7 +117,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
                       key: const ValueKey('spec-screen'),
                       padding: EdgeInsets.only(top: 12, bottom: 32 + (overlay ? mergeDockHeight : 0)),
                       children: [
-                        SpecPanel(projectId: projectId, specId: specId, missionId: missionId, actionsDocked: true, onOpenMission: open),
+                        FromTheTop(of: isIntent, child: SpecPanel(projectId: projectId, specId: specId, missionId: missionId, actionsDocked: true, card: _card, onOpenMission: open)),
                         if (card != null && !recorded)
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 8),

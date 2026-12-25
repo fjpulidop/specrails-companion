@@ -3,6 +3,8 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/spec_models.dart';
 import '../missions/status_pills.dart';
+import 'intent_card.dart' show isBeingLookedAt, missingOf;
+import 'intent_state.dart';
 import 'spec_words.dart';
 
 /// What the pill of a mission's Spec says in a few words: what waits for the
@@ -21,6 +23,9 @@ import 'spec_words.dart';
       'findings' => 'The reviews ran out with findings that block',
       _ => 'The Spec stopped',
     });
+  } else if (summary.intent case final intent? when intentStages.contains(intent.stage)) {
+    final looking = known != null && isBeingLookedAt(known);
+    headline = summary.criteria == 0 && !looking ? context.tr('Defining the Intent') : intentStageWords(context, intent, record: known?.record, gaps: known == null ? const [] : missingOf(known), looking: looking).says;
   } else if (summary.state == 'intent') {
     headline = summary.criteria == 0 ? context.tr('Defining the Intent') : countWords(context, summary.criteria, 'Intent with {count} criterion', 'Intent with {count} criteria');
   } else if (summary.state == 'building' || summary.state == 'delivered') {
@@ -30,7 +35,7 @@ import 'spec_words.dart';
   }
   String? meta;
   if (summary.state == 'intent') {
-    if (summary.criteria > 0) {
+    if (summary.criteria > 0 && summary.intent == null) {
       final left = known != null ? intentGaps(known.record, buildable: known.repositories.length).length : summary.missing.length + (summary.marks > 0 ? 1 : 0);
       meta = left == 0 ? context.tr('Ready to save') : countWords(context, left, '{count} thing left before saving', '{count} things left before saving');
     }
@@ -59,10 +64,11 @@ class SpecPill extends StatelessWidget {
     final c = context.colors;
     final known = standing != null && standing!.record.id == summary.id ? standing : null;
     final words = specPillWords(context, summary, known);
-    final waits = (known?.personTasks.isNotEmpty ?? false) || summary.needsPerson;
-    final tone = specTone(context, summary.state, standing: known?.standing, waits: waits);
-    final live = !waits && (summary.state == 'building' || known?.standing == 'watching-ci') && (working || known?.usage?.turnLive == true || known?.delivering == true);
-    final text = words.meta == null ? words.headline : '${words.headline} · ${words.meta}';
+    final intent = summary.criteria == 0 ? null : summary.intent;
+    final waits = (known?.personTasks.isNotEmpty ?? false) || summary.needsPerson || intent?.stage == 'asks';
+    final tone = intent != null ? intentTone(context, intent) : specTone(context, summary.state, standing: known?.standing, waits: waits);
+    final live = intent?.stage == 'checking' || summary.intent != null && known != null && isBeingLookedAt(known) || !waits && (summary.state == 'building' || known?.standing == 'watching-ci') && (working || known?.usage?.turnLive == true || known?.delivering == true);
+    final text = keptWords(context, known?.kept) ?? (words.meta == null ? words.headline : '${words.headline} · ${words.meta}');
     return MissionPill(
       semantics: '${context.tr(summary.state == 'intent' ? 'Intent' : 'Spec')}: $text',
       tint: tone,

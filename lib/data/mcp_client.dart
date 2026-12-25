@@ -77,6 +77,9 @@ class McpConfirmation {
   final String tool;
   final Map<String, dynamic> resendArgs;
   final double? forecastUsd;
+
+  /// Of what it would change, as Desktop has it now.
+  final String version;
   const McpConfirmation({
     required this.effect,
     required this.irreversible,
@@ -84,6 +87,7 @@ class McpConfirmation {
     required this.tool,
     required this.resendArgs,
     this.forecastUsd,
+    this.version = '',
   });
 }
 
@@ -183,6 +187,7 @@ class McpEnvelope {
         tool: '${resend['tool'] ?? tool}',
         resendArgs: Map<String, dynamic>.from(resend['args'] is Map ? resend['args'] as Map : const {}),
         forecastUsd: cost['forecastUsd'] is num ? (cost['forecastUsd'] as num).toDouble() : null,
+        version: '${preview['version'] ?? ''}',
       );
     }
     final data = raw['data'];
@@ -220,8 +225,9 @@ Duration actionTimeout(Map<String, dynamic> args) => switch (('${args['action']}
   // checkout; delivering, verifying and reviewing answer "still running" and
   // are asked again.
   ('record', _) => switch (_recordOp(args)) {
-    'check' || 'save' => const Duration(minutes: 6),
-    'start' || 'deliver' || 'verify' || 'review' || 'take_back' => const Duration(minutes: 3),
+    // Agreeing reads what nobody has read yet, and then starts the build.
+    'check' || 'save' || 'agree' || 'agree_chain' => const Duration(minutes: 6),
+    'start' || 'deliver' || 'verify' || 'review' || 'take_back' || 'undo' || 'undo_chain' => const Duration(minutes: 3),
     _ => const Duration(seconds: 90),
   },
   _ => const Duration(seconds: 90),
@@ -242,8 +248,8 @@ bool isMcpRead(Map<String, dynamic> args) {
   return switch ('${args['action']}') {
     // These read by default and change things with an `op`.
     'background' || 'continuity' => op == null || op == 'list' || op == 'logs',
-    // A card's Spec: read as it is, its state, the project's Specs and rails, whether its delivery can be merged.
-    'record' => op == null || op == 'state' || op == 'rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
+    // A card's Spec: read as it is, its state, its sketch, the project's Specs and rails, whether its delivery can be merged.
+    'record' => op == null || op == 'state' || op == 'sketch' || op == 'rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
     'list' || 'get' || 'search' || 'trash' || 'attachments' || 'subagents' || 'open' => true,
     'app' || 'project' || 'spend' || 'usage' || 'quota' || 'limits' || 'cost' => true,
     'models' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' || 'mobile_tests_status' => true,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/features/specs/spec_panel.dart';
 import 'package:specrails_companion/features/specs/spec_ui.dart';
@@ -227,7 +228,7 @@ void main() {
     expect(find.text('Saved. Build it with the agent, or let the agent build it alone.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('spec-build-alone')));
     await _settle(tester);
-    expect(find.text('Launch on a rail'), findsOneWidget);
+    expect(find.text('Leave it to build alone, on a rail'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('spec-rule-minutes')), '20');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('spec-rule-spend-none')));
@@ -301,6 +302,40 @@ void main() {
       {'op': 'rule', 'rule': 'specrailsFailure', 'value': {'retries': 2}},
       {'op': 'start', 'mode': 'alone', 'conversation': 'conv-1', 'ref': '7'},
     ]);
+  });
+
+  testWidgets('with large letters, its sheets are still read whole and used', (tester) async {
+    // The letters of the tests are as wide as they are high: these take more room than real ones twice as large.
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final desk = await _panel(tester, standingJson(recordJson(over: {'conversationId': 'conv-1'})), missionId: 'conv-1');
+    tester.view.physicalSize = const Size(390, 3600);
+    await _settle(tester);
+    void readWhole() {
+      final texts = tester.renderObjectList<RenderParagraph>(find.descendant(of: find.byType(BottomSheet), matching: find.byType(RichText)));
+      expect(texts, isNotEmpty);
+      expect([for (final text in texts) if (text.didExceedMaxLines) text.text.toPlainText()], isEmpty);
+    }
+
+    await tester.tap(find.byKey(const ValueKey('spec-build-alone')));
+    await _settle(tester);
+    readWhole();
+    await tester.enterText(find.byKey(const ValueKey('spec-rule-minutes')), '90');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('spec-launch-confirm')));
+    await _settle(tester);
+    expect(desk.mcp.changes.last['op'], 'start');
+
+    await tester.tap(find.byKey(const ValueKey('spec-add-criterion')));
+    await _settle(tester);
+    readWhole();
+    await tester.enterText(find.byKey(const ValueKey('spec-criterion-text')), 'It opens in a spreadsheet.');
+    await tester.enterText(find.byKey(const ValueKey('spec-criterion-reason')), 'Asked for.');
+    await tester.tap(find.text('For you to judge'));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('spec-criterion-done')));
+    await _settle(tester);
+    expect(desk.mcp.changes.last['kind'], 'judgement');
   });
 
   testWidgets('a Spec on a rail shows how it goes: criteria, what is left, the verification, the review, rules and the supervisor', (tester) async {

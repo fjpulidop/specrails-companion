@@ -144,6 +144,29 @@ the brand only through the graphite palette and the N-a1 mark.
   (danger fill). While working with text typed, a segmented control picks
   Queue next turn / Steer current work.
 
+## The card of an Intent
+
+- One thing to read and one to press. From the top: how it stands, what will be
+  true, what only the person can decide, what will be true when it is done and
+  what was decided for them. The rest is a line each until it is opened.
+- The gesture that agrees to it is at the foot of the screen, always in reach
+  (`AgreeBar`): build it, or only save it. What is in the way is said over it
+  and leads there. Pressed while it is still being read, it waits, says so and
+  goes on by itself; pressed again, it does not.
+- Each thing is corrected where it is written, and shows at once what is still
+  on its way to Desktop. A yes only goes to what they read: whatever is new or
+  was reworded since they last had it in front says `New` or `Changed` where it
+  is, also on the line that opens what is folded, and what it said before is
+  under it (`sinceRead`).
+- What is recommended is already chosen, with what it writes under it. What was
+  decided can be turned over, and back.
+- Nobody agrees from a list or a notice, nor through the cloud: there the card
+  is only read. With a Desktop that knows nothing of it (`summary.intent`), an
+  Intent is edited part by part, as before.
+- The sketch is a page an agent wrote. In the browser it is in a frame that runs
+  nothing and reaches nothing (`sketch_frame_web.dart`); the phone's own app has
+  no such frame and shows only its note.
+
 ## Run log
 
 - `JobDetailScreen` answers "how did it end, why, what now" before the log:

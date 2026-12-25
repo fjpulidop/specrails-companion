@@ -18,6 +18,7 @@ String inboxKindLabel(BuildContext context, InboxKind kind) => context.tr(switch
       InboxKind.stopped => 'Spec stopped',
       InboxKind.amendment => 'Amendment asked',
       InboxKind.delivery => 'Ready to deliver',
+      InboxKind.intent => 'Intent',
       InboxKind.chain => 'Chain waiting',
       InboxKind.limit => 'Limit reached',
       InboxKind.jira => 'Jira sync',
@@ -32,7 +33,7 @@ String inboxTitle(BuildContext context, InboxItem item) => item.title.isEmpty ? 
 Color inboxKindColor(BuildContext context, InboxKind kind) {
   final c = context.colors;
   return switch (kind) {
-    InboxKind.amendment || InboxKind.question => c.primary,
+    InboxKind.amendment || InboxKind.question || InboxKind.intent => c.primary,
     InboxKind.delivery => c.success,
     InboxKind.stopped || InboxKind.chain || InboxKind.mission || InboxKind.limit => c.warning,
     InboxKind.jira => c.danger,
@@ -44,6 +45,7 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
       InboxKind.stopped => Icons.pause_circle_outline,
       InboxKind.amendment => Icons.help_outline,
       InboxKind.delivery => Icons.outbox_outlined,
+      InboxKind.intent => Icons.fact_check_outlined,
       InboxKind.chain => Icons.link,
       InboxKind.limit => Icons.savings_outlined,
       InboxKind.jira => Icons.sync_problem_outlined,
@@ -56,6 +58,8 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
 /// reason, else its short detail. What waits in the cloud's copy is worded
 /// here as Desktop words it, with the computer that has it.
 String? inboxHeadline(BuildContext context, InboxItem item) {
+  // What an Intent asks says more than that it asks something.
+  if (item.kind == InboxKind.intent) return item.detail ?? item.why;
   final waits = item.waits;
   if (waits == null) return item.why ?? item.detail;
   // Not known which computer yet: the reason of the row says who has it.

@@ -1,0 +1,263 @@
+import 'mcp_client.dart';
+import 'spec_models.dart';
+
+// What the card of an Intent says, worked out from its record exactly as
+// Desktop works it out: the same questions, the same choices, the same list of
+// criteria. Nothing here asks for anything or changes anything.
+
+/// A question of the Intent and its place in it, which is how it is answered.
+typedef PlacedQuestion = ({int position, SpecQuestion question});
+
+/// Questions nobody has touched.
+List<SpecQuestion> untouchedQuestions(SpecRecord record) => [for (final q in record.openQuestions) if (!q.settled) q];
+
+/// The option the agent would choose, when it recommends one.
+QuestionOption? recommendedOption(SpecQuestion question) => question.options.where((o) => o.recommended).firstOrNull;
+
+/// The option that stands: the one the person chose, or the recommended one
+/// until they touch the question. -1 when none does.
+int chosenOption(SpecQuestion question) => question.options.indexWhere((o) => question.answer == null ? !question.delegated && o.recommended : o.text == question.answer);
+
+/// What stands as its answer, in words; null while there is none, and when whoever builds it decides.
+String? standingAnswer(SpecQuestion question) => question.delegated ? null : question.answer ?? recommendedOption(question)?.text;
+
+/// The person settled it, with an answer or by leaving it to the agent.
+bool isSettledByThem(SpecQuestion question) => !question.byRecommendation && (question.answer != null || question.delegated && question.byPerson);
+
+/// It was left to whoever builds it without asking the person.
+bool isLeftToBuilder(SpecQuestion question) => question.delegated && !question.byPerson;
+
+/// Nothing goes on until it is answered: nobody has, and nobody recommends an answer.
+bool _stopsAll(SpecQuestion question) => !question.settled && recommendedOption(question) == null;
+List<PlacedQuestion> unansweredQuestions(SpecRecord record) => [
+  for (final (position, question) in record.openQuestions.indexed)
+    if (_stopsAll(question)) (position: position, question: question),
+];
+
+/// Where a card shows each question of its Intent, or of every step of its
+/// plan: with what is the person's to decide, or with what will be done if they
+/// say nothing, when they had enough to decide without it. While the card is
+/// open each stays where it was first shown, so that answering it never takes
+/// it from under their finger. One that everything waits for is always theirs.
+class QuestionPlaces {
+  final _aside = <String, bool>{};
+
+  ({List<PlacedQuestion> theirs, List<PlacedQuestion> aside}) of(SpecRecord record) {
+    final theirs = <PlacedQuestion>[], aside = <PlacedQuestion>[];
+    for (final (position, question) in record.openQuestions.indexed) {
+      final key = '${record.id}:${question.question}';
+      final beside = !_stopsAll(question) && (_aside[key] ?? (isLeftToBuilder(question) || question.byRecommendation));
+      _aside[key] = beside;
+      (beside ? aside : theirs).add((position: position, question: question));
+    }
+    return (theirs: theirs, aside: aside);
+  }
+}
+
+/// What agreeing settles of what was asked: everything but what was left to whoever builds it.
+Iterable<SpecQuestion> _settledByAgreeing(SpecRecord record) => record.openQuestions.where((question) => !isLeftToBuilder(question));
+
+/// How many questions go with their recommended answer if the person agrees now.
+int withRecommended(SpecRecord record) => untouchedQuestions(record).where((q) => recommendedOption(q) != null).length;
+
+/// What the agent decided while defining, and the person agrees to with the rest.
+List<SpecDecision> definingDecisions(SpecRecord record) => [for (final d in record.decisions) if (d.defining) d];
+
+/// A criterion as the person agrees to it. [recommended]: it is not written yet;
+/// the recommended answer to that question, which nobody has touched, writes it or rewords the one that was there.
+class CardCriterion {
+  final SpecCriterion criterion;
+  final String? recommended;
+
+  /// What tells it from the others: its identifier, or its place in that answer while it has none.
+  final String key;
+  CardCriterion(this.criterion, {this.recommended, int place = 0}) : key = criterion.id.isEmpty ? '$recommended#$place' : criterion.id;
+}
+
+/// The criteria as agreeing leaves them: the ones there are, with what the
+/// recommended answers would add or reword. It is what the person says yes to,
+/// so it is what they are shown.
+List<CardCriterion> asAgreed(SpecRecord record) {
+  final list = [for (final c in record.activeCriteria) CardCriterion(c)];
+  for (final question in untouchedQuestions(record)) {
+    for (final (place, item) in (recommendedOption(question)?.criteria ?? const <PreparedCriterion>[]).indexed) {
+      final at = item.id == null ? -1 : list.indexWhere((c) => c.criterion.id == item.id);
+      // It is about a criterion that is gone, or the Intent already says it.
+      if (item.id != null && at == -1 || list.any((c) => c.criterion.text == item.text)) continue;
+      final was = at == -1 ? null : list[at].criterion;
+      final written = CardCriterion(
+        SpecCriterion(id: was?.id ?? '', text: item.text, judgement: item.judgement ?? was?.judgement ?? false, byAgent: true, shown: item.shown ?? was?.shown, before: was?.text),
+        recommended: question.question,
+        place: place,
+      );
+      at == -1 ? list.add(written) : list[at] = written;
+    }
+  }
+  return list;
+}
+
+/// What it may collide with as it stands: said of the whole, and of what was
+/// chosen or would be taken by agreeing.
+List<String> carefulOf(SpecRecord record) => {
+  ...record.careful,
+  for (final question in record.openQuestions)
+    if (chosenOption(question) case final at when at != -1) ?question.options[at].careful,
+  for (final decision in record.decisions)
+    if (decision.takenOtherwise) ?decision.otherwise!.careful,
+}.toList();
+
+/// What the agent did to a criterion building alone, after they agreed to the
+/// rest: `added` or `changed`. Nobody has said yes to it. Null for any other.
+String? sinceAgreed(SpecRecord record, String criterionId) {
+  final applied = [for (final change in record.amendments) if (change.criterionId == criterionId && change.state == 'applied') change];
+  if (!(applied.lastOrNull?.alone ?? false)) return null;
+  return applied.any((change) => change.change == 'added' && change.alone) ? 'added' : 'changed';
+}
+
+/// Whether it was defined with what only the card shows. One from before that is shown as it always was.
+bool saysMoreThanBefore(SpecRecord record) =>
+    record.reading != null || record.found != null || record.seeing != null || record.careful.isNotEmpty || definingDecisions(record).isNotEmpty || record.openQuestions.any((q) => q.options.isNotEmpty) || record.criteria.any((c) => c.shown != null);
+
+/// Nothing has been written in it yet.
+bool intentIsBlank(SpecRecord record) => record.outcome.trim().isEmpty && record.problem.trim().isEmpty && record.activeCriteria.isEmpty && record.openQuestions.isEmpty;
+
+/// Something of the card that the person reads: a name that stays when its words change, and the words.
+typedef CardPart = ({String key, String text});
+
+const outcomePart = 'outcome', seeingPart = 'seeing', completesPart = 'completes', sketchPart = 'sketch';
+CardPart questionPart(SpecQuestion question) => (key: 'question:${question.question}', text: [question.question, ?question.changes, for (final option in question.options) option.text].join('\n'));
+
+/// What stands as the answer to a question. One the agent will choose is not the same as none.
+CardPart answerPart(SpecQuestion question) => (key: 'answer:${question.question}', text: question.delegated ? '\n' : standingAnswer(question) ?? '');
+CardPart criterionPart(CardCriterion criterion) => (key: 'criterion:${criterion.key}', text: criterion.criterion.text);
+
+/// How a criterion will be shown.
+CardPart shownPart(CardCriterion criterion) => (key: 'shown:${criterion.key}', text: criterion.criterion.shown ?? '');
+
+/// Who judges it.
+CardPart judgePart(CardCriterion criterion) => (key: 'judge:${criterion.key}', text: criterion.criterion.judgement ? 'person' : 'proof');
+CardPart decisionPart(SpecDecision decision) => (key: 'decision:${decision.id}', text: decision.text);
+CardPart carefulPart(String text) => (key: 'careful:$text', text: text);
+
+/// All that is said together of a question, and of a criterion. The first part names it.
+List<CardPart> questionParts(SpecQuestion question) => [questionPart(question), answerPart(question)];
+List<CardPart> criterionParts(CardCriterion criterion) => [criterionPart(criterion), shownPart(criterion), judgePart(criterion)];
+
+/// Everything that can be read on the card, part by part, and what stands of
+/// it: what the person has in front when they press, and what is said
+/// afterwards to be new, or to say something else. What the reader left
+/// marked, and what was left to whoever builds it, are not in it: agreeing
+/// means the same with or without them.
+List<CardPart> cardParts(SpecRecord record) => [
+  for (final part in [
+    (key: 'title', text: record.title),
+    (key: outcomePart, text: record.outcome),
+    for (final question in _settledByAgreeing(record)) ...questionParts(question),
+    for (final criterion in asAgreed(record)) ...criterionParts(criterion),
+    (key: completesPart, text: record.completes ?? ''),
+    for (final decision in definingDecisions(record)) decisionPart(decision),
+    (key: seeingPart, text: record.seeing ?? ''),
+    (key: sketchPart, text: record.sketch?.hash ?? ''),
+    (key: 'repositories', text: record.repositoryIds.join('\n')),
+    (key: 'problem', text: record.problem.trim()),
+    (key: 'outOfScope', text: record.outOfScope.join('\n')),
+    (key: 'constraints', text: record.constraints.join('\n')),
+    for (final text in carefulOf(record)) carefulPart(text),
+  ])
+    // A question without an answer, or a criterion without a way to show it, is something to read.
+    if (part.text.isNotEmpty || saidAt(part.key) != part.key) part,
+];
+
+/// Where on the card a part is said: the answer of a question with it, and how a criterion is shown, and who judges it, with its words.
+String saidAt(String part) => part.replaceFirst(RegExp('^answer:'), 'question:').replaceFirst(RegExp('^(shown|judge):'), 'criterion:');
+
+/// What a part said when the person last had it in front, and what it had said before that.
+typedef SeenPart = ({String text, String? before});
+
+/// Whether something of the card appeared, or was reworded, since the person last had it in front.
+enum Fresh { no, added, changed }
+
+/// How [part] stands against what they had [seen]. Before they have seen any of it, it is simply what it says.
+Fresh freshOf(Map<String, SeenPart> seen, CardPart part) {
+  final known = seen[part.key];
+  if (seen.isEmpty || known?.text == part.text) return Fresh.no;
+  if (known != null) return Fresh.changed;
+  // The same words under another name are not new: the recommended answer they had read, now chosen.
+  final kind = part.key.split(':').first;
+  return const {'criterion', 'shown', 'judge', 'decision'}.contains(kind) && seen.entries.any((other) => other.key.startsWith('$kind:') && other.value.text == part.text) ? Fresh.no : Fresh.added;
+}
+
+/// The same of [parts] that are said together: when only what is said of the first one is new, it is the first one that changed.
+Fresh freshTogether(Map<String, SeenPart> seen, List<CardPart> parts) {
+  final own = freshOf(seen, parts.first);
+  return own == Fresh.no && freshest(seen, parts.skip(1)) != Fresh.no ? Fresh.changed : own;
+}
+
+/// What to say of several parts where only their name is said.
+Fresh freshest(Map<String, SeenPart> seen, Iterable<CardPart> parts) {
+  final each = {for (final part in parts) freshOf(seen, part)};
+  return each.contains(Fresh.changed) ? Fresh.changed : each.contains(Fresh.added) ? Fresh.added : Fresh.no;
+}
+
+/// What [part] said before, as far as the person knows; null when it always said this.
+String? beforeOf(Map<String, SeenPart> seen, CardPart part) {
+  final known = seen[part.key];
+  return known == null || known.text == part.text ? known?.before : known.text;
+}
+
+/// [cardParts] by their name, to tell whether it still says the same.
+typedef CardSays = Map<String, String>;
+CardSays cardSays(SpecRecord record) => {for (final part in cardParts(record)) part.key: part.text};
+
+/// Where the card says a criterion (see [criterionParts]).
+Set<String> criterionSays(String key) => {'criterion:$key', 'shown:$key', 'judge:$key'};
+
+/// The same for a whole plan: the place of each of its Intents in it, and what its card says.
+CardSays planSays(Iterable<SpecRecord> steps) => {
+  for (final (place, step) in steps.indexed) ...{'${step.id}/': '$place', for (final part in cardParts(step)) '${step.id}/${part.key}': part.text},
+};
+bool saysTheSame(CardSays one, CardSays other) => one.length == other.length && saysNothingElse(one, other);
+
+/// All that [now] says was said [before]: something may have been taken out of it, and the rest is as it was.
+bool saysNothingElse(CardSays now, CardSays before) => now.entries.every((part) => before[part.key] == part.value);
+
+/// What the person has in front when they press: what it says, and what the reader left marked (`<Spec>:<mark>`).
+typedef InFront = ({CardSays says, Set<String> marks});
+const nothingInFront = (says: <String, String>{}, marks: <String>{});
+
+/// What one Intent shows them, or, of a [plan], all of its steps. While they are being [read], what is marked is not on the card.
+InFront inFrontOf(List<SpecRecord> records, {required bool plan, required bool read}) => (
+  says: plan ? planSays(records) : cardSays(records.single),
+  marks: {if (read) for (final record in records) for (final mark in record.openMarks) '${record.id}:${mark.id}'},
+);
+
+/// Why Desktop did not do it, by its name (`changed-since`, `not-sufficient`,
+/// `to-decide`…). A Desktop that keeps the name for itself starts the message with it.
+String refusalOf(McpEnvelope env) =>
+    env.backendCode ??
+    RegExp(r'^(?:specrails_\w+\([^)]*\): )?([a-z]+(?:-[a-z]+)+): ').firstMatch(env.errorMessage ?? '')?.group(1) ??
+    env.errorCode ??
+    '';
+
+/// What the person has to decide before what they agreed to can start.
+class AgreeNeeds {
+  /// Commands written on another computer and not accepted on this one, a
+  /// spending limit that is used up, or the repositories it is built in.
+  final bool commands, limit, repositories;
+
+  /// No rail is free: how many work, of how many there are.
+  final ({int running, int most})? place;
+  const AgreeNeeds({this.commands = false, this.limit = false, this.repositories = false, this.place});
+
+  factory AgreeNeeds.of(McpEnvelope env) {
+    final raw = env.error['needs'], needs = raw is Map ? raw : {for (final need in raw is List ? raw : const []) need: true};
+    bool some(Object? value) => value is Iterable ? value.isNotEmpty : value != null && value != false;
+    final place = needs['place'];
+    return AgreeNeeds(
+      commands: some(needs['commands']),
+      limit: some(needs['limit']),
+      repositories: some(needs['repositories']),
+      place: place is Map && place['running'] is num && place['most'] is num ? (running: (place['running'] as num).toInt(), most: (place['most'] as num).toInt()) : null,
+    );
+  }
+}
