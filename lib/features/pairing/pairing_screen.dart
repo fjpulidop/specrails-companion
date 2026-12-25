@@ -290,7 +290,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           child: Column(
             children: [
               AppText(
-                'On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows. No camera? Pair with a code.',
+                'On Specrails Desktop: Settings → Mobile → Pair web companion, then scan the QR it shows. No camera? Pair with a code.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.colors.textMuted, fontSize: 13),
               ),
