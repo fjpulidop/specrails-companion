@@ -6,8 +6,10 @@ import '../../data/inbox_models.dart';
 import '../../data/mcp_client.dart';
 import '../../data/mission_models.dart';
 import '../../data/mission_providers.dart';
+import '../../data/providers.dart' show desktopProvider;
 import '../../widgets/common.dart' show formatUsd;
 import '../../widgets/decision_flow.dart';
+import '../cloud/order_words.dart' show orderComputer;
 
 /// Where an inbox offer leads when it reads instead of changing something.
 class InboxDestinations {
@@ -87,6 +89,13 @@ String limitPeriodLabel(String period) => switch (period) {
   _ => period,
 };
 
+Object? _opOf(McpOffer offer) => offer.args['options'] is Map ? (offer.args['options'] as Map)['op'] : null;
+
+/// "Continue on this computer" by the name of the one that says it: read on the phone, this one would be the phone.
+McpOffer offerReadHere(BuildContext context, WidgetRef ref, McpOffer offer) => _opOf(offer) == 'take_over'
+    ? offer.named(context.trf('Continue on {computer}', {'computer': orderComputer(context, ref.watch(desktopProvider)?.hubName ?? '')}))
+    : offer;
+
 class _InboxOptions extends ConsumerStatefulWidget {
   final InboxItem item;
   final MobileCapabilities caps;
@@ -110,10 +119,7 @@ class _InboxOptionsState extends ConsumerState<_InboxOptions> {
   }
 
   /// Cannot be undone, or drops something (discard, dissolve…).
-  static bool _destructive(McpOffer o) {
-    final options = o.args['options'] is Map ? o.args['options'] as Map : const {};
-    return o.weighty || const {'discard', 'dissolve_chain'}.contains(options['op']);
-  }
+  static bool _destructive(McpOffer o) => o.weighty || const {'discard', 'dissolve_chain'}.contains(_opOf(o));
 
   static IconData _iconOf(McpOffer o, InboxOfferUse use) {
     if (_destructive(o)) return Icons.delete_outline;
@@ -160,7 +166,7 @@ class _InboxOptionsState extends ConsumerState<_InboxOptions> {
     } else if (!env.ok) {
       body = Padding(padding: const EdgeInsets.all(20), child: Text(mcpFailureText(context, env)));
     } else {
-      final usable = env.offers.where((o) => _use(o) != InboxOfferUse.desktop).toList();
+      final usable = [for (final o in env.offers) if (_use(o) != InboxOfferUse.desktop) offerReadHere(context, ref, o)];
       final elsewhere = env.offers.length - usable.length;
       // Desktop's recommendation first; reads after the moves; what drops
       // something last, apart, in red.

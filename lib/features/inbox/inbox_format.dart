@@ -21,6 +21,7 @@ String inboxKindLabel(BuildContext context, InboxKind kind) => context.tr(switch
       InboxKind.intent => 'Intent',
       InboxKind.start => 'It could not start',
       InboxKind.chain => 'Chain waiting',
+      InboxKind.abandoned => 'Nobody is building it any more',
       InboxKind.limit => 'Limit reached',
       InboxKind.jira => 'Jira sync',
       InboxKind.mission => 'Connection lost',
@@ -36,7 +37,7 @@ Color inboxKindColor(BuildContext context, InboxKind kind) {
   return switch (kind) {
     InboxKind.amendment || InboxKind.question || InboxKind.intent => c.primary,
     InboxKind.delivery => c.success,
-    InboxKind.stopped || InboxKind.start || InboxKind.chain || InboxKind.mission || InboxKind.limit => c.warning,
+    InboxKind.stopped || InboxKind.start || InboxKind.chain || InboxKind.abandoned || InboxKind.mission || InboxKind.limit => c.warning,
     InboxKind.jira => c.danger,
     InboxKind.other => c.textMuted,
   };
@@ -49,6 +50,7 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
       InboxKind.intent => Icons.fact_check_outlined,
       InboxKind.start => Icons.play_disabled_outlined,
       InboxKind.chain => Icons.link,
+      InboxKind.abandoned => Icons.desktop_access_disabled_outlined,
       InboxKind.limit => Icons.savings_outlined,
       InboxKind.jira => Icons.sync_problem_outlined,
       InboxKind.mission => Icons.wifi_off_rounded,

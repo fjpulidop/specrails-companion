@@ -96,9 +96,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   /// also what can be asked for of a chain read from the cloud, which has no options.
   Future<void> _open(InboxItem item) async {
     final go = _go(item);
+    // What nobody builds is gone on with from its options: its Spec only says who had it.
+    if (item.kind == InboxKind.abandoned && !ref.read(onlyReadsProvider)) return _options(item);
     final spec = item.specId;
     if (spec != null && item.kind != InboxKind.chain) return go.spec!(spec);
-    if (item.chainId case final chain? when item.kind == InboxKind.intent || ref.read(onlyReadsProvider)) return openChainScreen(context, projectId: item.projectId, chainId: chain, onOpenMission: go.mission);
+    if (item.chainId case final chain? when item.kind == InboxKind.intent || item.kind == InboxKind.start || ref.read(onlyReadsProvider)) return openChainScreen(context, projectId: item.projectId, chainId: chain, onOpenMission: go.mission);
     final mission = item.mission;
     if (mission != null && go.mission != null) return go.mission!(mission);
     await _options(item);
@@ -174,7 +176,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       final offer = item.primary;
       // Nobody agrees to an Intent from here, where they have not read it: that is done in its card.
       if (offer == null || caps == null || item.kind == InboxKind.intent) return null;
-      return inboxOfferUse(offer, served: caps.canMcp(offer.tool, '${offer.args['action'] ?? ''}')) == InboxOfferUse.run ? offer : null;
+      return inboxOfferUse(offer, served: caps.canMcp(offer.tool, '${offer.args['action'] ?? ''}')) == InboxOfferUse.run ? offerReadHere(context, ref, offer) : null;
     }
 
     /// Which computer has it: from here that one may be asked, which its own screen offers.
@@ -351,6 +353,8 @@ class InboxRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final headline = this.headline ?? inboxHeadline(context, item);
+    // What waits and which computer has it: neither of the two is left out.
+    final isWhole = item.waits != null || item.kind == InboxKind.abandoned;
     final move = primary;
     return _RowCard(
       id: item.id,
@@ -364,8 +368,7 @@ class InboxRow extends StatelessWidget {
       more: [
         if (headline != null) ...[
           const SizedBox(height: 3),
-          // What waits and which computer has it: neither of the two is left out.
-          Text(headline, key: ValueKey('inbox-headline-${item.id}'), maxLines: item.waits == null ? 2 : null, overflow: item.waits == null ? TextOverflow.ellipsis : null, style: TextStyle(fontSize: 13, color: colors.textMuted)),
+          Text(headline, key: ValueKey('inbox-headline-${item.id}'), maxLines: isWhole ? null : 2, overflow: isWhole ? null : TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: colors.textMuted)),
         ],
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 6, children: [

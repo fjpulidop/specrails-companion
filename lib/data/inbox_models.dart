@@ -11,11 +11,12 @@ import 'mcp_client.dart';
 /// - `delivery`: everything passes and publishing waits for the person's word;
 /// - `intent`: an Intent, or a plan of several, that waits for the person to agree to it or to answer what it asks;
 /// - `chain`: a chain that Specrails held, or that waits because one of its Specs stopped;
+/// - `abandoned`: a Spec or a chain that a computer that is no longer in the account was building;
 /// - `limit`: a spend limit of the project or the app is reached;
 /// - `jira`: a write to Jira that failed for good;
 /// - `mission`: a mission that stopped waiting for its provider's network;
 /// - `question`: a mission whose card waits for a choice. Only through the cloud: Desktop's list has none.
-enum InboxKind { stopped, amendment, delivery, intent, start, chain, limit, jira, mission, question, other }
+enum InboxKind { stopped, amendment, delivery, intent, start, chain, abandoned, limit, jira, mission, question, other }
 
 InboxKind _kind(Object? v) => switch (v) {
       'stopped' => InboxKind.stopped,
@@ -24,6 +25,7 @@ InboxKind _kind(Object? v) => switch (v) {
       'intent' => InboxKind.intent,
       'start' => InboxKind.start,
       'chain' => InboxKind.chain,
+      'abandoned' => InboxKind.abandoned,
       'limit' => InboxKind.limit,
       'jira' => InboxKind.jira,
       'mission' => InboxKind.mission,

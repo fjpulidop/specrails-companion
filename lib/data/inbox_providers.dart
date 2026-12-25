@@ -128,15 +128,18 @@ final inboxAnnouncerProvider = Provider<void Function(InboxItem item)>(
   (ref) => (item) => NotificationService.instance.inboxItem(itemId: item.id, title: item.projectName, body: inboxAnnouncementBody(item, ref.read(languageProvider))),
 );
 
-/// What a new row's notification says: its title, and for a lost connection that it was
-/// lost (the mission's title alone would not tell why it needs the person). The same for an
-/// Intent: what it asks, or that it is ready; and for what could not start: why.
+/// What a new row's notification says: its title, and first what happened to it where the title
+/// alone would not tell why it needs the person: a connection that was lost, a Spec that nobody
+/// builds any more. For an Intent, what it asks or that it is ready; for what could not start, why.
 String inboxAnnouncementBody(InboxItem item, String language) {
   if (item.kind == InboxKind.intent) return [item.title, ?(item.detail ?? item.why)].join(' · ');
   if (item.kind == InboxKind.start) return [item.title, ?item.why].join(' · ');
-  if (item.kind != InboxKind.mission) return item.title;
-  final words = translations[language] ?? const <String, String>{};
-  return '${words['Connection lost'] ?? 'Connection lost'} · ${item.title}';
+  final happened = switch (item.kind) {
+    InboxKind.mission => 'Connection lost',
+    InboxKind.abandoned => 'Nobody is building it any more',
+    _ => null,
+  };
+  return happened == null ? item.title : '${translations[language]?[happened] ?? happened} · ${item.title}';
 }
 
 final inboxProvider = NotifierProvider<InboxController, InboxState>(InboxController.new);

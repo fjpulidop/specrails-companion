@@ -51,8 +51,8 @@ void main() {
 
     test('every kind Desktop sends is read; a mission row is about its mission, a limit row carries its limit', () {
       InboxKind kindOf(String kind) => InboxItem.fromMcp({'ref': 'inbox:p:$kind:x', 'kind': kind})!.kind;
-      expect(['stopped', 'amendment', 'delivery', 'intent', 'start', 'chain', 'limit', 'jira', 'mission'].map(kindOf), [
-        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.intent, InboxKind.start, InboxKind.chain, InboxKind.limit, InboxKind.jira, InboxKind.mission,
+      expect(['stopped', 'amendment', 'delivery', 'intent', 'start', 'chain', 'abandoned', 'limit', 'jira', 'mission'].map(kindOf), [
+        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.intent, InboxKind.start, InboxKind.chain, InboxKind.abandoned, InboxKind.limit, InboxKind.jira, InboxKind.mission,
       ]);
       final mission = InboxItem.fromMcp({
         'ref': 'inbox:p1:mission:m:network-wait:0', 'kind': 'mission', 'title': 'Overnight importer', 'subject': 'mission:m',
@@ -73,6 +73,11 @@ void main() {
       expect(inboxAnnouncementBody(item, 'es'), 'Conexión perdida · Overnight importer');
       expect(inboxAnnouncementBody(item, 'xx'), 'Connection lost · Overnight importer');
       expect(inboxAnnouncementBody(inboxItem('p1:stopped:12', title: 'Dark mode'), 'es'), 'Dark mode');
+    });
+
+    test('what nobody builds any more is announced as such', () {
+      final left = inboxItem('p1:abandoned:3', kind: InboxKind.abandoned, title: 'Dark theme', why: 'Studio had it and is not in the account any more.');
+      expect(inboxAnnouncementBody(left, 'es'), 'Ya no la construye nadie · Dark theme');
     });
 
     test('an Intent is announced with what it waits for', () {
