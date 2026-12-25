@@ -41,6 +41,17 @@ test('the page of the cloud is tried at its own address with the headers the hos
   assert.match(stdout, /starts at https:\/\/companion\.specrails\.dev\//)
 })
 
+test('Chrome is started away from the keychain of whoever is at the computer', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'companion-chrome-')), said = path.join(dir, 'said')
+  const stand = path.join(dir, 'chrome')
+  fs.writeFileSync(stand, `#!/bin/sh\nprintf '%s\\n' "$@" > '${said}'\necho '<flutter-view>'\n`, { mode: 0o755 })
+  fs.writeFileSync(path.join(dir, 'index.html'), '<base href="/">')
+  const { status, stderr } = spawnSync(process.execPath, ['scripts/smoke-web.mjs', dir], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, CHROME: stand } })
+  assert.equal(status, 0, stderr)
+  const options = fs.readFileSync(said, 'utf8').split('\n')
+  for (const option of ['--headless=new', '--use-mock-keychain', '--password-store=basic']) assert.ok(options.includes(option), option)
+})
+
 test('anything those headers stop fails, and says what it was', { skip: !chrome && 'Chrome is not here' }, () => {
   const { status, stderr } = smoke(site(({ write, read }) => {
     write('index.html', `${read('index.html')}<script>go()</script>`)

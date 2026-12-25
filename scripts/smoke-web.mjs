@@ -96,6 +96,8 @@ function dump(url, language) {
   return new Promise((resolve, reject) => {
     execFile(chrome, [
       '--headless=new', '--no-sandbox', '--no-first-run', '--disable-extensions', '--enable-unsafe-swiftshader',
+      // Without these it asks whoever is at this computer for the password of their keychain.
+      '--use-mock-keychain', '--password-store=basic',
       `--user-data-dir=${path.join(temporary, `profile-${language}`)}`, `--lang=${language}`, `--accept-lang=${language}`,
       ...(cloud ? ['--ignore-certificate-errors', `--host-resolver-rules=MAP ${CLOUD_HOST} 127.0.0.1:${server.address().port}, MAP * ~NOTFOUND`] : []),
       ...(cloud ? [] : ['--virtual-time-budget=20000']), '--enable-logging=stderr', '--dump-dom', url,
