@@ -12,7 +12,7 @@ import 'spec_ui.dart';
 /// Adds a criterion the person writes.
 Future<void> addIntentCriterion(BuildContext context, WidgetRef ref, SpecKey to) => writeOnIntent(context, ref, to, (isWriting) async {
   final draft = await askSpecCriterion(context, title: context.tr('Add a criterion'), action: context.tr('Add it'), onWriting: isWriting);
-  return draft == null ? null : AddCriterion(draft.text, judgement: draft.judgement);
+  return draft == null || draft.text.isEmpty ? null : AddCriterion(draft.text, judgement: draft.judgement);
 });
 
 /// What will be true at the end: the list that agreeing leaves, one line each,

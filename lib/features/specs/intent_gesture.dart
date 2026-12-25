@@ -482,7 +482,7 @@ class AgreeGesture extends ConsumerWidget {
   AgreeOff? _off(BuildContext context, List<IntentActsState> acts, int unanswered, AgreeCard? Function() card) {
     final each = steps.indexed;
     if (settling || steps.any((step) => step.record.autoCheck?.running ?? false)) return (why: context.tr(autoCheckIsOnItText), go: null);
-    if (each.any((step) => acts[step.$1].unwritten.any((change) => change.hasPlaceIn(step.$2.record)))) return (why: context.tr(notSavedText), go: () => card()?.goToUnwritten());
+    if (each.any((step) => acts[step.$1].unwrittenIn(step.$2.record).any((change) => change.hasPlaceIn(step.$2.record)))) return (why: context.tr(notSavedText), go: () => card()?.goToUnwritten());
     final gaps = [for (final (index, step) in each) if (step.record.state == 'intent') [for (final gap in missingOf(step)) if (!acts[index].changes.fills(gap.kind)) gap]].where((gaps) => gaps.isNotEmpty).firstOrNull ?? const [];
     if (gaps.isNotEmpty || view.stage == 'incomplete' && !acts.any((acts) => acts.changes.any((change) => change.fills != null))) {
       return (why: gaps.isEmpty ? context.tr('It is not complete yet') : gaps.map((gap) => intentGapText(context, gap)).join(' '), go: () => card()?.goTo(gaps.firstOrNull?.kind ?? ''));
@@ -518,7 +518,7 @@ class AgreeGesture extends ConsumerWidget {
         _ when stale => context.tr('It has just changed. Read it again before you go on'),
         ChangedMeanwhile(:final less) => context.tr(less ? 'Something was taken out of it. Read it again before you go on' : 'It has just changed. Read it again before you go on'),
         // Their own words are on the card, and the gesture is off until something is done about them.
-        NotWritten() when acts.every((acts) => acts.unwritten.isEmpty) => context.tr(notWrittenText),
+        NotWritten() when records.indexed.every((record) => acts[record.$1].unwrittenIn(record.$2).isEmpty) => context.tr(notWrittenText),
         LeftMarks() when off == null && marks > 0 => countWords(context, marks, 'Auto Check would still change one thing. Press again to go on with it as it is', 'Auto Check would still change {count} things. Press again to go on with it as it is'),
         _ => null,
       },

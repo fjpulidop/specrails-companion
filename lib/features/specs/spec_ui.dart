@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_providers.dart' show DataSource, cloudProvider, sourceProvider;
+import '../../data/intent_providers.dart' show Writing;
 import '../../data/providers.dart' show outOfReachProvider;
 import '../../widgets/adaptive.dart';
 import '../cloud/cloud_words.dart' show cloudFreshness;
@@ -342,7 +343,7 @@ class SheetEnds extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final leave = SpecButton(context.tr('Cancel'), onPressed: busy ? null : () => Navigator.pop(context));
+    final leave = SpecButton(context.tr('Cancel'), onPressed: busy ? null : () => Navigator.pop(context, _leaves));
     return hasLargeLetters(context) && MediaQuery.sizeOf(context).width < 600
         ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [done, const SizedBox(height: 8), leave])
         : Row(children: [Expanded(child: leave), const SizedBox(width: 10), Expanded(child: done)]);
@@ -376,9 +377,31 @@ class WriteSheet extends StatelessWidget {
   );
 }
 
-/// Shows a [WriteSheet].
-Future<T?> showWriteSheet<T>(BuildContext context, Widget sheet) =>
-    showModalBottomSheet<T>(context: context, isScrollControlled: true, useSafeArea: true, backgroundColor: context.colors.background, builder: (_) => OnePress(isOver: true, child: sheet));
+/// What a sheet ends with when they leave it as it was. It ends with nothing when something else closes it.
+const _leaves = #leaves;
+
+/// Shows a [WriteSheet]. Null when they leave it as it was. [taken]: what it gives when something else closes it, like a notice that they open.
+Future<T?> showWriteSheet<T>(BuildContext context, Widget sheet, {T? Function()? taken}) async {
+  final end = await showModalBottomSheet<Object>(context: context, isScrollControlled: true, useSafeArea: true, backgroundColor: context.colors.background, builder: (_) => OnePress(isOver: true, child: sheet));
+  return end is T ? end : end == null ? taken?.call() : null;
+}
+
+/// What a sheet tells of what is in it so far, and whether they have written any of it.
+typedef _Tells<T> = void Function(T typed, {required bool isNew});
+
+/// Asks for something in a sheet, and tells [onWriting] how that goes. What they were writing when something else closed
+/// it is given too, to whoever hears that it was so.
+Future<T?> _ask<T>(BuildContext context, ValueChanged<Writing>? onWriting, Widget Function(_Tells<T> onTyped) sheet) {
+  T? written;
+  return showWriteSheet(context, sheet((typed, {required isNew}) {
+    written = isNew ? typed : null;
+    onWriting?.call(isNew ? Writing.something : Writing.nothing);
+  }), taken: () {
+    if (written == null || onWriting == null) return null;
+    onWriting(Writing.left);
+    return written;
+  });
+}
 
 /// How much Desktop takes of what they write: how many characters or, of a list, how many in each line and how many lines.
 typedef Most = ({int text, int? lines});
@@ -423,10 +446,9 @@ class _Field extends StatelessWidget {
   }
 }
 
-/// Asks for one text in a sheet over the keyboard. Null when the person backs out. [onWriting] hears whether there is
-/// something written that was not there.
-Future<String?> askSpecText(BuildContext context, {required String title, String initial = '', String? hint, required String action, int minLines = 2, bool allowEmpty = false, Most most = mostText, ValueChanged<bool>? onWriting}) =>
-    showWriteSheet(context, _TextSheet(title: title, initial: initial, hint: hint, action: action, minLines: minLines, allowEmpty: allowEmpty, most: most, onWriting: onWriting));
+/// Asks for one text in a sheet over the keyboard. Null when the person backs out.
+Future<String?> askSpecText(BuildContext context, {required String title, String initial = '', String? hint, required String action, int minLines = 2, bool allowEmpty = false, Most most = mostText, ValueChanged<Writing>? onWriting}) =>
+    _ask(context, onWriting, (onTyped) => _TextSheet(title: title, initial: initial, hint: hint, action: action, minLines: minLines, allowEmpty: allowEmpty, most: most, onTyped: onTyped));
 
 class _TextSheet extends StatefulWidget {
   final String title, initial, action;
@@ -434,8 +456,8 @@ class _TextSheet extends StatefulWidget {
   final int minLines;
   final bool allowEmpty;
   final Most most;
-  final ValueChanged<bool>? onWriting;
-  const _TextSheet({required this.title, required this.initial, this.hint, required this.action, required this.minLines, required this.allowEmpty, required this.most, this.onWriting});
+  final _Tells<String> onTyped;
+  const _TextSheet({required this.title, required this.initial, this.hint, required this.action, required this.minLines, required this.allowEmpty, required this.most, required this.onTyped});
 
   @override
   State<_TextSheet> createState() => _TextSheetState();
@@ -444,6 +466,7 @@ class _TextSheet extends StatefulWidget {
 class _TextSheetState extends State<_TextSheet> {
   late final _text = TextEditingController(text: widget.initial);
   bool get _written => _text.text != widget.initial;
+  String get _typed => _text.text.trim();
 
   @override
   void dispose() {
@@ -454,7 +477,7 @@ class _TextSheetState extends State<_TextSheet> {
   @override
   Widget build(BuildContext context) => WriteSheet(
     written: _written,
-    ends: SheetEnds(SpecButton(widget.action, key: const ValueKey('spec-text-done'), filled: true, onPressed: _fits(_text, widget.most) && (widget.allowEmpty || _text.text.trim().isNotEmpty) ? () => Navigator.pop(context, _text.text.trim()) : null)),
+    ends: SheetEnds(SpecButton(widget.action, key: const ValueKey('spec-text-done'), filled: true, onPressed: _fits(_text, widget.most) && (widget.allowEmpty || _typed.isNotEmpty) ? () => Navigator.pop(context, _typed) : null)),
     children: [
       Text(widget.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
       const SizedBox(height: 12),
@@ -468,7 +491,7 @@ class _TextSheetState extends State<_TextSheet> {
         decoration: InputDecoration(hintText: widget.hint),
         onChanged: () {
           setState(() {});
-          widget.onWriting?.call(_written);
+          widget.onTyped(_typed, isNew: _written);
         },
       ),
     ],
@@ -483,15 +506,15 @@ typedef CriterionDraft = ({String text, bool judgement, String reason, String? s
 /// Asks for a criterion. [withReason]: the Spec is saved, so a change is an
 /// amendment and says why. [textless]: only the reason is asked (retiring one).
 /// [shown]: how it will be shown to be met, to be corrected too.
-Future<CriterionDraft?> askSpecCriterion(BuildContext context, {required String title, String text = '', bool judgement = false, bool withReason = false, bool textless = false, String? shown, required String action, ValueChanged<bool>? onWriting}) =>
-    showWriteSheet(context, _CriterionSheet(title: title, text: text, judgement: judgement, withReason: withReason, textless: textless, shown: shown, action: action, onWriting: onWriting));
+Future<CriterionDraft?> askSpecCriterion(BuildContext context, {required String title, String text = '', bool judgement = false, bool withReason = false, bool textless = false, String? shown, required String action, ValueChanged<Writing>? onWriting}) =>
+    _ask(context, onWriting, (onTyped) => _CriterionSheet(title: title, text: text, judgement: judgement, withReason: withReason, textless: textless, shown: shown, action: action, onTyped: onTyped));
 
 class _CriterionSheet extends StatefulWidget {
   final String title, text, action;
   final bool judgement, withReason, textless;
   final String? shown;
-  final ValueChanged<bool>? onWriting;
-  const _CriterionSheet({required this.title, required this.text, required this.judgement, required this.withReason, required this.textless, this.shown, required this.action, this.onWriting});
+  final _Tells<CriterionDraft> onTyped;
+  const _CriterionSheet({required this.title, required this.text, required this.judgement, required this.withReason, required this.textless, this.shown, required this.action, required this.onTyped});
 
   @override
   State<_CriterionSheet> createState() => _CriterionSheetState();
@@ -502,6 +525,7 @@ class _CriterionSheetState extends State<_CriterionSheet> {
   final _reason = TextEditingController();
   late bool _forPerson = widget.judgement;
   bool get _written => _wording.text != widget.text || _how.text != (widget.shown ?? '') || _reason.text.isNotEmpty || _forPerson != widget.judgement;
+  CriterionDraft get _typed => (text: _wording.text.trim(), judgement: _forPerson, reason: _reason.text.trim(), shown: widget.shown == null ? null : _how.text.trim());
   bool get _ready =>
       (widget.textless || _wording.text.trim().isNotEmpty && _fits(_wording, mostCriterion) && _fits(_how, mostShown)) && (!widget.withReason || _reason.text.trim().isNotEmpty && _fits(_reason, mostReason));
 
@@ -515,7 +539,7 @@ class _CriterionSheetState extends State<_CriterionSheet> {
 
   void _changed([VoidCallback? change]) {
     setState(change ?? () {});
-    widget.onWriting?.call(_written);
+    widget.onTyped(_typed, isNew: _written);
   }
 
   @override
@@ -525,7 +549,7 @@ class _CriterionSheetState extends State<_CriterionSheet> {
       widget.action,
       key: const ValueKey('spec-criterion-done'),
       filled: true,
-      onPressed: _ready ? () => Navigator.pop(context, (text: _wording.text.trim(), judgement: _forPerson, reason: _reason.text.trim(), shown: widget.shown == null ? null : _how.text.trim())) : null,
+      onPressed: _ready ? () => Navigator.pop(context, _typed) : null,
     )),
     children: [
       Text(widget.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),

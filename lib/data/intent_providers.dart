@@ -17,7 +17,8 @@ import 'spec_repository.dart';
 // it, what they are writing or changing on it, and what they pressed and has
 // not happened yet. None of it lives in the card, so that it goes on while
 // they look at something else. All of it is of one computer, the one that
-// `mcpClientProvider` speaks to, and is forgotten when another takes its place.
+// `mcpClientProvider` speaks to, and is forgotten when another takes its place,
+// except what they wrote: it is there when they come back to that one.
 //
 // A yes takes what they had in front, with what they had already said, and
 // nothing else: it waits for what is on its way, and does not go without it.
@@ -187,19 +188,28 @@ class IntentActsState {
   /// What they changed had just changed under them.
   final bool stale;
 
-  /// What they wrote and could not be written, whatever the reason. It stays until it is, or they send it to the agent or throw it away.
-  final List<IntentChange> unwritten;
+  /// What they wrote and is not known to be written. It stays until it is, or they send it to the agent or throw it away.
+  final List<IntentChange> written;
 
   /// The reader's marks they left to the agent.
   final Set<String> asked;
-  const IntentActsState({this.changes = const [], this.underway = 0, this.writing = false, this.stale = false, this.unwritten = const [], this.asked = const {}});
+  const IntentActsState({this.changes = const [], this.underway = 0, this.writing = false, this.stale = false, this.written = const [], this.asked = const {}});
 
   /// Something of theirs is on its way, or about to be.
   bool get busy => underway > 0 || writing;
 
-  IntentActsState copyWith({List<IntentChange>? changes, int? underway, bool? writing, bool? stale, List<IntentChange>? unwritten, Set<String>? asked}) =>
-      IntentActsState(changes: changes ?? this.changes, underway: underway ?? this.underway, writing: writing ?? this.writing, stale: stale ?? this.stale, unwritten: unwritten ?? this.unwritten, asked: asked ?? this.asked);
+  /// What they wrote, is not on its way and [record] does not say.
+  List<IntentChange> unwrittenIn(SpecRecord record) => [for (final change in written) if (!changes.contains(change) && !change.isIn(record)) change];
+
+  IntentActsState copyWith({List<IntentChange>? changes, int? underway, bool? writing, bool? stale, List<IntentChange>? written, Set<String>? asked}) =>
+      IntentActsState(changes: changes ?? this.changes, underway: underway ?? this.underway, writing: writing ?? this.writing, stale: stale ?? this.stale, written: written ?? this.written, asked: asked ?? this.asked);
 }
+
+/// What there is where they write: nothing that was not there, something, or something that they were taken away from.
+enum Writing { nothing, something, left }
+
+/// The computer that the cards are of, by its id. Null: they are the cloud's copy.
+final cardsComputerProvider = Provider<String?>((ref) => ref.watch(sourceProvider) == DataSource.cloud ? null : ref.watch(desktopProvider)?.hubInstanceId);
 
 /// What the person does on a card goes out one thing after another, in the
 /// order they did it: pressing two things quickly loses neither.
@@ -209,12 +219,18 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
   IntentActs(this.key);
   final SpecKey key;
   Future<void> _last = Future.value();
+  String? _computer;
+
+  /// What they wrote for each computer before the phone went to another, or to the cloud's copy: back in it, it is there.
+  final _left = <String?, List<IntentChange>>{};
 
   @override
   IntentActsState build() {
     ref.watch(mcpClientProvider);
+    if (stateOrNull?.written case final written?) _left[_computer] = written;
+    _computer = ref.watch(cardsComputerProvider);
     _last = Future.value();
-    return const IntentActsState();
+    return IntentActsState(written: _left[_computer] ?? const []);
   }
 
   SpecRecord? get _record => ref.read(specStandingProvider(key)).value?.record;
@@ -227,9 +243,12 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
 
   /// They write something of it where [ask] shows them, and it is changed with what comes of that, whatever has become of
   /// its card by then. [ask] says when there is something written: what they pressed waits for it.
-  Future<McpEnvelope?> write(Future<IntentChange?> Function(void Function(bool) isWriting) ask) async {
-    final ref = this.ref;
-    void isWriting(bool writing) {
+  Future<McpEnvelope?> write(Future<IntentChange?> Function(void Function(Writing) isWriting) ask) async {
+    final ref = this.ref, computer = _computer;
+    var last = Writing.nothing;
+    void isWriting(Writing now) {
+      last = now;
+      final writing = now != Writing.nothing;
       if (!_isOf(ref) || state.writing == writing) return;
       state = state.copyWith(writing: writing);
       for (final agreement in _agreements) {
@@ -237,9 +256,34 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
       }
     }
 
-    final written = await ask(isWriting), going = written == null || !_isOf(ref) ? null : change(written);
-    isWriting(false);
+    final written = await ask(isWriting), isHere = _isOf(ref);
+    Future<McpEnvelope?>? going;
+    if (written != null && isHere && last != Writing.left) {
+      going = change(written);
+    } else if (written != null) {
+      _keep(written, computer);
+      if (isHere) _notWritten(written);
+    }
+    isWriting(Writing.nothing);
     return going;
+  }
+
+  /// It is not sent to the [computer] it was for: they had not said it yet, or the phone speaks to another by now.
+  void _keep(IntentChange change, String? computer) {
+    final now = state;
+    if (change.words == null) return;
+    if (computer != _computer) {
+      _left[computer] = [...?_left[computer], change];
+    } else {
+      state = now.copyWith(written: [...now.written, change]);
+    }
+  }
+
+  /// What they pressed waited for this, and does not go without it.
+  void _notWritten(IntentChange? change) {
+    for (final agreement in _agreements) {
+      agreement.notWritten(key.id, change);
+    }
   }
 
   /// Null when it did not land because what it was about moved or is gone, which the card itself says.
@@ -247,7 +291,7 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
     final now = _record;
     // What they press is what they have in front. What they write takes a while, and may not be there any more.
     if (change.words == null && now != null) ref.read(hadInFrontProvider(toIntent(key)).notifier).see(cardParts(now).where((part) => change.parts(now).contains(part.key)));
-    state = state.copyWith(changes: [...state.changes, change]);
+    state = state.copyWith(changes: [...state.changes, change], written: [...state.written, if (change.words != null) change]);
     final held = [for (final agreement in _agreements) agreement.hold()];
     return _inTurn((ref) async {
       await Future.wait(held);
@@ -271,10 +315,11 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
       // Its answer may be what did not get here.
       if (!env.ok && _now != null && change.isIn(_now!.record)) env = const McpEnvelope(ok: true);
       if (!env.ok) {
-        state = state.copyWith(stale: isGone, unwritten: [...state.unwritten, if (change.words != null) change]);
+        state = state.copyWith(stale: isGone);
         return isGone ? null : env;
       }
       state = state.copyWith(stale: false);
+      drop(change);
       if (before != null && after != null) {
         ref.read(seenPartsProvider(key).notifier).wrote(change, before, after);
         for (final agreement in _agreements) {
@@ -322,7 +367,7 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
     return change(unwritten);
   }
 
-  void drop(IntentChange unwritten) => state = state.copyWith(unwritten: [for (final other in state.unwritten) if (!identical(other, unwritten)) other]);
+  void drop(IntentChange change) => state = state.copyWith(written: [for (final other in state.written) if (!identical(other, change)) other]);
 
   Future<McpEnvelope?> _inTurn(Future<McpEnvelope?> Function(Ref ref) action, {IntentChange? change}) {
     final ref = this.ref;
@@ -331,9 +376,9 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
     final mine = _last.then((_) async => env = _isOf(ref) ? await action(ref) : null).whenComplete(() {
       if (!_isOf(ref)) return;
       state = state.copyWith(underway: state.underway - 1, changes: [for (final other in state.changes) if (!identical(other, change)) other]);
-      // What they pressed waited for this, and does not go without it.
+      if (env?.ok != true) return _notWritten(change);
       for (final agreement in _agreements) {
-        env?.ok == true ? agreement.consider() : agreement.notWritten(key.id, change);
+        agreement.consider();
       }
     });
     _last = mine.then((_) {}, onError: (_) {});

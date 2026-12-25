@@ -54,7 +54,7 @@ class _Phone {
     return phone;
   }
 
-  static Widget _app(IntentDesk desk, RpcReadCache? reads, {Key? key}) => ProviderScope(key: key ?? UniqueKey(), overrides: [mcpClientProvider.overrideWithValue(desk), specRepositoryProvider.overrideWithValue(SpecRepository(desk)), rpcCacheProvider.overrideWithValue(reads)], child: const SizedBox());
+  static Widget _app(IntentDesk desk, RpcReadCache? reads, {Key? key}) => ProviderScope(key: key ?? UniqueKey(), overrides: [cardsComputerProvider.overrideWithValue('${desk.hashCode}'), mcpClientProvider.overrideWithValue(desk), specRepositoryProvider.overrideWithValue(SpecRepository(desk)), rpcCacheProvider.overrideWithValue(reads)], child: const SizedBox());
 
   /// Another computer takes the place of this one.
   Future<void> pairsWith(IntentDesk other) async {
@@ -94,6 +94,7 @@ class _Phone {
   String? get stands => switch (app.read(intentAgreementProvider(to))) { null => null, final stands => _said(stands) };
   IntentActs acts([int? id]) => app.read(intentActsProvider((pid: 'p1', id: id ?? desk.records.keys.first)).notifier);
   IntentActsState get changing => app.read(intentActsProvider((pid: 'p1', id: desk.records.keys.first)));
+  List<IntentChange> get unwritten => changing.unwrittenIn(record);
   SpecStanding standing([int? id]) => app.read(specStandingProvider((pid: 'p1', id: id ?? desk.records.keys.first))).value!;
   SpecRecord get record => standing().record;
   IntentView? get view => desk.plan.isEmpty ? standing().summary.intent : app.read(specChainsProvider('p1')).value!.single.intent;
@@ -417,7 +418,7 @@ void main() {
     testWidgets('and are writing over goes only once they have finished', (tester) async {
       final phone = await _Phone.open(tester, IntentDesk([intentJson(over: _reading)])..kept[7] = 'alone'), written = Completer<IntentChange?>();
       final saved = phone.acts().write((isWriting) {
-        isWriting(true);
+        isWriting(Writing.something);
         return written.future;
       });
       await phone.settle();
@@ -436,7 +437,7 @@ void main() {
       final phone = await _Phone.open(tester, IntentDesk([intentJson(over: _reading)])), written = Completer<IntentChange?>();
       await phone.press('save');
       final saved = phone.acts().write((isWriting) {
-        isWriting(true);
+        isWriting(Writing.something);
         return written.future;
       });
       await phone.settle();
@@ -471,12 +472,12 @@ void main() {
         await change;
         await phone.settle();
         expect([phone.told, phone.stands, phone.states, phone.changing.changes], [['needs them: not written'], 'not written', ['intent'], isEmpty]);
-        expect([for (final change in phone.changing.unwritten) change.words], [(about: 'Who else is told?', text: 'Nobody is told')]);
+        expect([for (final change in phone.unwritten) change.words], [(about: 'Who else is told?', text: 'Nobody is told')]);
         phone.desk.offline = false;
         await phone.later();
         expect([phone.states, phone.yeses], [['intent'], isEmpty]);
-        await phone.acts().writeAgain(phone.changing.unwritten.single);
-        expect([phone.desk.record['openQuestions'][0]['answer'], phone.changing.unwritten, phone.stands], ['Nobody is told', isEmpty, null]);
+        await phone.acts().writeAgain(phone.unwritten.single);
+        expect([phone.desk.record['openQuestions'][0]['answer'], phone.unwritten, phone.stands], ['Nobody is told', isEmpty, null]);
       }
     });
 
@@ -508,7 +509,7 @@ void main() {
       phone.desk.busy!.complete();
       expect((await change)!.ok, isTrue);
       await phone.settle();
-      expect([phone.changing.unwritten, phone.told, (phone.desk.record['criteria'] as List).where((c) => c['text'] == 'The kitchen sees it.')], [isEmpty, ['agreed: live, in mission-1'], hasLength(1)]);
+      expect([phone.unwritten, phone.told, (phone.desk.record['criteria'] as List).where((c) => c['text'] == 'The kitchen sees it.')], [isEmpty, ['agreed: live, in mission-1'], hasLength(1)]);
     });
   });
 
@@ -542,17 +543,22 @@ void main() {
     });
   });
 
-  testWidgets('what they pressed, wrote and had in front is of one computer', (tester) async {
-    final phone = await _Phone.open(tester, IntentDesk([intentJson()])..busy = Completer()), other = IntentDesk([intentJson(over: {'outcome': 'It is cancelled by phone.'})]);
-    phone.desk.answers['item'] = [IntentDesk.refusal('invalid')];
-    unawaited(phone.acts().change(const AddCriterion('The kitchen sees it.')));
-    await phone.press('live');
-    await phone.pairsWith(other);
-    phone.desk.busy!.complete();
-    await phone.later();
-    expect([other.acts, phone.stands, phone.changing.busy, phone.changing.unwritten], [isEmpty, null, false, isEmpty]);
-    expect(phone.app.read(hadInFrontProvider(phone.to)), isNull);
-  });
+  for (final isTaken in [false, true]) {
+    testWidgets('what they pressed, wrote and had in front is of one computer: back in it is what they wrote, ${isTaken ? 'that was taken' : 'that was not taken'}', (tester) async {
+      final phone = await _Phone.open(tester, IntentDesk([intentJson()])..busy = Completer()), other = IntentDesk([intentJson(over: {'outcome': 'It is cancelled by phone.'})]);
+      if (!isTaken) phone.desk.answers['item'] = [IntentDesk.refusal('invalid')];
+      unawaited(phone.acts().change(const AddCriterion('The kitchen sees it.')));
+      await phone.press('live');
+      await phone.pairsWith(other);
+      phone.desk.busy!.complete();
+      await phone.later();
+      expect([other.acts, phone.stands, phone.changing.busy, phone.unwritten], [isEmpty, null, false, isEmpty]);
+      expect(phone.app.read(hadInFrontProvider(phone.to)), isNull);
+      await phone.pairsWith(phone.desk);
+      expect([[for (final change in phone.unwritten) change.words!.text], phone.yeses], [[if (!isTaken) 'The kitchen sees it.'], isEmpty]);
+      expect([for (final criterion in phone.record.activeCriteria) if (criterion.text == 'The kitchen sees it.') criterion], hasLength(isTaken ? 1 : 0));
+    });
+  }
 
   group('what has to be decided before it starts', () {
     final noRail = IntentDesk.refusal('to-decide', {'needs': {'place': {'running': 1, 'most': 1}}});
@@ -672,11 +678,11 @@ void main() {
       final gone = phone.record.criteria.first;
       phone.desk.record['criteria'][0]['retiredBy'] = 'agent';
       expect(await phone.acts().change(ChangeCriterion(gone, text: 'A button in each one.')), isNull);
-      final left = phone.changing.unwritten.single;
+      final left = phone.unwritten.single;
       expect([phone.changing.stale, left.words, left.hasPlaceIn(phone.record)], [true, (about: 'My bookings has a button to cancel each one.', text: 'A button in each one.'), false]);
       await phone.acts().askAgent(unwritten: left);
       expect(phone.desk.acts.last, {'op': 'ask_agent', 'text': 'My bookings has a button to cancel each one.\nA button in each one.'});
-      expect(phone.changing.unwritten, isEmpty);
+      expect(phone.unwritten, isEmpty);
     });
 
     testWidgets('that Desktop refuses for another reason comes back to whoever did it, with what they wrote', (tester) async {
@@ -690,8 +696,8 @@ void main() {
       ]) {
         phone.desk.answers[change is WriteField ? 'edit' : 'item'] = [IntentDesk.refusal('auto-checking')];
         final answer = await phone.acts().change(change);
-        expect([refusalOf(answer!), phone.changing.changes, phone.changing.unwritten.lastOrNull?.words?.text], ['auto-checking', isEmpty, words]);
-        phone.changing.unwritten.forEach(phone.acts().drop);
+        expect([refusalOf(answer!), phone.changing.changes, phone.unwritten.lastOrNull?.words?.text], ['auto-checking', isEmpty, words]);
+        phone.unwritten.forEach(phone.acts().drop);
       }
     });
 

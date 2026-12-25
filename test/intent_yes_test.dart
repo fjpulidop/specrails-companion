@@ -95,6 +95,26 @@ void main() {
         await pressOn(tester, 'intent-agree-live');
         expect(desk.record['state'], 'building');
       });
+
+      testWidgets('stays when something else closes its sheet: $what', (tester) async {
+        final desk = await _open(tester, IntentDesk([intentJson()]));
+        for (final key in opens) {
+          await pressOn(tester, key);
+        }
+        await tester.enterText(_by(field), text);
+        await tester.pump();
+        // As when they open a notice, which goes over everything.
+        Navigator.of(tester.element(_by(field))).popUntil((route) => route.isFirst);
+        await goBy(tester);
+        expect(desk.acts, isEmpty);
+        await tester.tap(find.text('Its pill'));
+        await goBy(tester);
+        expect(_note(tester), 'Something you wrote is not saved');
+        await pressOn(tester, 'intent-agree-live');
+        expect(desk.record['state'], 'intent');
+        await pressOn(tester, 'intent-unwritten-again');
+        expect(jsonEncode(desk.record), contains(text));
+      });
     }
 
     testWidgets('stays also when Desktop did not take it, until they throw it away', (tester) async {

@@ -148,7 +148,7 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
   }
 
   @override
-  void goToUnwritten([String? at]) => ref.read(intentActsProvider(widget.to)).unwritten.isEmpty ? _goToPart(at) : showPlace(_unwritten);
+  void goToUnwritten([String? at]) => ref.read(intentActsProvider(widget.to)).unwrittenIn(_record).isEmpty ? _goToPart(at) : showPlace(_unwritten);
 
   void _goToPart(String? part) {
     // What is nowhere on it is looked for from the beginning.
@@ -412,7 +412,7 @@ class IntentUnwritten extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final all = ref.watch(intentActsProvider(to).select((acts) => acts.unwritten)), isIntent = record.state == 'intent';
+    final all = ref.watch(intentActsProvider(to)).unwrittenIn(record), isIntent = record.state == 'intent';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final hasPlace in const [true, false])
         if ([for (final change in all) if (change.hasPlaceIn(record) == hasPlace) change] case final left when left.isNotEmpty) ...[

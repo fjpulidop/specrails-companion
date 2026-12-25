@@ -101,8 +101,10 @@ the brand only through the graphite palette and the N-a1 mark.
   on its way to Desktop. A yes takes what they had in front, with what they had
   already said (`intentAgreementProvider`): it waits for what they are writing
   and does not go without it. What could not be written stays on the card, to
-  send it again or drop it (`IntentUnwritten`), and a sheet with something
-  written in it does not close by a touch outside it or a drag (`WriteSheet`).
+  send it again or drop it (`IntentUnwritten`), also when the phone goes to
+  another computer and back. A sheet with something written in it does not close
+  by a touch outside it or a drag (`WriteSheet`), and what was in one that a
+  notice closes is on its card too.
 - A finger that taps twice presses once, also on what has just come under it
   (`OnePress`).
 - Whatever is new or was reworded since they last had it in front says `New` or

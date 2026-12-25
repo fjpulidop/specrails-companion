@@ -26,7 +26,7 @@ Future<bool> changeIntent(BuildContext context, WidgetRef ref, SpecKey key, Inte
 }
 
 /// Changes one thing of the card with what they write where [ask] shows them. It goes even when its card is not there any more.
-Future<bool> writeOnIntent(BuildContext context, WidgetRef ref, SpecKey key, Future<IntentChange?> Function(ValueSetter<bool> isWriting) ask) async {
+Future<bool> writeOnIntent(BuildContext context, WidgetRef ref, SpecKey key, Future<IntentChange?> Function(ValueSetter<Writing> isWriting) ask) async {
   final host = ScaffoldMessenger.of(context), acts = ref.read(intentActsProvider(key).notifier);
   return _told(host, await acts.write((isWriting) async {
     final change = await ask(isWriting);

@@ -164,7 +164,7 @@ class PlanCardState extends ConsumerState<PlanCard> with InSight {
   @override
   void goToUnwritten([String? at]) {
     for (final step in _steps) {
-      if (ref.read(intentActsProvider(_keyOf(step))).unwritten.isNotEmpty) return showPlace(placeOf('${step.record.id}/unwritten'));
+      if (ref.read(intentActsProvider(_keyOf(step))).unwrittenIn(step.record).isNotEmpty) return showPlace(placeOf('${step.record.id}/unwritten'));
     }
     _goToPart(at);
   }
