@@ -621,7 +621,8 @@ class AppSegmented<T extends Object> extends StatelessWidget {
               for (final e in segments.entries)
                 e.key: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(e.value, maxLines: 1, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                  // Its own colour: beside the name of a row it would take the quieter one of what goes there.
+                  child: Text(e.value, maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: context.colors.textPrimary)),
                 ),
             },
           )

@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,7 +22,7 @@ class _DemoOn extends DemoModeNotifier {
 }
 
 /// [screen], on one tall enough for all of it.
-Future<void> _open(WidgetTester tester, Widget screen, {required double width, required double text, required TargetPlatform platform, List<dynamic> overrides = const []}) async {
+Future<void> _open(WidgetTester tester, Widget screen, {required double width, required double text, required TargetPlatform platform, Brightness brightness = Brightness.dark, List<dynamic> overrides = const []}) async {
   tester.view
     ..devicePixelRatio = 1
     ..physicalSize = Size(width, 4000);
@@ -29,7 +32,7 @@ Future<void> _open(WidgetTester tester, Widget screen, {required double width, r
   await tester.pumpWidget(ProviderScope(
     key: UniqueKey(),
     overrides: overrides.cast(),
-    child: MaterialApp(theme: buildAppTheme(platform: platform), home: screen),
+    child: MaterialApp(theme: buildAppTheme(platform: platform, brightness: brightness), home: screen),
   ));
   await tester.pumpAndSettle();
 }
@@ -72,6 +75,21 @@ void main() {
         expect(tester.getRect(find.byWidget(row.choice)).top < tester.getRect(find.text(name)).bottom, isBeside, reason: '$name $width');
       }
     });
+
+    if (platform == TargetPlatform.iOS) {
+      testWidgets('the chosen word reads as well beside the name as under it, in both themes', (tester) async {
+        for (final brightness in Brightness.values) {
+          for (final width in [300.0, 340.0]) {
+            const row = AppChoiceTile(title: 'Theme', width: 190, choice: AppSegmented(segments: {1: 'Light', 2: 'Dark'}, value: 1));
+            await _open(tester, const Scaffold(body: Column(children: [row])), width: width, text: 1, platform: platform, brightness: brightness);
+            final control = find.byType(CupertinoSlidingSegmentedControl<Object>);
+            final under = CupertinoDynamicColor.resolve(tester.widget<CupertinoSlidingSegmentedControl<Object>>(control).thumbColor, tester.element(control)).computeLuminance();
+            final word = _words(tester, find.text('Light')).text.style!.color!.computeLuminance();
+            expect((max(word, under) + .05) / (min(word, under) + .05), greaterThanOrEqualTo(4.5), reason: '$brightness $width');
+          }
+        }
+      });
+    }
 
     testWidgets('what is said of the computer leaves its name whole ($platform)', (tester) async {
       for (final text in [1.0, 1.5]) {
