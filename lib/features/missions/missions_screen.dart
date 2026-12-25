@@ -39,6 +39,7 @@ import 'ai_quota_button.dart';
 import 'header_pill.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
+import '../../core/breakpoints.dart';
 import '../../core/localization.dart';
 import 'dart:async';
 import 'dart:math';
@@ -2085,14 +2086,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         child: null,
       );
     }
+    // Typing leaves the line of the turn alone over the message box.
+    final isTyping = ActionDock.keyboardOf(context) > 0;
+    if (dock != null && !isTyping && !pills.isEmpty && Breakpoints.isLow(context)) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [Expanded(flex: 3, child: dock), Expanded(flex: 2, child: pills)],
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ?dock,
-        // Typing leaves the line of the turn alone over the message box.
-        if (dock == null || ActionDock.keyboardOf(context) == 0) pills,
-      ],
+      children: [?dock, if (dock == null || !isTyping) pills],
     );
   }
 
@@ -2123,7 +2128,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   }
 
   /// The row above the message box: the Spec, its sub-agents and its plan.
-  Widget _statusPills(MissionSnapshot snapshot) {
+  MissionStatusPills _statusPills(MissionSnapshot snapshot) {
     return MissionStatusPills(
       activity: _working && !_feed.inPieces ? _activity.value.length : 0,
       agents: snapshot.subagents,

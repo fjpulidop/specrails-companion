@@ -14,7 +14,8 @@ the brand only through the graphite palette and the N-a1 mark.
   left edge) moves between places: Needs you, projects, recents. Inside a project,
   its three places (Missions · Board · Analytics) are the bottom tab bar on
   phones — on the project and under the composer of each of its chats — so
-  they are one tap away without a second bar on top.
+  they are one tap away without a second bar on top. With the phone on its side
+  a chat has that height, and the project is in the menu.
 - **Decisions sit where they are asked.** A card's buttons are on the card;
   reply options appear once, under the newest reply; nothing is repeated in a
   panel.
@@ -115,10 +116,11 @@ the brand only through the graphite palette and the N-a1 mark.
   what the mission has cost (`TurnStatus`). It is there in the frame in which a
   message is sent and until the last word is out; then what can be done with the
   answer takes its height, and what it asks appears. With the keyboard up it is
-  the only line there. A failure, a stop on its way and a lost connection are
-  said in it too, and none of them moves the conversation. It says "Sending…",
-  and not that anybody thinks, when a message takes over two seconds to arrive;
-  and with the connection lost the light round the header's buttons is not green.
+  the only line there, and with the phone on its side the pills go beside it. A
+  failure, a stop on its way and a lost connection are said in it too, and none
+  of them moves the conversation. It says "Sending…", and not that anybody
+  thinks, when a message takes over two seconds to arrive; and with the
+  connection lost the light round the header's buttons is not green.
 - What is written and not sent stays with its mission, also when a notice takes
   the person to the cloud's copy of it and when the phone closes the page
   (`Drafts`). So does the first message of a mission that has not begun, with

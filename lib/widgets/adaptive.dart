@@ -271,7 +271,7 @@ class AppTabBar extends StatelessWidget {
     // long press), the current one sitting in a soft pill that glides between
     // them. With a home indicator the bar keeps clear of it (a thumb aiming
     // for an icon must not catch the system's swipe-up bar).
-    final indicator = MediaQuery.viewPaddingOf(context).bottom > 0;
+    final indicator = MediaQuery.viewPaddingOf(context).bottom;
     // It stays put while the screen above it is swiped, as the header does.
     return SwipeFixed(
       child: ColoredBox(
@@ -279,7 +279,7 @@ class AppTabBar extends StatelessWidget {
       // composer dock fades the messages out behind them).
       color: Colors.transparent,
       child: Padding(
-        padding: EdgeInsets.only(top: 6, bottom: indicator ? 32 : 8),
+        padding: EdgeInsets.only(top: 6, bottom: max(8, indicator - 2)),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [

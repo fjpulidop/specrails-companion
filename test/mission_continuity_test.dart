@@ -459,6 +459,26 @@ void main() {
   });
 
   group('what the agent is doing', () {
+    testWidgets('with the phone on its side its line and the pills share one, and the conversation has the other', (tester) async {
+      final desktop = _Desktop();
+      desktop.json = {
+        ...desktop.json,
+        'live': {'isStreaming': true, 'tool': 'Bash'},
+        'plan': {'title': 'Ship it', 'steps': [{'content': 'Read the code', 'status': 'completed'}, {'content': 'Write the fix', 'status': 'in_progress'}]},
+      };
+      await _open(tester, desktop);
+      Rect line() => tester.getRect(find.byKey(const ValueKey('dock-summary')));
+      Rect pills() => tester.getRect(find.byKey(const ValueKey('mission-status')));
+      expect(pills().top, greaterThanOrEqualTo(line().bottom));
+      tester.view.physicalSize = const Size(844, 390);
+      await _rest(tester, 500);
+      expect(pills().left, greaterThanOrEqualTo(line().right));
+      expect(pills().center.dy, closeTo(line().center.dy, 4));
+      expect(find.text('1/2').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('the halo and the pills say it while it works, and go when it ends', (tester) async {
       final desktop = _Desktop();
       desktop.json = {

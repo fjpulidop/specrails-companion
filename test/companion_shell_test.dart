@@ -123,6 +123,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('turned on its side, a mission has the height of the project\'s places, and gives it back', (tester) async {
+    await _phone(tester);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await _wait(tester);
+    await tester.tap(find.text('Checkout across web and API').first);
+    await _wait(tester);
+    final places = find.byKey(const ValueKey('project-sections')), box = find.byKey(const ValueKey('mission-composer-pill'));
+    expect(places, findsOneWidget);
+    tester.view.physicalSize = const Size(844, 390);
+    await _wait(tester);
+    expect(places, findsNothing);
+    expect(tester.getRect(box).bottom, greaterThan(390 - 16));
+    // The project is in the menu, and has them.
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await _wait(tester);
+    await tester.tap(find.byKey(const ValueKey('menu-project-demo-project')));
+    await _wait(tester);
+    expect(places, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets('one navigation ($platform): the menu opens a recent mission as the whole screen', (tester) async {
       await _phone(tester);

@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/mission_models.dart';
 
+import '../../core/breakpoints.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/notice_address.dart';
@@ -319,9 +320,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   final _stageShot = GlobalKey();
   static const _keptSnapshots = 6;
 
-  /// Screens with the project's section icons at the bottom (a mission on a
-  /// phone, a project).
-  static bool _hasSections(_View v) => v.kind == _Kind.mission || v.kind == _Kind.project;
+  /// Screens with the project's section icons at the bottom: a project, and a
+  /// mission on a phone. With the phone on its side the mission has that height,
+  /// and the project is in the menu.
+  bool _hasSections(_View v) => v.kind == _Kind.project || v.kind == _Kind.mission && !Breakpoints.isLow(context);
 
   String _shotKey(_View v) => '${v.kind.name}|${v.projectId}|${v.missionId}';
 
@@ -665,10 +667,12 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
           extendBody: true,
           backgroundColor: Colors.transparent,
           body: chat,
-          bottomNavigationBar: ProjectSectionsBar(
-            selected: 0,
-            onSelect: (i) => _show(_View(_Kind.project, projectId: v.projectId, projectName: v.projectName, section: i)),
-          ),
+          bottomNavigationBar: !_hasSections(v)
+              ? null
+              : ProjectSectionsBar(
+                  selected: 0,
+                  onSelect: (i) => _show(_View(_Kind.project, projectId: v.projectId, projectName: v.projectName, section: i)),
+                ),
         );
       case _Kind.project:
         if (wide && v.section == 0) {

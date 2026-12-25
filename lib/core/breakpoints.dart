@@ -19,4 +19,10 @@ class Breakpoints {
   /// True when the device should use the tablet shell.
   static bool isTablet(BuildContext context) =>
       MediaQuery.of(context).size.shortestSide >= tabletShortestSide;
+
+  /// A phone on its side: much width and little height, which is for what is read.
+  static bool isLow(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return size.width > size.height && size.height < 480;
+  }
 }
