@@ -359,6 +359,7 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
       child: Tooltip(
         message: context.tr(label),
         triggerMode: TooltipTriggerMode.manual,
+        excludeFromSemantics: true,
         child: AnimatedBuilder(
           animation: Listenable.merge([_spin, _pulse, _breathe]),
           child: widget.child,

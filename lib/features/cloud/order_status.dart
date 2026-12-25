@@ -288,12 +288,21 @@ class OrderSign extends ConsumerWidget {
     final words = '${orderWords(context, order.kind)}. ${orderStateWords(context, order)}', running = order.state == 'running';
     return Tooltip(
       message: words,
+      // The sign says it: a browser would say both.
+      excludeFromSemantics: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Icon(_icon(order.state), key: ValueKey('order-sign-${order.item}'), size: 16, semanticLabel: words, color: running ? context.colors.info : context.colors.textMuted),
       ),
     );
   }
+}
+
+/// Whether nothing can be asked about [item]. Not while that is being read, nor with something under way.
+bool nothingToAsk(WidgetRef ref, OrderItem item) {
+  final read = ref.watch(orderAboutProvider(item)), about = read.value;
+  if (about == null) return !read.isLoading || ref.watch(cloudOrdersProvider) == null;
+  return !about.known || about.can.isEmpty && !ref.watch(ordersAskedProvider).isUnderWay(about);
 }
 
 /// Where nothing can be asked about [item], why: in place of its buttons.
@@ -303,8 +312,9 @@ class OrderNote extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final read = ref.watch(orderAboutProvider(item)), about = read.value;
-    if (about == null) return read.isLoading && ref.watch(cloudOrdersProvider) != null ? const SizedBox.shrink() : const CloudReadingNote();
+    if (!nothingToAsk(ref, item)) return const SizedBox.shrink();
+    final about = ref.watch(orderAboutProvider(item)).value;
+    if (about == null) return const CloudReadingNote();
     if (!about.known) {
       return CloudNote(
         key: const ValueKey('order-note-unread'),
@@ -313,7 +323,6 @@ class OrderNote extends ConsumerWidget {
         actions: [TextButton(key: const ValueKey('order-note-again'), onPressed: () => ref.read(orderAboutProvider(item).notifier).again(), child: const AppText('Try again'))],
       );
     }
-    if (about.can.isNotEmpty || ref.watch(ordersAskedProvider).isUnderWay(about)) return const SizedBox.shrink();
     final at = about.at;
     if (at?.why == null) return const CloudNote(key: ValueKey('order-note'), icon: Icons.visibility_outlined, text: 'There is nothing to ask a computer about this right now.');
     return CloudNote(

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/localization.dart';
@@ -102,6 +103,7 @@ class InboxController extends Notifier<InboxState> {
       state = state.copyWith(loading: false, failed: true);
     }
     await waiting;
+    if (epoch == _epoch) ref.read(inboxSnoozeProvider.notifier).match(state.snapshot.withFound(ref.read(cloudFoundProvider)).items);
   }
 
   /// First read seeds the "already seen" set silently; later reads notify about new rows.
@@ -111,7 +113,7 @@ class InboxController extends Notifier<InboxState> {
     _seen = ids;
     // A notification stays in the phone's own list, out of the app's reach: nothing of the cloud goes there.
     if (seen == null || ref.read(demoModeProvider) || ref.read(sourceProvider) == DataSource.cloud) return;
-    final fresh = snapshot.items.where((i) => !seen.contains(i.id) && !ref.read(inboxSnoozeProvider).containsKey(snoozeKey(i))).toList();
+    final fresh = snapshot.items.where((i) => !seen.contains(i.id) && !snoozeKeys(i).any(ref.read(inboxSnoozeProvider).containsKey)).toList();
     final announce = ref.read(inboxAnnouncerProvider);
     for (final item in fresh.take(3)) {
       announce(item);
@@ -205,18 +207,32 @@ class InboxSnoozeController extends Notifier<Map<String, int>> {
 
   /// Undo of [snooze] / [done]: the row comes back here and on Desktop.
   Future<bool> unsnooze(InboxItem item) {
-    if (state.containsKey(snoozeKey(item))) {
-      state = {...state}..remove(snoozeKey(item));
+    // By any version: it may have been found by another one since.
+    if (state.keys.any((key) => key.startsWith('${item.id}|'))) {
+      state = {...state}..removeWhere((key, _) => key.startsWith('${item.id}|'));
       _save();
       _schedule();
     }
     return _remote((repo) => repo.restoreInboxItem(item.id));
   }
 
-  void _hide(InboxItem item, int untilMs) {
-    state = {...state, snoozeKey(item): untilMs};
+  void _hide(InboxItem item, int untilMs) => _put({for (final key in snoozeKeys(item)) key: untilMs});
+
+  void _put(Map<String, int> more) {
+    state = {...state, ...more};
     _save();
     _schedule();
+  }
+
+  /// What is hidden by one of the versions of its state is so by the others too:
+  /// next time it may be found by any of them alone.
+  void match(Iterable<InboxItem> items) {
+    final now = DateTime.now().millisecondsSinceEpoch, more = <String, int>{};
+    for (final item in items) {
+      final keys = snoozeKeys(item), until = keys.map((key) => state[key] ?? 0).reduce(max);
+      if (until > now) more.addAll({for (final key in keys) if (state[key] != until) key: until});
+    }
+    if (more.isNotEmpty) _put(more);
   }
 
   Future<bool> _remote(Future<bool> Function(DesktopRepository repo) call) async {
@@ -238,7 +254,7 @@ final inboxSnoozeProvider = NotifierProvider<InboxSnoozeController, Map<String, 
 final wholeInboxProvider = Provider<InboxState>((ref) {
   final listed = ref.watch(inboxProvider);
   if (ref.watch(sourceProvider) != DataSource.cloud) return listed;
-  final waiting = ref.watch(cloudWaitingProvider), snapshot = listed.snapshot.withMore(ref.watch(cloudWaitingRowsProvider));
+  final waiting = ref.watch(cloudWaitingProvider), snapshot = listed.snapshot.withFound(ref.watch(cloudFoundProvider));
   return listed.copyWith(snapshot: snapshot, failed: listed.failed || waiting.failed, loadedOnce: listed.loadedOnce && (waiting.loadedOnce || snapshot.items.isNotEmpty));
 });
 
@@ -246,8 +262,15 @@ final wholeInboxProvider = Provider<InboxState>((ref) {
 final visibleInboxProvider = Provider<List<InboxItem>>((ref) {
   final all = ref.watch(wholeInboxProvider).snapshot.items;
   final snoozed = ref.watch(inboxSnoozeProvider);
+  final looks = ref.watch(sourceProvider) == DataSource.cloud && ref.watch(cloudWaitingProvider.select((waiting) => !waiting.loadedOnce && !waiting.failed));
   final now = DateTime.now().millisecondsSinceEpoch;
-  return [for (final i in all) if ((snoozed[snoozeKey(i)] ?? 0) <= now) i];
+  bool isAway(InboxItem item) {
+    if (snoozeKeys(item).any((key) => (snoozed[key] ?? 0) > now)) return true;
+    // Put away by a version that only the app gives it, and the app is about to look at it: it does not come and go meanwhile.
+    return looks && item.kind == InboxKind.delivery && item.elsewhere && snoozed.entries.any((one) => one.value > now && one.key.startsWith('${item.id}|'));
+  }
+
+  return [for (final item in all) if (!isAway(item)) item];
 });
 
 /// Badge number on the Inbox destination.

@@ -513,6 +513,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       if (usage != null && (state == 'building' || state == 'stopped' || state == 'delivered')) ...[
         if (usage.workedMs != null) _meter(context.tr('Time'), workedWords(usage.workedMs!), standing.rules.minutes == null ? null : minutesWords(standing.rules.minutes!), used.time),
         _meter(context.tr('Spend'), spentWords(context, usage.spentUsd), standing.rules.spendUsd == null ? null : formatUsd(context, standing.rules.spendUsd!), used.spend),
+        if (usage.total case (:final workedMs, :final spentUsd))
+          _meter(context.tr('On all your computers'), [workedWords(workedMs), if (spentUsd != null) formatUsd(context, spentUsd)].join(' · '), null, null),
         const SizedBox(height: 6),
       ],
       for (final line in lines) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(line, style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary))),

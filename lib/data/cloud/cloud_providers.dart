@@ -85,6 +85,7 @@ class CloudController extends Notifier<CloudView> {
   @override
   CloudView build() {
     ref.onDispose(() => _door?.close());
+    ref.listen(languageProvider, (_, language) => _speak(language));
     return const CloudView();
   }
 
@@ -129,6 +130,8 @@ class CloudController extends Notifier<CloudView> {
         return null;
       }
       _door = door;
+      // Changed while it opened.
+      if (ref.read(languageProvider) case final now when now != language) _speak(now);
       _heard(door.state);
       return door;
     } catch (_) {
@@ -136,6 +139,12 @@ class CloudController extends Notifier<CloudView> {
       if (ref.mounted) state = state.copyWith(problem: () => 'not_opened');
       return null;
     }
+  }
+
+  void _speak(String language) {
+    try {
+      _door?.speak(language);
+    } catch (_) {/* the notices go on in the one of before */}
   }
 
   Future<void> _finish(CloudDoor door, String answer) async {

@@ -157,7 +157,8 @@ class CloudHasNot extends StatelessWidget {
 }
 
 /// The first screen of the app when it reads from the cloud and nothing can be
-/// started from it: what can be done here, and how to get to the rest.
+/// started from it: what can be done here, and how to get to the rest. As high
+/// as it needs, for the screen that scrolls it.
 class CloudHome extends ConsumerWidget {
   /// Opens the menu, where the projects are; null when it is already beside.
   final VoidCallback? onMenu;
@@ -168,7 +169,7 @@ class CloudHome extends ConsumerWidget {
     final c = context.colors, apple = isApple(context);
     final paired = ref.watch(desktopProvider);
     final empty = ref.watch(projectsProvider).asData?.value.isEmpty ?? false, asks = ref.watch(cloudOrdersProvider) != null;
-    return SingleChildScrollView(
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),

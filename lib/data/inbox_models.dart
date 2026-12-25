@@ -115,11 +115,16 @@ class InboxItem {
   /// The offer Desktop recommends (its id), when it names one.
   final String? recommended;
 
-  /// What waits, for a row that the app found in the cloud's copy and nobody
-  /// words: `word` or `findings` (a delivery), or the kind of a mission's card.
+  /// The other versions that this same state is known by: the app and the list
+  /// of the cloud's script may find the same row, each with its own name for it.
+  final Set<String> also;
+
+  /// What waits, for a row of the cloud's copy that the app words by itself:
+  /// `word` or `findings` (a delivery), or the kind of a mission's card.
   final String? waits;
 
-  /// With [waits]: the computer that has it, by its name, and whether it takes from here what is decided.
+  /// With [waits]: the computer that has it, by its name (empty while it is not
+  /// known), and whether it takes from here what is decided.
   final String computer;
   final bool asks;
   const InboxItem({
@@ -139,10 +144,27 @@ class InboxItem {
     this.limit,
     this.offers = const [],
     this.recommended,
+    this.also = const {},
     this.waits,
     this.computer = '',
     this.asks = false,
   });
+
+  /// This row, that the app found, when the list has it too. The app's own says
+  /// more; what it lacks is taken from [listed].
+  InboxItem _listedAs(InboxItem listed) => InboxItem(
+    id: id, projectId: projectId, projectName: projectName, kind: kind, title: title.isEmpty ? listed.title : title, detail: detail ?? listed.detail, at: at, //
+    version: version, also: {...also, if (listed.version.isNotEmpty) listed.version}, subject: subject ?? listed.subject, why: why, elsewhere: elsewhere, rule: rule ?? listed.rule, //
+    missionId: missionId ?? listed.missionId, limit: limit ?? listed.limit, offers: offers, recommended: recommended, waits: waits, computer: computer, asks: asks,
+  );
+
+  /// This row, that only the list has, when it is known which computer has it.
+  InboxItem _on(String computer) => waits == null || computer.isEmpty
+      ? this
+      : InboxItem(
+          id: id, projectId: projectId, projectName: projectName, kind: kind, title: title, detail: detail, at: at, version: version, also: also, subject: subject, //
+          rule: rule, missionId: missionId, limit: limit, offers: offers, recommended: recommended, waits: waits, computer: computer,
+        );
 
   /// The ref MCP calls address the row by.
   String get ref => inboxRefOf(id);
@@ -167,7 +189,8 @@ class InboxItem {
     String? str(Object? v) => v is String && v.isNotEmpty ? v : null;
     final st = state ?? (raw['state'] is Map ? raw['state'] as Map : const {});
     final hold = st['hold'] is Map ? st['hold'] as Map : const {};
-    final stop = raw['stop'] is Map ? raw['stop'] as Map : const {};
+    final stop = raw['stop'] is Map ? raw['stop'] as Map : const {}, delivery = raw['delivery'] is Map ? raw['delivery'] as Map : const {};
+    final elsewhere = hold['kind'] == 'elsewhere', waits = delivery['waits'];
     final projectId = str(raw['projectId']) ?? id.split(':').first;
     return InboxItem(
       id: id,
@@ -180,15 +203,24 @@ class InboxItem {
       version: '${st['version'] ?? ''}',
       subject: str(raw['subject']),
       why: str(hold['reason']) ?? str(raw['why']),
-      elsewhere: hold['kind'] == 'elsewhere',
+      elsewhere: elsewhere,
       rule: str(stop['rule']) ?? str(raw['rule']),
       missionId: str(raw['mission']) == null ? null : refIdOf(raw['mission'] as String),
       limit: InboxLimit.fromJson(raw['limit']),
       offers: [for (final o in (st['offers'] is List ? st['offers'] as List : const [])) ?McpOffer.fromJson(o)],
       recommended: str(st['recommended']),
+      // A computer says it of its own with its reason; of another one's, the reason only says who has it.
+      waits: elsewhere && (waits == 'word' || waits == 'findings') ? waits as String : null,
     );
   }
 }
+
+/// What the app knows of a delivery that it has no row of its own for: the
+/// computer that has it, and whether the person has given their word already.
+typedef DeliveryNote = ({String computer, bool answered});
+
+/// What the app found by itself in the cloud's copy: its rows, and what it knows of others that the list may have, by their ids.
+typedef InboxFound = ({List<InboxItem> rows, Map<String, DeliveryNote> notes});
 
 class InboxSnapshot {
   final List<InboxItem> items;
@@ -202,10 +234,25 @@ class InboxSnapshot {
     return InboxSnapshot(_sorted([for (final e in raw) ?InboxItem.fromMcp(e)]), at ?? DateTime.now());
   }
 
-  /// The same list with [more] in their place; what it already has is not repeated.
-  InboxSnapshot withMore(Iterable<InboxItem> more) {
-    final had = {for (final item in items) item.id};
-    return InboxSnapshot(_sorted([...items, for (final item in more) if (had.add(item.id)) item]), generatedAt);
+  /// The same list with what the app [found] in its place. Each thing is there
+  /// once, whoever found it, and what was answered is not there, also while the
+  /// list has it still.
+  InboxSnapshot withFound(InboxFound found) {
+    final own = <String, InboxItem>{};
+    for (final item in found.rows) {
+      own.putIfAbsent(item.id, () => item);
+    }
+    return InboxSnapshot(
+      _sorted([
+        for (final item in items)
+          if (own.remove(item.id) case final mine?)
+            mine._listedAs(item)
+          else if (found.notes[item.id]?.answered != true)
+            item._on(found.notes[item.id]?.computer ?? ''),
+        ...own.values,
+      ]),
+      generatedAt,
+    );
   }
 
   static List<InboxItem> _sorted(List<InboxItem> items) => items
@@ -238,6 +285,9 @@ List<InboxGroup> groupInbox(Iterable<InboxItem> items) {
 
 /// A snooze key: an item hides only while its state version is unchanged.
 String snoozeKey(InboxItem item) => '${item.id}|${item.version}';
+
+/// The same by each version that its state is known by: any of them is that state.
+Set<String> snoozeKeys(InboxItem item) => {snoozeKey(item), for (final version in item.also) '${item.id}|$version'};
 
 /// What an offer does on the phone.
 enum InboxOfferUse {

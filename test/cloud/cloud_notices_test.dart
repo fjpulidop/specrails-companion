@@ -271,6 +271,16 @@ void main() {
     expect(find.textContaining('It does not accept orders from this phone.'), findsOneWidget);
   });
 
+  testWidgets('one that was removed is not in the list any more, and under it what that means', (tester) async {
+    final cloud = FakeCloud(state: _inside({'on': true, 'computers': [_computer('ready'), _computer('ready', id: 'c2', name: 'Laptop')]}));
+    await _open(tester, cloud);
+    expect(await _words(tester), contains('Laptop'));
+    await _say(tester, cloud, _inside({'on': true, 'computers': [_computer('ready')]}));
+    final words = await _words(tester);
+    expect(words, isNot(contains('Laptop')));
+    expect(words, contains(endsWith('When one is removed, it leaves this list and can send nothing more to this phone. If it stays, turn off its notices here.')));
+  });
+
   testWidgets('how the last one went, in words; a test that arrived says what to look at', (tester) async {
     final cloud = FakeCloud(state: _inside({'on': true}));
     await _open(tester, cloud);
@@ -298,6 +308,29 @@ void main() {
     expect(find.textContaining('Asked.'), findsNothing);
     expect(find.textContaining('Your test was sent.'), findsOneWidget);
   });
+
+  for (final dark in [false, true]) {
+    testWidgets('asking for a test looks like what else can be done in a card (${dark ? 'dark' : 'light'}), and a finger does not miss it', (tester) async {
+      final semantics = tester.ensureSemantics(), cloud = FakeCloud(state: _inside({'on': true}));
+      await _open(tester, cloud, dark: dark, language: 'es');
+      await tester.ensureVisible(_key('notices-test-c1'));
+      await tester.pump();
+      final button = tester.widget<OutlinedButton>(find.descendant(of: _key('notices-test-c1'), matching: find.byType(OutlinedButton)));
+      expect(button.style!.side!.resolve({})!.color, AppPalette(!dark).border);
+      expect(tester.getSize(_key('notices-test-c1')).height, greaterThanOrEqualTo(44));
+      expect(tester.getSemantics(find.text('Enviarme una prueba')), isSemantics(isButton: true, hasTapAction: true));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      // While it is being asked for it cannot be asked for again.
+      cloud.deciding = Completer();
+      await _tap(tester, 'notices-test-c1');
+      expect(find.descendant(of: _key('notices-test-c1'), matching: find.byType(CircularProgressIndicator)), findsOneWidget);
+      await tester.tap(_key('notices-test-c1'));
+      expect(cloud.calls.where((call) => call == 'test c1'), hasLength(1));
+      cloud.deciding!.complete();
+      await tester.pump();
+      semantics.dispose();
+    });
+  }
 
   testWidgets('a test that cannot be asked for says why', (tester) async {
     final cloud = FakeCloud(state: _inside({'on': true}));

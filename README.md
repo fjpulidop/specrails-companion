@@ -72,9 +72,9 @@ Only pair devices you trust: a paired device can control your Desktop within tho
 ```
 
 - **The server cannot read your projects.** Desktop encrypts them first, with keys that only your computers and the phones you let in have.
-- **What it does see:** your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which one is at work, which phones have notices on, and how many records there are, their size and when they change.
+- **What it does see:** your GitHub account name, the names and kinds of your computers and phones and when they were last seen, which one is at work, which phones have notices on and from which computers, and how many records there are, their size and when they change.
 - **On the phone** the copy stays encrypted and is only opened in memory. Signing out erases it.
-- **Notices** do not go through that server. Each computer encrypts its own for the phone and hands it to the company that delivers it there (Apple, Google or Mozilla), which sees the computer's internet address, when it sends and to which phone, but not what the notice says.
+- **Notices** do not go through that server. Each computer encrypts its own for the phone and hands it to the company that delivers it there (Apple, Google or Mozilla), which sees that they come from Specrails, the computer's internet address, when it sends, to which phone and which ones are about the same thing, but not what they say.
 - **Deleting the account**, on a computer, deletes everything the server has of it, except what the privacy notice explains. Its daily copies go on having it for up to about five weeks.
 - **A lost phone** that is unlocked can read, and ask the computers that accept its orders. Remove it on a computer, in **Settings ▸ Profiles**: it gets nothing more, but what it had read cannot be taken back. If you also paired it directly with a computer, that goes on until you remove it on that computer, in **Settings ▸ Mobile**.
 - **You trust the page.** It is a web app: whoever serves companion.specrails.dev, or manages to change it, could read what your phone reads and ask what it can ask.

@@ -29,10 +29,12 @@ Future<void> _wait(WidgetTester tester, [int times = 8]) async {
 }
 
 /// The app from its start, on a page of the cloud.
-Future<ProviderContainer> _start(WidgetTester tester, FakeCloud cloud, {String answer = '', DesktopConnection? desktop, Size size = const Size(390, 844), String language = 'en', bool offered = true}) async {
+Future<ProviderContainer> _start(WidgetTester tester, FakeCloud cloud, {String answer = '', DesktopConnection? desktop, Size size = const Size(390, 844), String language = 'en', double text = 1, bool offered = true}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
+  tester.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   FlutterSecureStorage.setMockInitialValues({if (desktop != null) 'specrails-companion.desktop': jsonEncode(desktop.toJson())});
   await tester.pumpWidget(ProviderScope(
     overrides: [
@@ -226,6 +228,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('what all the computers did in a Spec is beside what the one that has it did', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    await _start(tester, cloud);
+    openSpecScreen(tester.element(_key('cloud-home')), projectId: 'p-shop', specId: 3);
+    await _wait(tester);
+    expect(find.text('12 min of 4 h', skipOffstage: false), findsOneWidget);
+    // Against its limit goes only what counts for it; beside it, all of it, and that alone in the bar at the foot.
+    final all = find.ancestor(of: find.text('On all your computers', skipOffstage: false), matching: find.byType(Row, skipOffstage: false)).first;
+    expect(find.descendant(of: all, matching: find.text('32 min · \$2.09', skipOffstage: false), skipOffstage: false), findsOneWidget);
+    expect(find.text('32 min · \$2.09', skipOffstage: false), findsNWidgets(2));
+    expect(find.textContaining('12 min', skipOffstage: false), findsOneWidget);
+  });
+
   testWidgets('what is put aside or decided in the inbox is not offered, and a row still opens its Spec', (tester) async {
     final cloud = FakeCloud(state: FakeCloud.inside());
     await _start(tester, cloud);
@@ -233,14 +248,31 @@ void main() {
     await _wait(tester);
     await tester.tap(_key('menu-inbox'));
     await _wait(tester);
-    expect(_key('inbox-row-s2'), findsOneWidget);
-    expect(_key('inbox-more-s2'), findsNothing);
-    expect(_key('inbox-options-s2'), findsNothing);
-    expect(_key('inbox-desktop-only-s2'), findsOneWidget);
-    await tester.tap(_key('inbox-open-s2'));
+    expect(_key('inbox-row-p-shop:stopped:2'), findsOneWidget);
+    expect(_key('inbox-more-p-shop:stopped:2'), findsNothing);
+    expect(_key('inbox-options-p-shop:stopped:2'), findsNothing);
+    expect(_key('inbox-desktop-only-p-shop:stopped:2'), findsOneWidget);
+    await tester.tap(_key('inbox-open-p-shop:stopped:2'));
     await _wait(tester);
     expect(_key('spec-panel-stopped'), findsOneWidget);
     expect(_beyond(cloud), isEmpty);
+  });
+
+  testWidgets('the first screen fits lying down with large letters and three things waiting: what does not is a scroll away', (tester) async {
+    await _start(tester, FakeCloud(state: FakeCloud.inside(), carries: true), size: const Size(844, 390), text: 2);
+    expect(find.descendant(of: _key('needs-you'), matching: find.byType(InkWell)), findsNWidgets(4));
+    expect(tester.takeException(), isNull);
+    await tester.drag(_key('home-scroll'), const Offset(0, -2000));
+    await _wait(tester);
+    expect(_key('cloud-home-connect').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('where there is room, what can be done from the first screen is in the middle of what is left', (tester) async {
+    await _start(tester, FakeCloud(state: FakeCloud.inside(), carries: true), size: const Size(834, 1194));
+    final card = tester.getRect(_key('needs-you')), home = tester.getRect(_key('cloud-home'));
+    expect(home.top - card.bottom, moreOrLessEquals(1194 - home.bottom, epsilon: 1));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('an account with nothing in the cloud says how to put something there', (tester) async {

@@ -8,22 +8,47 @@ import '../../data/cloud/notice_opening.dart';
 import '../../data/inbox_models.dart';
 import '../../data/inbox_providers.dart';
 import '../inbox/inbox_format.dart';
+import '../inbox/what_waits_in_view.dart';
 
 /// Over the whole app, the newest thing that began to wait while the person did not see it. An iPhone may only open
 /// the app when a notice is tapped, without saying which.
 ///
 /// Nothing under it moves, and it takes no tap until it is all there: a finger on its way touches what it was going to touch.
-class WaitingStripOver extends ConsumerWidget {
+/// While a list that says what waits is in view, it is not there: it would cover what it repeats.
+class WaitingStripOver extends ConsumerStatefulWidget {
   final Widget child;
   const WaitingStripOver({super.key, required this.child});
 
+  @override
+  ConsumerState<WaitingStripOver> createState() => _WaitingStripOverState();
+}
+
+class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
   static const _entrance = Duration(milliseconds: 400);
 
+  /// Nothing under it says what waits, as of the last frame.
+  bool _isNews = false;
+  bool _looks = false;
+
+  /// Whatever moves on the screen makes a frame, so it is looked at after each one, only while there is something to say.
+  void _look() {
+    if (_looks) return;
+    _looks = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _looks = false;
+      if (!mounted) return;
+      final hasRow = ref.read(waitingStripProvider) != null, isNews = hasRow && !ref.read(whatWaitsListsProvider).isAnyInView;
+      if (isNews != _isNews) setState(() => _isNews = isNews);
+      if (hasRow) _look();
+    });
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final row = ref.watch(waitingStripProvider);
-    // It goes as soon as what it says does not wait any more.
     if (row != null) {
+      _look();
+      // It goes as soon as what it says does not wait any more.
       ref.listen(visibleInboxProvider, (_, rows) {
         if (!rows.any((one) => one.id == row.id)) ref.read(waitingStripProvider.notifier).close();
       });
@@ -34,7 +59,7 @@ class WaitingStripOver extends ConsumerWidget {
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        child,
+        widget.child,
         Positioned(
           left: 0,
           right: 0,
@@ -57,7 +82,7 @@ class WaitingStripOver extends ConsumerWidget {
                   );
                 },
               ),
-              child: row == null ? const SizedBox.shrink() : _Strip(row, key: ValueKey(row.id)),
+              child: row == null || !_isNews ? const SizedBox.shrink() : _Strip(row, key: ValueKey(row.id)),
             ),
           ),
         ),

@@ -46,11 +46,12 @@ void main() {
     await tester.tap(button);
     expect(choice, 'First');
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
           body: MissionContent(
             text: '```options["First","Second"]',
             live: true,
+            onChoose: (v) => choice = v,
           ),
         ),
       ),
@@ -61,6 +62,11 @@ void main() {
           .onPressed,
       isNull,
     );
+  });
+  testWidgets('options that nobody can choose from here are read as they are written', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: MissionContent(text: 'Choose\n```options\n["*First*","Second"]\n```'))));
+    expect([find.text('*First*').evaluate(), find.text('Second').evaluate()], everyElement(hasLength(1)));
+    expect(find.byType(OutlinedButton), findsNothing);
   });
   testWidgets('a fenced command fills the turn, names itself and copies as written', (tester) async {
     const command = 'open "index.html" "propuestas/calido.html"';

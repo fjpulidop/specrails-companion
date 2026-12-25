@@ -66,6 +66,13 @@
    }
   ],
   "reading": "ready",
+  "profiles": [
+   {
+    "id": "work",
+    "name": "Work",
+    "reading": "ready"
+   }
+  ],
   "syncedAt": "ago:0",
   "offline": false
  },
@@ -213,27 +220,24 @@
     {
      "ref": "mission:m-export",
      "title": "Export the customer list as CSV",
-     "project": "p-shop",
+     "project": "shop",
      "status": "running",
      "elsewhere": { "computer": "Studio", "workingSince": "ago:12" },
-     "updated": "ago:4",
-     "isStreaming": false
+     "updated": "ago:4"
     },
     {
      "ref": "mission:m-dark",
      "title": "Dark theme for the invoices",
-     "project": "p-shop",
+     "project": "shop",
      "status": "idle",
      "elsewhere": { "computer": "Laptop" },
-     "updated": "ago:95",
-     "isStreaming": false
+     "updated": "ago:95"
     },
     {
      "ref": "mission:m-zh",
      "title": "把客户列表导出为表格",
-     "project": "p-shop",
-     "status": "idle",
-     "isStreaming": false
+     "project": "shop",
+     "status": "idle"
     }
    ]
   },
@@ -242,7 +246,7 @@
     {
      "ref": "mission:m-export",
      "title": "Export the customer list as CSV",
-     "project": "p-shop",
+     "project": "shop",
      "status": "running"
     }
    ]
@@ -510,7 +514,6 @@
      "stop": {
       "rule": "budget",
       "reason": "The time set for this Spec is used up.",
-      "written": true,
       "at": "ago:180"
      }
     },
@@ -555,6 +558,11 @@
      "conversationId": "m-export",
      "workedMs": 720000,
      "spentUsd": 0.84,
+     "total": {
+      "workedMs": 1920000,
+      "spentUsd": 2.09,
+      "turns": 9
+     },
      "limit": {
       "minutes": 240
      },
@@ -575,7 +583,6 @@
      "stop": {
       "rule": "budget",
       "reason": "The time set for this Spec is used up.",
-      "written": true,
       "at": "ago:180"
      },
      "workedMs": 14400000,
@@ -743,6 +750,19 @@
    "supervisor": {
     "log": []
    },
+   "usage": {
+    "workedMs": 720000,
+    "spentUsd": 0.84,
+    "turns": 4,
+    "turnLive": true,
+    "held": "no",
+    "total": {
+     "workedMs": 1920000,
+     "spentUsd": 2.09,
+     "turns": 9
+    }
+   },
+   "standing": "working",
    "delivering": false,
    "notKnown": [
     "lastVerification",
@@ -968,7 +988,6 @@
     "stop": {
      "rule": "budget",
      "reason": "The time set for this Spec is used up.",
-     "written": true,
      "at": "ago:180"
     }
    },
@@ -997,7 +1016,6 @@
     "stop": {
      "rule": "budget",
      "reason": "The time set for this Spec is used up.",
-     "written": true,
      "at": "ago:180"
     }
    },
@@ -1159,25 +1177,35 @@
   "specrails_inbox list": {
    "items": [
     {
-     "ref": "inbox:s2",
-     "id": "s2",
+     "ref": "inbox:p-shop:stopped:2",
      "kind": "stopped",
-     "project": "p-shop",
-     "projectName": "Shop",
+     "status": "needs_you",
+     "project": "shop",
      "title": "Send the receipt by email",
+     "detail": "It worked for four hours.",
+     "rule": "budget",
      "at": "ago:180",
+     "subject": "spec:shop/2",
      "state": {
-      "version": "1",
+      "status": "needs_you",
+      "appState": "needs-input",
+      "label": "Needs input",
+      "version": "3941b9e8c74ffe9a",
       "hold": {
-       "kind": "decision",
-       "reason": "The time set for this Spec is used up."
+       "kind": "stopped",
+       "reason": "The time set for this Spec is used up.",
+       "since": "ago:180",
+       "code": "budget"
       }
      },
      "projectId": "p-shop",
-     "subject": "spec:shop/2"
+     "projectName": "Shop",
+     "stop": {
+      "rule": "budget",
+      "reason": "It worked for four hours."
+     }
     }
-   ],
-   "total": 1
+   ]
   },
   "specrails_projects repositories @p-shop": {
    "items": [
@@ -1291,6 +1319,7 @@
     },
     "check": {"app": "5.4.0", "item": "free", "missing": {"tools": [{"id": "node", "name": "Node 24", "why": "too_old"}], "variables": ["MAIL_KEY"], "repositories": []}, "agents": [{"id": "claude", "name": "Claude Code", "models": [{"id": "opus", "name": "Opus", "usual": true}, {"id": "sonnet", "name": "Sonnet"}], "efforts": ["low", "medium", "high"], "usual": true}, {"id": "codex", "name": "Codex", "models": [], "efforts": []}], "places": {"total": 3, "taken": 1}},
     "more": {
+      "specrails_inbox list": {"items": [{"ref": "inbox:p-shop:delivery:8", "kind": "delivery", "status": "needs_you", "project": "shop", "title": "Taxes on the invoice", "at": "ago:7", "subject": "spec:shop/8", "state": {"status": "needs_you", "appState": "needs-input", "label": "Needs input", "version": "31e95aa63a831a10", "hold": {"kind": "elsewhere", "reason": "Studio, another computer, has it: here it can only be read.", "since": null}}, "projectId": "p-shop", "projectName": "Shop", "delivery": {"waits": "findings", "findings": ["F1", "F2"]}}]},
       "specrails_specs list @p-shop": {"items": [{"ref": "spec:shop/6", "id": 6, "title": "Filter customers by city", "status": "todo"}, {"ref": "spec:shop/7", "id": 7, "title": "Filter customers by last order", "status": "todo"}, {"ref": "spec:shop/8", "id": 8, "title": "Taxes on the invoice", "status": "todo"}]},
       "specrails_specs record summaries @p-shop": {"records": [{"id": 6, "ref": "spec:shop/6", "state": "saved", "title": "Filter customers by city", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}, {"id": 7, "ref": "spec:shop/7", "state": "saved", "title": "Filter customers by last order", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}, {"id": 8, "ref": "spec:shop/8", "state": "building", "title": "Taxes on the invoice", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 2, "blocking": 2}, "mode": "live", "hold": {"kind": "elsewhere", "reason": "Studio builds it, alone on a rail. Here it is only read."}}]},
       "specrails_specs record state @6": {"ref": "spec:shop/6", "record": {"id": 6, "state": "saved", "title": "Filter customers by city", "problem": "", "outcome": "Customers of one city are found at once.", "criteria": [{"id": "C1", "text": "The list can be filtered by city.", "kind": "checkable", "accepted": true, "proposedBy": "person"}], "constraints": [], "outOfScope": [], "openQuestions": [], "marks": [], "decisions": [], "amendments": [], "proofs": [], "findings": [], "reviews": [], "rules": {}}, "summary": {"id": 6, "ref": "spec:shop/6", "state": "saved", "title": "Filter customers by city", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}, "rules": {"machine": {"strict": true, "allow": []}, "keepTheBar": true, "budget": {"minutes": 240, "spendUsd": null}, "personOnly": {"provided": []}, "noProgress": {"warnAt": 3, "stopAt": 6}, "specrailsFailure": {"retries": 1}}, "gaps": [], "supervisor": {"log": []}, "delivering": false},
@@ -1302,8 +1331,8 @@
       "specrails_specs record state @3": {"record": {"amendments": [{"id": "A1", "change": "changed", "criterionId": "C3", "before": "A thousand rows take under two seconds.", "after": "Ten thousand rows take under two seconds.", "reason": "The biggest shop has eight thousand customers.", "state": "pending", "by": "agent"}]}, "summary": {"amendments": {"pending": 1}}},
       "specrails_specs record chains @p-shop": {"chains": [{"id": "K1", "name": "Finding customers", "state": "draft", "standing": "ready", "total": 2, "done": 0, "members": [{"id": 6, "title": "Filter customers by city", "state": "saved", "criteria": {"total": 1, "proven": 0}, "finished": false}, {"id": 7, "title": "Filter customers by last order", "state": "saved", "criteria": {"total": 1, "proven": 0}, "finished": false, "waitsFor": 6}]}]},
       "specrails_missions list @p-shop": {"items": [{"id": "m-prices", "title": "Prices in several currencies", "provider": "claude", "model": "sonnet", "updated_at": "ago:9", "elsewhere": {"name": "Studio"}, "isStreaming": false}]},
-      "specrails_missions list": {"items": [{"ref": "mission:m-prices", "title": "Prices in several currencies", "project": "p-shop", "status": "idle", "elsewhere": {"computer": "Studio"}, "updated": "ago:9", "isStreaming": false}]},
-      "specrails_missions get cards @m-prices": {"ref": "mission:m-prices", "title": "Prices in several currencies", "project": "p-shop", "status": "idle", "elsewhere": {"computer": "Studio"}, "messages": 2, "messageList": [{"id": "1", "role": "user", "at": "ago:11", "text": "Some shops sell in two currencies."}, {"id": "2", "role": "assistant", "at": "ago:9", "text": "The price list keeps one amount per product. I need to know which one rules when they differ."}], "cards": [{"id": "2:0", "kind": "options", "decisions": ["0", "1"], "at": "ago:9", "data": {"options": ["The one of the shop", "The one of the customer"]}}]},
+      "specrails_missions list": {"items": [{"ref": "mission:m-prices", "title": "Prices in several currencies", "project": "shop", "status": "idle", "elsewhere": {"computer": "Studio"}, "updated": "ago:9"}]},
+      "specrails_missions get cards @m-prices": {"ref": "mission:m-prices", "title": "Prices in several currencies", "project": "shop", "status": "idle", "elsewhere": {"computer": "Studio"}, "messages": 2, "messageList": [{"id": "1", "role": "user", "at": "ago:11", "text": "Some shops sell in two currencies."}, {"id": "2", "role": "assistant", "at": "ago:9", "text": "The price list keeps one amount per product. I need to know which one rules when they differ."}], "cards": [{"id": "2:0", "kind": "options", "decisions": ["0", "1"], "at": "ago:9", "data": {"options": ["The one of the shop", "The one of the customer"]}}]},
       "specrails_missions get @m-prices": {"conversation": {"id": "m-prices", "title": "Prices in several currencies", "provider": "claude", "model": "sonnet", "updated_at": "ago:9", "elsewhere": {"name": "Studio"}}, "messages": [{"id": "1", "role": "user", "content": "Some shops sell in two currencies.", "created_at": "ago:11", "delivery_receipt": "read"}, {"id": "2", "role": "assistant", "content": "The price list keeps one amount per product. I need to know which one rules when they differ.", "created_at": "ago:9", "delivery_receipt": "read"}], "pendingMessages": [], "live": {"isStreaming": false}, "cards": [], "truncated": false}
     }
   },

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/core/cloud_address.dart';
 import 'package:specrails_companion/core/desktop_connection.dart';
+import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/data/cloud/cloud_door.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/cloud/cloud_transport.dart';
@@ -87,6 +88,17 @@ void main() {
     // A second look for it is the same door.
     await _controller(app).start();
     expect(cloud.calls, ['open']);
+  });
+
+  test('it is told the language each time the app changes to another one, also while it opens', () async {
+    final cloud = FakeCloud()..opening = Completer(), app = _app(cloud), opened = _controller(app).start(), language = app.read(languageProvider.notifier);
+    language.sync('fr');
+    cloud.opening!.complete();
+    await opened;
+    expect([cloud.options!.language, ...cloud.calls], ['en', 'open', 'speak fr']);
+    language.sync('fr');
+    await language.set('de');
+    expect(cloud.calls, ['open', 'speak fr', 'speak de']);
   });
 
   test('at another address nothing of the cloud is opened, not even with an answer', () async {

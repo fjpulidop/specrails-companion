@@ -93,7 +93,9 @@ jobs:
           # Never a trial: its script and its fonts are stand-ins.
           jq -e '.channel == "cloud" and (has("trial") | not)' site/build-info.json
           # A release from before the notices goes back with their worker: the phones that have it go on asking for it.
-          [ -f site/notices-worker.js ] || cp web/cloud/notices-worker.js site/
+          # With none on `main` either, it goes back all the same and that is said.
+          [ -f site/notices-worker.js ] || cp web/cloud/notices-worker.js site/ ||
+            echo "::warning::Neither this release nor main has notices-worker.js: the phones with notices will ask for it and not find it (docs/releases.md)."
 
       # A file with a name nobody knows, seen through the address, says that this
       # is the folder it serves, also the first time, when there is nothing in it.

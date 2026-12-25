@@ -37,6 +37,8 @@ The list comes from the pinned Flutter and QR reader, so run the first one after
 
 The script subscribes the browser, and the computers send. The app only draws them, turns them on, and opens what is tapped. What it may open is one closed list of forms, the same in the worker, in the app (`lib/core/notice_address.dart`) and in Desktop; `test/cloud/notice-addresses.json` has the good and the bad ones for all of them, and is a copy of Desktop's. Anything else opens nothing.
 
+They are written in the language of the app, which tells it to the script when it opens it, and again with `speak` when the person changes it. A script without `speak` goes on in the one it was opened with.
+
 Once published, the worker is served for ever: the phones that have it go on asking for it. So a release from before it goes back with it (`publish-cloud.yml`).
 
 ## Try it without them

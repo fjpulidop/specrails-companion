@@ -30,6 +30,7 @@ import '../../widgets/splash_mark.dart';
 import '../inbox/inbox_format.dart';
 import '../today/continuity_banner.dart';
 import '../inbox/inbox_screen.dart';
+import '../inbox/what_waits_in_view.dart';
 import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
 import '../cloud/cloud_notice.dart';
@@ -977,6 +978,8 @@ class _RoundButton extends StatelessWidget {
     final c = context.colors;
     return Tooltip(
       message: tooltip,
+      // Its label says it: a browser would say both.
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
         label: tooltip,
@@ -1645,11 +1648,11 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     final project = _project(projects);
     final canSend = project != null && (_draft.text.trim().isNotEmpty || _picked.isNotEmpty) && !_sending;
     final canAttach = project != null && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_missions', 'attach') ?? false);
+    final bar = SizedBox(
+      height: 56,
+      child: SwipeFixed(child: Row(children: [widget.leading, const Spacer(), const LinkPill()])),
+    );
     final head = [
-      SizedBox(
-        height: 56,
-        child: SwipeFixed(child: Row(children: [widget.leading, const Spacer(), const LinkPill()])),
-      ),
       // Before "what shall we work on": what already waits on you.
       const CloudOffer(),
       const ContinuityBanner(),
@@ -1658,7 +1661,14 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     // Nothing can be started through the cloud: no box to write in.
     if (ref.watch(onlyReadsProvider)) {
       return Scaffold(
-        body: SafeArea(child: Column(children: [...head, Expanded(child: Center(child: CloudHome(onMenu: widget.onMenu)))])),
+        body: SafeArea(
+          child: Column(
+            children: [
+              bar,
+              Expanded(child: _HomeScroll(head: head, child: CloudHome(onMenu: widget.onMenu))),
+            ],
+          ),
+        ),
       );
     }
     return Scaffold(
@@ -1666,10 +1676,11 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
         bottom: false,
         child: Column(
           children: [
-            ...head,
+            bar,
             Expanded(
-              child: Center(
-                child: SingleChildScrollView(
+              child: _HomeScroll(
+                head: head,
+                child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -1835,6 +1846,29 @@ class _ComposeChip extends StatelessWidget {
 }
 
 
+/// The home screen under its bar: [head] first, and [child] in the middle of
+/// the room that is left. With none left it all scrolls together: lying down,
+/// or with large letters, what waits may fill the screen by itself.
+class _HomeScroll extends StatelessWidget {
+  final List<Widget> head;
+  final Widget child;
+  const _HomeScroll({required this.head, required this.child});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) => SingleChildScrollView(
+      key: const ValueKey('home-scroll'),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: room.maxHeight),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [Column(children: head), child, const SizedBox.shrink()],
+        ),
+      ),
+    ),
+  );
+}
+
 /// "Needs you": the decisions waiting on the person, first thing on the
 /// home screen — up to three, oldest wait shown, the rest one tap away.
 class _NeedsYou extends ConsumerWidget {
@@ -1848,73 +1882,75 @@ class _NeedsYou extends ConsumerWidget {
     final c = context.colors;
     final apple = isApple(context);
     final shown = items.take(3).toList();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Material(
-        key: const ValueKey('needs-you'),
-        color: c.surface,
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InkWell(
-              onTap: () => onOpen(),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
-                child: Row(
-                  children: [
-                    Container(width: 8, height: 8, decoration: BoxDecoration(color: c.warning, shape: BoxShape.circle)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        context.trf('{n} need you', {'n': items.length}),
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary),
-                      ),
-                    ),
-                    if (items.length > shown.length)
-                      AppText('See all', style: TextStyle(fontSize: 14, color: c.textMuted)),
-                    Icon(apple ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 15, color: c.textMuted),
-                  ],
-                ),
-              ),
-            ),
-            for (final item in shown)
+    return SaysWhatWaits(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Material(
+          key: const ValueKey('needs-you'),
+          color: c.surface,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               InkWell(
-                key: ValueKey('needs-you-${item.id}'),
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onOpen(item.id);
-                },
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: Row(
-                      children: [
-                        Icon(inboxKindIcon(item.kind), size: 18, color: inboxKindColor(context, item.kind)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(inboxTitle(context, item), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.textPrimary)),
-                              Text(
-                                '${inboxKindLabel(context, item.kind)} · ${item.projectName} · ${inboxAge(context, item.at)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, color: c.textMuted),
-                              ),
-                            ],
-                          ),
+                onTap: () => onOpen(),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
+                  child: Row(
+                    children: [
+                      Container(width: 8, height: 8, decoration: BoxDecoration(color: c.warning, shape: BoxShape.circle)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          context.trf('{n} need you', {'n': items.length}),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary),
                         ),
-                      ],
-                    ),
+                      ),
+                      if (items.length > shown.length)
+                        AppText('See all', style: TextStyle(fontSize: 14, color: c.textMuted)),
+                      Icon(apple ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 15, color: c.textMuted),
+                    ],
                   ),
                 ),
               ),
-            const SizedBox(height: 6),
-          ],
+              for (final item in shown)
+                InkWell(
+                  key: ValueKey('needs-you-${item.id}'),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onOpen(item.id);
+                  },
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: Row(
+                        children: [
+                          Icon(inboxKindIcon(item.kind), size: 18, color: inboxKindColor(context, item.kind)),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(inboxTitle(context, item), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.textPrimary)),
+                                Text(
+                                  '${inboxKindLabel(context, item.kind)} · ${item.projectName} · ${inboxAge(context, item.at)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, color: c.textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 6),
+            ],
+          ),
         ),
       ),
     );

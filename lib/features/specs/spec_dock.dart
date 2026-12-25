@@ -145,8 +145,8 @@ class _SpecDockState extends ConsumerState<SpecDock> {
       if (running && activity != null) logLineText(context, activity),
     ].join(' · ');
     final metrics = [
-      if (s?.usage?.workedMs case final ms?) workedWords(ms),
-      if (s?.usage?.spentUsd case final cost?) formatUsd(context, cost),
+      if (s?.usage?.wholeWorkedMs case final ms?) workedWords(ms),
+      if (s?.usage?.wholeSpentUsd case final cost?) formatUsd(context, cost),
     ];
     if (actions.isEmpty && task == null && !running && !stopped && told.isEmpty) return const SizedBox.shrink();
     return ActionDock(

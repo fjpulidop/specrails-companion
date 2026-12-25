@@ -20,6 +20,10 @@ class WaitingStrip extends Notifier<InboxItem?> {
   @override
   InboxItem? build() {
     ref.listen(sourceProvider, (_, _) => state = null);
+    // It was looked for out of reach. Now what is new is here.
+    ref.listen(cloudProvider.select((view) => view.state.offline), (_, isOffline) {
+      if (_looks && !isOffline) _look(_known!, first: Future.value()).ignore();
+    });
     return null;
   }
 
@@ -30,7 +34,7 @@ class WaitingStrip extends Notifier<InboxItem?> {
     _isHidden = true;
     // What is being looked for is still to be said: it goes on counting from before.
     if (_looks) return;
-    _known = ref.read(sourceProvider) == DataSource.cloud && ref.read(cloudProvider).state.readable ? {for (final row in ref.read(visibleInboxProvider)) snoozeKey(row)} : null;
+    _known = ref.read(sourceProvider) == DataSource.cloud && ref.read(cloudProvider).state.readable ? {for (final row in ref.read(visibleInboxProvider)) ...snoozeKeys(row)} : null;
   }
 
   /// The app is in front again: the cloud is looked at, and then what is new, if the page was hidden.
@@ -65,11 +69,16 @@ class WaitingStrip extends Notifier<InboxItem?> {
     final isReadable = await ref.read(cloudProvider.notifier).untilReadable().timeout(cloudPatience, onTimeout: () => false);
     if (isOn() && isReadable && ref.read(sourceProvider) == DataSource.cloud) await ref.read(inboxProvider.notifier).refresh();
     if (!isOn()) return;
+    final isHere = isReadable && ref.read(sourceProvider) == DataSource.cloud;
+    // Newest first.
+    final news = isHere ? ref.read(visibleInboxProvider).where((row) => !snoozeKeys(row).any(known.contains)).firstOrNull : null;
+    // Out of reach, the copy is the one of before, and a phone that wakes up may take a moment to have a connection: it is looked for again when the cloud answers.
+    if (isHere && news == null && ref.read(cloudProvider).state.offline) return;
     _looks = false;
     _known = null;
-    if (!isReadable || ref.read(sourceProvider) != DataSource.cloud) return;
-    // Newest first. With nothing new, what it was saying still stands.
-    state = ref.read(visibleInboxProvider).where((row) => !known.contains(snoozeKey(row))).firstOrNull ?? state;
+    if (!isHere) return;
+    // With nothing new, what it was saying still stands.
+    state = news ?? state;
     if (_isHidden) hidden();
   }
 }

@@ -52,9 +52,12 @@ the brand only through the graphite palette and the N-a1 mark.
 - A project says its profile only when there are several, and a Spec being
   built which computer has it.
 - What cannot be done from here is not drawn. Where its absence would puzzle,
-  a sentence takes its place and says what to do on the computer.
+  a sentence takes its place and says what to do on the computer. The options of
+  what an agent asks are still read under it, as words and not as buttons.
 - What can be asked of a computer sits where the same thing is with a paired
   one, with the same pieces, and says under it which computer it goes to.
+- The limits of a Spec count what the computer that has it did. What all of them
+  did is said beside it, or alone where only one figure fits.
 - What was asked is told there too, from leaving to how it ended, in place of
   its button; a computer's own words go apart, in a grey box, as plain text.
   What did not work stays a day, until it is closed or asked for again; the
@@ -63,6 +66,8 @@ the brand only through the graphite palette and the N-a1 mark.
 - What waits since the page was last seen is said once, in a strip under the nav
   bar with **Open** and a cross. It lies over the page and moves nothing, takes
   no tap until it is all there, and does not follow the person to another screen.
+  A list in view that already says it (the card of the first screen, Needs you)
+  keeps it away: a new list of that kind goes inside `SaysWhatWaits`.
 - Notices are explained before they are turned on, with one button. What can be
   decided about them comes after, with each choice shown as the phone will show it.
 - The letters that let a phone in are large, set apart one by one and read
@@ -133,3 +138,7 @@ home indicator and the status bar.
 `web/index.html` makes the browser behave like an app: no page bounce or
 pull-to-refresh, no pinch or double-tap zoom, no tap highlight or long-press
 callout (text inputs keep native editing).
+
+For a screen reader the browser gets what a tooltip says and then the label, so
+what has both is read twice. A `Tooltip` over something that already says its
+name takes `excludeFromSemantics: true`.

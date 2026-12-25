@@ -1951,8 +1951,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         : [
             context.tr('Working'),
             context.trf(activity.key, activity.values),
-            if (usage?.workedMs case final ms?) workedWords(ms),
-            if (snapshot.usage?.costUsd ?? usage?.spentUsd case final cost?) formatUsd(context, cost),
+            if (usage?.wholeWorkedMs case final ms?) workedWords(ms),
+            if (snapshot.usage?.costUsd ?? usage?.wholeSpentUsd case final cost?) formatUsd(context, cost),
           ].join(' · ');
     return NotificationListener<SizeChangedLayoutNotification>(
       onNotification: (_) {
@@ -2537,7 +2537,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   MissionImageLoader _imageLoader(MissionRepository repo, String cid) =>
       (aid) => repo.attachmentImage(widget.projectId, cid, aid);
 
-  Widget _message(MissionMessage message) {
+  /// The reply whose options are read with it: the last one, where nobody can choose from here. Elsewhere they are buttons of the dock.
+  String? get _asksInWords {
+    final last = _lastSpoken;
+    return _onlyReads && last?.role == 'assistant' && last?.status != 'failed' && !_worksThere(_snapshot!) && nothingToAsk(ref, _missionItem) ? last!.id : null;
+  }
+
+  Widget _message(MissionMessage message, {required bool options}) {
     if (message.role == 'system') {
       final card = message.card;
       if (card == null) return const SizedBox.shrink();
@@ -2586,6 +2592,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           message.content,
           message: message,
           user: message.role == 'user',
+          options: options,
         ),
         if (message.attachments.isNotEmpty && _repo != null && _selected != null)
           MissionImages(
@@ -2754,7 +2761,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The conversation with a day line wherever the date changes ("Today",
   /// "Yesterday", a date), as in any messaging app.
   List<Widget> _messagesWithDays(List<MissionMessage> messages) {
-    final out = <Widget>[];
+    final out = <Widget>[], asks = _asksInWords;
     DateTime? last;
     for (final m in messages) {
       final at = m.at;
@@ -2762,7 +2769,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         out.add(_DayLine(key: ValueKey('day-${at.year}-${at.month}-${at.day}'), day: at));
         last = at;
       }
-      out.add(_Reveal(key: ValueKey('reveal-${m.id}'), startAt: _revealAt[m.id], fromRight: m.role == 'user', child: _message(m)));
+      out.add(_Reveal(key: ValueKey('reveal-${m.id}'), startAt: _revealAt[m.id], fromRight: m.role == 'user', child: _message(m, options: m.id == asks)));
       // A branch: where the copied history ends and this mission begins.
       final origin = _snapshot?.forkedFrom;
       if (origin != null && origin.after == m.id) {
@@ -2776,6 +2783,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     String text, {
     bool user = false,
     bool live = false,
+    bool options = false,
     MissionMessage? message,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
@@ -2789,7 +2797,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           part: part,
           outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
         ),
-        showOptions: false,
+        showOptions: options,
       ),
     ),
   );
@@ -3538,6 +3546,8 @@ class _SendButton extends StatelessWidget {
     final enabled = onPressed != null;
     return Tooltip(
       message: tooltip,
+      // Its label says it: a browser would say both.
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
         enabled: enabled,
@@ -3579,6 +3589,7 @@ class _RoundIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: tooltip,
+    excludeFromSemantics: true,
     child: Semantics(
       button: true,
       label: tooltip,

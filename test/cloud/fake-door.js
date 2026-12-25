@@ -45,14 +45,14 @@
     en: { plain: ['An agent is waiting for you', 'Open Companion to see what it needs.'], named: ['An agent wants to change a criterion', 'Shop · Export the orders to CSV'] },
     es: { plain: ['Un agente te espera', 'Abre Companion para ver qué necesita.'], named: ['Un agente quiere cambiar un criterio', 'Tienda · Exportar los pedidos a CSV'] },
   }
-  const empty = { session: 'out', account: null, approvers: [], computers: [], reading: 'nothing', syncedAt: null, offline: false }
+  const empty = { session: 'out', account: null, approvers: [], computers: [], reading: 'nothing', profiles: [], syncedAt: null, offline: false }
 
   globalThis.specrailsCloud = {
     contract: 1,
     async open({ redirectUri, language, worker, onState, onFrame }) {
-      let step = sessionStorage.getItem('trial-step') ?? 'out'
-      const examples = Object.fromEntries(Object.entries(NOTICES[language] ?? NOTICES.en).map(([key, [title, body]]) => [key, { title, body }]))
-      const state = () => JSON.stringify({ ...empty, ...aged(steps[step]), ...(worker && notices && steps[step].session === 'in' ? { notices: { ...aged(notices), examples } } : {}) })
+      let step = sessionStorage.getItem('trial-step') ?? 'out', spoken = language
+      const examples = () => Object.fromEntries(Object.entries(NOTICES[spoken] ?? NOTICES.en).map(([key, [title, body]]) => [key, { title, body }]))
+      const state = () => JSON.stringify({ ...empty, ...aged(steps[step]), ...(worker && notices && steps[step].session === 'in' ? { notices: { ...aged(notices), examples: examples() } } : {}) })
       const tell = how => {
         notices = how && { ...notices, ...how }
         sessionStorage.setItem('trial-notices', JSON.stringify(notices))
@@ -166,6 +166,10 @@
         async testNotices(id) {
           taken({ id, last: { day: new Date().toISOString().slice(0, 10), how: 'taken', test: true } })
           return 'asked'
+        },
+        speak(next) {
+          spoken = next
+          onState(state())
         },
         close() {},
       }

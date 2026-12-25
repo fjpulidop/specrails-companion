@@ -84,12 +84,18 @@ class NoticeOpening extends Notifier<Opening?> {
     state = null;
   }
 
+  /// For this long, and then Needs you. With no computer to go back to and nothing to read yet it goes on:
+  /// that is what the page says that it does, as soon as it can.
+  void _wait() {
+    _timer?.cancel();
+    _timer = Timer(cloudPatience, () => _mayOpen && ref.read(desktopProvider) == null && !ref.read(cloudProvider).state.readable ? _wait() : _needsYou());
+  }
+
   Future<void> _follow(NoticeAddress at) async {
     final turn = ++_turn;
     bool isOn() => ref.mounted && turn == _turn;
     state = null;
-    _timer?.cancel();
-    _timer = Timer(cloudPatience, _needsYou);
+    _wait();
     await _known;
     if (!isOn()) return;
     if (!_mayOpen) return _forget();
@@ -102,6 +108,8 @@ class NoticeOpening extends Notifier<Opening?> {
     final cloud = ref.read(cloudProvider.notifier), isReadable = await cloud.untilReadable();
     if (!isOn()) return;
     if (!isReadable) return _forget();
+    // However long that took, there is as long as ever to find it.
+    _wait();
     var found = await _find(at);
     // A notice may be of something that this copy does not have yet.
     if (isOn() && found.there != true) {

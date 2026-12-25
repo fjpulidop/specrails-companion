@@ -536,7 +536,12 @@ class LastVerification {
         );
 }
 
-/// What a Spec has worked and spent.
+/// What was done in a Spec by every computer that worked on it.
+typedef SpecTotal = ({int workedMs, double? spentUsd});
+
+SpecTotal? _total(Object? raw) => raw is! Map ? null : (workedMs: _int(raw['workedMs']), spentUsd: _double(raw['spentUsd']));
+
+/// What a Spec has worked and spent on the computer that has it, which is what its limits count.
 class SpecUsage {
   final int? workedMs;
   final int turns;
@@ -544,9 +549,16 @@ class SpecUsage {
   /// Null: the provider does not say what it costs.
   final double? spentUsd;
   final bool turnLive;
-  const SpecUsage({this.workedMs, this.turns = 0, this.spentUsd, this.turnLive = false});
 
-  static SpecUsage? fromJson(Object? raw) => raw is! Map ? null : SpecUsage(workedMs: raw['workedMs'] is num ? _int(raw['workedMs']) : null, turns: _int(raw['turns']), spentUsd: _double(raw['spentUsd']), turnLive: raw['turnLive'] == true);
+  /// With what the other computers did. Null: no other has worked on it.
+  final SpecTotal? total;
+  const SpecUsage({this.workedMs, this.turns = 0, this.spentUsd, this.turnLive = false, this.total});
+
+  /// The figures where only one fits.
+  int? get wholeWorkedMs => total?.workedMs ?? workedMs;
+  double? get wholeSpentUsd => total == null ? spentUsd : total!.spentUsd;
+
+  static SpecUsage? fromJson(Object? raw) => raw is! Map ? null : SpecUsage(workedMs: raw['workedMs'] is num ? _int(raw['workedMs']) : null, turns: _int(raw['turns']), spentUsd: _double(raw['spentUsd']), turnLive: raw['turnLive'] == true, total: _total(raw['total']));
 }
 
 /// One thing the supervisor of a rail did.
@@ -711,6 +723,9 @@ class RailRow {
   final SpecStop? stop;
   final int workedMs;
   final double? spentUsd, limitMinutes, limitUsd;
+
+  /// See [SpecUsage.total].
+  final SpecTotal? total;
   final int criteria, proven;
   final RailLogLine? last;
   final String? prUrl;
@@ -728,6 +743,7 @@ class RailRow {
     this.spentUsd,
     this.limitMinutes,
     this.limitUsd,
+    this.total,
     this.criteria = 0,
     this.proven = 0,
     this.last,
@@ -748,6 +764,7 @@ class RailRow {
       spentUsd: _double(j['spentUsd']),
       limitMinutes: _double(limit['minutes']),
       limitUsd: _double(limit['spendUsd']),
+      total: _total(j['total']),
       criteria: _int(criteria['total']),
       proven: _int(criteria['proven']),
       last: RailLogLine.fromJson(j['last']),

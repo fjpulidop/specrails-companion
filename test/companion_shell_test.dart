@@ -9,6 +9,8 @@ import 'package:specrails_companion/features/shell/companion_shell.dart';
 import 'package:specrails_companion/features/missions/mission_actions.dart' show missionsGone;
 import 'package:specrails_companion/widgets/common.dart';
 
+import 'support/said_twice.dart';
+
 class _DemoOn extends DemoModeNotifier {
   @override
   bool build() => true;
@@ -127,6 +129,32 @@ void main() {
       await _wait(tester);
       expect(find.byKey(const ValueKey('new-mission')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('a browser says the name of each thing once ($platform)', (tester) async {
+      Future<void> tap(Finder what) async {
+        await tester.tap(what);
+        await _wait(tester);
+        expect(saidTwice, findsNothing);
+      }
+
+      for (final size in [const Size(390, 844), const Size(1366, 1024)]) {
+        await _size(tester, size);
+        await tester.pumpWidget(ProviderScope(
+          key: UniqueKey(),
+          overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+          child: MaterialApp(theme: buildAppTheme(platform: platform, web: true), home: const CompanionShell()),
+        ));
+        await _wait(tester);
+        expect(saidTwice, findsNothing);
+        if (size.width < 900) await tap(find.byKey(const ValueKey('open-menu')));
+        await tap(find.text('Checkout across web and API').first);
+        expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
+        if (size.width < 900) await tap(find.byKey(const ValueKey('open-menu')));
+        await tap(find.byKey(const ValueKey('menu-settings')));
+      }
     });
   }
 
@@ -311,6 +339,27 @@ void main() {
     await _wait(tester);
     expect(find.text('Recents'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the home screen fits lying down and with large letters: what does not is a scroll away', (tester) async {
+    for (final (size, text) in [(const Size(844, 390), 2.0), (const Size(320, 568), 2.0), (const Size(390, 844), 1.0)]) {
+      await _size(tester, size);
+      tester.platformDispatcher.textScaleFactorTestValue = text;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(ProviderScope(
+        key: UniqueKey(),
+        overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+        child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+      ));
+      await _wait(tester);
+      expect(tester.takeException(), isNull, reason: '$size');
+      final scroll = find.byKey(const ValueKey('home-scroll'));
+      await tester.drag(scroll, const Offset(0, -900));
+      await _wait(tester);
+      expect(tester.getRect(find.text('What shall we work on?')).bottom, lessThanOrEqualTo(tester.getRect(scroll).bottom), reason: '$size');
+      expect(find.byKey(const ValueKey('compose-field')).hitTestable(), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a waiting decision on the home screen opens the Inbox', (tester) async {

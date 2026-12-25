@@ -16,16 +16,19 @@ import 'cloud_providers.dart';
 /// Something that waits for the person, with what it can be asked with from here when it can be.
 typedef WaitingRow = ({InboxItem row, OrderItem item, OrderCan? can, OrderAbout? about});
 
-/// What waits for the person in the cloud's copy, apart from what its own list says.
+/// What waits for the person in the cloud's copy, as the app finds it by itself.
 class CloudWaiting {
   final List<WaitingRow> rows;
+
+  /// The deliveries that it has no row for, and why, by the id of the row: the list of the script may have them.
+  final Map<String, DeliveryNote> notes;
 
   /// Everything was looked at once. Until then, nothing found does not mean that nothing waits.
   final bool loadedOnce;
 
   /// Something could not be read the last time: what was known of it stays.
   final bool failed;
-  const CloudWaiting({this.rows = const [], this.loadedOnce = false, this.failed = false});
+  const CloudWaiting({this.rows = const [], this.notes = const {}, this.loadedOnce = false, this.failed = false});
 }
 
 /// A card of a mission that nobody has decided. [answered]: the person has written since, which is an answer too.
@@ -37,12 +40,15 @@ class _Unopened implements Exception {
 }
 
 /// The cards of the missions and the deliveries that wait for the person's word.
-/// The list of the cloud's script has neither, so they are found where the
-/// screens of a mission and of a Spec find them. With a computer connected
-/// directly there is nothing to look for: its own list says it all.
+/// The list of the cloud's script has no cards, and the deliveries only since
+/// some version, without what can be asked about each: they are found where the
+/// screens of a mission and of a Spec find them, and [InboxSnapshot.withFound]
+/// makes one row of the two. With a computer connected directly there is
+/// nothing to look for: its own list says it all.
 class CloudWaitingNotifier extends Notifier<CloudWaiting> {
   Readings? _readings;
   final _rows = <OrderItem, List<WaitingRow>>{};
+  final _notes = <OrderItem, ({String id, DeliveryNote note})>{};
 
   /// The cards of each mission. All its messages are opened to read them, so once is enough until it changes.
   final _cards = <OrderItem, ({String updated, List<_Card> cards})>{};
@@ -67,6 +73,7 @@ class CloudWaitingNotifier extends Notifier<CloudWaiting> {
   CloudWaiting build() {
     _readings = null;
     _rows.clear();
+    _notes.clear();
     _cards.clear();
     _changes.clear();
     _forget((_) => true);
@@ -113,6 +120,9 @@ class CloudWaitingNotifier extends Notifier<CloudWaiting> {
         };
         if (had == null || !had.any(isAnswered)) return;
         _put(order.about, [for (final one in had) if (!isAnswered(one)) one]);
+        for (final (:row, item: _, can: _, about: _) in had) {
+          if (row.kind == InboxKind.delivery) _notes[order.about] = (id: row.id, note: (computer: row.computer, answered: true));
+        }
         _tell();
       }
     }
@@ -131,12 +141,15 @@ class CloudWaitingNotifier extends Notifier<CloudWaiting> {
   void _put(OrderItem item, List<WaitingRow> rows) => rows.isEmpty ? _rows.remove(item) : _rows[item] = rows;
 
   /// Lets go of what is not there any more, or waits for nothing.
-  void _keep(bool Function(OrderItem item) stays) => _rows.removeWhere((item, _) => !stays(item));
+  void _keep(bool Function(OrderItem item) stays) {
+    _rows.removeWhere((item, _) => !stays(item));
+    _notes.removeWhere((item, _) => !stays(item));
+  }
 
   /// Not with each thing that is read: a list of hundreds would be made again
   /// for each one, and would move under the finger meanwhile.
   void _tell({bool? loadedOnce, bool? failed}) =>
-      state = CloudWaiting(rows: [for (final rows in _rows.values) ...rows], loadedOnce: loadedOnce ?? state.loadedOnce, failed: failed ?? state.failed);
+      state = CloudWaiting(rows: [for (final rows in _rows.values) ...rows], notes: {for (final (:id, :note) in _notes.values) id: note}, loadedOnce: loadedOnce ?? state.loadedOnce, failed: failed ?? state.failed);
 
   Future<void> _look(bool Function() isOn) async {
     var whole = true;
@@ -151,11 +164,18 @@ class CloudWaitingNotifier extends Notifier<CloudWaiting> {
       }
     }
 
-    Future<void> thing(OrderItem item, Future<List<WaitingRow>> Function() read) => part(() async {
-      final before = _changes[item];
-      final rows = await read();
-      if (isOn() && _changes[item] == before) _put(item, rows);
-    });
+    // True when what was read is how it is now.
+    Future<bool> thing(OrderItem item, Future<List<WaitingRow>> Function() read) async {
+      var isKnown = false;
+      await part(() async {
+        final before = _changes[item];
+        final rows = await read();
+        if (!isOn() || _changes[item] != before) return;
+        _put(item, rows);
+        isKnown = true;
+      });
+      return isKnown;
+    }
 
     await part(() async {
       // What can be asked for is told with what the cloud serves.
@@ -174,7 +194,7 @@ class CloudWaitingNotifier extends Notifier<CloudWaiting> {
     if (isOn()) _tell(loadedOnce: whole || state.loadedOnce, failed: !whole);
   }
 
-  Future<void> _lookAtSpecs(Project project, bool Function() isOn, Future<void> Function(OrderItem, Future<List<WaitingRow>> Function()) thing) async {
+  Future<void> _lookAtSpecs(Project project, bool Function() isOn, Future<bool> Function(OrderItem, Future<List<WaitingRow>> Function()) thing) async {
     // Only the computer that builds a Spec knows that its delivery waits, and says it to who can give the word.
     final orders = ref.read(cloudOrdersProvider), specs = ref.read(specRepositoryProvider);
     final built = orders == null || specs == null || !orders.kinds.contains('spec.deliver') ? const <OrderItem, SpecSummary>{} : {
@@ -185,21 +205,37 @@ class CloudWaitingNotifier extends Notifier<CloudWaiting> {
     if (!isOn()) return;
     _keep((item) => item.project != project.id || !item.item.startsWith('spec/') || built.containsKey(item));
     for (final MapEntry(key: item, value: spec) in built.entries) {
-      await thing(item, () async {
+      final id = '${project.id}:delivery:${spec.id}';
+      Future<DateTime?> changed() async => (await specs!.standing(project.id, spec.id)).record.updatedAt;
+      DeliveryNote? note;
+      final isKnown = await thing(item, () async {
         final about = await _about(orders!, item), can = about?.of('spec.deliver'), at = about?.at;
-        if (can == null || at == null) return const [];
-        final since = (await specs!.standing(project.id, spec.id)).record.updatedAt ?? _rows[item]?.firstOrNull?.row.at ?? DateTime.now();
+        if (about == null || at == null) return const [];
+        if (can == null) {
+          final given = about.orders.where((order) => const {'spec.deliver', 'spec.stop', 'spec.discard'}.contains(order.kind)), done = given.where((order) => order.state == 'done');
+          // The word was given, and what it changed is still on its way here: the copy is the one of before it.
+          bool isOnItsWay(DateTime? since) => done.any((order) => ref.read(ordersAskedProvider).arriving.containsKey(order.id) || since != null && order.at != null && !since.isAfter(order.at!));
+          note = (computer: at.name, answered: given.any((order) => order.isOpen) || done.isNotEmpty && isOnItsWay(await changed()));
+          return const [];
+        }
+        final since = await changed() ?? _rows[item]?.firstOrNull?.row.at ?? DateTime.now();
         final row = InboxItem(
-          id: '${project.id}:delivery:${spec.id}', projectId: project.id, projectName: project.name, kind: InboxKind.delivery, //
+          id: id, projectId: project.id, projectName: project.name, kind: InboxKind.delivery, //
           title: plainText(spec.title), at: since, version: '${can.waits}:${can.seen}', subject: spec.ref ?? 'spec:${spec.id}', missionId: spec.conversationId, //
           waits: can.waits, computer: at.name, asks: true,
         );
         return [(row: row, item: item, can: can, about: about)];
       });
+      if (!isKnown) continue;
+      if (note case final note?) {
+        _notes[item] = (id: id, note: note);
+      } else {
+        _notes.remove(item);
+      }
     }
   }
 
-  Future<void> _lookAtMissions(List<Project> projects, bool Function() isOn, Future<void> Function(OrderItem, Future<List<WaitingRow>> Function()) thing) async {
+  Future<void> _lookAtMissions(List<Project> projects, bool Function() isOn, Future<bool> Function(OrderItem, Future<List<WaitingRow>> Function()) thing) async {
     bool reads(String action) => ref.read(offersProvider((tool: 'specrails_missions', action: action)));
     final repo = ref.read(repoProvider);
     final rows = repo == null || !reads('list') || !reads('get') ? const <Map<String, dynamic>>[] : await repo.openMissions();
@@ -290,10 +326,10 @@ class CloudWaitingNotifier extends Notifier<CloudWaiting> {
 
 final cloudWaitingProvider = NotifierProvider<CloudWaitingNotifier, CloudWaiting>(CloudWaitingNotifier.new);
 
-/// Its rows, without what this phone has just answered and has not come back yet.
-final cloudWaitingRowsProvider = Provider<List<InboxItem>>((ref) {
-  final rows = ref.watch(cloudWaitingProvider.select((waiting) => waiting.rows));
-  if (rows.isEmpty) return const [];
+/// What it found, without what this phone has just answered and has not come back yet.
+final cloudFoundProvider = Provider<InboxFound>((ref) {
+  final (rows, notes) = ref.watch(cloudWaitingProvider.select((waiting) => (waiting.rows, waiting.notes)));
+  if (rows.isEmpty) return (rows: const [], notes: notes);
   final asked = ref.watch(ordersAskedProvider), now = DateTime.now();
   bool isAnswered(WaitingRow one) {
     final (:row, :item, :can, :about) = one;
@@ -301,5 +337,8 @@ final cloudWaitingRowsProvider = Provider<List<InboxItem>>((ref) {
     return asked.holds(item, can, about) || row.kind == InboxKind.question && (asked.asksItsAgent(item, about, now) || asked.toldItsAgent(item, about, now));
   }
 
-  return [for (final one in rows) if (!isAnswered(one)) one.row];
+  return (
+    rows: [for (final one in rows) if (!isAnswered(one)) one.row],
+    notes: {...notes, for (final one in rows) if (isAnswered(one)) one.row.id: (computer: one.row.computer, answered: true)},
+  );
 });

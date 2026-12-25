@@ -257,6 +257,45 @@ void main() {
     expect(app.read(sourceProvider), DataSource.desktop);
   });
 
+  group('with no connection, and no computer to go back to', () {
+    const goesOn = 'This phone cannot reach the cloud. This page goes on by itself as soon as it can.';
+    final out = FakeCloud.inside({'reading': 'nothing', 'profiles': const [], 'offline': true});
+
+    testWidgets('it goes on as the page says that it does, however long that takes', (tester) async {
+      final cloud = _cloud(out)..brought = _spec, held = Completer<void>();
+      cloud.holdsBack = (frame) => '${(frame['body'] as Map?)?['ref']}'.endsWith('12') ? held.future : null;
+      await _start(tester, cloud);
+      await tester.pump(const Duration(seconds: 176));
+      expect(find.text(goesOn), findsOneWidget);
+      cloud.say(FakeCloud.inside());
+      // There is as long as ever to find it.
+      await _wait(tester, 100);
+      expect([find.byType(SpecScreen).evaluate(), find.byType(InboxScreen).evaluate()], [isEmpty, isEmpty]);
+      held.complete();
+      await _wait(tester);
+      expect(find.byType(SpecScreen), findsOneWidget);
+    });
+
+    testWidgets('it is forgotten if the person goes to another screen, or signs out', (tester) async {
+      for (final leaves in [false, true]) {
+        final cloud = _cloud(out)..brought = _spec, app = await _start(tester, cloud);
+        await tester.pump(const Duration(minutes: 1));
+        if (leaves) {
+          cloud.say({'session': 'out'});
+          await _wait(tester);
+        } else {
+          Navigator.of(tester.element(find.byType(SplashGate))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+          await _wait(tester);
+        }
+        cloud.say(FakeCloud.inside());
+        await _wait(tester);
+        expect(find.byType(SpecScreen, skipOffstage: false), findsNothing);
+        expect(app.read(noticeOpeningProvider), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
   testWidgets('put out of the cloud while it waits, it is forgotten and the computer comes back', (tester) async {
     final cloud = _cloud(FakeCloud.inside({'reading': 'preparing'}))..brought = _spec;
     final app = await _start(tester, cloud, desktop: _studio);

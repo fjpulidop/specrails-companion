@@ -39,6 +39,11 @@ void main() {
     }
   });
 
+  test('in Japanese a computer has one spelling', () {
+    final short = RegExp('コンピュータ(?!ー)');
+    expect(translations['ja']!.values.where(short.hasMatch), isEmpty);
+  });
+
   testWidgets('trf translates and fills placeholders in the app language', (
     tester,
   ) async {

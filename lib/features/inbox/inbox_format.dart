@@ -53,12 +53,13 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
     };
 
 /// One plain-language line on why a row needs the person: Desktop's own
-/// reason, else its short detail. What the app found in the cloud's copy is
-/// worded here as Desktop words it, with the computer that has it.
+/// reason, else its short detail. What waits in the cloud's copy is worded
+/// here as Desktop words it, with the computer that has it.
 String? inboxHeadline(BuildContext context, InboxItem item) {
   final waits = item.waits;
   if (waits == null) return item.why ?? item.detail;
-  final where = context.trf(item.asks ? 'It is on {computer}.' : 'It is on {computer}. Here you only read it.', {'computer': orderComputer(context, item.computer)});
+  // Not known which computer yet: the reason of the row says who has it.
+  final where = item.computer.isEmpty && item.why != null ? item.why! : context.trf(item.asks ? 'It is on {computer}.' : 'It is on {computer}. Here you only read it.', {'computer': orderComputer(context, item.computer)});
   return switch (waits) {
     'word' => '${context.tr('Everything passes; publishing waits for your word.')} $where',
     'findings' => '${context.tr('The reviews ran out and findings still block; only you can let it out as it is.')} $where',

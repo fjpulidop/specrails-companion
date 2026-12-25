@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
-import 'package:specrails_companion/features/specs/spec_words.dart' show reasonWords, specTone, stopDetail;
+import 'package:specrails_companion/features/specs/spec_words.dart' show railFactsText, reasonWords, specTone, stopDetail;
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/models.dart';
 import 'package:specrails_companion/data/outcome_notifications.dart';
@@ -113,6 +113,16 @@ void main() {
     expect(reasonWords(context, 'Office was building it when this project went on only on this computer. Launch it to build it here.'), 'Office was building it when its project left the cloud. Start it to go on.');
     expect(reasonWords(context, 'It was not being built here when this project went on only on this computer. Start it to build it here.'), 'It was not being built when its project left the cloud. Start it to go on.');
     expect(stopDetail(context, const SpecStop(rule: 'person', reason: 'It needs a key that only I have.')), 'It needs a key that only I have.');
+  });
+
+  testWidgets('what several computers did in a Spec is told whole, and against no limit: that one counts what a single one does', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (found) { context = found; return const SizedBox(); }))); //
+    final row = {'id': 7, 'workedMs': 0, 'spentUsd': null, 'limit': {'minutes': 90, 'spendUsd': 12}, 'criteria': {'total': 2, 'proven': 1}};
+    String said(Object? total) => railFactsText(context, RailRow.fromJson({...row, 'total': ?total}));
+    expect(said({'workedMs': 660000, 'spentUsd': 1.75, 'turns': 5}), '1/2 shown · 11 min · \$1.75');
+    expect(said({'workedMs': 660000, 'spentUsd': null, 'turns': 5}), '1/2 shown · 11 min · Not reported');
+    expect(said(null), '1/2 shown · 0 s of 1 h 30 min · Not reported of \$12.00');
   });
 
   testWidgets('the rails list: one row per Spec built alone, with what it worked and why it stopped', (tester) async {

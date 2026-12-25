@@ -146,10 +146,12 @@ String spentWords(BuildContext context, double? usd) => usd == null ? context.tr
 
 /// What a rail has done, on one line: criteria shown, time worked and money
 /// spent, each against its limit when it has one. The rails list and a
-/// chain's rows say it the same way, each once per Spec.
+/// chain's rows say it the same way, each once per Spec. What several computers
+/// did is told whole: its limits count only the one that has it.
 String railFactsText(BuildContext context, RailRow rail) {
-  final time = rail.limitMinutes == null ? workedWords(rail.workedMs) : context.trf('{used} of {limit}', {'used': workedWords(rail.workedMs), 'limit': minutesWords(rail.limitMinutes!)});
-  final spend = rail.limitUsd == null ? spentWords(context, rail.spentUsd) : context.trf('{used} of {limit}', {'used': spentWords(context, rail.spentUsd), 'limit': formatUsd(context, rail.limitUsd!)});
+  final (:workedMs, :spentUsd) = rail.total ?? (workedMs: rail.workedMs, spentUsd: rail.spentUsd);
+  final time = rail.total != null || rail.limitMinutes == null ? workedWords(workedMs) : context.trf('{used} of {limit}', {'used': workedWords(workedMs), 'limit': minutesWords(rail.limitMinutes!)});
+  final spend = rail.total != null || rail.limitUsd == null ? spentWords(context, spentUsd) : context.trf('{used} of {limit}', {'used': spentWords(context, spentUsd), 'limit': formatUsd(context, rail.limitUsd!)});
   return [context.trf('{proven}/{total} shown', {'proven': rail.proven, 'total': rail.criteria}), time, spend].join(' · ');
 }
 

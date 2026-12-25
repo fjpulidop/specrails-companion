@@ -10,6 +10,7 @@ import '../../data/cloud/cloud_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/splash_mark.dart';
+import '../specs/spec_ui.dart' show SpecButton;
 import 'cloud_notice.dart';
 import 'cloud_settings.dart' show CloudComputerScreen;
 import 'cloud_words.dart';
@@ -253,7 +254,7 @@ class _CloudNoticesScreenState extends ConsumerState<CloudNoticesScreen> {
       ?_wentNote(['plain', 'names']),
       AppListSection(
         header: context.tr('Who sends them'),
-        footer: context.tr('The computers whose letters you have compared with this phone.'),
+        footer: context.tr('The computers whose letters you have compared with this phone. When one is removed, it leaves this list and can send nothing more to this phone. If it stays, turn off its notices here.'),
         children: [for (final computer in notices.computers) _computer(context, computer)],
       ),
       ?_wentNote([for (final computer in notices.computers) computer.id]),
@@ -386,18 +387,19 @@ class _CloudNoticesScreenState extends ConsumerState<CloudNoticesScreen> {
         ),
         if (mayTest)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextButton(
+                SpecButton(
+                  context.tr('Send me a test'),
                   key: ValueKey('notices-test-$id'),
+                  busy: _doing == 'test-$id',
                   onPressed: _doing != null ? null : () => _do('test-$id', () => _cloud.testNotices(id), test: id),
-                  child: _doing == 'test-$id' ? const _Doing() : AppText('Send me a test'),
                 ),
                 if (asked != null)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 0, 4),
+                    padding: const EdgeInsets.only(top: 8),
                     child: Semantics(liveRegion: true, child: AppText(asked, style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted))),
                   ),
               ],

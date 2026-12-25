@@ -79,6 +79,10 @@ class FakeCloud implements CloudHost, CloudDoor {
   };
   final orders = <Map<String, dynamic>>[];
 
+  /// The rows that its list of what waits does not have, by their ids: what
+  /// waits no more, and with a script from before it knew of deliveries, those.
+  final unlisted = <String>{};
+
   /// How the next ones are, once the server has them.
   Map<String, dynamic> becomes = {'state': 'waiting'};
 
@@ -217,6 +221,8 @@ class FakeCloud implements CloudHost, CloudDoor {
   }
 
   @override
+  void speak(String language) => calls.add('speak $language');
+  @override
   void close() => calls.add('close');
 
   ({int status, Object? json}) _ofOrders(String method, Uri asked, Map<String, dynamic> body) {
@@ -287,6 +293,7 @@ class FakeCloud implements CloudHost, CloudDoor {
       return (status: 409, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_available', 'message': 'The cloud does not keep this.'}});
     }
     var data = answers[key];
+    if (key == 'specrails_inbox list') data = {'items': [for (final row in (data as Map)['items'] as List) if (!unlisted.any((id) => (row as Map)['ref'] == 'inbox:$id')) row]};
     // The Specs of one mission.
     if (body['options'] case {'conversation': final String mission}) {
       data = {'records': [for (final row in (data as Map)['records'] as List) if ((row as Map)['conversationId'] == mission) row]};

@@ -15,6 +15,7 @@ import '../cloud/order_status.dart';
 import '../specs/spec_screen.dart';
 import '../today/spend_limits_screen.dart';
 import 'inbox_format.dart';
+import 'what_waits_in_view.dart';
 
 /// The decision surface: everything across projects that waits for the person,
 /// grouped by project, newest first. A row opens what it is about (its Spec,
@@ -133,7 +134,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
     /// Which computer has it: from here that one may be asked, which its own screen offers.
     String? held(InboxItem item) {
-      final why = item.elsewhere && onlyReads ? item.why : null, spec = item.specId, chain = item.chainId;
+      // With what waits to be told, its own words say both.
+      final why = item.elsewhere && item.waits == null && onlyReads ? item.why : null, spec = item.specId, chain = item.chainId;
       if (why == null || (spec == null && chain == null)) return null;
       return heldWords(context, ref, spec != null ? specItem(item.projectId, spec) : chainItem(item.projectId, chain!), why);
     }
@@ -200,11 +202,13 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         ],
       );
     }
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: body),
+    return SaysWhatWaits(
+      child: RefreshIndicator(
+        onRefresh: _refresh,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: body),
+        ),
       ),
     );
   }

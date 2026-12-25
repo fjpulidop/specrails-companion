@@ -53,6 +53,8 @@ class MissionContent extends StatelessWidget {
   /// Reply options show only on the newest reply (as Desktop's chips): older
   /// ones were answered or superseded.
   final bool showOptions;
+
+  /// Null: none can be chosen from here, and they are read with the question.
   final ValueChanged<String>? onChoose;
   final Widget Function(MissionPart)? cardBuilder;
 
@@ -144,14 +146,34 @@ class MissionContent extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: cardBuilder?.call(part) ?? MissionCard(part: part),
             ),
-        if (showOptions && parsed.options.isNotEmpty) ...[
+        if (showOptions && parsed.options.isNotEmpty && onChoose == null)
+          _bubble(
+            context,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final option in parsed.options)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 18, child: ExcludeSemantics(child: Text('•', style: MissionMarkdown.words(context)))),
+                      Flexible(child: Text(option, style: MissionMarkdown.words(context))),
+                    ],
+                  ),
+              ],
+            ),
+            parsed.options.join('\n'),
+          )
+        else if (showOptions && parsed.options.isNotEmpty) ...[
           const SizedBox(height: 8),
           // Quick replies: one tap answers, as the chat's own keyboard buttons.
           for (final option in parsed.options)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: OutlinedButton(
-                onPressed: !live && onChoose != null ? () => onChoose!(option) : null,
+                onPressed: live ? null : () => onChoose!(option),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(44),
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -177,6 +199,14 @@ class MissionMarkdown extends StatelessWidget {
   /// A status line ("Working…"), not content.
   final bool muted;
   const MissionMarkdown({super.key, required this.text, this.color, this.muted = false});
+
+  /// How the words of a message are written.
+  static TextStyle words(BuildContext context) => TextStyle(
+    fontSize: isApple(context) ? 17 : 16,
+    height: 1.35,
+    letterSpacing: isApple(context) ? -0.4 : 0,
+    color: Theme.of(context).colorScheme.onSurface,
+  );
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -185,13 +215,7 @@ class MissionMarkdown extends StatelessWidget {
       // Inside a bubble, a long press opens the copy menu instead.
       selectable: false,
       styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-        p: TextStyle(
-          fontSize: isApple(context) ? 17 : 16,
-          height: 1.35,
-          letterSpacing: isApple(context) ? -0.4 : 0,
-          color: muted ? colors.textMuted : (color ?? Theme.of(context).colorScheme.onSurface),
-          fontStyle: muted ? FontStyle.italic : null,
-        ),
+        p: words(context).copyWith(color: muted ? colors.textMuted : color, fontStyle: muted ? FontStyle.italic : null),
         listBullet: TextStyle(color: color ?? Theme.of(context).colorScheme.onSurface),
         // Room between paragraphs and list items: a long turn reads in steps.
         blockSpacing: 12,

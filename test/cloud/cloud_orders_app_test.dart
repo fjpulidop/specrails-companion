@@ -23,6 +23,7 @@ import 'package:specrails_companion/features/specs/spec_ui.dart';
 import 'package:specrails_companion/features/welcome/welcome_flow.dart';
 import 'package:specrails_companion/main.dart';
 
+import '../support/said_twice.dart';
 import 'fake_cloud.dart';
 
 Finder _key(String key) => find.byKey(ValueKey(key));
@@ -891,6 +892,64 @@ void main() {
       expect(_key('order-compare-c2'), findsOneWidget);
     });
 
+    group('the options of what its agent asks', () {
+      const shop = 'The one of the shop', customer = 'The one of the customer';
+
+      /// As an agent gives them: after what it says.
+      FakeCloud asking(FakeCloud cloud) {
+        final fence = jsonEncode('\n```options\n${jsonEncode([shop, customer])}\n```');
+        return cloud
+          ..answer = (frame) {
+            final reply = cloud.usual(frame);
+            return (status: reply.status, json: jsonDecode(jsonEncode(reply.json).replaceAllMapped(RegExp(r'when they differ\.|one question is open\.'), (said) => '${said[0]}${fence.substring(1, fence.length - 1)}')));
+          };
+      }
+
+      List<int> seen() => [for (final option in [shop, customer]) find.text(option).evaluate().length];
+      final buttons = find.byWidgetPredicate((widget) => widget is ButtonStyleButton && widget.child is Text && [shop, customer].contains((widget.child! as Text).data));
+
+      testWidgets('are buttons where it can be answered, once, and are not said again while the answer is on its way', (tester) async {
+        final cloud = asking(_cloud());
+        await _start(tester, cloud);
+        await _mission(tester, 'm-prices');
+        expect([seen(), buttons.evaluate().length], [[1, 1], 2]);
+        await _tap(tester, _key('order-answer-1'));
+        expect(cloud.sent, hasLength(1));
+        expect(seen(), [0, 0]);
+      });
+
+      testWidgets('are read under it where it cannot, beside the line that says why', (tester) async {
+        final cloud = asking(_cloud()), read = Completer<void>();
+        cloud.holdsBack = (frame) => '${frame['path']}'.startsWith('/v1/orders/about') ? read.future : null;
+        await _start(tester, cloud);
+        await _mission(tester, 'm-dark');
+        // Not known yet whether it can be answered.
+        expect([seen(), _key('order-note-not_compared').evaluate()], [[0, 0], isEmpty]);
+        read.complete();
+        await _wait(tester);
+        expect([seen(), buttons.evaluate(), _key('order-note-not_compared').evaluate()], [[1, 1], isEmpty, hasLength(1)]);
+        expect(tester.getBottomLeft(find.text(customer)).dy, lessThan(tester.getTopLeft(_key('order-note-not_compared')).dy));
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('are read too with a cloud that carries no orders, and not once somebody answered', (tester) async {
+        final cloud = asking(FakeCloud(state: FakeCloud.inside()));
+        await _start(tester, cloud);
+        await _mission(tester, 'm-dark');
+        expect([seen(), buttons.evaluate(), _key('cloud-reading-note').evaluate()], [[1, 1], isEmpty, hasLength(1)]);
+        final asks = cloud.answer!;
+        cloud.answer = (frame) {
+          final reply = asks(frame)!, json = reply.json;
+          if (json case {'data': {'messages': final List<dynamic> messages}}) messages.add({'id': '3', 'role': 'user', 'content': 'The first one.', 'created_at': DateTime.now().toUtc().toIso8601String(), 'delivery_receipt': 'read'});
+          return reply;
+        };
+        cloud.push({'type': 'mission.updated', 'projectId': 'p-shop', 'conversationId': 'm-dark', 'event': 'message'});
+        await _wait(tester);
+        expect(find.text('The first one.', findRichText: true), findsOneWidget);
+        expect(seen(), [0, 0]);
+      });
+    });
+
     testWidgets('new messages are on screen before anything can be asked over them', (tester) async {
       final cloud = _cloud();
       await _start(tester, cloud);
@@ -971,6 +1030,7 @@ void main() {
       await _wait(tester);
       expect(_key('order-sign-spec/3'), findsOneWidget);
       expect(_key('order-sign-spec/2'), findsNothing);
+      expect(saidTwice, findsNothing);
       cloud.moves('a', {'state': 'refused', 'code': 'changed'});
       await _wait(tester);
       expect(_key('order-sign-spec/3'), findsNothing);

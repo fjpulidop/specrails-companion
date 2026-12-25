@@ -47,6 +47,10 @@ abstract class CloudDoor {
 
   /// That computer sends one soon: `asked`, `off`, `server`, `not_told` or `failed`.
   Future<String> testNotices(String computerId);
+
+  /// The app is in another language now, and what the notices say and their examples go with it.
+  /// A script from before it could goes on in the one it was opened with.
+  void speak(String language);
   void close();
 }
 

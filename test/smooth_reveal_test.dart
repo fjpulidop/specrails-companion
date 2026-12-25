@@ -5,6 +5,8 @@ import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/widgets/common.dart';
 
+import 'support/said_twice.dart';
+
 void main() {
   testWidgets('live words arrive as a steady flow, not as the chunk that came', (tester) async {
     String text = 'Hello';
@@ -51,6 +53,7 @@ void main() {
         ));
     await show(LinkState.online);
     expect(find.bySemanticsLabel('Live'), findsOneWidget);
+    expect(saidTwice, findsNothing);
     await tester.pumpAndSettle(); // the arrival pulse ends; steady after
     await show(LinkState.reconnecting);
     await tester.pump(const Duration(milliseconds: 300));

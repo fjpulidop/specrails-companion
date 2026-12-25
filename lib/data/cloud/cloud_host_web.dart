@@ -31,6 +31,7 @@ extension type _Door(JSObject _) implements JSObject {
   external JSPromise<JSAny?> signOut();
   external JSPromise<JSString> setNotices(String change);
   external JSPromise<JSString> testNotices(String computerId);
+  external void speak(String language);
   external void close();
 }
 
@@ -67,6 +68,11 @@ class _WebDoor implements CloudDoor {
   Future<String> setNotices(String change) => _door['setNotices'].isA<JSFunction>() ? _door.setNotices(change).toDart.then((how) => how.toDart) : Future.value('failed');
   @override
   Future<String> testNotices(String computerId) => _door['testNotices'].isA<JSFunction>() ? _door.testNotices(computerId).toDart.then((how) => how.toDart) : Future.value('failed');
+
+  @override
+  void speak(String language) {
+    if (_door['speak'].isA<JSFunction>()) _door.speak(language);
+  }
 
   @override
   void close() => _door.close();
