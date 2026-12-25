@@ -3,10 +3,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:image_picker/image_picker.dart' hide PickedFile;
 import '../../core/localization.dart';
 import '../../core/theme.dart';
-import '../../data/mission_drafts.dart' show PendingAttachment;
+import '../../data/mission_drafts.dart' show PendingAttachment, PickedFile;
 import '../../data/mission_providers.dart';
 import '../../widgets/decision_flow.dart';
 
@@ -38,18 +38,6 @@ List<AttachmentSource> attachmentSources() => [
 /// reason is shown).
 Future<PendingAttachment?> pickAndAttach(BuildContext context, WidgetRef ref, String missionId) =>
     pickAndAttachTo(context, ref, tool: 'specrails_missions', target: {'ref': 'mission:$missionId'});
-
-/// A photo or file picked on the phone, not uploaded yet (New mission keeps
-/// it until the mission exists).
-class PickedFile {
-  final String name;
-  final String type;
-  final Uint8List bytes;
-  const PickedFile({required this.name, required this.type, required this.bytes});
-
-  /// As a chip of [PendingAttachmentsBar] (its id is a local stand-in).
-  PendingAttachment get chip => PendingAttachment(id: 'local:$name', name: name, type: type, size: bytes.length, preview: type.startsWith('image/') ? bytes : null);
-}
 
 /// Picks a photo or file (photos scaled down, ≤ 5 MB). Null when the person
 /// backed out or it cannot be sent (the reason is shown).

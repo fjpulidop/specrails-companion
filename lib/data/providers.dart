@@ -38,6 +38,8 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
   Future<void> loadFromStore() async {
     state = await _store.load();
     if (state == null) await ref.read(desktopSessionProvider).rpc.clearCache();
+    // One may have been unpaired from another page of the app.
+    ref.read(draftsProvider).keepOnly({cloudMissions, for (final one in await _store.loadAll()) one.hubInstanceId});
   }
 
   /// Complete a pairing: adopt the live WebRTC transport into the app session,

@@ -18,6 +18,8 @@ import '../../data/cloud/cloud_providers.dart';
 import '../../data/cloud/notice_opening.dart';
 import '../../data/connection_manager.dart';
 import '../../data/inbox_providers.dart';
+import '../../data/mission_drafts.dart';
+import '../../data/mission_outbox.dart';
 import '../../data/mission_providers.dart';
 import '../../data/mission_repository.dart';
 import '../../data/models.dart';
@@ -1543,11 +1545,47 @@ class _ComposeView extends ConsumerStatefulWidget {
 
 class _ComposeViewState extends ConsumerState<_ComposeView> {
   final _draft = TextEditingController();
-  late String? _projectId = widget.projectId;
-  bool _sending = false;
+  String? _projectId;
 
   /// The engine the new mission starts on (null: the project's first provider, its default model).
   ModelChoice? _choice;
+
+  /// What is written for the new mission outlives this screen, and the page.
+  late final Drafts _allDrafts;
+  late MissionDrafts _drafts;
+
+  /// Photos and files picked before the mission exists: they upload to it
+  /// once it is created, and go with the first message.
+  List<PickedFile> get _picked => _drafts.picked;
+  bool get _sending => _drafts.isStarting;
+
+  @override
+  void initState() {
+    super.initState();
+    _allDrafts = ref.read(draftsProvider)..addListener(_onDrafts);
+    ref.listenManual(missionOutboxProvider, (before, outbox) {
+      _drafts = outbox.drafts;
+      // The same computer, through another link.
+      if (identical(before?.drafts, _drafts)) return;
+      final fresh = _drafts.fresh;
+      _projectId = widget.projectId ?? fresh?.project;
+      _choice = fresh?.provider == null ? null : ModelChoice(fresh!.provider!, model: fresh.model, effort: fresh.effort);
+      _draft.text = fresh?.text ?? '';
+    }, fireImmediately: true);
+    _draft.addListener(() {
+      if (_draft.text != (_drafts.fresh?.text ?? '')) _keep();
+    });
+  }
+
+  /// With the project that is on the screen: by the time it is read again, another may be the first one.
+  void _keep() => _drafts.fresh = _draft.text.isEmpty
+      ? null
+      : (text: _draft.text, project: _project(ref.read(projectsProvider).asData?.value ?? const [])?.id ?? _projectId, provider: _choice?.provider, model: _choice?.model, effort: _choice?.effort);
+
+  void _onDrafts() => setState(() {
+    final text = _drafts.fresh?.text ?? '';
+    if (text != _draft.text) _draft.text = text;
+  });
 
   ModelChoice _engine(Project project) =>
       _choice ?? ModelChoice(project.providers.firstOrNull ?? 'claude');
@@ -1561,11 +1599,14 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
       providers: project.providers.isEmpty ? const ['claude', 'codex'] : project.providers,
       current: _engine(project),
     );
-    if (picked != null && mounted) setState(() => _choice = picked);
+    if (picked == null || !mounted) return;
+    setState(() => _choice = picked);
+    _keep();
   }
 
   @override
   void dispose() {
+    _allDrafts.removeListener(_onDrafts);
     _draft.dispose();
     super.dispose();
   }
@@ -1619,12 +1660,9 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
         if (picked != _projectId) _choice = null;
         _projectId = picked;
       });
+      _keep();
     }
   }
-
-  /// Photos and files picked before the mission exists: they upload to it
-  /// once it is created, and go with the first message.
-  final List<PickedFile> _picked = [];
 
   Future<void> _pick() async {
     final file = await pickAttachmentFile(context);
@@ -1632,13 +1670,13 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
   }
 
   Future<void> _start(Project project) async {
-    final typed = _draft.text.trim();
+    final written = _draft.text, typed = written.trim(), drafts = _drafts;
     final repo = ref.read(missionRepositoryProvider);
     if ((typed.isEmpty && _picked.isEmpty) || repo == null || _sending) return;
     // A message with only attachments names them (Desktop needs some text).
     final text = typed.isNotEmpty ? typed : _picked.map((f) => '📎 ${f.name}').join('\n');
     HapticFeedback.lightImpact();
-    setState(() => _sending = true);
+    drafts.isStarting = true;
     try {
       final engine = _engine(project);
       final id = await repo.create(project.id, provider: engine.provider, model: engine.model, effort: engine.effort);
@@ -1650,15 +1688,19 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
       }
       final queueId = List.generate(16, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
       await repo.send(project.id, id, text, queueId, attachmentIds: ids);
-      _draft.clear();
-      _picked.clear();
-      widget.onStarted(project.id, project.name, id);
+      final now = drafts.fresh?.text ?? '';
+      drafts
+        ..fresh = null
+        ..picked.clear();
+      // What was written while it was being made goes on in its box.
+      if (now.startsWith(written)) drafts.keep(id, now.substring(written.length).trimLeft());
+      if (mounted) widget.onStarted(project.id, project.name, id);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is MissionRequestException ? context.tr(e.message) : '$e')));
       }
     } finally {
-      if (mounted) setState(() => _sending = false);
+      drafts.isStarting = false;
     }
   }
 

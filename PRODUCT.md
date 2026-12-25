@@ -33,7 +33,7 @@ A remote for a local-first agent workstation: it pairs directly with the person'
 - Phone features go through Desktop's `/v1` allow-list and `POST /v1/mcp/:tool`; nothing the phone can do is GUI-only on Desktop. The cloud answers the same calls from its copy, and says which ones it can.
 - The direct connection is preferred and the default. The two sources are never mixed, because nothing proves yet that a paired computer is one of the cloud's.
 - What a source cannot do is not shown, or says why: no button that leads nowhere.
-- Nothing read through the cloud is kept decrypted in storage. Neither is what is asked: a message that could not be sent goes back to its box, in memory only.
+- Nothing read through the cloud is kept decrypted in storage. What the person writes is, on any connection, until it is sent: a message that did not arrive goes back to its box, also if the page was closed.
 - Notices reach the phone with the app closed, once the person turns them on: only of the cloud, from the computers whose letters were compared. They name nothing unless the person wants names, which a phone shows with its screen locked.
 - What happened in the last day (a Spec that is ready, an agent that answered) is in Needs you too, under what waits, and what the person has not seen is said over any screen. That is so without notices as well: a tap on one may only bring the app to the front.
 - A notice, an address or the strip that says what is new only shows a screen. None of them asks for anything or decides anything. What the person has seen is only for this phone to know what is new, and changes nothing on a computer.

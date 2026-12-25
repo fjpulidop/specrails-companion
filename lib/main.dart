@@ -16,11 +16,11 @@ import 'core/notifications.dart';
 import 'data/cloud/cloud_providers.dart';
 import 'data/cloud/cloud_senders.dart';
 import 'data/cloud/notice_opening.dart';
+import 'data/mission_drafts.dart';
 import 'data/mission_outbox.dart';
 import 'data/prefs_cache.dart';
 import 'data/spec_notifications.dart';
 import 'data/providers.dart';
-import 'data/rpc_channel.dart';
 import 'features/cloud/news_strip.dart';
 import 'features/cloud/waiting_strip.dart';
 import 'features/welcome/welcome_flow.dart';
@@ -38,7 +38,7 @@ Future<void> main() async {
   NotificationService.instance.init();
   // Read-through cache so a reload keeps the last-synced desktop data on screen
   // (best-effort — the app still works if the store is unavailable).
-  RpcReadCache? cache;
+  PrefsCache? cache;
   try {
     cache = await PrefsCache.create();
   } catch (_) {
@@ -56,7 +56,7 @@ Future<void> main() async {
       overrides: [
         initialThemeModeProvider.overrideWithValue(initialTheme),
         initialLanguageProvider.overrideWithValue(language),
-        if (cache != null) rpcCacheProvider.overrideWithValue(cache),
+        if (cache != null) ...[rpcCacheProvider.overrideWithValue(cache), draftStoreProvider.overrideWithValue(cache.beside('written:'))],
         cloudAnswerProvider.overrideWithValue(cloudAnswer),
       ],
       child: const CompanionApp(),

@@ -119,10 +119,13 @@ the brand only through the graphite palette and the N-a1 mark.
   said in it too, and none of them moves the conversation. It says "Sending…",
   and not that anybody thinks, when a message takes over two seconds to arrive;
   and with the connection lost the light round the header's buttons is not green.
-- What is written and not sent stays with its mission while the page is open,
-  also when a notice takes the person to the cloud's copy of it. It is only in
-  memory, never stored, and forgotten on unpairing or signing out. Nothing is
-  cut: a message that is too long says so, and does not go.
+- What is written and not sent stays with its mission, also when a notice takes
+  the person to the cloud's copy of it and when the phone closes the page
+  (`Drafts`). So does the first message of a mission that has not begun, with
+  its project and its engine. It is kept apart for each computer and for the
+  cloud, and forgotten when it is sent, on unpairing, on signing out and when
+  the computer puts the phone out. Nothing is cut: a message that is too long
+  says so, and does not go.
 - What is sent out of reach says that it goes out when the connection is back,
   and does, with any screen in front and also if the phone closed the page
   (`MissionOutbox`). It is kept beside the copy of the conversations and

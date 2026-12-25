@@ -10,6 +10,7 @@ import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/mission_drafts.dart';
+import 'package:specrails_companion/data/mission_outbox.dart';
 import 'package:specrails_companion/data/prefs_cache.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
@@ -38,6 +39,12 @@ class _Computer implements PeerTransport {
   /// What it was told, in order, and the files that came with each one.
   final told = <String>[], files = <List<String>>[];
 
+  /// The missions it made: in which project and on what.
+  final made = <String>[];
+
+  /// Whether it shows its missions to this phone.
+  bool missions = true;
+
   /// What a file on its way up waits for.
   Completer<void>? uploads;
 
@@ -59,7 +66,8 @@ class _Computer implements PeerTransport {
   void send(Map<String, dynamic> frame) {
     if (frame['type'] != 'rpc') return;
     final body = frame['body'];
-    final isMessage = body is Map && body['action'] == 'send', isFile = body is Map && body['action'] == 'attach';
+    final isMessage = body is Map && body['action'] == 'send', isFile = body is Map && body['action'] == 'attach', isNew = body is Map && body['action'] == 'create';
+    if (isNew) made.add([body['project'], body['provider'], ?body['model']].join(' '));
     if (isMessage) {
       told.add('${body['message']}');
       files.add([...?(body['options'] as Map)['attachmentIds'] as List?]);
@@ -68,14 +76,16 @@ class _Computer implements PeerTransport {
         ? refuses ?? refusesOne[body['message']] ?? (status: 200, json: const {'v': 2, 'ok': true, 'summary': '', 'data': <String, Object?>{}})
         : isFile
         ? (status: 200, json: const {'v': 2, 'ok': true, 'summary': '', 'data': {'attachmentId': 'f1'}})
+        : isNew
+        ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'ref': 'mission:${_export.id}'}})
         : frame['path'] == '/v1/capabilities'
         ? (
             status: 200,
-            json: const {
+            json: {
               'protocolVersion': 5,
               'features': {
-                'missions': true, 'missionControl': true, 'repositories': true, //
-                'mcp': {'specrails_missions': ['list', 'get', 'send', 'attach'], 'specrails_projects': ['list', 'get'], 'specrails_inbox': ['list']},
+                'missions': missions, 'missionControl': true, 'repositories': true, //
+                'mcp': const {'specrails_missions': ['list', 'get', 'send', 'attach'], 'specrails_projects': ['list', 'get'], 'specrails_inbox': ['list']},
               },
             },
           )
@@ -122,6 +132,7 @@ Future<ProviderContainer> _start(WidgetTester tester, {FakeCloud? cloud, _Comput
       initialLanguageProvider.overrideWithValue('en'),
       reconnectControllerProvider.overrideWithValue(null),
       rpcCacheProvider.overrideWithValue(cache),
+      draftStoreProvider.overrideWithValue(cache.beside('written:')),
     ],
     child: const CompanionApp(),
   ));
@@ -163,6 +174,25 @@ Future<void> _send(WidgetTester tester) async {
 
 String _box(WidgetTester tester) => tester.widget<TextField>(_key('mission-composer')).controller!.text;
 
+/// The phone closes the page.
+Future<void> _shut(WidgetTester tester) => tester.pumpWidget(const SizedBox());
+
+/// What the first message of a new mission says, and the project that is chosen for it.
+(String, String) _fresh(WidgetTester tester) =>
+    (tester.widget<TextField>(_key('compose-field')).controller!.text, tester.widget<Text>(find.descendant(of: _key('compose-project'), matching: find.byType(Text))).data!);
+
+Future<void> _writeNew(WidgetTester tester, String text) async {
+  await tester.enterText(_key('compose-field'), text);
+  await tester.pump();
+}
+
+Future<void> _choose(WidgetTester tester, String project) async {
+  await tester.tap(_key('compose-project'));
+  await _wait(tester);
+  await tester.tap(find.text(project).last);
+  await _wait(tester);
+}
+
 /// What the browser keeps for this page.
 Future<String> _disk() async {
   final prefs = await SharedPreferences.getInstance();
@@ -187,12 +217,157 @@ void main() {
       expect(_box(tester), 'And the phone');
       await _open(tester, _weekend);
       expect(_box(tester), isEmpty);
-      // The page has it, and the browser nothing.
-      await _wait(tester, 20);
-      expect(await _disk(), isNot(contains('And the phone')));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('${isDirect ? 'linked to its computer' : 'through the cloud'}: what is half written outlives the page, until it is sent', (tester) async {
+      var cloud = _in();
+      Future<ProviderContainer> start() {
+        // What was asked before is there each time the page opens.
+        cloud = _in()..orders.addAll(cloud.orders);
+        return _start(tester, cloud: isDirect ? null : cloud, computer: isDirect ? _Computer() : null);
+      }
+
+      await start();
+      await _open(tester, _export);
+      await _write(tester, 'Wait, let me look');
+      await _open(tester, _weekend);
+      await _write(tester, 'And the phone');
+      await _shut(tester);
+      await start();
+      await _open(tester, _export);
+      expect(_box(tester), 'Wait, let me look');
+      await _send(tester);
+      await _open(tester, _weekend);
+      expect(_box(tester), 'And the phone');
+      await _shut(tester);
+      await start();
+      await _open(tester, _export);
+      expect(_box(tester), isEmpty);
+      await _open(tester, _weekend);
+      expect(_box(tester), 'And the phone');
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a file that went up and was not sent outlives the page with its words', (tester) async {
+    picksNotes();
+    final computer = _Computer(), back = _Computer();
+    await _start(tester, computer: computer);
+    await _open(tester, _export);
+    await tester.tap(_key('mission-attach'));
+    await _wait(tester);
+    await tester.tap(_key('attach-file'));
+    await _wait(tester);
+    await _write(tester, 'With the notes');
+    await _shut(tester);
+    await _start(tester, computer: back);
+    await _open(tester, _export);
+    expect([_box(tester), find.text('notes.txt').evaluate().length], ['With the notes', 1]);
+    await _send(tester);
+    expect([back.told, back.files], [['With the notes'], [['f1']]]);
+    expect(await _disk(), isNot(contains('notes.txt')));
+  });
+
+  testWidgets('a message through the cloud that is not known to have arrived outlives the page, and goes back to its box if it did not', (tester) async {
+    final cloud = _in();
+    await _start(tester, cloud: cloud);
+    await _open(tester, _export);
+    await _write(tester, 'Wait, let me look');
+    await _send(tester);
+    expect(_box(tester), isEmpty);
+    await _shut(tester);
+    // With nobody looking, the time in which its computer could take it goes by.
+    final later = _in()..orders.add({...cloud.orders.single, 'state': 'expired'});
+    await _start(tester, cloud: later);
+    await _open(tester, _export);
+    expect(_box(tester), isEmpty);
+    expect(find.text('“Wait, let me look”'), findsOneWidget);
+    await tester.tap(_key('order-write-again-o1'));
+    await _wait(tester);
+    expect(_box(tester), 'Wait, let me look');
+  });
+
+  testWidgets('a new mission outlives its screen and the page, with where it was to begin', (tester) async {
+    final computer = _Computer(), back = _Computer();
+    var app = await _start(tester, computer: computer);
+    expect(_fresh(tester), ('', 'Shop'));
+    await _writeNew(tester, 'A map of the beds');
+    await _choose(tester, 'Garden');
+    expect(_fresh(tester), ('A map of the beds', 'Garden'));
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(find.text('Export the customer list as CSV').first);
+    await _wait(tester, 12);
+    expect(_key('compose-field'), findsNothing);
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(_key('menu-new-mission'));
+    await _wait(tester);
+    expect(_fresh(tester), ('A map of the beds', 'Garden'));
+    await _shut(tester);
+    app = await _start(tester, computer: back);
+    expect(_fresh(tester), ('A map of the beds', 'Garden'));
+    // What is written while it is being made is for its next message.
+    back.takes = Completer();
+    await tester.tap(_key('compose-send'));
+    await _wait(tester, 2);
+    await tester.tap(_key('compose-send'), warnIfMissed: false);
+    await _writeNew(tester, 'A map of the beds, and the paths');
+    back.takes!.complete();
+    await _wait(tester, 14);
+    expect([back.made, back.told], [['p-garden codex'], ['A map of the beds']]);
+    expect(_box(tester), ', and the paths');
+    expect(app.read(missionOutboxProvider).drafts.fresh, isNull);
+    expect(await _disk(), isNot(contains('A map of the beds')));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a new mission that could not be made is still there to be tried again, also from another screen', (tester) async {
+    final computer = _Computer()..refuses = _full;
+    await _start(tester, computer: computer);
+    await _writeNew(tester, 'A map of the shops');
+    computer.takes = Completer();
+    await tester.tap(_key('compose-send'));
+    await _wait(tester, 2);
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(find.text('Export the customer list as CSV').first);
+    await _wait(tester, 12);
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(_key('menu-new-mission'));
+    await _wait(tester);
+    // It is still being made: nobody makes it twice.
+    expect(find.descendant(of: _key('compose-send'), matching: find.byType(CircularProgressIndicator)), findsOneWidget);
+    await tester.tap(_key('compose-send'), warnIfMissed: false);
+    computer.takes!.complete();
+    await _wait(tester);
+    expect(computer.made, hasLength(1));
+    expect(_fresh(tester), ('A map of the shops', 'Shop'));
+    expect(find.descendant(of: _key('compose-send'), matching: find.byType(CircularProgressIndicator)), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with two computers a new mission waits with the one it is for', (tester) async {
+    final app = await _start(tester, computer: _Computer());
+    final desktops = app.read(desktopProvider.notifier);
+    await _writeNew(tester, 'A map of the shops');
+    await desktops.pair(_laptop, _Computer());
+    await _wait(tester, 14);
+    expect(_fresh(tester), ('', 'Shop'));
+    await _writeNew(tester, 'For Laptop');
+    await desktops.switchTo(_studio);
+    await _link(tester, app, _Computer());
+    await _wait(tester);
+    expect(_fresh(tester), ('A map of the shops', 'Shop'));
+    await desktops.unpair();
+    await _wait(tester, 14);
+    expect(app.read(desktopProvider)?.hubInstanceId, _laptop.hubInstanceId);
+    await _link(tester, app, _Computer());
+    expect(_fresh(tester), ('For Laptop', 'Shop'));
+    expect(await _disk(), isNot(contains('A map of the shops')));
+  });
 
   testWidgets('a file still going up when its mission is closed goes with the next message', (tester) async {
     picksNotes();
@@ -273,6 +448,35 @@ void main() {
     await _wait(tester);
     await _open(tester, _export);
     expect(_box(tester), isEmpty);
+    expect(await _disk(), allOf(contains('For its computer'), isNot(contains('For the cloud'))));
+  });
+
+  testWidgets('signed out from another page while this one was closed, it is gone too; a cloud that does not open says nothing of who is in', (tester) async {
+    await _start(tester, cloud: _in());
+    await _open(tester, _export);
+    await _write(tester, 'Wait, let me look');
+    await _shut(tester);
+    await _start(tester, cloud: FakeCloud(opened: true, carries: true, ready: false));
+    expect(await _disk(), contains('Wait, let me look'));
+    await _shut(tester);
+    await _start(tester);
+    expect(await _disk(), isNot(contains('Wait, let me look')));
+  });
+
+  testWidgets('a computer that has no missions to show for a while forgets nothing', (tester) async {
+    final first = _Computer(), second = _Computer()..missions = false;
+    final app = await _start(tester, computer: first);
+    await _open(tester, _export);
+    await _write(tester, 'Wait, let me look');
+    first.drops();
+    await _wait(tester);
+    await _link(tester, app, second);
+    expect(_key('mission-composer'), findsNothing);
+    expect(app.read(draftsProvider).of(_export.id), 'Wait, let me look');
+    second.drops();
+    await _wait(tester);
+    await _link(tester, app, _Computer());
+    expect(_box(tester), 'Wait, let me look');
   });
 
   testWidgets('unpairing forgets it', (tester) async {
@@ -284,6 +488,7 @@ void main() {
     await _wait(tester);
     expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(app.read(draftsProvider).of(_export.id), isEmpty);
+    expect(await _disk(), isNot(contains('Wait, let me look')));
     expect(tester.takeException(), isNull);
   });
 
@@ -440,13 +645,13 @@ void main() {
     await _send(tester);
     await _write(tester, 'Wait, let me look');
     // The phone closes the page, and the person opens it again.
-    await tester.pumpWidget(const SizedBox());
+    await _shut(tester);
     await _start(tester, computer: back);
     expect(back.told, ['Ship it on Friday']);
     await _wait(tester);
     expect(await _disk(), isNot(contains('Ship it on Friday')));
     await _open(tester, _export);
-    expect(_box(tester), isEmpty);
+    expect(_box(tester), 'Wait, let me look');
   });
 
   testWidgets('a message that waits can be written on, or thrown away', (tester) async {

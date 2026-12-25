@@ -7,22 +7,34 @@ import 'rpc_channel.dart';
 /// at [create]); writes are fire-and-forget.
 class PrefsCache implements RpcReadCache {
   final SharedPreferences _prefs;
-  PrefsCache(this._prefs);
+
+  /// What tells its entries from everything else in that store.
+  final String _prefix;
+  PrefsCache(this._prefs, [this._prefix = 'rpc:']);
 
   static Future<PrefsCache> create() async => PrefsCache(await SharedPreferences.getInstance());
 
-  @override
-  String? read(String key) => _prefs.getString('rpc:$key');
+  /// Another one in the same store: clearing one leaves the other as it is.
+  PrefsCache beside(String prefix) => PrefsCache(_prefs, prefix);
+
+  Iterable<String> get keys => [for (final key in _prefs.getKeys()) if (key.startsWith(_prefix)) key.substring(_prefix.length)];
 
   @override
-  void write(String key, String value) => _prefs.setString('rpc:$key', value).ignore();
+  String? read(String key) => _prefs.getString('$_prefix$key');
 
   @override
-  void remove(String key) => _prefs.remove('rpc:$key').ignore();
+  void write(String key, String value) => _prefs.setString('$_prefix$key', value).ignore();
 
   @override
-  Future<void> clear() async {
-    final keys = _prefs.getKeys().where((key) => key.startsWith('rpc:')).toList();
-    await Future.wait(keys.map(_prefs.remove));
+  void remove(String key) => _prefs.remove('$_prefix$key').ignore();
+
+  @override
+  Future<void> clear() => removeAll('');
+
+  /// Every entry that begins with [start], also what another page of the app has written since this one opened.
+  Future<void> removeAll(String start) async {
+    keys.where((key) => key.startsWith(start)).forEach(remove);
+    await _prefs.reload();
+    await Future.wait([for (final key in keys) if (key.startsWith(start)) _prefs.remove('$_prefix$key')]);
   }
 }

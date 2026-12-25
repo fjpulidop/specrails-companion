@@ -147,6 +147,8 @@ class CloudController extends Notifier<CloudView> {
       // Changed while it opened.
       if (ref.read(languageProvider) case final now when now != language) _speak(now);
       _heard(door.state);
+      // Whoever was in may have left from another page of the app.
+      if (!state.state.signedIn) ref.read(draftsProvider).forget(cloudMissions);
       return door;
     } catch (_) {
       _door = null;
@@ -176,7 +178,13 @@ class CloudController extends Notifier<CloudView> {
 
   void _heard(CloudState next) {
     if (!ref.mounted) return;
-    final wasIn = state.state.signedIn;
+    final before = state.state, wasIn = before.signedIn;
+    if (wasIn && !next.signedIn) {
+      ref.read(draftsProvider).forget(cloudMissions);
+    } else if (wasIn && next.account != before.account) {
+      // Another page of the app signed out and in as somebody else.
+      ref.read(draftsProvider).to(cloudMissions).clear();
+    }
     // Signed out from somewhere else: said on screen, not only by projects that are gone.
     final putOut = next.signedIn ? null : wasIn ? next.error : state.putOut;
     if (putOut != state.putOut) _keepPutOut(putOut).ignore();
@@ -192,7 +200,6 @@ class CloudController extends Notifier<CloudView> {
       }
       _awaiting.clear();
     }
-    if (wasIn && !next.signedIn) ref.read(draftsProvider).forget(cloudMissions);
     // Signed out from here: at once, and only once. Telling the cloud may take a while more, and by then the person may be at something else.
     if (_leaving && !next.signedIn) {
       _leaving = false;

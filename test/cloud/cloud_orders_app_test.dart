@@ -577,7 +577,7 @@ void main() {
       await tester.pump();
       await _tap(tester, _key('order-write-again-o1'));
       // What was being written is not lost either.
-      expect(box(), 'Something else.\nFirst.');
+      expect(box(), 'First.\nSomething else.');
       expect(_key('order-o1'), findsNothing);
       await write('Second.');
       await _tap(tester, _key('order-cancel-o2'));

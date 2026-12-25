@@ -13,9 +13,11 @@ import 'package:specrails_companion/data/cloud/cloud_order_providers.dart';
 import 'package:specrails_companion/data/cloud/cloud_orders.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/inbox_providers.dart';
+import 'package:specrails_companion/data/mission_drafts.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/outcome_notifications.dart';
+import 'package:specrails_companion/data/prefs_cache.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/spec_models.dart';
 import 'package:specrails_companion/data/spec_notifications.dart';
@@ -267,18 +269,56 @@ void main() {
       expect([holds(), told()], [false, isEmpty]);
     });
 
-    test('a message can follow another; its words are only in memory, and gone once it is done', () async {
-      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
+    test('a message can follow another; its words are on the phone until its computer has them', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), store = (await PrefsCache.create()).beside('written:');
+      final app = await _app(cloud, overrides: [draftStoreProvider.overrideWithValue(store)]);
       final about = await _about(app, _export), send = about.of('mission.send')!;
-      await app.read(ordersAskedProvider.notifier).ask(_export, send, to: 'c1', says: {'text': 'My secret words.'});
+      await app.read(ordersAskedProvider.notifier).ask(_export, send, to: 'c1', says: {'text': 'Go on.'});
       expect(app.read(ordersAskedProvider).holds(_export, send, app.read(orderAboutProvider(_export)).value!), isFalse);
-      expect(app.read(ordersAskedProvider).texts, {'o1': 'My secret words.'});
+      expect(app.read(ordersAskedProvider).texts, {'o1': 'Go on.'});
+      expect([for (final key in store.keys) store.read(key)], [contains('Go on.')]);
       cloud.moves('o1', {'state': 'done'});
       await pumpEventQueue();
-      expect(app.read(ordersAskedProvider).texts, isEmpty);
-      final kept = await SharedPreferences.getInstance();
-      expect(jsonEncode({for (final key in kept.getKeys()) key: '${kept.get(key)}'}), isNot(contains('My secret words.')));
-      expect(jsonEncode(await const FlutterSecureStorage().readAll()), isNot(contains('My secret words.')));
+      expect([app.read(ordersAskedProvider).texts, store.keys], [isEmpty, isEmpty]);
+    });
+
+    test('what became of the messages on their way, with the page closed or another source on the screen: none of their words is lost, and none goes twice', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), store = (await PrefsCache.create()).beside('written:');
+      final app = await _app(cloud, overrides: [draftStoreProvider.overrideWithValue(store)]);
+      final send = (await _about(app, _export)).of('mission.send')!;
+      for (final text in ['Done.', 'Waits.', 'Refused.', 'Taken back.', 'Refused days ago.', 'Nobody knows.']) {
+        await app.read(ordersAskedProvider.notifier).ask(_export, send, to: 'c1', says: {'text': text});
+      }
+      app.read(sourceChoiceProvider.notifier).choose(DataSource.desktop);
+      app.dispose();
+      for (final (id, how) in [('o1', {'state': 'done'}), ('o3', {'state': 'refused', 'code': 'limit'}), ('o4', {'state': 'cancelled'}), ('o5', {'state': 'expired', 'at': '2026-01-02T03:04:05.000Z'})]) {
+        cloud.orders.firstWhere((order) => order['id'] == id).addAll(how);
+      }
+      cloud.orders.removeWhere((order) => order['id'] == 'o6');
+
+      final again = await _app(cloud, overrides: [draftStoreProvider.overrideWithValue(store)]);
+      await _about(again, _export);
+      final asked = again.read(ordersAskedProvider);
+      expect(asked.texts, {'o2': 'Waits.', 'o3': 'Refused.'});
+      expect([for (final order in asked.toTell(again.read(orderAboutProvider(_export)).value!.orders)) order.id], ['o3', 'o2']);
+      expect(again.read(draftsProvider).of('m-export').split('\n'), unorderedEquals(['Taken back.', 'Refused days ago.', 'Nobody knows.']));
+      // Its note is closed: the person does not want them.
+      again.read(ordersAskedProvider.notifier).putAway(again.read(orderAboutProvider(_export)).value!.orders.firstWhere((order) => order.id == 'o3'));
+      expect(again.read(ordersAskedProvider).texts, {'o2': 'Waits.'});
+      expect([for (final key in store.keys) store.read(key)].join(), isNot(contains('"Refused."')));
+    });
+
+    test('a list that cannot be read decides nothing of what is on its way', () async {
+      final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), store = (await PrefsCache.create()).beside('written:');
+      store.write('cloud asked o1', jsonEncode({'mission': 'm-export', 'text': 'Go on.'}));
+      cloud.answer = (frame) => frame['path'] == '/v1/orders' ? (status: 500, json: {'error': 'internal'}) : null;
+      final app = await _app(cloud, overrides: [draftStoreProvider.overrideWithValue(store)]);
+      await app.read(mobileCapabilitiesProvider.future);
+      await pumpEventQueue();
+      expect([app.read(ordersAskedProvider).texts, app.read(draftsProvider).of('m-export')], [{'o1': 'Go on.'}, '']);
+      cloud.push({'type': 'cloud.order', 'order': {'id': 'o1', 'to': {'id': 'c1', 'name': 'Studio'}, 'kind': 'mission.send', 'project': 'p-shop', 'item': 'mission/m-export', 'state': 'cancelled'}});
+      await pumpEventQueue();
+      expect([app.read(ordersAskedProvider).texts, app.read(draftsProvider).of('m-export')], [isEmpty, 'Go on.']);
     });
 
     test('a mission looks at work while its message is on its way, and not for long when its agent is not seen to begin', () async {
@@ -337,15 +377,17 @@ void main() {
     test('a message taken back returns to its box, from wherever it was taken back', () async {
       final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
       final send = (await _about(app, _export)).of('mission.send')!, asked = app.read(ordersAskedProvider.notifier);
+      final drafts = app.read(draftsProvider);
       Future<CloudOrder> message(String text) async => (await asked.ask(_export, send, to: 'c1', says: {'text': text}))!.order!;
       await asked.cancel(await message('One.'));
+      expect(drafts.of('m-export'), 'One.');
       // From another tab.
       await message('Two.');
       cloud.moves('o2', {'state': 'cancelled'});
       await pumpEventQueue();
       expect(app.read(ordersAskedProvider).texts, isEmpty);
-      expect(asked.takeText(_export), 'One.\nTwo.');
-      expect(asked.takeText(_export), isNull);
+      expect(drafts.of('m-export'), 'Two.\nOne.');
+      drafts.to(cloudMissions).keep('m-export', '');
       // The news of it comes before the answer that says which one it is.
       cloud.answer = (frame) {
         if (frame['method'] != 'POST' || frame['path'] != '/v1/orders') return null;
@@ -355,7 +397,7 @@ void main() {
         return (status: 200, json: {'order': {...order, 'state': 'waiting'}});
       };
       await message('Three.');
-      expect(asked.takeText(_export), 'Three.');
+      expect(drafts.of('m-export'), 'Three.');
     });
 
     test('a delivered message is on its way until it is among what was said after it was written', () async {
@@ -390,7 +432,7 @@ void main() {
       final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), app = await _app(cloud);
       final send = (await _about(app, _export)).of('mission.send')!, asked = app.read(ordersAskedProvider.notifier);
       await asked.ask(_export, send, to: 'c1', says: {'text': 'Mine.'});
-      asked.keepText(_export, 'Not sent.');
+      final drafts = app.read(draftsProvider)..to(cloudMissions).keep('m-export', 'Not sent.');
       cloud.say(FakeCloud.inside({'reading': 'preparing'}));
       await pumpEventQueue();
       expect(app.read(cloudOrdersProvider), isNull);
@@ -399,16 +441,26 @@ void main() {
       await app.read(mobileCapabilitiesProvider.future);
       await pumpEventQueue();
       expect(app.read(cloudOrdersProvider), isNotNull);
-      expect([app.read(ordersAskedProvider).texts, app.read(ordersAskedProvider).unsent], [{'o1': 'Mine.'}, {_export: 'Not sent.'}]);
+      expect([app.read(ordersAskedProvider).texts, drafts.of('m-export')], [{'o1': 'Mine.'}, 'Not sent.']);
       // And what happens to them is still heard.
       cloud.moves('o1', {'state': 'done'});
       await pumpEventQueue();
       expect(app.read(ordersAskedProvider).texts, isEmpty);
+      await asked.ask(_export, send, to: 'c1', says: {'text': 'Mine too.'});
       cloud.say({'session': 'out'});
       await pumpEventQueue();
       cloud.say(FakeCloud.inside());
       await pumpEventQueue();
-      expect(app.read(ordersAskedProvider).unsent, isEmpty);
+      expect([app.read(ordersAskedProvider).texts, drafts.of('m-export')], [isEmpty, '']);
+      // Out and in again as somebody else, from another page: this one only hears who is in.
+      final other = drafts.to(cloudMissions)..keep('m-export', 'Not for the other one.');
+      await asked.ask(_export, send, to: 'c1', says: {'text': 'Nor this.'});
+      expect(app.read(ordersAskedProvider).texts, isNotEmpty);
+      cloud.say(FakeCloud.inside({'account': {'name': 'somebody-else'}}));
+      await pumpEventQueue();
+      expect([app.read(ordersAskedProvider).texts, drafts.of('m-export')], [isEmpty, '']);
+      other.keep('m-export', 'Of the other one.');
+      expect(drafts.of('m-export'), 'Of the other one.');
     });
 
     test('what did not work is told until that very thing is asked for again; a message, while its words can be put back', () async {
@@ -422,7 +474,7 @@ void main() {
       await pumpEventQueue();
       expect(told(_export), ['o2', 'o1']);
       asked.putBack(app.read(orderAboutProvider(_export)).value!.orders.last);
-      expect([asked.takeText(_export), told(_export)], ['One.', ['o2']]);
+      expect([app.read(draftsProvider).of('m-export'), told(_export)], ['One.', ['o2']]);
 
       // Two changes of one Spec: answering the second says nothing of the first.
       final change = Map<String, dynamic>.from((cloud.abouts['spec/3']!['can'] as List).firstWhere((can) => (can as Map)['kind'] == 'spec.answer') as Map);

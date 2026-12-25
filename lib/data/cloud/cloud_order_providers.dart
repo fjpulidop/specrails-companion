@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../mission_drafts.dart';
 import '../mission_providers.dart';
 import '../spec_providers.dart';
 import 'cloud_orders.dart';
@@ -148,8 +149,8 @@ final orderOpenProvider = Provider.autoDispose.family<CloudOrder?, OrderItem>(
 /// A message its computer already has, whose words have not come back in the conversation. [after]: the last one the person saw when they wrote it.
 typedef SentMessage = ({OrderItem item, String text, String after, DateTime since});
 
-/// What this phone remembers of what it asked while the app is open, in memory
-/// only: the page keeps no words of the person anywhere.
+/// What this phone remembers of what it asked while the app is open. Of that, only
+/// the words that are not known to have arrived stay on it ([MissionDrafts.asked]).
 class OrdersAsked {
   /// Being sent now.
   final Set<String> sending;
@@ -160,21 +161,18 @@ class OrdersAsked {
   /// Done, and what it changed has not been seen here yet: since when.
   final Map<String, DateTime> arriving;
 
-  /// The messages, by the order that took them.
+  /// The messages that are not known to have arrived, by the order that took them.
   final Map<String, String> texts;
 
   /// The messages that were delivered, by their order, oldest first.
   final Map<String, SentMessage> sent;
 
-  /// Messages that were not sent, or were taken back, on their way to their message box.
-  final Map<OrderItem, String> unsent;
-
   /// Ended ones the person has put away.
   final Set<String> away;
-  const OrdersAsked({this.sending = const {}, this.things = const {}, this.arriving = const {}, this.texts = const {}, this.sent = const {}, this.unsent = const {}, this.away = const {}});
+  const OrdersAsked({this.sending = const {}, this.things = const {}, this.arriving = const {}, this.texts = const {}, this.sent = const {}, this.away = const {}});
 
-  OrdersAsked copyWith({Set<String>? sending, Map<String, String>? things, Map<String, DateTime>? arriving, Map<String, String>? texts, Map<String, SentMessage>? sent, Map<OrderItem, String>? unsent, Set<String>? away}) =>
-      OrdersAsked(sending: sending ?? this.sending, things: things ?? this.things, arriving: arriving ?? this.arriving, texts: texts ?? this.texts, sent: sent ?? this.sent, unsent: unsent ?? this.unsent, away: away ?? this.away);
+  OrdersAsked copyWith({Set<String>? sending, Map<String, String>? things, Map<String, DateTime>? arriving, Map<String, String>? texts, Map<String, SentMessage>? sent, Set<String>? away}) =>
+      OrdersAsked(sending: sending ?? this.sending, things: things ?? this.things, arriving: arriving ?? this.arriving, texts: texts ?? this.texts, sent: sent ?? this.sent, away: away ?? this.away);
 
   static String _thing(OrderItem item, OrderCan can) => '${item.project} ${item.item} ${can.key}';
 
@@ -251,13 +249,14 @@ class OrdersAsked {
   /// One of days ago says nothing of how the thing is now. The list in the settings has it.
   static bool _isRecent(CloudOrder order) => order.at == null || DateTime.now().difference(order.at!) < const Duration(days: 1);
 
+  /// It did not work, or that is not known, and it is still told.
+  static bool _wentWrong(CloudOrder order) => const {'refused', 'failed', 'unknown', 'expired'}.contains(order.state) && _isRecent(order);
+
   /// What is said of [orders] where they were asked: what goes on, what is done
   /// until it shows, and what did not work, for a day or until it is asked for again.
   List<CloudOrder> toTell(List<CloudOrder> orders) => [
     for (final (index, order) in orders.indexed)
-      if (order.isOpen ||
-          order.state == 'done' && arriving.containsKey(order.id) ||
-          const {'refused', 'failed', 'unknown', 'expired'}.contains(order.state) && _isRecent(order) && !away.contains(order.id) && !orders.take(index).any((newer) => _asksAgain(newer, order)))
+      if (order.isOpen || order.state == 'done' && arriving.containsKey(order.id) || _wentWrong(order) && !away.contains(order.id) && !orders.take(index).any((newer) => _asksAgain(newer, order)))
         order,
   ];
 }
@@ -275,11 +274,13 @@ class OrdersAskedNotifier extends Notifier<OrdersAsked> {
     _after.clear();
     // Signed out, or another source: what was asked is not kept. While a key
     // changes nothing can be asked, and the messages of the person stay.
-    if (ref.watch(sourceProvider) != DataSource.cloud || !ref.watch(cloudProvider.select((view) => view.state.signedIn))) return const OrdersAsked();
+    final (isIn, _) = ref.watch(cloudProvider.select((view) => (view.state.signedIn, view.state.account)));
+    if (ref.watch(sourceProvider) != DataSource.cloud || !isIn) return const OrdersAsked();
     StreamSubscription<Map<String, dynamic>>? news;
     ref.listen(cloudOrdersProvider, (_, orders) {
       news?.cancel();
       news = orders?.news.listen(_hear);
+      if (orders != null) _catchUp(orders);
     }, fireImmediately: true);
     ref.onDispose(() => news?.cancel());
     ref.listen(cloudProvider.select((view) => view.state.syncedAt), (_, at) {
@@ -291,10 +292,42 @@ class OrdersAskedNotifier extends Notifier<OrdersAsked> {
         state = state.copyWith(sent: {for (final MapEntry(:key, :value) in state.sent.entries) if (at.difference(value.since) <= _sentIsTold) key: value});
       }
     });
-    return const OrdersAsked();
+    return OrdersAsked(texts: {for (final MapEntry(:key, :value) in _drafts.asked.entries) key: value.text});
   }
 
   static const _sentIsTold = Duration(minutes: 30);
+
+  /// The words of the person that are on their way, or did not arrive.
+  MissionDrafts get _drafts => ref.read(draftsProvider).to(cloudMissions);
+
+  /// What became, while nobody listened here, of the messages that were on
+  /// their way. The words of one that is told no more go back to their box: it
+  /// is not known that anybody has them.
+  Future<void> _catchUp(CloudOrders orders) async {
+    final waiting = _drafts.asked.keys.toList();
+    if (waiting.isEmpty) return;
+    final List<CloudOrder> now;
+    try {
+      now = await orders.list();
+    } catch (_) {
+      return; // The next thing the cloud says of them is heard.
+    }
+    if (!ref.mounted) return;
+    for (final id in waiting) {
+      final order = now.where((one) => one.id == id).firstOrNull;
+      if (order?.state == 'done') {
+        state = state.copyWith(texts: _without(id));
+      } else if (order == null || !order.isOpen && !OrdersAsked._wentWrong(order)) {
+        _return(id);
+      }
+    }
+  }
+
+  /// Nobody waits for the words of [order] any more.
+  Map<String, String> _without(String order) {
+    _drafts.answered(order);
+    return {...state.texts}..remove(order);
+  }
 
   void _hear(Map<String, dynamic> frame) {
     final type = frame['type'];
@@ -316,11 +349,11 @@ class OrdersAskedNotifier extends Notifier<OrdersAsked> {
     if (order.state == 'done' && order.kind == 'mission.send' && state.texts.containsKey(order.id)) {
       // It is shown among the messages, not as something that was asked.
       final message = (item: order.about, text: state.texts[order.id]!, after: _after[order.id] ?? '', since: DateTime.now());
-      state = state.copyWith(arriving: {...state.arriving}..remove(order.id), texts: {...state.texts}..remove(order.id), sent: {...state.sent, order.id: message});
+      state = state.copyWith(arriving: {...state.arriving}..remove(order.id), texts: _without(order.id), sent: {...state.sent, order.id: message});
     } else if (order.state == 'done') {
-      state = state.copyWith(arriving: wasDone ? null : {...state.arriving, order.id: DateTime.now()}, texts: {...state.texts}..remove(order.id));
+      state = state.copyWith(arriving: wasDone ? null : {...state.arriving, order.id: DateTime.now()});
     } else if (order.state == 'cancelled') {
-      _return(order);
+      _return(order.id);
     }
   }
 
@@ -343,6 +376,7 @@ class OrdersAskedNotifier extends Notifier<OrdersAsked> {
       if (answer.order case final order?) {
         final text = says['text'];
         _after[order.id] = can.seen ?? '';
+        if (text is String) _drafts.ask(order.id, item.item.split('/').last, text);
         state = state.copyWith(things: {...state.things, order.id: thing}, texts: text is String ? {...state.texts, order.id: text} : null);
         _moved(_heard[order.id] ?? order);
       }
@@ -369,29 +403,20 @@ class OrdersAskedNotifier extends Notifier<OrdersAsked> {
     if (ref.exists(orderAboutProvider(item))) await ref.read(orderAboutProvider(item).notifier).again();
   }
 
-  /// The person has read how it ended.
-  void putAway(CloudOrder order) => state = state.copyWith(away: {...state.away, order.id});
+  /// The person has read how it ended, and does not want its words back.
+  void putAway(CloudOrder order) => state = state.copyWith(away: {...state.away, order.id}, texts: _without(order.id));
 
   /// Its words go back to their message box, to be read there before they go again.
   void putBack(CloudOrder order) {
+    _return(order.id);
     putAway(order);
-    _return(order);
   }
 
-  void _return(CloudOrder order) {
-    final text = state.texts[order.id];
-    if (text == null) return;
-    state = state.copyWith(texts: {...state.texts}..remove(order.id));
-    keepText(order.about, text);
-  }
-
-  void keepText(OrderItem item, String text) => state = state.copyWith(unsent: {...state.unsent, item: [?state.unsent[item], text].join('\n')});
-
-  /// What waits for the message box of [item]; it is given once.
-  String? takeText(OrderItem item) {
-    final text = state.unsent[item];
-    if (text != null) state = state.copyWith(unsent: {...state.unsent}..remove(item));
-    return text;
+  void _return(String order) {
+    final words = _drafts.answered(order);
+    if (words == null) return;
+    state = state.copyWith(texts: {...state.texts}..remove(order));
+    _drafts.giveBack(words.mission, words.text);
   }
 }
 

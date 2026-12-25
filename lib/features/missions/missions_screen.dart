@@ -394,8 +394,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       _aboutFor = id;
       _about = _offered = null;
     }
-    // A message that was not sent after its screen was closed, or was taken back, returns to the box on screen.
-    if (id != null && _onlyReads && !_pushesChats && ref.watch(ordersAskedProvider.select((asked) => asked.unsent.containsKey(_missionItem)))) Future.microtask(_takeUnsent);
     final offered = id == null || !_onlyReads ? null : ref.watch(orderAboutProvider(_missionItem)).value;
     if (identical(offered, _offered)) return;
     _offered = offered;
@@ -417,12 +415,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return can == null || at == null ? null : (can: can, at: at, open: !ref.watch(ordersAskedProvider).holds(_missionItem, can, _offered ?? _about!));
   }
 
-  void _takeUnsent() {
-    if (!mounted || _selected == null) return;
-    final text = ref.read(ordersAskedProvider.notifier).takeText(_missionItem);
-    if (text != null) setState(() => _draft.text = _draft.text.trim().isEmpty ? text : '${_draft.text}\n$text');
-  }
-
   /// Why the last thing could not be asked, by mission: told over the message box, which it does not cover.
   final _notAsked = <OrderItem, ({OrderAnswer answer, String computer})>{};
 
@@ -438,10 +430,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final cid = _selected, written = _draft.text, drafts = _drafts;
     if (written.trim().isEmpty) return;
     final sent = await _askIt(can, at, {'text': written.trim()});
-    if (!sent || cid == null) return;
-    // What was written while it left stays, without what already went.
-    final now = drafts.of(cid);
-    if (now.startsWith(written)) drafts.keep(cid, now.substring(written.length).trimLeft());
+    if (sent && cid != null) drafts.left(cid, written);
   }
 
   Future<void> _askToInterrupt(OrderCan can, OrderPlace at) async {
@@ -691,8 +680,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         if (!capabilities.missions) {
           _enter(null);
           _missions = [];
-          _draft.clear();
-          _drafts.clear();
           _attempts.clear();
         }
       });
@@ -896,8 +883,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   bool _openedInitial = false;
 
-  /// Uploaded attachments per mission, sent with that mission's next message.
-  Map<String, List<PendingAttachment>> get _attachments => _drafts.attachments;
+  /// What was uploaded to the open mission, sent with its next message.
+  List<PendingAttachment> get _attachments => _drafts.files(_selected ?? '');
   bool _attaching = false;
 
   Future<void> _attach() async {
@@ -1218,7 +1205,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   Future<void> _send({String? choice, String? questionId}) async {
     final cid = _selected;
-    final attachments = choice != null ? <PendingAttachment>[] : [...?_attachments[cid]];
+    final attachments = choice != null ? const <PendingAttachment>[] : _attachments;
     // A message with only attachments names them (Desktop needs some text).
     final typed = choice?.trim() ?? _draft.text.trim();
     final text = typed.isNotEmpty ? typed : attachments.map((a) => '📎 ${a.name}').join('\n');
@@ -1256,7 +1243,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       // Sent, as far as the person is concerned: the box is free for the next.
       if (choice == null) {
         _draft.clear();
-        _attachments.remove(cid);
+        _drafts.keepFiles(cid, const []);
       }
     });
     // Written again because it has not left: it is the same one, and is tried now.
@@ -2179,7 +2166,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Widget _composer(MissionSnapshot snapshot) {
     final c = context.colors;
     final apple = isApple(context);
-    final hasText = _draft.text.trim().isNotEmpty || (_attachments[_selected]?.isNotEmpty ?? false);
+    final hasText = _draft.text.trim().isNotEmpty || _attachments.isNotEmpty;
     // Through the cloud: what the computer that has it lets be asked, and nothing else.
     final asksToWrite = _onlyReads ? _asks('mission.send') : null, asksToStop = _onlyReads ? _asks('mission.stop') : null;
     final stopping = _onlyReads ? asksToStop != null && (!hasText || asksToWrite == null) : _feed.answers && !hasText;
@@ -2239,8 +2226,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                   ),
                 ),
               PendingAttachmentsBar(
-                items: _attachments[_selected] ?? const [],
-                onRemove: (a) => setState(() => _attachments[_selected!]?.remove(a)),
+                items: _attachments,
+                onRemove: (a) => _drafts.keepFiles(_selected!, [for (final one in _attachments) if (!identical(one, a)) one]),
               ),
               // One pill: attach inside on the left,
               // the text in the middle, send (or stop) inside on the right.

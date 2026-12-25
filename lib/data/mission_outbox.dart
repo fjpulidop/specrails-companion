@@ -23,9 +23,7 @@ class OutgoingMessage {
         mission: json['mission'] as String,
         text: json['text'] as String,
         mode: json['mode'] as String,
-        attachments: [
-          for (final one in json['attachments'] as List) PendingAttachment(id: one['id'] as String, name: one['name'] as String, type: one['type'] as String, size: one['size'] as int),
-        ],
+        attachments: [for (final one in json['attachments'] as List) PendingAttachment.fromJson(one as Map<String, dynamic>)],
         at: DateTime.parse(json['at'] as String),
       );
 
@@ -51,8 +49,7 @@ class OutgoingMessage {
   bool sent = false;
 
   Map<String, Object> toJson() => {
-    'id': id, 'project': project, 'mission': mission, 'text': text, 'mode': mode, 'at': at.toIso8601String(), //
-    'attachments': [for (final one in attachments) {'id': one.id, 'name': one.name, 'type': one.type, 'size': one.size}],
+    'id': id, 'project': project, 'mission': mission, 'text': text, 'mode': mode, 'at': at.toIso8601String(), 'attachments': attachments, //
   };
 }
 
@@ -121,8 +118,7 @@ class MissionOutbox {
   /// [message] does not leave: its words, and its files, are in its box again.
   void takeBack(OutgoingMessage message) {
     if (!drop(message) || message.choice) return;
-    if (message.attachments.isNotEmpty) drafts.attachments[message.mission] ??= [...message.attachments];
-    drafts.giveBack(message.mission, message.text);
+    drafts.giveBack(message.mission, message.text, message.attachments);
   }
 
   /// It is in the conversation, or the person does not want it to go. Whether it was here.
@@ -257,7 +253,7 @@ class MissionOutbox {
 /// holds it, so that it goes with any screen in front.
 final missionOutboxProvider = Provider<MissionOutbox>((ref) {
   final owner = ref.watch(missionsOwnerProvider);
-  final isPaired = owner.isNotEmpty && owner != cloudMissions && !ref.watch(demoModeProvider);
+  final isPaired = owner.isNotEmpty && owner != cloudMissions;
   final outbox = MissionOutbox(
     ref.watch(missionRepositoryProvider),
     all: ref.watch(draftsProvider),
