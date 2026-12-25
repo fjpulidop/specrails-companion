@@ -694,7 +694,7 @@ class SpecUsage {
 class RailLogLine {
   /// `started`, `continued`, `warned-budget`, `warned-no-progress`, `woken-ci`,
   /// `woken-conflict`, `stopped`, `finished`, `ended-budget`, `ended-failure`,
-  /// `waiting-quota`, `waiting-network`, `waiting-limit`, `waiting-ci` or `waiting-queue`.
+  /// `ended-mission`, `waiting-quota`, `waiting-network`, `waiting-limit`, `waiting-ci` or `waiting-queue`.
   final String code;
   final DateTime? at;
   const RailLogLine({required this.code, this.at});

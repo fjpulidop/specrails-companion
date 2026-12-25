@@ -122,6 +122,7 @@ String logLineText(BuildContext context, RailLogLine line) => context.tr(switch 
   'finished' => 'Delivered and its checks pass: the rail is over.',
   'ended-budget' => 'Its limit ran out after the delivery: the rail is over and the delivery stands.',
   'ended-failure' => 'Specrails itself kept failing after the delivery: the rail is over and the delivery stands.',
+  'ended-mission' => 'The checks of the pull request fail, and its mission is archived or no longer on the computer that built it, so nobody can put them right: the rail is over and the delivery stands.',
   'waiting-quota' => "Waiting for the provider's usage limit to reset.",
   'waiting-network' => 'Waiting for the connection to come back.',
   'waiting-limit' => 'Waiting: a spend limit of the project or the app is used up.',

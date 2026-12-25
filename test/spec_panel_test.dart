@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/data/spec_models.dart';
 import 'package:specrails_companion/features/specs/spec_panel.dart';
 import 'package:specrails_companion/features/specs/spec_ui.dart';
+import 'package:specrails_companion/features/specs/spec_words.dart';
 import 'spec_test_support.dart';
 
 /// A Spec that changes as the test says ([now]); every change is recorded.
@@ -397,6 +399,19 @@ void main() {
     }
     expect(find.byKey(const ValueKey('spec-tasks')), findsNothing);
     expect(find.byKey(const ValueKey('spec-go-live')), findsOneWidget);
+  });
+
+  testWidgets('whatever Specrails writes in the log of a rail is said in words', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (here) {
+      context = here;
+      return const SizedBox();
+    })));
+    const codes = [
+      'started', 'continued', 'warned-budget', 'warned-no-progress', 'woken-ci', 'woken-conflict', 'stopped', 'finished', //
+      'ended-budget', 'ended-failure', 'ended-mission', 'waiting-quota', 'waiting-network', 'waiting-limit', 'waiting-ci', 'waiting-queue',
+    ];
+    expect([for (final code in codes) if (!logLineText(context, RailLogLine(code: code)).endsWith('.')) code], isEmpty);
   });
 
   testWidgets('what waits for the person is a card with its decision on it', (tester) async {
