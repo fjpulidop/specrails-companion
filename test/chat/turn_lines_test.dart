@@ -143,6 +143,9 @@ void main() {
       await showOnPhone(tester, TurnEndLine(end: end('failed', 'not_started', provider: 'codex', detail: 'spawn codex ENOENT')));
       expect(wordsSeen(tester), contains('Codex could not be started · 41s'));
       expect(wordsSeen(tester), endsWith('spawn codex ENOENT'));
+      // A newer Desktop has more reasons to stop: neither the person nor a failure is to blame for them.
+      await showOnPhone(tester, TurnEndLine(end: end('stopped', 'something-new')));
+      expect(wordsSeen(tester), endsWith('Stopped · 41s'));
     });
 
     testWidgets('has words for every way of ending in every language, also for one it does not know', (tester) async {
