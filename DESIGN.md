@@ -128,6 +128,10 @@ the brand only through the graphite palette and the N-a1 mark.
   cloud, and forgotten when it is sent, on unpairing, on signing out and when
   the computer puts the phone out. Nothing is cut: a message that is too long
   says so, and does not go.
+- A mission that another computer has is only read. The place of its message box
+  says what it takes to write in it: to continue it on the computer the phone is
+  linked to, with the button for that when Desktop offers it. What was being
+  written waits for its box.
 - What is sent out of reach says that it goes out when the connection is back,
   and does, with any screen in front and also if the phone closed the page
   (`MissionOutbox`). It is kept beside the copy of the conversations and
