@@ -305,6 +305,43 @@ void main() {
     expect(inside(find.textContaining('Working alone')), findsOneWidget);
   });
 
+  testWidgets('what goes on takes the place of the words, and with nothing under them it is a line and not a button', (tester) async {
+    final semantics = tester.ensureSemantics(), controller = DockController();
+    addTearDown(controller.dispose);
+    Future<void> show({required bool withMore}) => tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          bottomNavigationBar: ActionDock(
+            controller: controller,
+            tone: Colors.blue,
+            summary: 'Working',
+            live: const Text('Reading…'),
+            embedded: true,
+            child: withMore ? const Text('Queued: 2') : null,
+          ),
+        ),
+      ),
+    );
+    final line = find.byKey(const ValueKey('dock-summary'));
+    await show(withMore: false);
+    expect(find.text('Reading…'), findsOneWidget);
+    expect(find.text('Working'), findsNothing);
+    expect(find.byIcon(Icons.keyboard_arrow_up), findsNothing);
+    expect(tester.getSize(line).height, ActionDock.lineHeight);
+    expect(tester.getSemantics(line).flagsCollection.isButton, isFalse);
+    await show(withMore: true);
+    await tester.pumpAndSettle();
+    expect(find.text('Queued: 2').hitTestable(), findsOneWidget);
+    expect(tester.getSize(line).height, greaterThanOrEqualTo(48));
+    expect(tester.getSemantics(line).flagsCollection.isButton, isTrue);
+    await tester.tap(line);
+    await tester.pumpAndSettle();
+    expect(find.text('Queued: 2').hitTestable(), findsNothing);
+    expect(find.text('Reading…').hitTestable(), findsOneWidget);
+    semantics.dispose();
+  });
+
   for (final phase in ['saved', 'building', 'stopped', 'decision']) {
     testWidgets('C6 $phase folds, expands, and leaves room for the end', (tester) async {
       final now = state(

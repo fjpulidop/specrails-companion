@@ -1,0 +1,696 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/connection_manager.dart';
+import 'package:specrails_companion/data/mcp_client.dart';
+import 'package:specrails_companion/data/mission_models.dart';
+import 'package:specrails_companion/data/mission_providers.dart';
+import 'package:specrails_companion/data/mission_repository.dart';
+import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/data/rpc_channel.dart';
+import 'package:specrails_companion/data/webrtc_transport.dart';
+import 'package:specrails_companion/features/missions/mission_content.dart' show CopyTurnButton;
+import 'package:specrails_companion/features/missions/missions_screen.dart';
+import 'package:specrails_companion/features/missions/turn_lines.dart';
+
+import '../connection_manager_test.dart' show FakeTransport;
+import '../support/said_twice.dart';
+import 'mission_drafts_test.dart' show Store;
+import 'mission_feed_test.dart' show recordedTurns, Recorded;
+
+/// A Desktop with one mission, that says what each test puts in it.
+class _Desktop extends MissionRepository {
+  _Desktop([RpcReadCache? store]) : super(RpcChannel((_) {}, cache: store));
+  List<Object?> messages = const [_asked];
+  Map<String, Object?> live = const {'isStreaming': false, 'turn': null};
+  List<McpOffer> offers = const [];
+  int reads = 0;
+  final sent = <String>[];
+  Object? refuses;
+  Completer<void>? answers, takes;
+
+  bool isAway = false;
+  @override
+  Future<MobileCapabilities> capabilities() async => isAway
+      ? throw MissionRequestException(0, 'offline')
+      : const MobileCapabilities(version: 3, missions: true, control: true, mcp: {
+          'specrails_missions': {'get', 'branch', 'retry'},
+        });
+  @override
+  Future<List<Mission>> missions(String pid) async => const [Mission(id: 'mission-1', title: 'Cancellations')];
+  @override
+  Future<List<MissionProcess>> processes(String pid, String cid) async => const [];
+  @override
+  Future<MissionSnapshot> snapshot(String pid, String cid, {MissionSnapshot? known}) async {
+    reads++;
+    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'live': live}, offers: offers);
+    if (answers case final wait?) await wait.future;
+    return said;
+  }
+
+  @override
+  Future<void> send(String pid, String cid, String text, String queueId, {String mode = 'queue', List<String> attachmentIds = const []}) async {
+    sent.add(queueId);
+    if (takes case final wait?) await wait.future;
+    if (refuses case final error?) throw error;
+  }
+
+  bool aborted = false;
+  @override
+  Future<void> abort(String pid, String cid) async => aborted = true;
+}
+
+const _asked = {'id': '0', 'role': 'user', 'content': 'Which rules contradict each other?', 'created_at': '2026-12-25 00:00:00.000', 'delivery_status': 'started'};
+Map<String, Object?> _said(String id, String text, {String at = '00:00:01.000', String turn = 'turn-0'}) => {'id': id, 'role': 'assistant', 'content': text, 'created_at': '2026-12-25 $at', 'core_turn_id': turn};
+Map<String, Object?> _end(String status, String code, {String? detail}) => {
+  'id': 'end', 'role': 'system', 'content': '', 'created_at': '2026-12-25 01:00:00.000', 'core_turn_id': 'turn-1',
+  'card': {'kind': 'turn-end', 'status': status, 'code': code, 'turnId': 'turn-1', 'provider': 'claude', 'detail': ?detail},
+};
+Map<String, Object?> _live({Map<String, Object?>? piece, String text = ''}) => {
+  'isStreaming': true, 'streamingText': text, 'background': null,
+  'turn': {'id': 'turn-1', 'origin': 'user', 'startedAt': '2026-12-25T00:00:59.000Z', 'piece': piece},
+};
+const _atRest = {'isStreaming': false, 'streamingText': '', 'turn': null, 'background': null};
+
+/// More than what a phone shows.
+final _long = [
+  _asked,
+  for (var i = 1; i < 12; i++) _said('$i', 'Answer $i. ${'It was decided some time ago. ' * 4}', at: '00:00:${'$i'.padLeft(2, '0')}.000', turn: 'turn-old-$i'),
+];
+
+Map<String, dynamic> _news(String event, [Map<String, dynamic> more = const {}]) => {'type': 'mission.updated', 'projectId': 'p', 'conversationId': 'mission-1', 'event': event, ...more};
+Map<String, dynamic> _grows(String id, int offset, String delta) => _news('agent_stream', {'messageId': id, 'offset': offset, 'delta': delta, 'turnId': 'turn-1', 'origin': 'user', if (offset == 0) 'startedAt': '2026-12-25T00:01:00.000Z'});
+Map<String, dynamic> _closes(String id, int length) => _news('agent_message', {
+  'complete': true,
+  'message': {'id': id, 'role': 'assistant', 'created_at': '2026-12-25 00:01:00.000', 'core_turn_id': 'turn-1', 'length': length},
+});
+Map<String, dynamic> _works(String id, {int running = 1, int read = 0}) => _news(running > 0 ? 'agent_tool' : 'agent_tool_result', {
+  if (running > 0) 'tool': 'Read',
+  'do': 'read', 'turnId': 'turn-1', 'origin': 'user', 'workId': id, 'startedAt': '2026-12-25T00:01:01.000Z',
+  'work': _done(read: read, running: running),
+});
+Map<String, Object?> _done({int read = 0, int running = 0}) => {
+  'kind': 'turn-work', 'turnId': 'turn-1', 'startedAt': '2026-12-25T00:01:01.000Z', 'calls': read + running, 'running': running, 'did': [if (read > 0) {'do': 'read', 'n': read}],
+};
+Map<String, dynamic> _closesWork(String id, {required int read}) => _news('agent_message', {
+  'complete': true,
+  'message': {'id': id, 'role': 'system', 'created_at': '2026-12-25 00:01:01.000', 'core_turn_id': 'turn-1', 'card': {..._done(read: read), 'endedAt': '2026-12-25T00:01:03.000Z'}},
+});
+
+const _conversation = ValueKey('mission-conversation');
+
+void main() {
+  Future<(FakeTransport, ConnectionManager)> open(WidgetTester tester, _Desktop desktop, {Size size = const Size(390, 844), String language = 'en', bool still = false}) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.reset);
+    final transport = FakeTransport(), manager = ConnectionManager();
+    if (!desktop.isAway) manager.adopt(transport);
+    addTearDown(manager.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        missionRepositoryProvider.overrideWithValue(desktop),
+        connectionManagerProvider.overrideWithValue(manager),
+        desktopSessionProvider.overrideWithValue(manager),
+      ],
+      child: MaterialApp(
+        locale: Locale(language),
+        supportedLocales: languageNames.keys.map(Locale.new).toList(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: buildAppTheme(),
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: still), child: child!),
+        home: const Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Shop', initialMissionId: 'mission-1', detailOnly: true, asPage: true)),
+      ),
+    ));
+    await _rest(tester, 600);
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
+    return (transport, manager);
+  }
+
+  /// The turn as it was, a frame every 40 ms, and [each] after each one.
+  Future<void> play(WidgetTester tester, FakeTransport transport, _Desktop desktop, Recorded turn, {void Function()? each}) async {
+    var next = 0;
+    for (var t = 0; next < turn.frames.length; t += 40) {
+      while (next < turn.frames.length && turn.frames[next].t <= t) {
+        if (next == turn.frames.length - 2) {
+          desktop
+            ..live = Map<String, Object?>.from(turn.end['live'] as Map)
+            ..messages = [_asked, ...turn.end['messages'] as List];
+        }
+        transport.emit({...turn.frames[next++].frame, 'projectId': 'p'});
+      }
+      await tester.pump(const Duration(milliseconds: 40));
+      each?.call();
+    }
+  }
+
+  for (final turn in recordedTurns) {
+    testWidgets('${turn.name}: each thing in its own bubble, the work between them, and nothing jumps', (tester) async {
+      final desktop = _Desktop()..live = _live();
+      final (transport, _) = await open(tester, desktop);
+      final reads = desktop.reads, said = [for (final m in turn.end['messages'] as List) if (m['role'] == 'assistant') m];
+      final order = <String>[];
+      final lowest = <String, double>{};
+      await play(tester, transport, desktop, turn, each: () {
+        // Following the end, what is there only goes up.
+        for (final MapEntry(:key, value: at) in _bubbles(tester).entries) {
+          if (at.top > (lowest[key] ?? double.infinity) + .6) order.add('$key went down from ${lowest[key]} to ${at.top}');
+          lowest[key] = at.top;
+        }
+      });
+      expect(order, isEmpty);
+      expect(desktop.reads, reads + 1, reason: 'the one of its beginning, and none while it was being said');
+      await _rest(tester, 2500);
+      expect(desktop.reads, lessThanOrEqualTo(reads + 2));
+      expect(find.textContaining('Working…'), findsNothing);
+      // From the first to the last, each once, with a line of work wherever it did something.
+      final (:words, :lines) = await _readUp(tester);
+      for (final one in said) {
+        final start = spokenStart(one['content'] as String);
+        expect(words.split(start).length - 1, 1, reason: '$start\n$words');
+      }
+      expect(lines, [for (final m in turn.end['messages'] as List) if (m['card'] != null) m].length);
+    });
+  }
+
+  testWidgets('a message sent is there with the state of its turn in the same frame, and does not move when the computer has it', (tester) async {
+    for (final before in [const <Object?>[], _long]) {
+      final desktop = _Desktop()
+        ..messages = before
+        ..takes = Completer();
+      final (transport, _) = await open(tester, desktop);
+      await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'Ship it on Friday');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('mission-send')));
+      await tester.pump();
+      final mine = find.text('Ship it on Friday', findRichText: true), at = tester.getRect(mine);
+      expect(find.text('Thinking…'), findsOneWidget);
+      expect(find.text('Sending…'), findsOneWidget);
+      Future<void> stays(int frames) async {
+        for (var i = 0; i < frames; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(tester.getRect(mine), rectMoreOrLessEquals(at, epsilon: .6), reason: 'frame $i');
+          expect(find.text('Thinking…'), findsOneWidget);
+        }
+      }
+
+      await stays(20);
+      transport.emit(_news('agent_input_started'));
+      desktop
+        ..messages = [...before, {'id': 'm1', 'role': 'user', 'content': 'Ship it on Friday', 'created_at': DateTime.now().toUtc().toIso8601String(), 'queue_id': desktop.sent.single, 'delivery_status': 'sent'}]
+        ..live = _live()
+        ..takes!.complete();
+      await stays(60);
+      expect(find.text('Sending…'), findsNothing);
+      expect(desktop.sent, hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('a message that does not go out begins nothing: its words go back to the box', (tester) async {
+    final desktop = _Desktop()..refuses = MissionRequestException(500, 'The mission could not take it');
+    await open(tester, desktop);
+    await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'Ship it on Friday');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('mission-send')));
+    await _rest(tester, 400);
+    expect(find.text('Thinking…'), findsNothing);
+    expect(find.text('Sending…'), findsNothing);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('mission-composer'))).controller!.text, 'Ship it on Friday');
+  });
+
+  testWidgets('what waited is answered without a pause between the two turns', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live();
+    final (transport, _) = await open(tester, desktop);
+    transport.emit(_grows('m1', 0, 'It is done.'));
+    await _rest(tester, 400);
+    await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'And the tests?');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('mission-send')));
+    await _rest(tester, 400);
+    final id = desktop.sent.single, box = tester.getRect(find.byKey(const ValueKey('dock-summary')));
+    transport
+      ..emit(_closes('m1', 11))
+      ..emit(_news('agent_done'))
+      ..emit(_news('agent_dequeued'))
+      ..emit(_news('agent_live'));
+    desktop
+      ..messages = [..._long, _said('m1', 'It is done.', at: '00:01:00.000', turn: 'turn-1'), {'id': 'm2', 'role': 'user', 'content': 'And the tests?', 'created_at': '2026-12-25 00:01:10.000', 'queue_id': id, 'delivery_status': 'sent'}]
+      ..live = {..._live(), 'turn': {'id': 'turn-2', 'origin': 'user', 'startedAt': '2026-12-25T00:01:11.000Z', 'piece': null}};
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.getRect(find.byKey(const ValueKey('dock-summary'))), box, reason: 'frame $i');
+      expect(find.byKey(const ValueKey('mission-stop')), findsOneWidget);
+      expect(find.text('And the tests?', findRichText: true), findsOneWidget);
+    }
+    expect(find.textContaining('Queued'), findsNothing);
+  });
+
+  testWidgets('what one goes up to read stays still while it writes, and a button counts what is new and goes back', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live();
+    final (transport, _) = await open(tester, desktop);
+    transport.emit(_grows('m1', 0, 'First I read the rules. '));
+    await _rest(tester, 400);
+    expect(find.byKey(const ValueKey('jump-to-latest')).hitTestable(), findsNothing);
+    // A small step of the finger is enough.
+    await tester.drag(find.byKey(_conversation), const Offset(0, 40));
+    await tester.pump();
+    final at = _bubbles(tester)['bubble-10']!;
+    void still() => expect(_bubbles(tester)['bubble-10'], rectMoreOrLessEquals(at, epsilon: .6));
+    for (var i = 1; i < 12; i++) {
+      transport.emit(_grows('m1', 24 * i, 'First I read the rules. '));
+      await tester.pump(const Duration(milliseconds: 100));
+      still();
+    }
+    transport
+      ..emit(_closes('m1', 24 * 12 - 1))
+      ..emit(_works('w1'));
+    await _rest(tester, 300);
+    still();
+    transport
+      ..emit(_works('w1', running: 0, read: 1))
+      ..emit(_closesWork('w1', read: 1))
+      ..emit(_grows('m2', 0, 'Two of them contradict each other.'));
+    await _rest(tester, 600);
+    still();
+    expect(find.descendant(of: find.byKey(const ValueKey('jump-to-latest')), matching: find.text('1 new message')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jump-to-latest')));
+    await _rest(tester, 400);
+    expect(_position(tester).extentAfter, lessThan(1));
+    // And from there it is followed again.
+    transport.emit(_grows('m2', 34, ' Which one is right is for you to say. ' * 6));
+    await _rest(tester, 1500);
+    expect(_position(tester).extentAfter, lessThan(1));
+    await tester.tapAt(tester.getCenter(find.byKey(_conversation)));
+    await tester.drag(find.byKey(_conversation), const Offset(0, 300));
+    await _rest(tester, 300);
+    expect(_position(tester).extentAfter, greaterThan(100));
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await _rest(tester, 400);
+    expect(_position(tester).extentAfter, lessThan(1));
+  });
+
+  testWidgets('nothing moves when a turn ends: what can be done with it takes the place of its state', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live();
+    final (transport, _) = await open(tester, desktop);
+    transport.emit(_grows('m1', 0, 'Two of them contradict each other.'));
+    await _rest(tester, 600);
+    final at = _bubbles(tester)['bubble-m1']!;
+    expect(find.byIcon(Icons.copy), findsNothing);
+    desktop
+      ..messages = [..._long, _said('m1', 'Two of them contradict each other.', at: '00:01:00.000', turn: 'turn-1')]
+      ..live = _atRest;
+    transport
+      ..emit(_closes('m1', 34))
+      ..emit(_news('agent_done'));
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(_bubbles(tester)['bubble-m1'], rectMoreOrLessEquals(at, epsilon: .6), reason: 'frame $i');
+    }
+    expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
+    expect(find.byKey(const ValueKey('jump-to-latest')).hitTestable(), findsNothing);
+  });
+
+  testWidgets('stopping is said at once, deletes nothing and is not a failure', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live();
+    final (transport, _) = await open(tester, desktop);
+    transport.emit(_grows('m1', 0, 'Two of them contradict'));
+    await _rest(tester, 400);
+    await tester.tap(find.byKey(const ValueKey('mission-stop')));
+    await tester.pump();
+    expect(find.text('Stopping…'), findsOneWidget);
+    expect(desktop.aborted, isTrue);
+    desktop
+      ..messages = [..._long, _said('m1', 'Two of them contradict', at: '00:01:00.000', turn: 'turn-1'), _end('stopped', 'stopped')]
+      ..live = _atRest;
+    transport
+      ..emit(_closes('m1', 22))
+      ..emit(_news('agent_done'));
+    await _rest(tester);
+    expect(find.textContaining('You stopped it'), findsOneWidget);
+    expect(find.text('Two of them contradict', findRichText: true), findsOneWidget);
+    expect(find.text('Stopping…'), findsNothing);
+    expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
+  });
+
+  testWidgets('a failure says what the provider said, and offers to try again', (tester) async {
+    final desktop = _Desktop()..live = _live();
+    final (transport, _) = await open(tester, desktop);
+    desktop
+      ..messages = [_asked, _end('failed', 'other', detail: 'The servers are overloaded')]
+      ..live = _atRest
+      ..offers = const [McpOffer(id: 'retry', label: 'Try again', tool: 'specrails_missions', args: {'action': 'retry', 'ref': 'mission:mission-1'})];
+    transport.emit(_news('agent_done'));
+    await _rest(tester);
+    expect(find.descendant(of: find.byType(TurnEndLine), matching: find.text('The servers are overloaded')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('dock-summary')), matching: find.textContaining('The agent turn failed.')), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Try again').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('opened in the middle of a text it is all there, and goes on from there', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live(piece: {'id': 'm1', 'startedAt': '2026-12-25T00:01:00.000Z'}, text: 'So far I have read four files');
+    final (transport, _) = await open(tester, desktop);
+    final piece = find.descendant(of: find.byKey(const ValueKey('bubble-m1')), matching: find.byType(RichText));
+    String seen() => tester.widget<RichText>(piece.last).text.toPlainText();
+    expect(seen(), 'So far I have read four files');
+    expect(_position(tester).extentAfter, lessThan(1));
+    transport.emit(_grows('m1', 29, ', and one is missing.'));
+    final sizes = <int>{};
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      sizes.add(seen().length);
+    }
+    expect(seen(), 'So far I have read four files, and one is missing.');
+    expect(sizes.length, greaterThan(3), reason: 'it is written, and does not come all at once');
+  });
+
+  testWidgets('a cut leaves what there was and says it, and what was missed is there when it is over', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live();
+    final (transport, _) = await open(tester, desktop, size: const Size(820, 1180));
+    transport.emit(_grows('m1', 0, 'Two of them'));
+    await _rest(tester, 400);
+    final at = _bubbles(tester)['bubble-m1']!;
+    transport.emitState(PeerState.closed);
+    await _rest(tester, 5000);
+    expect(find.text('Connection lost. Trying again…'), findsOneWidget);
+    expect(find.textContaining('Disconnected'), findsOneWidget);
+    expect(_bubbles(tester)['bubble-m1'], rectMoreOrLessEquals(at, epsilon: .6), reason: 'what says it moves nothing');
+    desktop.live = _live(piece: {'id': 'm1', 'startedAt': '2026-12-25T00:01:00.000Z'}, text: 'Two of them contradict each other.');
+    transport.emitState(PeerState.connected);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.text('Two of them contradict each other.', findRichText: true), findsOneWidget, reason: 'whole: it was written while nobody saw it');
+    expect(find.text('Connection lost. Trying again…'), findsNothing);
+    transport.emit(_grows('m1', 34, ' See R4.'));
+    await _rest(tester, 600);
+    expect(find.text('Two of them contradict each other. See R4.', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('a computer that stops answering in the middle of a turn is said at once, and what it said meanwhile is there after', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live();
+    final (transport, manager) = await open(tester, desktop, size: const Size(820, 1180));
+    transport.emit(_grows('m1', 0, 'Two of them'));
+    await _rest(tester, 400);
+    expect(manager.followsWork, isTrue);
+    manager.markSilent();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Connection lost. Trying again…'), findsOneWidget);
+    expect(find.textContaining('Disconnected'), findsNothing);
+    // Another link takes its place, and the turn ended meanwhile.
+    desktop
+      ..messages = [..._long, _said('m1', 'Two of them contradict each other.', at: '00:01:00.000', turn: 'turn-1')]
+      ..live = _atRest;
+    manager.adopt(FakeTransport());
+    await _rest(tester, 400);
+    expect(find.text('Two of them contradict each other.', findRichText: true), findsOneWidget);
+    expect(find.text('Connection lost. Trying again…'), findsNothing);
+    expect(find.byKey(const ValueKey('mission-stop')), findsNothing);
+    expect(manager.followsWork, isFalse);
+  });
+
+  testWidgets('what is written and not sent is there on coming back to its mission, and in the next page', (tester) async {
+    final store = Store();
+    final composer = find.byKey(const ValueKey('mission-composer'));
+    String written() => tester.widget<TextField>(composer).controller!.text;
+    final desktop = _Desktop(store);
+    await open(tester, desktop);
+    await tester.enterText(composer, 'Ship it on Friday');
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, desktop);
+    expect(written(), 'Ship it on Friday');
+    await tester.pumpWidget(const SizedBox());
+    final next = _Desktop(store);
+    await open(tester, next);
+    expect(written(), 'Ship it on Friday');
+    await tester.tap(find.byKey(const ValueKey('mission-send')));
+    await _rest(tester, 400);
+    expect(written(), '');
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, _Desktop(store));
+    expect(written(), '', reason: 'it was sent');
+  });
+
+  testWidgets('a message waiting for the connection when the page is closed is in the box of the next one', (tester) async {
+    final store = Store();
+    final desktop = _Desktop(store)..refuses = MissionRequestException(0, 'offline');
+    await open(tester, desktop);
+    await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'Ship it on Friday');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('mission-send')));
+    await _rest(tester, 400);
+    expect(find.text('Ship it on Friday', findRichText: true), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('mission-composer'))).controller!.text, '');
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, _Desktop(store));
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('mission-composer'))).controller!.text, 'Ship it on Friday');
+  });
+
+  testWidgets('with the keyboard up the state is one line and the end stays in sight', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live();
+    final (transport, _) = await open(tester, desktop);
+    transport.emit(_grows('m1', 0, 'Two of them contradict each other. ' * 5));
+    await _rest(tester, 1200);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336);
+    await _rest(tester, 300);
+    final bar = tester.getRect(find.byKey(const ValueKey('dock-summary'))), box = tester.getRect(find.byKey(const ValueKey('mission-composer-pill')));
+    expect(box.bottom, lessThanOrEqualTo(844 - 336));
+    expect(bar.height, lessThanOrEqualTo(36));
+    expect(bar.bottom, lessThanOrEqualTo(box.top));
+    void inSight() => expect(_bubbles(tester)['bubble-m1']!.bottom, lessThanOrEqualTo(bar.top));
+    inSight();
+    transport.emit(_grows('m1', 175, 'Which one is right is for you to say. ' * 5));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      inSight();
+    }
+    expect(_bubbles(tester)['bubble-m1']!.bottom, greaterThan(bar.top - 40));
+  });
+
+  testWidgets('the button beside the message box is in line with its words, whatever the size of the letters', (tester) async {
+    // Wide enough for what the box says when it is empty to be one line, with the letters of the tests.
+    await open(tester, _Desktop(), size: const Size(700, 844));
+    double middle(String key) => tester.getCenter(find.byKey(ValueKey(key))).dy;
+    for (final size in [1.0, 1.3, 1.6]) {
+      tester.platformDispatcher.textScaleFactorTestValue = size;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _rest(tester, 300);
+      expect(middle('mission-send'), closeTo(middle('mission-composer'), 1), reason: 'at $size');
+    }
+  });
+
+  testWidgets('with less motion words are there as they come and nothing moves by itself', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live();
+    final (transport, _) = await open(tester, desktop, still: true);
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: 'it works and says nothing: there is nothing to draw');
+    transport.emit(_grows('m1', 0, 'Two of them contradict each other.'));
+    // It comes, and the next frame has it.
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Two of them contradict each other.', findRichText: true), findsOneWidget);
+    expect(find.text('Writing…'), findsOneWidget);
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('while nothing comes nothing is drawn but the clock, and nothing at all when nobody sees the page', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live();
+    final (transport, _) = await open(tester, desktop, still: true);
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    transport.emit(_grows('m1', 0, 'Two of them contradict each other.'));
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    desktop.live = _live(piece: {'id': 'm1', 'startedAt': '2026-12-25T00:01:00.000Z'}, text: 'Two of them contradict each other. See R4.');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.text('Two of them contradict each other. See R4.', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('what it uses is looked at now and then while it works, and soon once it is at rest', (tester) async {
+    final desktop = _Desktop()..live = _live();
+    final (transport, _) = await open(tester, desktop);
+    Future<int> readsAfter(int seconds) async {
+      final before = desktop.reads;
+      transport.emit(_news('agent_usage'));
+      await tester.pump(Duration(seconds: seconds));
+      return desktop.reads - before;
+    }
+
+    expect([await readsAfter(10), await readsAfter(10)], [0, 0]);
+    expect(await readsAfter(10), 1);
+    desktop.live = _atRest;
+    transport.emit(_news('agent_live'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(await readsAfter(3), 1);
+  });
+
+  testWidgets('what it asks can be answered once its last word is out, and not before', (tester) async {
+    const text = 'I have read them. Which one is right?\n```options\n["The first","The second"]\n```';
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live();
+    final (transport, _) = await open(tester, desktop);
+    transport.emit(_grows('m1', 0, text));
+    await tester.pump(const Duration(milliseconds: 20));
+    desktop
+      ..messages = [..._long, _said('m1', text, at: '00:01:00.000', turn: 'turn-1')]
+      ..live = _atRest;
+    transport
+      ..emit(_closes('m1', text.length))
+      ..emit(_news('agent_done'));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.widgetWithText(OutlinedButton, 'The first'), findsNothing);
+    expect(find.textContaining('options', findRichText: true), findsNothing);
+    await _rest(tester, 1500);
+    expect(find.widgetWithText(OutlinedButton, 'The first').hitTestable(), findsOneWidget);
+    expect(find.text('Decision · Which one is right?'), findsOneWidget);
+    expect(_bubbles(tester)['bubble-m1']!.bottom, lessThan(tester.getRect(find.widgetWithText(OutlinedButton, 'The first')).top));
+  });
+
+  testWidgets('a computer that keeps a whole turn in one message is followed too, and its bubble stays when it is read', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = const {'isStreaming': true, 'streamingText': ''};
+    final (transport, _) = await open(tester, desktop);
+    for (final words in ['Two of them ', 'contradict ', 'each other.']) {
+      transport.emit(_news('agent_stream', {'delta': words}));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await _rest(tester, 600);
+    final words = find.text('Two of them contradict each other.', findRichText: true), element = tester.element(words), at = tester.getRect(words);
+    desktop
+      ..messages = [..._long, {'id': 'whole', 'role': 'assistant', 'content': 'Two of them contradict each other.', 'created_at': '2026-12-25 00:01:00.000'}]
+      ..live = const {'isStreaming': false, 'streamingText': ''};
+    transport.emit(_news('agent_done'));
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.element(words), same(element));
+      expect(tester.getRect(words), rectMoreOrLessEquals(at, epsilon: .6), reason: 'frame $i');
+    }
+  });
+
+  testWidgets('opened without a connection it says that, once, and shows the conversation when there is one', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..isAway = true;
+    final (transport, manager) = await open(tester, desktop);
+    expect(find.text('Connection lost. Trying again…'), findsOneWidget);
+    expect(find.textContaining('not available'), findsNothing);
+    expect(find.textContaining('showing the last'), findsNothing);
+    desktop.isAway = false;
+    manager.adopt(transport);
+    await _rest(tester, 600);
+    expect(find.text('Connection lost. Trying again…'), findsNothing);
+    expect(_bubbles(tester), contains('bubble-11'));
+  });
+
+  testWidgets('with a keyboard what can be done with an answer is reached and done, and End goes to the end', (tester) async {
+    await open(tester, _Desktop()..messages = _long);
+    final copies = find.descendant(of: find.byKey(_conversation), matching: find.byType(CopyTurnButton));
+    bool isReached() => copies.evaluate().any((button) => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<CopyTurnButton>() == button.widget);
+    for (var i = 0; i < 20 && !isReached(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(isReached(), isTrue);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(copied, startsWith('Answer '));
+    await tester.drag(find.byKey(_conversation), const Offset(0, 400));
+    await _rest(tester);
+    expect(_position(tester).extentAfter, greaterThan(200));
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await _rest(tester);
+    expect(_position(tester).extentAfter, lessThan(1));
+  });
+
+  testWidgets('a screen reader hears that it works, each thing it says and that it replied', (tester) async {
+    final turn = recordedTurns.first, desktop = _Desktop()..live = _atRest;
+    final (transport, _) = await open(tester, desktop);
+    tester.takeAnnouncements();
+    desktop.live = _live();
+    transport.emit(_news('agent_input_started'));
+    await play(tester, transport, desktop, turn);
+    await _rest(tester, 2500);
+    final heard = [for (final one in tester.takeAnnouncements()) one.message];
+    expect(heard.first, 'Agent is working…');
+    expect(heard.last, 'Agent replied');
+    expect(saidTwice, findsNothing);
+    final said = [for (final m in turn.end['messages'] as List) if (m['role'] == 'assistant') spokenStart(m['content'] as String)];
+    expect(heard, hasLength(said.length + 2));
+    for (final (index, start) in said.indexed) {
+      expect(heard[index + 1], startsWith(start));
+    }
+  });
+}
+
+/// Where each message is.
+Map<String, Rect> _bubbles(WidgetTester tester) => {
+  for (final element in find.byWidgetPredicate((widget) => widget is KeyedSubtree && '${widget.key}'.contains('bubble-')).evaluate())
+    '${(element.widget.key! as ValueKey).value}': tester.getRect(find.byElementPredicate((one) => identical(one, element))),
+};
+
+/// The first words of a message, as they are seen.
+String spokenStart(String markdown) => markdown.replaceAll(RegExp(r'[*`#]|^- '), '').trim().split('\n').first.split(' ').take(4).join(' ').trim();
+
+/// Goes up to the beginning. All the words there are, and how many lines of work.
+Future<({String words, int lines})> _readUp(WidgetTester tester) async {
+  final parts = <String>{}, lines = <Element>{};
+  final inside = find.descendant(of: find.byKey(_conversation), matching: find.byType(RichText));
+  for (var i = 0; i < 60; i++) {
+    parts.addAll([for (final text in tester.widgetList<RichText>(inside)) text.text.toPlainText()]);
+    lines.addAll(find.byType(WorkLine).evaluate());
+    if (_position(tester).extentBefore <= 0) break;
+    await tester.drag(find.byKey(_conversation), const Offset(0, 200));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  return (words: parts.join('\n').replaceAll('\u00a0', ' '), lines: lines.length);
+}
+
+ScrollPosition _position(WidgetTester tester) => tester.state<ScrollableState>(find.descendant(of: find.byKey(_conversation), matching: find.byType(Scrollable)).first).position;
+
+/// Time, not stillness: the agent at work never stands still.
+Future<void> _rest(WidgetTester tester, [int ms = 1000]) async {
+  for (var i = 0; i < ms ~/ 50; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}

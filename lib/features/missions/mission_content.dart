@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../widgets/edge_navigation.dart' show SwipeToNavigation;
 import 'package:flutter/rendering.dart' show SelectionStatus;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -13,11 +15,20 @@ import '../../core/theme.dart';
 import '../../core/localization.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
+import 'live_markdown.dart';
 import 'mission_protocol.dart';
 import 'mission_cards.dart';
 
+const _optionsFence = '```options';
+
+/// Where the last block of options of [content] begins; -1 when it has none.
+int optionsFenceAt(String content) {
+  final at = content.lastIndexOf(_optionsFence);
+  return at > 0 && content[at - 1] == '`' ? -1 : at;
+}
+
 ({String body, List<String> options}) parseMissionOptions(String content) {
-  const fence = '```options';
+  const fence = _optionsFence;
   var index = content.indexOf(fence);
   while (index >= 0) {
     if (index == 0 || content[index - 1] != '`') {
@@ -46,8 +57,10 @@ import 'mission_cards.dart';
   return (body: content, options: <String>[]);
 }
 
-class MissionContent extends StatelessWidget {
+class MissionContent extends StatefulWidget {
   final String text;
+
+  /// The person's, or being written now: it is as much of it as is out.
   final bool user, live;
 
   /// Reply options show only on the newest reply (as Desktop's chips): older
@@ -71,19 +84,73 @@ class MissionContent extends StatelessWidget {
     this.cardBuilder,
     this.onAskAside,
   });
-  // A live (streaming) message stays out of the selection: its words move.
-  Widget _selectable({required bool enabled, required BorderRadius radius, required Widget child}) =>
-      enabled ? SelectableBubble(onAskAside: onAskAside, radius: radius, child: child) : SelectionContainer.disabled(child: child);
+  @override
+  State<MissionContent> createState() => _MissionContentState();
+}
+
+class _MissionContentState extends State<MissionContent> {
+  final _reader = SaidReader();
+
+  /// The blocks already drawn, by what they are of: a finished one is not made
+  /// again while the text goes on growing under it.
+  var _blocks = <MissionPart, Widget>{};
+  List<MissionPart> _parts = const [];
+
+  /// What is selected stays as it is until it is let go, and then the text catches up.
+  bool _selected = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  @override
+  void didUpdateWidget(MissionContent old) {
+    super.didUpdateWidget(old);
+    if (widget.text != old.text || widget.live != old.live || widget.user != old.user) _read();
+  }
+
+  void _read() {
+    if (_selected) return;
+    _parts = widget.user ? [MissionPart('markdown', text: widget.text)] : _reader.read(widget.text, whole: !widget.live);
+    final before = _blocks;
+    _blocks = {
+      for (final part in _parts)
+        if (part.kind == 'markdown') part: before[part] ?? _block(part, before.values.lastOrNull),
+    };
+  }
+
+  Widget _block(MissionPart part, Widget? last) {
+    final text = part.text.trim().isEmpty ? part.text : part.text.trimRight(), open = _reader.codeIsOpen && identical(part, _parts.last);
+    // Nothing of it is made again if it is the same words that were being written.
+    if (last is MissionMarkdown && last.text == text && last.codeIsOpen == open) return last;
+    return MissionMarkdown(text: text, codeIsOpen: open);
+  }
+
+  void _select(bool selected) {
+    if (selected == _selected) return;
+    _selected = selected;
+    if (selected) return;
+    void catchUp() {
+      if (mounted && !_selected) setState(_read);
+    }
+
+    // It may be told while the conversation is being laid out.
+    SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle ? catchUp() : SchedulerBinding.instance.addPostFrameCallback((_) => catchUp());
+  }
 
   /// A chat bubble: the person's on the right in the primary colour, the
   /// agent's on the left in a grey bubble, each with its speaker-side corner
   /// tucked in (as in any messaging app).
-  Widget _bubble(BuildContext context, Widget child, String body) {
-    final c = context.colors;
+  Widget _bubble(BuildContext context, Widget child, {Key? key}) {
+    final c = context.colors, user = widget.user;
     const round = Radius.circular(20);
     const tucked = Radius.circular(6);
     final width = MediaQuery.sizeOf(context).width;
+    final radius = BorderRadius.only(topLeft: round, topRight: round, bottomLeft: user ? round : tucked, bottomRight: user ? tucked : round);
     return Align(
+      key: key,
       alignment: user ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: width < 700 ? width * .84 : 620),
@@ -91,60 +158,59 @@ class MissionContent extends StatelessWidget {
         // word with handles, the magnifier and the system's Copy / Select All.
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
-          child: _selectable(
-          enabled: !live && body.trim().isNotEmpty,
-          radius: BorderRadius.only(
-            topLeft: round,
-            topRight: round,
-            bottomLeft: user ? round : tucked,
-            bottomRight: user ? tucked : round,
-          ),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
-            decoration: BoxDecoration(
-              color: user ? userBubbleColor(context) : c.surfaceAlt,
-              borderRadius: BorderRadius.only(
-                topLeft: round,
-                topRight: round,
-                bottomLeft: user ? round : tucked,
-                bottomRight: user ? tucked : round,
-              ),
+          child: SelectableBubble(
+            onAskAside: widget.onAskAside,
+            onSelected: _select,
+            radius: radius,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+              decoration: BoxDecoration(color: user ? userBubbleColor(context) : c.surfaceAlt, borderRadius: radius),
+              child: child,
             ),
-            child: child,
-          ),
           ),
         ),
       ),
     );
   }
 
+  /// The blocks of one bubble, as far apart as the paragraphs of a block.
+  Widget _written(List<MissionPart> parts) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final (index, part) in parts.indexed)
+        Padding(key: ValueKey(index), padding: EdgeInsets.only(top: index == 0 ? 0 : MissionMarkdown.blockSpacing), child: _blocks[part]!),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    final parsed = user
+    final MissionContent(:text, :user, :live, :showOptions, :onChoose, :cardBuilder) = widget;
+    final parsed = user || !showOptions
         ? (body: text, options: <String>[])
         : parseMissionOptions(text);
     final c = context.colors;
-    final parts = user
-        ? [MissionPart('markdown', text: parsed.body)]
-        : parseMissionProtocol(parsed.body, live: live);
+    // Words that follow one another are one bubble, between the cards.
+    final runs = <List<MissionPart>>[];
+    for (final part in _parts) {
+      if (part.kind == 'markdown' && runs.lastOrNull?.last.kind == 'markdown') {
+        runs.last.add(part);
+      } else {
+        runs.add([part]);
+      }
+    }
     return Column(
       crossAxisAlignment: user ? CrossAxisAlignment.end : CrossAxisAlignment.stretch,
       children: [
-        for (final part in parts)
-          if (part.kind == 'markdown')
-            _bubble(
-              context,
-              MissionMarkdown(
-                text: part.text,
-                muted: live && part.text.trim().isNotEmpty && parts.length == 1 && text.endsWith('…'),
-              ),
-              part.text,
-            )
+        for (final (index, run) in runs.indexed)
+          if (run.first.kind == 'markdown')
+            _bubble(context, _written(run), key: ValueKey('words-$index'))
           else
             // Cards are the conversation's documents: full width, outside the bubble.
             Padding(
+              key: ValueKey('card-$index'),
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: cardBuilder?.call(part) ?? MissionCard(part: part),
+              child: cardBuilder?.call(run.single) ?? MissionCard(part: run.single),
             ),
         if (showOptions && parsed.options.isNotEmpty && onChoose == null)
           _bubble(
@@ -164,7 +230,6 @@ class MissionContent extends StatelessWidget {
                   ),
               ],
             ),
-            parsed.options.join('\n'),
           )
         else if (showOptions && parsed.options.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -196,9 +261,15 @@ class MissionMarkdown extends StatelessWidget {
   /// Text colour inside a coloured bubble (the person's).
   final Color? color;
 
-  /// A status line ("Working…"), not content.
+  /// What Desktop told the agent, not what anybody says.
   final bool muted;
-  const MissionMarkdown({super.key, required this.text, this.color, this.muted = false});
+
+  /// Its last block of code is still being written: there is nothing to copy yet.
+  final bool codeIsOpen;
+  const MissionMarkdown({super.key, required this.text, this.color, this.muted = false, this.codeIsOpen = false});
+
+  /// Between paragraphs and list items: a long turn reads in steps.
+  static const double blockSpacing = 12;
 
   /// How the words of a message are written.
   static TextStyle words(BuildContext context) => TextStyle(
@@ -211,14 +282,14 @@ class MissionMarkdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return MarkdownBody(
-      data: text,
+      // The end of a block of code is drawn again even if the text ends there.
+      data: codeIsOpen ? text : '$text\n',
       // Inside a bubble, a long press opens the copy menu instead.
       selectable: false,
       styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
         p: words(context).copyWith(color: muted ? colors.textMuted : color, fontStyle: muted ? FontStyle.italic : null),
         listBullet: TextStyle(color: color ?? Theme.of(context).colorScheme.onSurface),
-        // Room between paragraphs and list items: a long turn reads in steps.
-        blockSpacing: 12,
+        blockSpacing: blockSpacing,
         listIndent: 22,
         strong: TextStyle(fontWeight: FontWeight.w700, color: color),
         a: TextStyle(
@@ -247,8 +318,10 @@ class MissionMarkdown extends StatelessWidget {
           vertical: 8,
         ),
         tableCellsPadding: const EdgeInsets.all(8),
+        tableBorder: TableBorder.all(color: colors.textMuted.withValues(alpha: .2)),
+        tableColumnWidth: _ColumnWidth(MediaQuery.textScalerOf(context).scale(200)),
       ),
-      builders: {'pre': _CodeBlockBuilder()},
+      builders: {'pre': _CodeBlockBuilder(isOpen: codeIsOpen)},
       onTapLink: (_, href, _) async {
         final uri = Uri.tryParse(href ?? '');
         if (uri == null || !['https', 'http', 'mailto'].contains(uri.scheme)) {
@@ -266,6 +339,24 @@ class MissionMarkdown extends StatelessWidget {
       },
     );
   }
+}
+
+/// A column of a table as wide as its words, up to [most]: beyond that they go
+/// on in another line. A table that is wider than its bubble scrolls sideways.
+class _ColumnWidth extends IntrinsicColumnWidth {
+  final double most;
+  const _ColumnWidth(this.most);
+
+  @override
+  double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) => maxIntrinsicWidth(cells, containerWidth);
+  @override
+  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) => math.min(super.maxIntrinsicWidth(cells, containerWidth), most);
+
+  // What is written is read again when its style is another.
+  @override
+  bool operator ==(Object other) => other is _ColumnWidth && other.most == most;
+  @override
+  int get hashCode => most.hashCode;
 }
 
 /// Copies a text (an agent turn, a code block): the icon turns into a check
@@ -332,6 +423,9 @@ class _CopyTurnButtonState extends State<CopyTurnButton> {
 /// button on top, the code below in mono, scrolling sideways instead of
 /// wrapping (a command stays one line you can read and copy as it is).
 class _CodeBlockBuilder extends MarkdownElementBuilder {
+  _CodeBlockBuilder({required this.isOpen});
+  final bool isOpen;
+
   // The block's text is drawn by [MissionCodeBlock]. Answering nothing here would leave an
   // empty run of inline text pending, which flutter_markdown only flushes when it holds
   // something: a message ending with a code block then failed (`_inlines.isEmpty`).
@@ -343,14 +437,17 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
     final code = element.children?.whereType<md.Element>().where((e) => e.tag == 'code').firstOrNull;
     final language = (code?.attributes['class'] ?? '').replaceFirst('language-', '').trim();
     final text = element.textContent.replaceFirst(RegExp(r'\n+$'), '');
-    return MissionCodeBlock(code: text, language: language);
+    return MissionCodeBlock(code: text, language: language, isOpen: isOpen);
   }
 }
 
 class MissionCodeBlock extends StatelessWidget {
   final String code;
   final String language;
-  const MissionCodeBlock({super.key, required this.code, this.language = ''});
+
+  /// It is still being written: its button waits, and its place is kept.
+  final bool isOpen;
+  const MissionCodeBlock({super.key, required this.code, this.language = '', this.isOpen = false});
 
   @override
   Widget build(BuildContext context) {
@@ -375,7 +472,7 @@ class MissionCodeBlock extends StatelessWidget {
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.textMuted),
                   ),
                 ),
-                CopyTurnButton(text: code),
+                Visibility(visible: !isOpen, maintainSize: true, maintainAnimation: true, maintainState: true, child: CopyTurnButton(text: code)),
               ],
             ),
           ),
@@ -539,17 +636,24 @@ class SelectableBubble extends StatefulWidget {
   final Widget child;
   final AskAside? onAskAside;
 
+  /// Told when something in it is selected, and when it no longer is.
+  final ValueChanged<bool>? onSelected;
+
   /// The bubble's corners (its halo follows them).
   final BorderRadius radius;
-  const SelectableBubble({super.key, required this.child, this.onAskAside, this.radius = const BorderRadius.all(Radius.circular(20))});
+  const SelectableBubble({super.key, required this.child, this.onAskAside, this.onSelected, this.radius = const BorderRadius.all(Radius.circular(20))});
   @override
   State<SelectableBubble> createState() => _SelectableBubbleState();
 }
 
 class _SelectableBubbleState extends State<SelectableBubble> {
   String _selected = '';
-  final _listener = SelectionListenerNotifier();
+  late final _listener = SelectionListenerNotifier()..addListener(_tell);
   AskAsideController? _scope;
+
+  void _tell() {
+    if (_listener.registered) widget.onSelected?.call(_listener.selection.status == SelectionStatus.uncollapsed);
+  }
 
   /// Standalone: a question asked aside about this message alone.
   final _ask = ValueNotifier(AskPhase.idle);
@@ -600,6 +704,7 @@ class _SelectableBubbleState extends State<SelectableBubble> {
       onSelectionChanged: (content) {
         _selected = content?.plainText ?? '';
         textSelectionActive.value = _selected.isNotEmpty;
+        widget.onSelected?.call(_selected.isNotEmpty);
       },
       contextMenuBuilder: (menuContext, region) => _askMenu(
         context,

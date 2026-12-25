@@ -7,21 +7,15 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mission_models.dart';
 import '../../widgets/adaptive.dart';
-import 'agent_activity.dart';
 import 'model_picker.dart' show providerLabel;
 
-/// What the mission is up to, in one row of pills above the message box: what
-/// the agent is doing now, its sub-agents and its plan of work, as Desktop
-/// shows them. Each is there only when there is something to say; a tap opens
-/// the whole of it.
+/// What the mission is about, its sub-agents and its plan of work, in one row
+/// of pills above the message box, as Desktop shows them. Each is there only
+/// when there is something to say; a tap opens the whole of it.
 class MissionStatusPills extends StatelessWidget {
-  final bool working;
-
-  /// The tool called last (the provider's name); null: thinking.
-  final String? tool;
-
-  /// A turn the agent started on its own, after its sub-agents finished.
-  final bool background;
+  /// How many things the agent did in this turn, where the conversation does
+  /// not say them.
+  final int activity;
   final List<MissionSubagent> agents;
   final MissionPlan? plan;
   final VoidCallback? onActivity, onAgents, onPlan;
@@ -32,7 +26,10 @@ class MissionStatusPills extends StatelessWidget {
   /// Pills before these: what the mission is about (its Spec), which must be
   /// in sight on the narrowest phone without sliding the row.
   final List<Widget> lead;
-  const MissionStatusPills({super.key, required this.working, this.tool, this.background = false, this.agents = const [], this.plan, this.onActivity, this.onAgents, this.onPlan, this.more = const [], this.lead = const []});
+  const MissionStatusPills({super.key, this.activity = 0, this.agents = const [], this.plan, this.onActivity, this.onAgents, this.onPlan, this.more = const [], this.lead = const []});
+
+  /// Without any, the row takes no room.
+  bool get isEmpty => lead.isEmpty && activity == 0 && agents.isEmpty && plan == null && more.isEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -40,16 +37,18 @@ class MissionStatusPills extends StatelessWidget {
     final plan = this.plan;
     final pills = [
       ...lead,
-      if (working || background)
-        ActivityPill(
+      if (activity > 0)
+        MissionPill(
           key: const ValueKey('pill-activity'),
-          label: () {
-            // A turn of the agent's own accord says what it is for until it calls a tool.
-            if (background && !working && tool == null) return context.tr('Agent is reviewing background results…');
-            final a = agentActivity(tool, agent: running.lastOrNull?.description);
-            return context.trf(a.key, a.values);
-          }(),
+          semantics: '${context.tr('Activity')}: $activity',
           onTap: onActivity,
+          children: [
+            Icon(isApple(context) ? CupertinoIcons.list_bullet : Icons.format_list_bulleted, size: 14, color: context.colors.textMuted),
+            const SizedBox(width: 6),
+            Text(context.tr('Activity'), style: _pillText(context)),
+            const SizedBox(width: 6),
+            Text('$activity', style: _pillText(context, muted: true).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+          ],
         ),
       if (agents.isNotEmpty) _AgentsPill(key: const ValueKey('pill-agents'), agents: agents, running: running.length, onTap: onAgents),
       if (plan != null) _PlanPill(key: const ValueKey('pill-plan'), plan: plan, onTap: onPlan),
@@ -169,50 +168,6 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
           child: Container(width: widget.size, height: widget.size, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         ),
       ),
-    );
-  }
-}
-
-/// "Terminal", "Reading", "Thinking…": a new one slides in over the last.
-class ActivityPill extends StatelessWidget {
-  final String label;
-  final VoidCallback? onTap;
-  const ActivityPill({super.key, required this.label, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final still = MediaQuery.of(context).disableAnimations;
-    return MissionPill(
-      semantics: '${context.tr('Working')}: $label',
-      onTap: onTap,
-      children: [
-        const LiveDot(),
-        const SizedBox(width: 5),
-        AnimatedSize(
-          duration: still ? Duration.zero : const Duration(milliseconds: 160),
-          curve: Curves.easeOut,
-          alignment: Alignment.centerLeft,
-          child: AnimatedSwitcher(
-            duration: still ? Duration.zero : const Duration(milliseconds: 160),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
-            layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-            transitionBuilder: (child, a) {
-              // The new word rises in, the old one leaves upwards.
-              final entering = child.key == ValueKey(label);
-              return FadeTransition(
-                opacity: a,
-                child: SlideTransition(position: Tween(begin: Offset(0, entering ? .25 : -.25), end: Offset.zero).animate(a), child: child),
-              );
-            },
-            child: ConstrainedBox(
-              key: ValueKey(label),
-              constraints: const BoxConstraints(maxWidth: 220),
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _pillText(context)),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

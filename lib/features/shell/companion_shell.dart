@@ -267,7 +267,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
             for (final m in ms) {
               all.add(_Recent(m.id, m.title, p.id, p.name, m.running));
             }
-          }).catchError((_) {}),
+            // Not to be read is not to have none: the menu keeps what it had.
+          }).catchError((_) {
+            all.addAll(_recents.where((r) => r.projectId == p.id));
+          }),
       ]);
       all.sort((a, b) => (b.running ? 1 : 0) - (a.running ? 1 : 0));
       if (mounted && epoch == _recentsEpoch) setState(() => _recents = all);
@@ -1318,7 +1321,8 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
     );
 
     final chevron = Icon(apple ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 17, color: c.textMuted.withValues(alpha: .7));
-    final recents = widget.recents.take(8).toList();
+    final recents = widget.recents.take(8).toList(), manager = onlyReads ? null : ref.watch(connectionManagerProvider);
+    final isAway = manager != null && (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink) != LinkState.online;
     // The project on show, wide: its places listed under it.
     final v = widget.view;
     bool open(Project p) => widget.wide && (v.kind == _Kind.project || v.kind == _Kind.mission) && v.projectId == p.id;
@@ -1433,7 +1437,14 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
                       child: widget.loading
                           ? const Align(alignment: Alignment.centerLeft, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
-                          : AppText(onlyReads ? 'No missions yet.' : 'No missions yet. Start one with the pencil.', style: TextStyle(color: c.textMuted)),
+                          : AppText(
+                              isAway
+                                  ? 'Connection lost. Trying again…'
+                                  : onlyReads
+                                  ? 'No missions yet.'
+                                  : 'No missions yet. Start one with the pencil.',
+                              style: TextStyle(color: c.textMuted),
+                            ),
                     ),
                   for (final r in recents)
                     row(

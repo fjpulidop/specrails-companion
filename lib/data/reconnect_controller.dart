@@ -29,11 +29,17 @@ class ReconnectController {
   /// person is looking.
   final Duration probeTimeout, wakeTimeout;
   final Future<bool> Function()? checkHealth;
+
+  /// While an agent is at work on the screen its silence is looked at every
+  /// second: after [askAfter] Desktop is asked for a sign of life, and after
+  /// [silentAfter] without one the link is taken for lost.
+  static const askAfter = 4, silentAfter = 7;
   StreamSubscription<LinkState>? _subscription;
-  StreamSubscription<bool>? _interruptions;
-  Timer? _retry, _health, _grace;
+  StreamSubscription<bool>? _interruptions, _work;
+  Timer? _retry, _health, _grace, _look;
   bool _active = true, _disposed = false, _busy = false;
-  int _epoch = 0, _failures = 0;
+  int _epoch = 0, _failures = 0, _quiet = 0;
+  DateTime? _heard;
 
   ReconnectController({
     required this.session,
@@ -62,6 +68,7 @@ class ReconnectController {
       if (state == LinkState.online) {
         _failures = 0;
         _retry?.cancel();
+        _followWork();
       }
       if (state == LinkState.offline) {
         _grace?.cancel();
@@ -72,8 +79,43 @@ class ReconnectController {
       _grace?.cancel();
       _grace = on && _active ? Timer(grace, () => retryNow(verify: true)) : null;
     });
+    _work = session.work.listen((_) => _followWork());
     _startHealth();
+    _followWork();
     if (!session.isOnline) _schedule(immediate: true);
+  }
+
+  void _followWork() {
+    _look?.cancel();
+    _look = null;
+    if (!_active || _disposed || !session.followsWork) return;
+    _quiet = 0;
+    _heard = session.lastHeard;
+    // Its answer tells that it knows how to.
+    session.ask();
+    _look = Timer.periodic(const Duration(seconds: 1), (_) => _listen());
+  }
+
+  void _listen() {
+    if (!session.isOnline) return;
+    if (session.lastHeard != _heard) {
+      _heard = session.lastHeard;
+      _quiet = 0;
+      return session.markHeard();
+    }
+    _quiet++;
+    if (_quiet == askAfter) session.ask();
+    if (_quiet < silentAfter || !session.answers) return;
+    session.markSilent();
+    retryNow(verify: true, isSilent: true);
+  }
+
+  /// The phone lost its network: nothing is heard until Desktop says otherwise.
+  void networkGone() {
+    if (!_active || _disposed) return;
+    session
+      ..markSilent()
+      ..ask();
   }
 
   void _startHealth() {
@@ -109,8 +151,8 @@ class ReconnectController {
 
   /// Connects when the link is down; with [verify], also checks one that looks
   /// up and replaces it if it does not answer. [waking]: the app just came
-  /// back on screen.
-  Future<void> retryNow({bool verify = false, bool waking = false}) async {
+  /// back on screen. [isSilent]: it was asked already, and does not answer.
+  Future<void> retryNow({bool verify = false, bool waking = false, bool isSilent = false}) async {
     if (!_active ||
         _disposed ||
         _busy ||
@@ -130,15 +172,16 @@ class ReconnectController {
     final started = DateTime.now();
     try {
       final replacing = session.isOnline;
-      if (replacing) {
+      if (!replacing) {
+        session.markReconnecting();
+      } else if (!isSilent) {
         // One slow answer is not a dead link (a rail starting up holds one
         // back): ask twice, unless the person is waiting on a waking app.
         for (var ask = 0; ask < (waking ? 1 : 2); ask++) {
           if (await _healthy(waking ? wakeTimeout : probeTimeout)) return;
           if (stale() || (!waking && session.rpc.hasPendingMutations) || _heardSince(started)) return;
         }
-      } else {
-        session.markReconnecting();
+        session.markSilent();
       }
       final transport = await connect();
       if (stale() || session.currentLink == LinkState.revoked) {
@@ -153,6 +196,7 @@ class ReconnectController {
       if (transport != null) {
         session.adopt(transport);
         _failures = 0;
+        _followWork();
       } else {
         _gaveUp(started);
       }
@@ -200,6 +244,7 @@ class ReconnectController {
     _retry?.cancel();
     _retry = null;
     _health?.cancel();
+    _look?.cancel();
     _grace?.cancel();
     cancel();
     if (session.currentLink == LinkState.reconnecting) session.markOffline();
@@ -209,6 +254,7 @@ class ReconnectController {
     if (_disposed || session.currentLink == LinkState.revoked) return;
     _active = true;
     _startHealth();
+    _followWork();
     retryNow(verify: true, waking: true);
   }
 
@@ -217,5 +263,6 @@ class ReconnectController {
     _disposed = true;
     _subscription?.cancel();
     _interruptions?.cancel();
+    _work?.cancel();
   }
 }

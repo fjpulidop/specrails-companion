@@ -290,12 +290,23 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
 
   bool get _busy => widget.state == LinkState.connecting || widget.state == LinkState.reconnecting;
 
+  /// With less motion the light is steady, and no picture is made for nothing.
+  bool? _still;
+
   @override
   void initState() {
     super.initState();
     _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
     _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
     _breathe = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    if (still == _still) return;
+    _still = still;
     _sync();
   }
 
@@ -309,7 +320,7 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
   bool get _breathing => widget.working && widget.state == LinkState.online;
 
   void _syncBreath() {
-    if (_breathing) {
+    if (_breathing && !_still!) {
       if (!_breathe.isAnimating) _breathe.repeat(reverse: true);
     } else {
       _breathe.stop();
@@ -318,13 +329,13 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
   }
 
   void _sync() {
-    if (_busy) {
+    if (_busy && !_still!) {
       if (!_spin.isAnimating) _spin.repeat();
     } else {
       _spin.stop();
     }
     // On arrival too: the status dot of the screen before grows into the halo.
-    if (widget.state != null) _pulse.forward(from: 0);
+    if (widget.state != null && !_still!) _pulse.forward(from: 0);
     _syncBreath();
   }
 
@@ -455,11 +466,22 @@ class _BreathingHaloState extends State<BreathingHalo> with TickerProviderStateM
   late final AnimationController _breathe;
   late final AnimationController _fade;
 
+  /// With less motion the light is steady, and no picture is made for nothing.
+  bool? _still;
+
   @override
   void initState() {
     super.initState();
     _breathe = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
     _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 380), value: widget.visible ? 1 : 0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    if (still == _still) return;
+    _still = still;
     _sync();
   }
 
@@ -475,7 +497,11 @@ class _BreathingHaloState extends State<BreathingHalo> with TickerProviderStateM
     } else {
       _fade.reverse();
     }
-    if (widget.visible && widget.breathing) {
+    if (_still!) {
+      _breathe
+        ..stop()
+        ..value = 0;
+    } else if (widget.visible && widget.breathing) {
       if (!_breathe.isAnimating) _breathe.repeat(reverse: true);
     } else {
       // Settle to the steady light rather than stopping mid-breath.

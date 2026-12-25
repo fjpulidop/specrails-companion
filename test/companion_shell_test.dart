@@ -4,12 +4,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/widgets/menu_back_icon.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/connection_manager.dart';
+import 'package:specrails_companion/data/mission_models.dart';
+import 'package:specrails_companion/data/mission_providers.dart';
+import 'package:specrails_companion/data/mission_repository.dart';
+import 'package:specrails_companion/data/models.dart';
 import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/data/rpc_channel.dart';
 import 'package:specrails_companion/features/shell/companion_shell.dart';
 import 'package:specrails_companion/features/missions/mission_actions.dart' show missionsGone;
 import 'package:specrails_companion/widgets/common.dart';
-
+import 'connection_manager_test.dart' show FakeTransport;
 import 'support/said_twice.dart';
+
+class _Missions extends MissionRepository {
+  _Missions() : super(RpcChannel((_) {}));
+  bool isAway = true;
+  @override
+  Future<MobileCapabilities> capabilities() async => const MobileCapabilities(version: 3, missions: true, control: true);
+  @override
+  Future<List<Mission>> missions(String pid) async => isAway ? throw MissionRequestException(0, 'offline') : const [Mission(id: 'mission-1', title: 'Cancellations')];
+}
 
 class _DemoOn extends DemoModeNotifier {
   @override
@@ -304,6 +319,37 @@ void main() {
     await _wait(tester);
     expect(tester.getTopLeft(compose).dx, closeTo(closedX, 1));
     expect(find.text('Recents'), findsNothing);
+  });
+
+  testWidgets('without a connection the menu says so, and not that there are no missions', (tester) async {
+    await _phone(tester);
+    final session = ConnectionManager(), missions = _Missions();
+    addTearDown(session.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        connectionManagerProvider.overrideWithValue(session),
+        missionRepositoryProvider.overrideWithValue(missions),
+        projectsProvider.overrideWith((ref) async => [Project(id: 'p', name: 'Shop', providers: const ['claude'])]),
+      ],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    await tester.dragFrom(const Offset(20, 400), const Offset(300, 0));
+    await _wait(tester);
+    expect(find.text('Connection lost. Trying again…').hitTestable(), findsOneWidget);
+    expect(find.textContaining('No missions yet'), findsNothing);
+    // The connection is there: it has them, and keeps them when it goes again.
+    missions.isAway = false;
+    session.adopt(FakeTransport());
+    await _wait(tester);
+    await _wait(tester);
+    expect(find.text('Cancellations').hitTestable(), findsOneWidget);
+    missions.isAway = true;
+    session.reset();
+    for (var i = 0; i < 12; i++) {
+      await _wait(tester);
+    }
+    expect(find.text('Cancellations').hitTestable(), findsOneWidget);
   });
 
   testWidgets('the menu searches in place: results by kind replace the menu, Clear brings it back', (tester) async {

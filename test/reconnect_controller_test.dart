@@ -288,6 +288,118 @@ void main() {
     await tester.pump();
   });
 
+  group('while an agent is at work on the screen', () {
+    late ConnectionManager session;
+    late FakeTransport link;
+    late ReconnectController controller;
+    int pings(FakeTransport link) => link.sent.where((frame) => frame['type'] == 'ping').length;
+    void begin([Future<PeerTransport?>? another]) {
+      session = ConnectionManager()..adopt(link = FakeTransport());
+      controller = ReconnectController(session: session, cancel: () {}, healthInterval: const Duration(hours: 1), connect: () async => await another);
+    }
+
+    Future<void> end(WidgetTester tester) async {
+      controller.dispose();
+      session.dispose();
+      await tester.pump();
+    }
+
+    testWidgets('a link that goes silent is noticed in eight seconds, and another takes its place', (tester) async {
+      final other = FakeTransport(), told = <bool>[], states = <LinkState>[];
+      begin(Future.value(other));
+      session.silences.listen(told.add);
+      session.linkState.listen(states.add);
+      session.followWork('screen', true);
+      await tester.pump();
+      expect(pings(link), 1);
+      link.emit({'type': 'pong'});
+      link.lastHeard = DateTime(2026);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 6));
+      expect(pings(link), 2, reason: 'it is asked before it is given up');
+      expect(session.isSilent, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(told, [true, false]);
+      expect((link.disposed, other.disposed, session.isOnline), (true, false, true));
+      expect(states, isEmpty);
+      expect(pings(other), 1, reason: 'the new one is followed too');
+      await end(tester);
+    });
+
+    testWidgets('one that answers late is kept', (tester) async {
+      final spare = FakeTransport(), slow = Completer<PeerTransport?>();
+      begin(slow.future);
+      session.followWork('screen', true);
+      await tester.pump();
+      link.emit({'type': 'pong'});
+      await tester.pump(const Duration(seconds: 8));
+      expect(session.isSilent, isTrue);
+      link
+        ..lastHeard = DateTime.now().add(const Duration(seconds: 1))
+        ..emit({'type': 'pong'});
+      await tester.pump();
+      expect(session.isSilent, isFalse);
+      slow.complete(spare);
+      await tester.pump();
+      expect((link.disposed, spare.disposed), (false, true));
+      await end(tester);
+    });
+
+    testWidgets('an older Desktop, which does not answer, is not taken for lost', (tester) async {
+      begin();
+      session.followWork('screen', true);
+      await tester.pump(const Duration(seconds: 1));
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(session.isSilent, isFalse);
+      expect(link.disposed, isFalse);
+      expect(pings(link), 2, reason: 'nor asked over and over');
+      await end(tester);
+    });
+
+    testWidgets('nothing is asked at rest, nor with the app out of sight', (tester) async {
+      begin();
+      await tester.pump(const Duration(minutes: 1));
+      expect(pings(link), 0);
+      session.followWork('screen', true);
+      await tester.pump();
+      controller.suspend();
+      await tester.pump(const Duration(minutes: 1));
+      expect(pings(link), 1);
+      controller.resume();
+      session.followWork('screen', false);
+      await tester.pump();
+      final asked = pings(link);
+      link.lastHeard = DateTime.now().add(const Duration(minutes: 5));
+      await tester.pump(const Duration(minutes: 1));
+      expect(pings(link), asked);
+      await end(tester);
+    });
+  });
+
+  testWidgets('a phone without network knows at once that nothing is heard, until it is', (tester) async {
+    final session = ConnectionManager(), link = FakeTransport();
+    session.adopt(link);
+    final controller = ReconnectController(session: session, cancel: () {}, connect: () async => null);
+    controller.networkGone();
+    expect(session.isSilent, isTrue);
+    expect(session.isOnline, isTrue);
+    expect(link.sent.last, {'type': 'ping'});
+    link.emit({'type': 'mission.updated'});
+    await tester.pump();
+    expect(session.isSilent, isFalse);
+    controller
+      ..networkGone()
+      ..dispose();
+    link.emitState(PeerState.closed);
+    await tester.pump();
+    expect((session.isOnline, session.isSilent), (false, false), reason: 'without a link there is nobody to be silent');
+    session.dispose();
+    await tester.pump();
+  });
+
   testWidgets('revoked credentials stop retries until a new pairing', (
     tester,
   ) async {
