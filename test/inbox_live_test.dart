@@ -102,6 +102,30 @@ void main() {
     mgr.dispose();
   });
 
+  testWidgets('an Intent that waits is announced to whoever is away, and not over its own card', (tester) async {
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    final repo = FakeInboxRepo(), announced = <String>[];
+    final container = ProviderContainer(overrides: [
+      repoProvider.overrideWithValue(repo),
+      inboxAnnouncerProvider.overrideWithValue((item) => announced.add(item.id)),
+    ]);
+    container.listen(inboxProvider, (_, _) {});
+    await tester.pump();
+    Future<void> comes(String id, InboxKind kind) async {
+      repo.items = [inboxItem(id, kind: kind), ...repo.items];
+      await container.read(inboxProvider.notifier).refresh();
+    }
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await comes('p1:intent:7', InboxKind.intent);
+    await comes('p1:stopped:12', InboxKind.stopped);
+    expect(announced, ['p1:stopped:12']);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await comes('p1:intent:8', InboxKind.intent);
+    expect(announced, ['p1:stopped:12', 'p1:intent:8']);
+    container.dispose();
+  });
+
   testWidgets('a snoozed new row is not announced', (tester) async {
     final repo = FakeInboxRepo()..items = [];
     final announced = <String>[];

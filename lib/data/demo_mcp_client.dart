@@ -3,8 +3,9 @@ import 'mcp_client.dart';
 import 'rpc_channel.dart';
 
 /// The demo's "Needs you" inbox, as `specrails_inbox(list, view: detail)`
-/// answers it: a Spec its rail stopped at its limit, and a mission that lost
-/// its provider's network. [now]: when the demo is shown.
+/// answers it: a Spec its rail stopped at its limit, an Intent that asks
+/// something, and a mission that lost its provider's network. [now]: when the
+/// demo is shown.
 List<Map<String, Object?>> demoInboxItems(DateTime now) {
   McpOfferJson offer(String id, String label, String tool, Map<String, Object?> args, {String tier = 'write', List<String>? needs, String? effect}) => {
     'id': id,
@@ -38,6 +39,23 @@ List<Map<String, Object?>> demoInboxItems(DateTime now) {
           offer('discard', 'Discard the Spec', 'specrails_specs', record('discard')),
           offer('open', 'Open the Spec', 'specrails_specs', {'action': 'record', 'ref': 'spec:demo/19'}, tier: 'read'),
         ],
+      },
+    },
+    {
+      'ref': 'inbox:demo-project:intent:16',
+      'kind': 'intent',
+      'project': 'demo',
+      'projectId': 'demo-project',
+      'projectName': 'acme-storefront',
+      'title': 'Add Apple Pay to the checkout flow',
+      'detail': 'Which address does the order go to?',
+      'at': now.subtract(const Duration(minutes: 40)).toUtc().toIso8601String(),
+      'subject': 'spec:demo/16',
+      'state': {
+        'status': 'needs_you',
+        'version': 'demo-16',
+        'hold': {'kind': 'question', 'reason': 'One question only you can answer holds it back.'},
+        'offers': <McpOfferJson>[],
       },
     },
     {
@@ -397,7 +415,7 @@ class DemoMcpClient extends McpClient {
     // The inbox: its rows, and one opened (why it waits and every move).
     if (tool == 'specrails_inbox' && (action == 'list' || action == 'open')) {
       final items = demoInboxItems(DateTime.now());
-      if (action == 'list') return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': '2 things wait for you.', 'data': {'items': items, 'total': items.length}});
+      if (action == 'list') return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': '3 things wait for you.', 'data': {'items': items, 'total': items.length}});
       final item = items.where((i) => i['ref'] == args['ref']).firstOrNull;
       if (item == null) return McpEnvelope.failure('not_found', 'That no longer waits for you.');
       final state = item['state'] as Map;
@@ -408,10 +426,10 @@ class DemoMcpClient extends McpClient {
       return McpEnvelope.fromJson({
         'v': 2,
         'ok': true,
-        'summary': '1 Spec being built, 2 need you. Spent \$4.18 today.',
+        'summary': '1 Spec being built, 3 need you. Spent \$4.18 today.',
         'data': {
           'mood': 'needs_you',
-          'counts': {'needsYou': 2, 'building': 1, 'delivered': 0, 'projects': 1, 'missionsRunning': 1},
+          'counts': {'needsYou': 3, 'building': 1, 'delivered': 0, 'projects': 1, 'missionsRunning': 1},
           'needsYou': [
             for (final i in demoInboxItems(DateTime.now()))
               {'ref': i['ref'], 'kind': i['kind'], 'project': 'demo', 'title': i['title'], 'why': ((i['state'] as Map)['hold'] as Map)['reason']},

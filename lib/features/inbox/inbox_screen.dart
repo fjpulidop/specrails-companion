@@ -12,6 +12,7 @@ import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../cloud/cloud_notice.dart';
 import '../cloud/order_status.dart';
+import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
 import '../today/spend_limits_screen.dart';
 import 'inbox_format.dart';
@@ -70,7 +71,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   /// What the row is about: its Spec, its mission, or its options.
   Future<void> _open(InboxItem item) async {
     final go = _go(item);
-    final spec = item.specId;
+    final spec = item.specId, plan = item.kind == InboxKind.intent ? item.chainId : null;
+    if (plan != null) return openChainScreen(context, projectId: item.projectId, chainId: plan, onOpenMission: go.mission);
     if (spec != null && item.kind != InboxKind.chain) return go.spec!(spec);
     final mission = item.mission;
     if (mission != null && go.mission != null) return go.mission!(mission);
@@ -127,7 +129,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     /// The one-tap move of a row: Desktop's recommendation, when the phone may run it as it is.
     McpOffer? quick(InboxItem item) {
       final offer = item.primary;
-      if (offer == null || caps == null) return null;
+      // Nobody agrees to an Intent from here, where they have not read it: that is done in its card.
+      if (offer == null || caps == null || item.kind == InboxKind.intent) return null;
       return inboxOfferUse(offer, served: caps.canMcp(offer.tool, '${offer.args['action'] ?? ''}')) == InboxOfferUse.run ? offer : null;
     }
 
@@ -191,9 +194,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   onPrimary: (offer) => _run(item, offer),
                   onOpen: () => _open(item),
                   onSnooze: snoozes ? (until, label) => _snooze(item, until, label) : null,
-                  onOptions: canOpen ? () => _options(item) : null,
+                  onOptions: canOpen && item.kind != InboxKind.intent ? () => _options(item) : null,
                   headline: held(item),
-                  leads: onlyReads,
+                  leads: onlyReads || item.kind == InboxKind.intent,
                 ),
               ),
           ],

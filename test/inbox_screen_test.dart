@@ -9,6 +9,8 @@ import 'package:specrails_companion/data/inbox_providers.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/features/inbox/inbox_screen.dart';
+import 'package:specrails_companion/features/specs/spec_chain.dart';
+import 'package:specrails_companion/features/specs/spec_screen.dart';
 
 import 'inbox_test_support.dart';
 
@@ -191,6 +193,31 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('inbox-open-p1:mission:m1')));
     await tester.pumpAndSettle();
     expect(opened, 'p1/Project One/m1');
+  });
+
+  testWidgets('an Intent that waits says what for and opens its card: nobody agrees to it from the list', (tester) async {
+    final yes = [offerOf('agree.live', 'Build it with me', 'specrails_specs', {'action': 'record', 'ref': 'spec:one/7', 'options': {'op': 'agree', 'then': 'live'}}, tier: 'ai-spawn')];
+    final repo = FakeInboxRepo()
+      ..items = [
+        inboxItem('p1:intent:7', kind: InboxKind.intent, title: 'Cancel a booking', detail: 'Who else is told?', why: 'One question only you can answer holds it back.', subject: 'spec:one/7', offers: yes, recommended: 'agree.live'),
+        inboxItem('p1:intent:K1', kind: InboxKind.intent, title: 'Points', why: 'The plan is ready and waits for your yes.', subject: 'chain:one/K1', offers: yes, recommended: 'agree.live'),
+      ];
+    for (final (id, says, shows) in [('p1:intent:7', 'Who else is told?', (Widget widget) => widget is SpecScreen && widget.specId == 7), ('p1:intent:K1', 'The plan is ready and waits for your yes.', (Widget widget) => widget is ChainScreen && widget.chainId == 'K1')]) {
+      final mcp = FakeInboxMcp();
+      await pumpInbox(tester, repo, mcp: mcp);
+      expect(find.text(says), findsOneWidget);
+      for (final key in ['inbox-primary-$id', 'inbox-options-$id']) {
+        expect(find.byKey(ValueKey(key)), findsNothing);
+      }
+      await tester.tap(find.byKey(ValueKey('inbox-open-$id')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byWidgetPredicate(shows), findsOneWidget);
+      expect(mcp.ran, isEmpty);
+      // What its card was reading gives up.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 31));
+    }
   });
 
   testWidgets('See options opens the item and runs the move picked there', (tester) async {

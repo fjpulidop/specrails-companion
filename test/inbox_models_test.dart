@@ -51,8 +51,8 @@ void main() {
 
     test('every kind Desktop sends is read; a mission row is about its mission, a limit row carries its limit', () {
       InboxKind kindOf(String kind) => InboxItem.fromMcp({'ref': 'inbox:p:$kind:x', 'kind': kind})!.kind;
-      expect(['stopped', 'amendment', 'delivery', 'chain', 'limit', 'jira', 'mission'].map(kindOf), [
-        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.chain, InboxKind.limit, InboxKind.jira, InboxKind.mission,
+      expect(['stopped', 'amendment', 'delivery', 'intent', 'chain', 'limit', 'jira', 'mission'].map(kindOf), [
+        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.intent, InboxKind.chain, InboxKind.limit, InboxKind.jira, InboxKind.mission,
       ]);
       final mission = InboxItem.fromMcp({
         'ref': 'inbox:p1:mission:m:network-wait:0', 'kind': 'mission', 'title': 'Overnight importer', 'subject': 'mission:m',
@@ -73,6 +73,13 @@ void main() {
       expect(inboxAnnouncementBody(item, 'es'), 'Conexión perdida · Overnight importer');
       expect(inboxAnnouncementBody(item, 'xx'), 'Connection lost · Overnight importer');
       expect(inboxAnnouncementBody(inboxItem('p1:stopped:12', title: 'Dark mode'), 'es'), 'Dark mode');
+    });
+
+    test('an Intent is announced with what it waits for', () {
+      final ready = inboxItem('p1:intent:7', kind: InboxKind.intent, title: 'Cancel a booking', why: 'It is ready and waits for your yes.');
+      expect(inboxAnnouncementBody(ready, 'en'), 'Cancel a booking · It is ready and waits for your yes.');
+      final asks = inboxItem('p1:intent:7', kind: InboxKind.intent, title: 'Cancel a booking', detail: 'Who else is told?', why: 'One question only you can answer holds it back.');
+      expect(inboxAnnouncementBody(asks, 'en'), 'Cancel a booking · Who else is told?');
     });
 
     test('is tolerant: unknown kinds, missing fields and junk never throw', () {
