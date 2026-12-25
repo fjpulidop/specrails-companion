@@ -161,6 +161,8 @@ void main() {
       await showOnPhone(tester, TurnEndLine(end: end('failed', 'not_started', provider: 'codex', detail: 'spawn codex ENOENT')));
       expect(wordsSeen(tester), contains('Codex could not be started · 41s'));
       expect(wordsSeen(tester), endsWith('spawn codex ENOENT'));
+      await showOnPhone(tester, TurnEndLine(end: end('stopped', 'other_computer')));
+      expect(wordsSeen(tester), endsWith('Another computer went on with it · 41s'));
       // A newer Desktop has more reasons to stop: neither the person nor a failure is to blame for them.
       await showOnPhone(tester, TurnEndLine(end: end('stopped', 'something-new')));
       expect(wordsSeen(tester), endsWith('Stopped · 41s'));
@@ -169,13 +171,14 @@ void main() {
     testWidgets('has words for every way of ending in every language, also for one it does not know', (tester) async {
       for (final language in languageNames.keys) {
         final said = <String>{};
-        for (final code in ['stopped', 'closed', 'not_started', 'no_answer', 'provider_inactivity', 'tool_inactivity', 'policy_unenforceable', 'other', 'something-new']) {
-          await showOnPhone(tester, TurnEndLine(end: end(code == 'stopped' ? 'stopped' : 'failed', code, provider: 'claude')), language: language);
+        for (final code in ['stopped', 'budget', 'specrails_failure', 'other_computer', 'other_mission', 'something-newer', 'closed', 'not_started', 'no_answer', 'provider_inactivity', 'tool_inactivity', 'policy_unenforceable', 'other', 'something-new']) {
+          const cut = {'stopped', 'budget', 'specrails_failure', 'other_computer', 'other_mission', 'something-newer'};
+          await showOnPhone(tester, TurnEndLine(end: end(cut.contains(code) ? 'stopped' : 'failed', code, provider: 'claude')), language: language);
           final words = wordsSeen(tester);
           expect(words, isNot(contains('{')), reason: '$language $code');
           said.add(words.substring(words.indexOf(RegExp(r'[^\u0000-\u001f\ue000-\uf8ff ]'))));
         }
-        expect(said.length, 8, reason: 'only what it does not know is said as another: $language');
+        expect(said.length, 13, reason: 'only a failure it does not know is said as another: $language');
       }
     });
 
