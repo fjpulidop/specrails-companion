@@ -31,19 +31,24 @@ class McpOffer {
   });
 
   /// The same call with [options] added to its `options` (a cap choice…).
-  McpOffer withOptions(Map<String, dynamic> options) => McpOffer(
+  McpOffer withOptions(Map<String, dynamic> options) => _but(args: {
+        ...args,
+        'options': {...(args['options'] is Map ? Map<String, dynamic>.from(args['options'] as Map) : const <String, dynamic>{}), ...options},
+      });
+
+  /// The same call, said with other words.
+  McpOffer named(String label) => _but(label: label);
+
+  McpOffer _but({String? label, Map<String, dynamic>? args}) => McpOffer(
         id: id,
-        label: label,
+        label: label ?? this.label,
         effect: effect,
         tier: tier,
         needsConfirm: needsConfirm,
         needs: needs,
         off: off,
         tool: tool,
-        args: {
-          ...args,
-          'options': {...(args['options'] is Map ? Map<String, dynamic>.from(args['options'] as Map) : const <String, dynamic>{}), ...options},
-        },
+        args: args ?? this.args,
       );
 
   /// Cannot be undone, or reaches outside this machine (a push, a pull request).

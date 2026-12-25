@@ -303,16 +303,17 @@ class MissionUsageDetail {
 
 /// Another of the person's computers has the mission: here it is only read.
 class MissionElsewhere {
+  /// Its name; empty when nobody knows it any more.
   final String computer;
 
   /// Since when its agent works there; null when it does not, or that computer is not being seen.
   final DateTime? workingSince;
 
-  /// It is on its way to the computer the phone is talking to.
+  /// It is on its way to the computer the phone is talking to, which is then the one named.
   final bool coming;
   const MissionElsewhere(this.computer, {this.workingSince, this.coming = false});
   static MissionElsewhere? fromJson(Object? json) {
-    if (json is! Map || json['name'] is! String || (json['name'] as String).isEmpty) return null;
+    if (json is! Map || json['name'] is! String) return null;
     return MissionElsewhere(json['name'] as String, workingSince: DateTime.tryParse('${json['workingSince'] ?? ''}'), coming: json['coming'] == true);
   }
 }

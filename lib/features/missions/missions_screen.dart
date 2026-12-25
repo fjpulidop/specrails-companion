@@ -13,6 +13,7 @@ import '../../widgets/action_dock.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart';
 import '../../data/cloud/cloud_providers.dart';
+import '../cloud/cloud_notice.dart' show CloudNote;
 import '../cloud/cloud_words.dart';
 import '../cloud/order_status.dart';
 import '../cloud/order_words.dart' show orderComputer;
@@ -362,6 +363,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The cloud's copy, while nothing can be sent through it: what would write
   /// or decide is not on screen, instead of being there and doing nothing.
   bool get _onlyReads => _capabilities?.fromCloud == true && !_canSend;
+
+  /// Another computer has the open mission, and the one this phone is linked
+  /// to refuses whatever would be said or changed in it.
+  MissionElsewhere? get _held => _onlyReads ? null : _snapshot?.mission.elsewhere;
+
+  /// Nothing is said in the open mission from here, nor chosen.
+  bool get _isRead => _onlyReads || _held != null;
 
   /// What can be asked of the computer that has the open mission, through the
   /// cloud, as it was offered over what is on screen now; [_offered] is the
@@ -815,7 +823,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       setState(() {
         if (missions != null) _missions = missions;
         if (snapshot != null) {
+          final wasHeld = _held != null;
           isMissing = feed.read(snapshot);
+          // Why the last message was refused is said in the place of its box.
+          if (!wasHeld && _held != null) _inline = null;
           for (final message in arrived) {
             _outbox.drop(message);
             feed.forget(message.id);
@@ -1085,7 +1096,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The buttons of the card [kind] in message [messageId], when it waits.
   List<CardAction> _cardActions(String messageId, String kind, int index) {
     final card = _waiting(messageId, kind, index);
-    if (card == null || _onlyReads) return const [];
+    if (card == null || _isRead) return const [];
     return [
       for (final (i, decision) in card.decisions.indexed)
         CardAction(
@@ -1209,7 +1220,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // A message with only attachments names them (Desktop needs some text).
     final typed = choice?.trim() ?? _draft.text.trim();
     final text = typed.isNotEmpty ? typed : attachments.map((a) => '📎 ${a.name}').join('\n');
-    if (cid == null || text.isEmpty || !_canSend) return;
+    if (cid == null || text.isEmpty || !_canSend || _held != null) return;
     // A timeout is ambiguous. A second tap on the same answer retries it,
     // but identical answers to different questions are separate turns.
     final files = attachments.map((a) => a.id).join(' ');
@@ -1278,14 +1289,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
     setState(_show);
     _tellRefused();
-    if (message.sent || message.choice && error != null) _refresh();
+    // Refused: the mission may not be as it is on the screen.
+    if (message.sent || error != null) _refresh();
   }
 
   /// A message that was refused has its words in the box again: what was wrong
   /// is said over it, also if its mission was not open then.
   void _tellRefused() {
     final error = _outbox.refused.remove(_selected);
-    if (error == null || !mounted) return;
+    if (error == null || !mounted || _held != null) return;
     final friendly = friendlyError(context, error);
     setState(() => _inline = (message: friendly.message, retry: friendly.retryable ? () => _send() : null));
   }
@@ -1737,7 +1749,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      '${providerLabel(snapshot.mission.provider)} · ${snapshot.mission.model ?? context.tr('Default model')} · ${context.tr(snapshot.running ? 'Working' : 'Ready for a message')}',
+                      [providerLabel(snapshot.mission.provider), snapshot.mission.model ?? context.tr('Default model'), if (snapshot.running || !_isRead) context.tr(snapshot.running ? 'Working' : 'Ready for a message')].join(' · '),
                       style: TextStyle(
                         fontSize: 11,
                         color: context.colors.textMuted,
@@ -1838,7 +1850,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               missionId: _selected!,
               revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
               // A Desktop that says them with the conversation is not asked again.
-              offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && o.id != 'retry' && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
+              offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && o.id != 'retry' && o.id != 'continue_here' && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
               enabled: _canControl,
               onDecided: _refresh,
               onOpenSpec: _openSpec,
@@ -1855,12 +1867,41 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 ]),
               ),
             ),
-          if (_onlyReads && _asks('mission.send') == null && _asks('mission.stop') == null)
-            ComposerBottomGap(child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: OrderNote(_missionItem)))
+          if (_held != null || _onlyReads && _asks('mission.send') == null && _asks('mission.stop') == null)
+            ComposerBottomGap(child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: _held == null ? OrderNote(_missionItem) : _heldNote(snapshot, _held!)))
           else
             _composer(snapshot),
         ],
       ),
+    );
+  }
+
+  /// In the place of the message box while [there] has the mission: what it
+  /// takes to write in it, and the way to that. What was written waits for its box.
+  Widget _heldNote(MissionSnapshot snapshot, MissionElsewhere there) {
+    final here = {'computer': orderComputer(context, ref.watch(desktopProvider)?.hubName ?? '')};
+    final goOn = snapshot.offers.where((o) => o.id == 'continue_here' && !o.off && (_capabilities?.canMcp(o.tool, '${o.args['action']}') ?? false)).firstOrNull;
+    return CloudNote(
+      key: const ValueKey('mission-held'),
+      icon: Icons.computer,
+      text: [
+        context.trf(there.coming ? 'You can write here as soon as it is on {computer}.' : 'To write here, first continue the mission on {computer}.', here),
+        if (_draft.text.trim().isNotEmpty || _attachments.isNotEmpty) context.tr('What you were writing here is kept.'),
+      ].join('\n'),
+      actions: [
+        if (goOn != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 18),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const ValueKey('mission-continue-here'),
+                onPressed: _canControl ? () => _runOffer(goOn.named(context.trf('Continue on {computer}', here))) : null,
+                child: Text(context.trf('Continue on {computer}', here)),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -1873,7 +1914,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (snapshot.truncated)
         ConversationItem('truncated', (context) => AppText('Showing recent conversation excerpts. Open Desktop for the complete history.', style: TextStyle(color: context.colors.textMuted)), lasts: true),
       ..._messagesWithDays(rows, outgoing),
-      if (rows.isEmpty && outgoing.isEmpty && !_working && !_onlyReads)
+      if (rows.isEmpty && outgoing.isEmpty && !_working && !_isRead)
         ConversationItem(
           'empty',
           (context) => Padding(
@@ -1900,9 +1941,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             key: ValueKey('queued-${message.id}'),
             text: message.text,
             label: context.tr(message.mode == 'steer' ? 'Pending steering' : 'Queued for the next turn'),
-            onTap: _canControl ? () => _queuedActions(message) : null,
+            onTap: _canControl && !_isRead ? () => _queuedActions(message) : null,
             // A double tap steers it in now: the quickest way to the agent.
-            onDoubleTap: _canControl && message.mode != 'steer' ? () => _steerNow(message) : null,
+            onDoubleTap: _canControl && !_isRead && message.mode != 'steer' ? () => _steerNow(message) : null,
           ),
         ),
       // The chat says it too, as a system line, where the work is happening.
@@ -1938,7 +1979,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final last = _lastSpoken;
     // Until the last word of the turn is out. What it asks comes after it.
     final working = _working || _stage.moving;
-    final options = !_onlyReads && last?.role == 'assistant' && !working && last?.status != 'failed' && !_outgoing.any((m) => m.choice)
+    final options = !_isRead && last?.role == 'assistant' && !working && last?.status != 'failed' && !_outgoing.any((m) => m.choice)
         ? parseMissionOptions(last!.content).options
         : const <String>[];
     final plan = _cards.where((card) => card.pending && decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty).firstOrNull;
@@ -2134,7 +2175,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     builder: (snapshot) => snapshot.plan == null ? null : PlanList(plan: snapshot.plan!),
   );
 
-  bool get _canStopAgents => _canControl && (_capabilities?.canMcp('specrails_missions', 'subagents_stop') ?? false);
+  bool get _canStopAgents => _canControl && !_isRead && (_capabilities?.canMcp('specrails_missions', 'subagents_stop') ?? false);
 
   Future<void> _stopAgents(List<String> ids) async {
     final client = ref.read(mcpClientProvider), cid = _selected;
@@ -2155,7 +2196,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       await askAside(context, ref, missionId: cid, quote: quote, phase: phase);
     },
     // Only where the connection lets the phone ask (never in the demo).
-    available: () => _selected != null && (_capabilities?.canMcp('specrails_missions', 'ask') ?? false),
+    available: () => _selected != null && _held == null && (_capabilities?.canMcp('specrails_missions', 'ask') ?? false),
   );
 
   final _dock = DockController();
@@ -2378,7 +2419,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The demo's own notice: in a chat it is the header's "Demo ·" instead.
   bool get _isDemo => _capabilities?.reason == DemoMcpClient.demoNotice;
 
-  bool get _canChangeModel => _canControl && (_capabilities?.canMcp('specrails_missions', 'update') ?? false);
+  bool get _canChangeModel => _canControl && !_isRead && (_capabilities?.canMcp('specrails_missions', 'update') ?? false);
 
   /// Switch the mission's provider, model or effort (Desktop's MCP update);
   /// the next turn runs on it.
@@ -2439,7 +2480,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       }
                     : null,
               ),
-              if (snapshot.running || !_onlyReads)
+              if (snapshot.running || !_isRead)
                 AppListTile(
                 navigates: false,
                 leading: Icon(apple ? CupertinoIcons.circle_fill : Icons.circle, size: 12, color: snapshot.running ? context.colors.info : context.colors.textMuted),
@@ -2588,7 +2629,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The reply whose options are read with it: the last one, where nobody can choose from here. Elsewhere they are buttons of the dock.
   String? get _asksInWords {
     final last = _lastSpoken;
-    return _onlyReads && last?.role == 'assistant' && last?.status != 'failed' && !_worksThere(_snapshot!) && nothingToAsk(ref, _missionItem) ? last!.id : null;
+    return _isRead && last?.role == 'assistant' && last?.status != 'failed' && !_worksThere(_snapshot!) && (_held != null || nothingToAsk(ref, _missionItem)) ? last!.id : null;
   }
 
   /// [row], with the time and what can be done with it if it [ends] what was
@@ -2742,7 +2783,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       key: ValueKey('event-${message.id}'),
       card: card,
       actions: [
-        if (!_onlyReads) ...[
+        if (!_isRead) ...[
         // Waiting for the network: continue now, pause or wait again, stop waiting (Desktop's own moves).
         if (kind == 'mission-network-wait') ...[
           for (final offer in (_snapshot?.offers ?? const <McpOffer>[]).where((o) => o.id.startsWith('network.') && o.id != 'network.resume'))

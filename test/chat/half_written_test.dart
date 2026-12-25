@@ -31,6 +31,9 @@ typedef _Mission = ({String project, String id});
 final _Mission _weekend = (project: FakeCloud.project, id: FakeCloud.mission);
 const _Mission _export = (project: 'p-shop', id: 'm-export');
 
+/// Another computer has it, and the one paired with takes nothing for it.
+const _taken = (status: 409, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'conflict', 'message': 'This mission is on your computer Laptop: here it can only be read.'}});
+
 /// A computer paired with: it has what the cloud's copy has, and takes what is said to its missions.
 class _Computer implements PeerTransport {
   final _messages = StreamController<Map<String, dynamic>>.broadcast(), _state = StreamController<PeerState>.broadcast();
@@ -44,6 +47,13 @@ class _Computer implements PeerTransport {
 
   /// Whether it shows its missions to this phone.
   bool missions = true;
+
+  /// The other computer that has [_export], as this one tells it, and the last thing its agent said.
+  Map<String, Object>? elsewhere;
+  String? reply;
+
+  /// The missions it was asked to go on with.
+  final goesOn = <String>[];
 
   /// What a file on its way up waits for.
   Completer<void>? uploads;
@@ -62,12 +72,49 @@ class _Computer implements PeerTransport {
   @override
   DateTime? get lastHeard => null;
 
+  /// What the cloud's copy has, as the computer that has it says it.
+  ({int status, Object? json}) _usual(Map<String, dynamic> frame) {
+    final usual = _has.usual(frame);
+    if (usual.json case {'data': {'conversation': final Map mission, 'messages': final List messages}}) {
+      final json = usual.json as Map, there = mission['id'] == _export.id ? elsewhere : null;
+      return (
+        status: usual.status,
+        json: {
+          ...json,
+          'data': {
+            ...json['data'] as Map,
+            'conversation': {...mission, 'elsewhere': there},
+            if (reply != null) 'messages': [messages.first, {...messages[1] as Map, 'content': reply}],
+          },
+          if (there != null && there['coming'] != true)
+            'state': {
+              'offers': [
+                {
+                  'id': 'continue_here', 'label': 'Continue here', //
+                  'call': {'tool': 'specrails_projects', 'args': {'action': 'profiles', 'ref': 'mission:${mission['id']}', 'options': {'op': 'continue_mission'}}},
+                },
+              ],
+            },
+        },
+      );
+    }
+    return usual;
+  }
+
+  /// It says that something of [_export] changed.
+  void tells() => emit({'type': 'mission.updated', 'projectId': _export.project, 'conversationId': _export.id, 'event': 'changed'});
+
   @override
   void send(Map<String, dynamic> frame) {
     if (frame['type'] != 'rpc') return;
     final body = frame['body'];
     final isMessage = body is Map && body['action'] == 'send', isFile = body is Map && body['action'] == 'attach', isNew = body is Map && body['action'] == 'create';
     if (isNew) made.add([body['project'], body['provider'], ?body['model']].join(' '));
+    if (body case {'action': 'profiles', 'ref': final String mission, 'options': {'op': 'continue_mission'}}) {
+      goesOn.add(mission);
+      elsewhere = null;
+      return scheduleMicrotask(() => emit({'type': 'rpc_result', 'id': frame['id'], 'status': 200, 'json': const {'v': 2, 'ok': true, 'summary': '', 'data': <String, Object?>{}}}));
+    }
     if (isMessage) {
       told.add('${body['message']}');
       files.add([...?(body['options'] as Map)['attachmentIds'] as List?]);
@@ -85,11 +132,11 @@ class _Computer implements PeerTransport {
               'protocolVersion': 5,
               'features': {
                 'missions': missions, 'missionControl': true, 'repositories': true, //
-                'mcp': const {'specrails_missions': ['list', 'get', 'send', 'attach'], 'specrails_projects': ['list', 'get'], 'specrails_inbox': ['list']},
+                'mcp': const {'specrails_missions': ['list', 'get', 'send', 'attach'], 'specrails_projects': ['list', 'get', 'profiles'], 'specrails_inbox': ['list']},
               },
             },
           )
-        : _has.usual(frame);
+        : _usual(frame);
     void say() => emit({'type': 'rpc_result', 'id': frame['id'], 'status': answer.status, 'json': answer.json});
     final waits = isMessage ? takes : isFile ? uploads : null;
     waits != null ? waits.future.then((_) => say()) : scheduleMicrotask(say);
@@ -477,6 +524,70 @@ void main() {
     await _wait(tester);
     await _link(tester, app, _Computer());
     expect(_box(tester), 'Wait, let me look');
+  });
+
+  group('a mission that another computer has, linked to the one paired with', () {
+    testWidgets('there is no box: it says what it takes to write, and going on with it there brings the box back as it was', (tester) async {
+      final computer = _Computer();
+      await _start(tester, computer: computer);
+      await _open(tester, _export);
+      await _write(tester, 'Wait, let me look');
+      computer
+        ..elsewhere = {'name': 'Laptop'}
+        ..tells();
+      await _wait(tester, 12);
+      expect(_key('mission-composer'), findsNothing);
+      expect(find.text('It is on Laptop. Here you only read it.'), findsOneWidget);
+      expect(find.text('To write here, first continue the mission on Studio.\nWhat you were writing here is kept.'), findsOneWidget);
+      expect(find.text('Continue here'), findsNothing);
+      await tester.tap(find.text('Continue on Studio'));
+      await _wait(tester, 12);
+      expect(computer.goesOn, ['mission:${_export.id}']);
+      expect(_key('mission-held'), findsNothing);
+      expect(_box(tester), 'Wait, let me look');
+      expect([computer.told, tester.takeException()], [isEmpty, isNull]);
+    });
+
+    testWidgets('a message it did not take because another one has it by now is kept, and why is said once', (tester) async {
+      final computer = _Computer()
+        ..takes = Completer()
+        ..refuses = _taken;
+      final app = await _start(tester, computer: computer);
+      await _open(tester, _export);
+      await _write(tester, 'Wait, let me look');
+      await _send(tester);
+      computer.elsewhere = {'name': 'Laptop'};
+      computer.takes!.complete();
+      await _wait(tester, 12);
+      expect(computer.told, ['Wait, let me look']);
+      expect(find.text('To write here, first continue the mission on Studio.\nWhat you were writing here is kept.'), findsOneWidget);
+      expect(find.textContaining('This mission is on your computer'), findsNothing);
+      expect(app.read(draftsProvider).of(_export.id), 'Wait, let me look');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('on its way there, it says when it can be written in', (tester) async {
+      await _start(tester, computer: _Computer()..elsewhere = {'name': 'Studio', 'coming': true});
+      await _open(tester, _export);
+      expect(find.text('On its way to Studio.'), findsOneWidget);
+      expect(find.text('You can write here as soon as it is on Studio.'), findsOneWidget);
+      expect([_key('mission-composer').evaluate().length, _key('mission-continue-here').evaluate().length], [0, 0]);
+    });
+
+    testWidgets('what its agent lets choose is read, and nobody chooses it from here; nor does it matter that the other one has no name', (tester) async {
+      final computer = _Computer()..reply = 'Which columns?\n```options\n["The ones on screen","All of them"]\n```';
+      await _start(tester, computer: computer);
+      await _open(tester, _export);
+      expect(find.widgetWithText(OutlinedButton, 'All of them'), findsOneWidget);
+      computer
+        ..elsewhere = {'name': ''}
+        ..tells();
+      await _wait(tester, 12);
+      expect(find.text('It is on another computer. Here you only read it.'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'All of them'), findsNothing);
+      expect(find.text('All of them'), findsOneWidget);
+      expect(_key('mission-held'), findsOneWidget);
+    });
   });
 
   testWidgets('unpairing forgets it', (tester) async {

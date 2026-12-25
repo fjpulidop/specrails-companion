@@ -4,6 +4,7 @@ import '../../core/localization.dart';
 import '../../data/cloud/cloud_door.dart';
 import '../../data/mission_models.dart' show MissionElsewhere;
 import '../inbox/inbox_format.dart' show inboxAge;
+import 'order_words.dart' show orderComputer;
 
 /// Why signing in did not work, or why the phone is out, in words; null for nothing to tell.
 String? cloudErrorText(BuildContext context, {String? error, String? problem}) {
@@ -39,8 +40,8 @@ String cloudFreshness(BuildContext context, CloudState state) {
 
 /// Which computer has the mission, and whether its agent works there. [asks]: something can be asked of it from here.
 String elsewhereWords(BuildContext context, MissionElsewhere there, {bool asks = false}) {
-  final computer = {'computer': there.computer};
-  if (there.coming) return context.trf('On its way from {computer}.', computer);
+  if (there.coming) return context.trf('On its way to {computer}.', {'computer': orderComputer(context, there.computer)});
+  final computer = {'computer': there.computer.isEmpty ? context.tr('another computer') : there.computer};
   final since = there.workingSince;
   return since == null
       ? context.trf(asks ? 'It is on {computer}.' : 'It is on {computer}. Here you only read it.', computer)
