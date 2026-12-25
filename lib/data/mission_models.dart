@@ -800,11 +800,14 @@ class MissionTurn {
   final bool mine;
   final DateTime? startedAt;
   final MissionPiece? piece;
-  const MissionTurn({required this.id, this.mine = true, this.startedAt, this.piece});
+
+  /// The provider lost its connection and tries again.
+  final bool isRetrying;
+  const MissionTurn({required this.id, this.mine = true, this.startedAt, this.piece, this.isRetrying = false});
 
   static MissionTurn? fromJson(Object? json, String text) => json is! Map || json['id'] is! String
       ? null
-      : MissionTurn(id: json['id'] as String, mine: json['origin'] == null || json['origin'] == 'user', startedAt: parseDesktopTime(json['startedAt']), piece: MissionPiece.fromJson(json['piece'], text));
+      : MissionTurn(id: json['id'] as String, mine: json['origin'] == null || json['origin'] == 'user', startedAt: parseDesktopTime(json['startedAt']), piece: MissionPiece.fromJson(json['piece'], text), isRetrying: json['isRetrying'] == true);
 }
 
 /// What the agent is doing as the snapshot was read.

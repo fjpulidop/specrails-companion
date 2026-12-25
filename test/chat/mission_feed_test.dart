@@ -271,6 +271,19 @@ void main() {
       expect(feed.retrying, isFalse);
     });
 
+    test('a lost connection of the provider is read by whoever comes in the middle of it', () {
+      final read = view({
+        'messages': const <Object>[],
+        'live': {'isStreaming': true, 'turn': {'id': 'turn-1', 'origin': 'user', 'startedAt': null, 'isRetrying': true, 'piece': null}},
+      });
+      final feed = MissionFeed(read);
+      expect(feed.retrying, isTrue);
+      feed.asking();
+      feed.hear(says('1', 0, 'Back.'));
+      feed.read(read);
+      expect(feed.retrying, isFalse, reason: 'what was heard after asking is later than the answer');
+    });
+
     test('a very long answer stops growing where Desktop stops sending it', () {
       final feed = MissionFeed(view({
         'messages': const <Object>[],

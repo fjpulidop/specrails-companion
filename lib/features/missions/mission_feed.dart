@@ -181,6 +181,7 @@ class MissionFeed {
     _nameTheirs(snapshot, known);
     _snapshot = snapshot;
     if (snapshot.running || snapshot.live.background != null) lastNews ??= DateTime.now();
+    retrying = snapshot.live.turns.any((turn) => turn.isRetrying);
     _closed = [...snapshot.messages];
     _rows = null;
     if (!snapshot.live.inPieces) {
@@ -236,10 +237,7 @@ class MissionFeed {
 
   /// Takes in news of the conversation.
   AfterNews hear(Map<String, dynamic> event) {
-    if (_ofTheTurn.contains(event['event'])) {
-      lastNews = DateTime.now();
-      retrying = false;
-    }
+    if (_ofTheTurn.contains(event['event'])) lastNews = DateTime.now();
     final ended = switch (event['event']) {
       'agent_done' => _mine ?? (inPieces ? null : turn),
       'agent_turn_done' => _live.where((turn) => !turn.mine).firstOrNull,
@@ -250,6 +248,7 @@ class MissionFeed {
   }
 
   AfterNews _take(Map<String, dynamic> event, {FeedTurn? ended}) {
+    if (_ofTheTurn.contains(event['event'])) retrying = false;
     switch (event['event']) {
       case 'agent_stream':
         return event['messageId'] is String && event['offset'] is num ? _grow(event) : _growTheOldWay('${event['delta'] ?? ''}');
