@@ -11,7 +11,7 @@
   [Open the app](https://specrails.dev/companion-app/) · [Guide](https://specrails.dev/docs/integrations-mobile-companion) · [Contributing](CONTRIBUTING.md)
 </div>
 
-Specrails Companion is the remote for [Specrails Desktop](https://github.com/fjpulidop/specrails-desktop). From it you follow and steer missions, decide what the agents ask, review deliveries, manage specs and rails, and recover runs. The agents run on your computer; nothing runs on the phone.
+Specrails Companion is the remote for [Specrails Desktop](https://github.com/fjpulidop/specrails-desktop). From it you follow and steer missions, decide what the agents ask, review deliveries, manage Specs and rails, and recover runs. The agents run on your computer; nothing runs on the phone.
 
 ## Use it
 
@@ -57,7 +57,7 @@ Just looking? The app has a demo with sample data that needs no Desktop. The [gu
 ```
 
 - **Pairing** needs two QR codes: the phone scans Desktop's, then Desktop scans the phone's. Desktop then keeps the device in its list, in **Settings ▸ Mobile**, where you can limit it to some projects or revoke it (do that if you lose it). If a camera does not work, an 8-character code takes the place of both.
-- **Project data** (missions, specs, runs, code) travels directly between the phone and your Desktop. This needs no account.
+- **Project data** (missions, Specs, runs, code) travels directly between the phone and your Desktop. This needs no account.
 - **Pairing with a code and reconnecting** use a small mailbox at specrails.dev, where both devices leave their connection details (network addresses and device identifiers).
 - **Network.** Both devices must be on the same Wi-Fi or the same private network, such as Tailscale.
 - **Permissions.** Every action goes through Desktop's MCP server, so Desktop's **Settings ▸ MCP** decides what the phone may do.

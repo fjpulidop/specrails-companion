@@ -10,7 +10,7 @@ A developer who runs Specrails Desktop and steers its AI agents from the phone, 
 
 ## Product Purpose
 
-Specrails Companion is the mobile control surface for Specrails Desktop. Desktop owns execution; Companion shows live missions, rails, specs, deliveries and spend, and lets the person act on them. Success: from the phone, the person can follow and decide the agents' work as naturally as chatting with a friend, without going back to the Mac.
+Specrails Companion is the mobile control surface for Specrails Desktop. Desktop owns execution; Companion shows live missions, rails, Specs, deliveries and spend, and lets the person act on them. Success: from the phone, the person can follow and decide the agents' work as naturally as chatting with a friend, without going back to the Mac.
 
 ## Positioning
 
@@ -23,7 +23,7 @@ A remote for a local-first agent workstation: it pairs directly with the person'
 - Through the cloud it reads with no computer at hand, and without a connection it goes on showing what it had opened, and says so. Only at companion.specrails.dev, after signing in with GitHub and comparing letters on a computer; on iPhone and iPad, only installed on the Home Screen. The native apps do not do it.
 - Through the cloud it can also ask one computer for a closed list of things: launch, stop, discard or deliver a Spec, answer a change its agent proposes, launch or hold a chain, write to the agent of a mission, answer it or interrupt it. The computer does them only if the person turned that on there for this phone. What is asked of one that is off waits for it up to an hour.
 - Through the cloud it cannot write or edit a Spec, change its rules or limits, start a mission, attach files, merge, accept a command, let anybody in or change a setting.
-- Missions are chats with an agent that write structured cards (Intent drafts, spec drafts, rail launches, deliveries, options) the person decides.
+- Missions are chats with an agent that write structured cards (Intent drafts, Spec drafts, rail launches, deliveries, options) the person decides.
 
 ## Capabilities and Constraints
 
