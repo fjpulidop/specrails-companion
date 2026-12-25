@@ -251,6 +251,17 @@ void main() {
       expect(feed.rows, isEmpty);
     });
 
+    test('how far its plan is comes in the news, whatever a read on its way says', () {
+      Map<String, Object> plan(String second) => {'steps': [{'content': 'Read the rules', 'status': 'completed'}, {'content': 'Correct them', 'status': second}]};
+      final read = view({...recordedTurns.first.end, 'snapshotId': 'one', 'plan': plan('pending')});
+      final feed = MissionFeed(read)..asking();
+      expect(feed.hear({'event': 'agent_system_row', 'plan': plan('in_progress')}), AfterNews.nothing);
+      expect(feed.snapshot!.plan!.current!.text, 'Correct them');
+      feed.read(read);
+      expect(feed.snapshot!.plan!.current!.text, 'Correct them');
+      expect(feed.hear({'event': 'agent_system_row'}), AfterNews.asBefore, reason: 'what that row is, only a read tells');
+    });
+
     test('a lost connection of the provider is known until something else is heard', () {
       final feed = MissionFeed(_begun)..hear({'event': 'agent_session_notice', 'code': 'provider.retrying'});
       expect(feed.retrying, isTrue);
@@ -283,6 +294,20 @@ void main() {
       feed.read(after(messages: [asks]));
       expect(feed.rows.single.element, 'sent-1');
       expect(MissionFeed.like(feed).rows.single.element, 'sent-1');
+    });
+
+    test('what became of it comes in the news, whatever a read on its way says', () {
+      final feed = MissionFeed(after(messages: [asks]))..asking();
+      expect(feed.hear({'event': 'agent_input_receipt', 'messageId': '7', 'receipt': 'read'}), AfterNews.nothing);
+      expect(feed.rows.single.message.receipt, 'read');
+      feed.read(after(messages: [asks]));
+      expect(feed.rows.single.message.receipt, 'read');
+      expect(feed.hear({'event': 'agent_input_receipt', 'messageId': '8', 'receipt': 'read'}), AfterNews.asBefore);
+      feed.asking();
+      expect(feed.hear({'event': 'agent_input_receipt', 'messageId': '8', 'receipt': 'read'}), AfterNews.nothing);
+      feed.read(after(messages: [asks, {...asks, 'id': '8'}]));
+      expect(feed.rows.last.message.receipt, 'read');
+      expect(feed.hear({'event': 'agent_input_receipt'}), AfterNews.asBefore);
     });
 
     test('a Desktop that does not say which one it was: the new one that says the same', () {

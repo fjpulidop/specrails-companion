@@ -1,8 +1,12 @@
+import 'dart:math';
+
 /// How the text of a message that is being written comes out: evenly, whatever
 /// the size of the pieces it arrives in. What waits when something arrives is
 /// spread over a short window; a lot of text gets a longer one, never more than
 /// 600 ms. It is counted in time, not in frames, so a slow or a paused frame is
-/// made up for by the next one. (The same as Desktop's, held by the same cases.)
+/// made up for by the next one. (The same as Desktop's, held by the same cases;
+/// only the phone gets its pieces over a network, some further apart than that
+/// window.)
 class Reveal {
   /// How far it is, in UTF-16 units; it has decimals.
   final double position;
@@ -21,11 +25,11 @@ class Reveal {
   /// was opened, a page nobody sees, less motion.
   Reveal.whole(this.length) : position = length.toDouble(), rate = 0;
 
-  /// More text has arrived. A text that ends changes nothing: what waits goes
-  /// on coming out as it was.
-  Reveal arrived(int length) {
+  /// More text has arrived, and what waits has to last [lastingMs] at least. A
+  /// text that ends changes nothing: what waits goes on coming out as it was.
+  Reveal arrived(int length, {double lastingMs = 0}) {
     if (length <= this.length) return this;
-    final waiting = length - position, rate = waiting / revealWindowMs(waiting);
+    final waiting = length - position, rate = waiting / max(revealWindowMs(waiting), min(lastingMs, revealMaxMs));
     return Reveal(position: position, length: length, rate: rate > _slowest ? rate : _slowest);
   }
 

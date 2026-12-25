@@ -525,6 +525,24 @@ void main() {
     expect(find.text('Two of them contradict each other. See R4.', findRichText: true), findsOneWidget);
   });
 
+  testWidgets('what it uses is looked at now and then while it works, and soon once it is at rest', (tester) async {
+    final desktop = _Desktop()..live = _live();
+    final (transport, _) = await open(tester, desktop);
+    Future<int> readsAfter(int seconds) async {
+      final before = desktop.reads;
+      transport.emit(_news('agent_usage'));
+      await tester.pump(Duration(seconds: seconds));
+      return desktop.reads - before;
+    }
+
+    expect([await readsAfter(10), await readsAfter(10)], [0, 0]);
+    expect(await readsAfter(10), 1);
+    desktop.live = _atRest;
+    transport.emit(_news('agent_live'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(await readsAfter(3), 1);
+  });
+
   testWidgets('what it asks can be answered once its last word is out, and not before', (tester) async {
     const text = 'I have read them. Which one is right?\n```options\n["The first","The second"]\n```';
     final desktop = _Desktop()

@@ -263,6 +263,16 @@ class MissionFeed {
         return _close(MissionMessage.fromJson(Map<String, dynamic>.from(event['message'] as Map)), event);
       case 'agent_text_changed':
         return AfterNews.read;
+      case 'agent_system_row' when event['plan'] is Map && (_snapshot?.whole ?? false):
+        _snapshot = _snapshot!.withPlan(event['plan']);
+        return AfterNews.nothing;
+      case 'agent_input_receipt' when event['receipt'] is String:
+        final at = _closed.indexWhere((message) => message.id == event['messageId']);
+        // The answer on its way has it.
+        if (at < 0) return _since == null ? AfterNews.asBefore : AfterNews.nothing;
+        _closed[at] = _closed[at].reached(event['receipt'] as String);
+        _rows = null;
+        return AfterNews.nothing;
       case 'agent_session_notice' when event['code'] == 'provider.retrying':
         retrying = true;
         return AfterNews.nothing;

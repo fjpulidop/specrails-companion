@@ -434,11 +434,16 @@ class MissionMessage {
   );
 
   /// The same message with [content]: what was heard of it word by word.
-  MissionMessage saying(String content) => MissionMessage(
+  MissionMessage saying(String content) => _with(content: content);
+
+  /// The same message, that has reached the agent (`received`) or been read by it (`read`).
+  MissionMessage reached(String receipt) => _with(receipt: receipt);
+
+  MissionMessage _with({String? content, String? receipt}) => MissionMessage(
     id: id,
     role: role,
-    content: content,
-    receipt: receipt,
+    content: content ?? this.content,
+    receipt: receipt ?? this.receipt,
     status: status,
     card: card,
     intents: intents,
@@ -942,6 +947,9 @@ class MissionSnapshot {
       'messages': messages,
     }, offers: offers);
   }
+
+  /// The same with the plan of work that came in the news.
+  MissionSnapshot withPlan(Object? plan) => updatedBy({'base': id, 'plan': plan}, offers: offers) ?? this;
 
   /// The card [kind] number [index] of message [messageId], as Desktop stands by it.
   MissionCardState? card(String messageId, String kind, [int index = 0]) =>

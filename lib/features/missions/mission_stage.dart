@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import 'mission_feed.dart';
@@ -6,7 +8,7 @@ import 'reveal.dart';
 /// Something the agent says, as much of it as is out. Whoever draws it listens
 /// to it: a text that grows draws its own bubble again and nothing else.
 class SaidText extends ChangeNotifier {
-  SaidText._(this._text, this._ended, {required bool whole}) : _reveal = whole ? Reveal.whole(_text.length) : null, _end = whole ? _text.length : 0;
+  SaidText._(this._text, this._ended, {required bool whole, double at = 0}) : _reveal = whole ? Reveal.whole(_text.length) : null, _end = whole ? _text.length : 0, _cameAt = at;
 
   /// All of [text], as in a message that has been there for long.
   SaidText.whole(String text) : this._(text, true, whole: true);
@@ -18,6 +20,21 @@ class SaidText extends ChangeNotifier {
   /// Null while it waits for what goes before it.
   Reveal? _reveal;
 
+  /// When its last piece came, and how far apart the last ones were, in ms.
+  double _cameAt;
+  var _gaps = const <double>[];
+
+  /// A longer silence says nothing of when the next piece comes.
+  static const _silenceMs = 1000.0;
+
+  /// For how long what waits has to last, not to stop before the next piece.
+  double _lastingMs(double now) {
+    final gap = now - _cameAt;
+    _cameAt = now;
+    if (gap < _silenceMs) _gaps = [gap, ..._gaps.take(2)];
+    return _gaps.fold(0.0, max) * 1.2;
+  }
+
   /// What is seen of it.
   String get seen => _end >= _text.length ? _text : _text.substring(0, _end);
 
@@ -25,7 +42,7 @@ class SaidText extends ChangeNotifier {
   bool get isWhole => _ended && isOut;
   bool get isOut => _end >= _text.length;
 
-  void _arrive(String text, {required bool ended}) {
+  void _arrive(String text, {required bool ended, required double at}) {
     if (text == _text && ended == _ended) return;
     final goesOn = text.length >= _end && text.startsWith(seen);
     _text = text;
@@ -33,7 +50,7 @@ class SaidText extends ChangeNotifier {
     // Another text, or this one without what goes after it: it takes its place at once.
     if (!goesOn) return _showAll(changed: true);
     if (_reveal case final reveal?) {
-      _reveal = reveal.length > text.length ? Reveal(position: reveal.position, length: text.length, rate: reveal.rate) : reveal.arrived(text.length);
+      _reveal = reveal.length >= text.length ? Reveal(position: reveal.position, length: text.length, rate: reveal.rate) : reveal.arrived(text.length, lastingMs: _lastingMs(at));
     }
     if (isOut) notifyListeners();
   }
@@ -57,7 +74,15 @@ class SaidText extends ChangeNotifier {
 /// first what it said, then the work that followed. Nothing waits more than a
 /// second, and what is on the screen never leaves it.
 class MissionStage {
+  /// [now]: the time in ms, counted from any moment.
+  MissionStage({double Function()? now}) : _now = now ?? _watch();
   static const _patienceMs = 1000.0;
+  final double Function() _now;
+
+  static double Function() _watch() {
+    final watch = Stopwatch()..start();
+    return () => watch.elapsedMicroseconds / 1000;
+  }
 
   List<FeedRow> _rows = const [], _shown = const [];
   final _said = <String, SaidText>{};
@@ -99,15 +124,15 @@ class MissionStage {
   bool take(List<FeedRow> rows, {bool whole = false}) {
     whole = whole || !_opened;
     _opened = true;
-    final elements = <String>{};
+    final elements = <String>{}, now = _now();
     for (final row in rows) {
       elements.add(row.element);
       if (!row.isSaid) continue;
       final said = _said[row.element];
       if (said == null) {
-        _said[row.element] = SaidText._(row.text, row.open == null, whole: whole);
+        _said[row.element] = SaidText._(row.text, row.open == null, whole: whole, at: now);
       } else {
-        said._arrive(row.text, ended: row.open == null);
+        said._arrive(row.text, ended: row.open == null, at: now);
         if (whole) said._showAll();
       }
     }

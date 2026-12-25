@@ -512,6 +512,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// not one each.
   static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_usage', 'agent_input_receipt', 'agent_resident_state'};
 
+  /// Of those, what has been used and what is loaded. The end of the turn is
+  /// read anyway, so while it goes on they are only looked at now and then.
+  static const _counts = {'agent_context_usage', 'agent_usage', 'agent_resident_state'};
+
   /// What says that a turn begins: what the last one did is past.
   static const _beginnings = {'agent_live', 'agent_input_started', 'agent_dequeued', 'agent_turn_started'};
 
@@ -568,6 +572,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (!before && _beginnings.contains(news)) _unfold();
     final after = _feed.hear(event), isDrawn = _show();
     if (event['tool'] case final String tool when !_feed.inPieces) _noteTool(tool);
+    _live.value = _snapshot;
     // While a text grows only its own bubble is drawn again.
     if (isDrawn || news != 'agent_stream' || _feed.working != before) setState(() {});
     if (news == 'agent_done' || news == 'agent_live') _processesStale = true;
@@ -582,8 +587,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       case AfterNews.read:
         _readMissing();
       case AfterNews.asBefore:
-        // What waited is being answered: its bubble says so at once.
-        _schedule(after: Duration(milliseconds: _minorNews.contains(news) ? 2500 : news == 'agent_dequeued' ? 50 : 350));
+        final wait = switch (news) {
+          // What waited is being answered: its bubble says so at once.
+          'agent_dequeued' => 50,
+          _ when _counts.contains(news) && _feed.working && _feed.inPieces => 30000,
+          _ when _minorNews.contains(news) => 2500,
+          _ => 350,
+        };
+        _schedule(after: Duration(milliseconds: wait));
     }
   }
 
@@ -813,7 +824,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           _reader ??= TurnReader(feed);
           _keepFeed(_seen(_repo), widget.projectId, selected!, feed);
         }
-        _live.value = snapshot;
+        _live.value = _snapshot;
         if (processes != null || selected == null) _processes = processes ?? const [];
         if (selected != null && processes != null) _seen(_repo).processes[_shotKey(widget.projectId, selected)] = processes;
         _error = processError;

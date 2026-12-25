@@ -51,6 +51,26 @@ void main() {
     expect(stage.moving, isFalse, reason: 'nothing ticks when nothing waits');
   });
 
+  test('pieces that come further apart than usual do not make it stop between them', () {
+    /// The longest it stands still, from the third piece on, with one of eight words every [apart] ms.
+    double longestStop({required int apart, bool known = true}) {
+      var now = 0.0, moved = 0.0, stop = 0.0;
+      final stage = MissionStage(now: known ? () => now : () => 0)..take(const []);
+      for (var pieces = 0; now < 12 * apart; now += _frame) {
+        if (now >= pieces * apart) stage.take([said('a', 'word ' * 8 * ++pieces, open: true)]);
+        final text = stage.said(stage.shown.single), before = text.seen.length;
+        stage.advance(_frame);
+        if (text.seen.length > before || now < 2 * apart) moved = now;
+        stop = max(stop, now - moved);
+      }
+      return stop;
+    }
+
+    expect(longestStop(apart: 120), lessThan(50));
+    expect(longestStop(apart: 400, known: false), greaterThan(180));
+    expect(longestStop(apart: 400), lessThan(100), reason: 'a word every 50 ms');
+  });
+
   test('what it says next, and its work, wait until what it said is out', () {
     final stage = opened()..take([said('a', 'I look at the notes first, and then at the prices.'), work('b'), said('c', 'They say 24 hours.')]);
     expect([for (final row in stage.shown) row.element], ['a']);

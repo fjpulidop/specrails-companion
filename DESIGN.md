@@ -85,11 +85,12 @@ the brand only through the graphite palette and the N-a1 mark.
   an answer are said once, under the last thing said, when the turn is over; a
   stop or a failure has its line there, with the words of the provider.
 - **Words come out as they are written** (`MissionStage`, `Reveal`): whole words,
-  or characters in Chinese and Japanese, at a rhythm that catches up and never
-  leaps. Marks that are only half written are not seen (`paintable`). The bubble
-  that grew is the one that stays: nothing in it is swapped, and closing it does
-  not change its height. What nobody saw being written (opened in the middle, back
-  from a cut or from another app) is there whole.
+  or characters in Chinese and Japanese, at a rhythm that catches up, lasts until
+  the next piece arrives and never leaps. Marks that are only half written are
+  not seen (`paintable`). The bubble that grew is the one that stays: nothing in
+  it is swapped, and closing it does not change its height. What nobody saw being
+  written (opened in the middle, back from a cut or from another app) is there
+  whole.
 - **What is read does not move.** The end is followed until a finger goes up, a
   little is enough, and again from 60 pt of the end, with the button or on
   sending (`FollowController`). The button says how many things were said
