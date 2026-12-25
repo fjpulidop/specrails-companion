@@ -176,6 +176,7 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
     return WriteSheet(
       key: const ValueKey('spec-launch-sheet'),
       written: !identical(_rules, widget.standing.rules),
+      busy: _busy,
       ends: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (_failure != null)
           Padding(

@@ -55,6 +55,14 @@ Future<McpEnvelope?> runSpecAction(BuildContext context, WidgetRef ref, String p
   return null;
 }
 
+/// The same for a sheet that stays until it is done: null then, and what came in the way when it is not.
+Future<String?> sendSpecAction(BuildContext context, WidgetRef ref, String pid, Future<McpEnvelope> Function(SpecRepository repo) action) async {
+  if (demoGuard(context, ref)) return null;
+  var failure = context.tr('Update failed');
+  final done = await runSpecAction(context, ref, pid, action, onFailure: (text) => failure = text);
+  return done == null ? failure : null;
+}
+
 /// A refusal of Desktop the phone words itself. Of a Spec that does not say which repositories it is
 /// built in, Desktop's text names them (`no-repository: Spec #16 does not say…`). Null for any other.
 String? specRefusalText(BuildContext context, McpEnvelope env) {

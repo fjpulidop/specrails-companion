@@ -55,11 +55,13 @@ class _Uploads extends FakeSpecMcp {
 
 class _Tickets extends DemoRepository {
   String name = 'Cart', state = 'todo';
+  bool isCut = false;
   @override
   Future<List<Ticket>> tickets(String pid) async => [Ticket(id: 7, title: name, status: state, description: '', labels: [])];
   @override
   Future<bool> patchTicket(String pid, int tid, {String? title, String? status, String? priority}) async {
     expect((pid, tid), ('p', 7));
+    if (isCut) return false;
     name = title ?? name;
     state = status ?? state;
     return true;
@@ -194,6 +196,23 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(tickets.state, 'done');
+  });
+
+  testWidgets('the title of a Spec that could not be written stays in front of them, to send it again', (tester) async {
+    final tickets = _Tickets()..isCut = true;
+    await _open(tester, tickets: tickets, actions: {'update'});
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'Checkout');
+    await tester.pump();
+    await tester.tap(key('spec-text-done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update failed'), findsOneWidget);
+    expect(tester.widget<TextField>(key('spec-text-field')).controller!.text, 'Checkout');
+    tickets.isCut = false;
+    await tester.tap(key('spec-text-done'));
+    await tester.pumpAndSettle();
+    expect((tickets.name, tester.any(key('spec-text-done'))), ('Checkout', false));
   });
 
   testWidgets('C1 an Intent uses the record editor without ticket update permission', (tester) async {

@@ -70,14 +70,17 @@ class _SpecDockState extends ConsumerState<SpecDock> {
       } else if (action == 'edit') {
         return await editIntentText(context, ref, (pid: pid, id: id), field: 'title', title: context.tr('Title'), current: title, minLines: 1);
       } else {
-        final next = await askSpecText(context, title: context.tr('Title'), initial: title, action: context.tr('Save'), minLines: 1, most: mostTitle);
-        if (!mounted || next == null || next == title || !allowed(action)) return;
-        final ok = await ref.read(repoProvider)?.patchTicket(pid, id, title: next) ?? false;
-        if (!mounted) return;
-        if (!ok) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Update failed')));
-          return;
-        }
+        final repo = ref.read(repoProvider), failed = context.tr('Update failed');
+        final next = await askSpecText(
+          context,
+          title: context.tr('Title'),
+          initial: title,
+          action: context.tr('Save'),
+          minLines: 1,
+          most: mostTitle,
+          send: (next) async => next == title || await repo?.patchTicket(pid, id, title: next) == true ? null : failed,
+        );
+        if (!mounted || next == null || next == title) return;
       }
       ref.invalidate(ticketsProvider(pid));
       refreshSpecs(ref, pid);

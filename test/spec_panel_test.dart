@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/data/spec_providers.dart';
 import 'package:specrails_companion/features/specs/spec_panel.dart';
 import 'package:specrails_companion/features/specs/spec_ui.dart';
+import 'package:specrails_companion/widgets/adaptive.dart' show AppSegmented;
 import 'spec_test_support.dart';
 
 /// A Spec that changes as the test says ([now]); every change is recorded.
@@ -635,6 +639,77 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('spec-more-restore')));
     await _settle(tester);
     expect(desk.mcp.changes, [{'op': 'restore', 'ref': '7'}]);
+  });
+
+  group('what they wrote stays in front of them until Desktop has it:', () {
+    for (final (what, record, opens, done, typed) in [
+      ('a criterion more of a Spec, and why', recordJson(), ['spec-add-criterion'], 'spec-criterion-done', {'spec-criterion-text': 'An empty list exports only the header.', 'spec-criterion-reason': 'It was left out.'}),
+      ('why a delivery is taken back', recordJson(state: 'delivered', over: {'delivery': {'pullRequests': []}}), ['spec-panel-more', 'spec-more-take-back', 'spec-confirm'], 'spec-text-done', {'spec-text-field': 'It went to the wrong branch.'}),
+      ('a text of an Intent', _intent(), ['spec-intent-problem'], 'spec-text-done', {'spec-text-field': 'Nobody can take the list out.'}),
+      ('a criterion more of an Intent', _intent(), ['spec-intent-add-criterion'], 'spec-criterion-done', {'spec-criterion-text': 'An empty list exports only the header.'}),
+    ]) {
+      testWidgets(what, (tester) async {
+        final desk = await _panel(tester, standingJson(record));
+        desk.onChange = (_, _) => {'error': {'code': 'conflict', 'message': 'Specrails is closing.'}};
+        for (final key in [...opens, done]) {
+          if (key == done) {
+            for (final MapEntry(key: field, value: text) in typed.entries) {
+              await tester.enterText(find.byKey(ValueKey(field)), text);
+            }
+            await tester.pump();
+          }
+          await tester.tap(find.byKey(ValueKey(key)));
+          await _settle(tester);
+        }
+        expect(find.text('Specrails is closing.'), findsOneWidget);
+        expect([for (final field in typed.keys) tester.widget<TextField>(find.byKey(ValueKey(field))).controller!.text], typed.values);
+        desk.onChange = null;
+        await tester.tap(find.byKey(ValueKey(done)));
+        await _settle(tester);
+        expect(find.byKey(ValueKey(done)), findsNothing);
+        expect('${desk.mcp.changes.last}', allOf([for (final text in typed.values) contains(text)]));
+      });
+    }
+
+    testWidgets('nothing in it changes meanwhile', (tester) async {
+      final desk = await _panel(tester, standingJson(recordJson()));
+      await tester.tap(find.byKey(const ValueKey('spec-add-criterion')));
+      await _settle(tester);
+      await tester.enterText(find.byKey(const ValueKey('spec-criterion-text')), 'An empty list exports only the header.');
+      await tester.enterText(find.byKey(const ValueKey('spec-criterion-reason')), 'It was left out.');
+      await tester.pump();
+      final answer = desk.mcp.busy = Completer();
+      await tester.tap(find.byKey(const ValueKey('spec-criterion-done')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('spec-criterion-text')), warnIfMissed: false);
+      await tester.tap(find.text('For you to judge'), warnIfMissed: false);
+      await _settle(tester);
+      expect(tester.testTextInput.hasAnyClients, false);
+      expect(tester.widget<AppSegmented<bool>>(find.byKey(const ValueKey('spec-criterion-kind'))).value, false);
+      answer.complete();
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('spec-criterion-done')), findsNothing);
+    });
+
+    testWidgets('it is not told as done when what asked for it has gone', (tester) async {
+      final desk = await _panel(tester, standingJson(_intent()));
+      await tester.tap(find.byKey(const ValueKey('spec-intent-problem')));
+      await _settle(tester);
+      await tester.enterText(find.byKey(const ValueKey('spec-text-field')), 'Nobody can take the list out.');
+      await tester.pump();
+      desk.onChange = (_, _) => {'error': {'code': 'conflict', 'message': 'It is a Spec now.'}};
+      final answer = desk.mcp.busy = Completer();
+      await tester.tap(find.byKey(const ValueKey('spec-text-done')));
+      await _settle(tester);
+      desk.now = standingJson(recordJson());
+      refreshSpecsWith(ProviderScope.containerOf(tester.element(find.byType(SpecPanel)), listen: false).invalidate, 'p1');
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('spec-intent-problem')), findsNothing);
+      answer.complete();
+      await _settle(tester);
+      expect(find.text('Update failed'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('spec-text-field'))).controller!.text, 'Nobody can take the list out.');
+    });
   });
 
   testWidgets('a refusal is told with Desktop\'s own reason, and a Spec that cannot be read says so', (tester) async {

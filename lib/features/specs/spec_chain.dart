@@ -590,6 +590,7 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
     return WriteSheet(
       key: const ValueKey('chain-launch-sheet'),
       written: _written,
+      busy: _busy,
       ends: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (_failure != null) Padding(key: const ValueKey('chain-launch-failure'), padding: const EdgeInsets.only(bottom: 12), child: Text(_failure!, style: TextStyle(fontSize: 13, height: 1.35, color: c.danger))),
         SheetEnds(busy: _busy, SpecButton(context.tr('Build the plan'), key: const ValueKey('chain-launch-confirm'), filled: true, busy: _busy, onPressed: _busy || !_valid ? null : _confirm)),

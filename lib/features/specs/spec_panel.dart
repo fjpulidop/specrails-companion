@@ -117,9 +117,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     if (mission != null) _started(mission, live: true);
   });
 
-  Future<void> _amend(SpecStanding standing, String change, {SpecCriterion? criterion}) async {
+  Future<void> _amend(SpecStanding standing, String change, {SpecCriterion? criterion}) {
     final id = criterion?.id ?? '';
-    final draft = await askSpecCriterion(
+    return askSpecCriterion(
       context,
       title: switch (change) {
         'added' => context.tr('A new criterion'),
@@ -135,9 +135,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         'retired' => 'Retire it',
         _ => 'Change it',
       }),
+      send: (draft) => sendSpecAction(context, ref, _pid, (repo) => repo.amend(_pid, standing.record.id, change: change, criterion: criterion?.id, text: change == 'retired' ? null : draft.text, judgement: draft.judgement, reason: draft.reason)),
     );
-    if (draft == null || !mounted) return;
-    await _run('amend', () => runSpecAction(context, ref, _pid, (repo) => repo.amend(_pid, standing.record.id, change: change, criterion: criterion?.id, text: change == 'retired' ? null : draft.text, judgement: draft.judgement, reason: draft.reason)));
   }
 
   Future<void> _criterionMenu(SpecStanding standing, SpecCriterion criterion) async {
@@ -165,9 +164,14 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       danger: true,
     );
     if (!yes || !mounted) return;
-    final reason = await askSpecText(context, title: context.tr('Why'), hint: context.tr('Why it is taken back'), action: context.tr('Take the delivery back'), most: mostReason);
-    if (reason == null || !mounted) return;
-    await _run('take-back', () => runSpecAction(context, ref, _pid, (repo) => repo.takeBack(_pid, standing.record.id, reason)));
+    await askSpecText(
+      context,
+      title: context.tr('Why'),
+      hint: context.tr('Why it is taken back'),
+      action: context.tr('Take the delivery back'),
+      most: mostReason,
+      send: (reason) => sendSpecAction(context, ref, _pid, (repo) => repo.takeBack(_pid, standing.record.id, reason)),
+    );
   }
 
   Future<void> _discard(SpecStanding standing) async {
