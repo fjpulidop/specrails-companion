@@ -34,6 +34,7 @@ import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
 import '../cloud/cloud_notice.dart';
 import '../cloud/news_strip.dart';
+import '../cloud/waiting_strip.dart';
 import '../code/code_explorer_screen.dart';
 import '../missions/all_missions_screen.dart';
 import '../search/global_search.dart';
@@ -1901,7 +1902,7 @@ class _NeedsYou extends ConsumerWidget {
     final c = context.colors;
     final apple = isApple(context), fromCloud = ref.watch(sourceProvider) == DataSource.cloud;
     final shown = items.take(3).toList();
-    return SaysWhatWaits(
+    return BelowStrip(child: SaysWhatWaits(
       counts: (one) => one.waits,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -1973,7 +1974,7 @@ class _NeedsYou extends ConsumerWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

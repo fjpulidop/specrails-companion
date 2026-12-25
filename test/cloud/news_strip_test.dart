@@ -388,6 +388,43 @@ void main() {
       expect(cloud.had, contains('Send the receipt by email'));
     });
 
+    testWidgets('that card leaves it room while it is there: it does not jump, nor takes a tap while it moves', (tester) async {
+      for (final (size, text) in [(const Size(390, 844), 1.0), (const Size(320, 568), 1.8), (const Size(844, 390), 1.3), (const Size(1366, 1024), 1.0)]) {
+        final cloud = _cloud();
+        await _start(tester, cloud, size: size, text: text);
+        final card = _key('needs-you'), home = tester.getRect(card);
+        /// Until the strip has come or gone, and the card is where it stays.
+        Future<void> moves({required bool isDown}) async {
+          var last = tester.getRect(card).top;
+          for (var i = 0; i < 60; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            final top = tester.getRect(card).top, step = isDown ? top - last : last - top;
+            expect(step, inInclusiveRange(0, 24), reason: '$size, from $last to $top');
+            last = top;
+          }
+        }
+
+        cloud.hears([FakeCloud.newsOf(_ready)]);
+        await _untilSaid(tester);
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(tester.getRect(card).top, greaterThan(home.top));
+        await tester.tapAt(tester.getRect(card).topCenter + const Offset(0, 20));
+        await moves(isDown: true);
+        expect(find.byType(InboxScreen), findsNothing);
+        expect(tester.getRect(card).top - tester.getRect(_strip).bottom, inInclusiveRange(4, 16), reason: '$size');
+        expect(tester.getRect(card).width, home.width);
+        await tester.tap(_key('strip-close'));
+        await moves(isDown: false);
+        expect(tester.getRect(card), home);
+        await tester.tapAt(home.topCenter + const Offset(0, 20));
+        await _wait(tester);
+        expect(find.byType(InboxScreen), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
     testWidgets('Needs you has everything; what is not on the screen is not seen yet, and nothing is said over it', (tester) async {
       final cloud = _cloud({_ready});
       await _start(tester, cloud, size: const Size(390, 600));
