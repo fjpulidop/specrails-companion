@@ -13,6 +13,7 @@ import 'package:web/web.dart' as web;
 import 'core/theme_preference.dart';
 import 'core/localization.dart';
 import 'demo_page/page_app.dart';
+import 'demo_page/page_focus.dart';
 import 'demo_page/page_hands.dart';
 import 'demo_page/page_transport.dart';
 import 'main.dart';
@@ -86,6 +87,7 @@ Stream<_PageMessage> _messages() {
 
 void main() {
   setUrlStrategy(null);
+  if (web.window.parent != web.window) waitForVisitorToFocus();
   WidgetsFlutterBinding.ensureInitialized();
   // The page shares its storage with the visitor's own app: nothing of the demo goes there.
   SharedPreferencesStorePlatform.instance = InMemorySharedPreferencesStore.empty();
