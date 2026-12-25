@@ -71,7 +71,6 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
     state = null;
     if (current != null) ref.read(draftsProvider).forget(current.hubInstanceId);
     final others = await _store.loadAll();
-    ref.invalidate(pairedDesktopsProvider);
     if (others.isNotEmpty) await switchTo(others.first);
   }
 
@@ -80,7 +79,6 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
   Future<void> switchTo(DesktopConnection conn) async {
     if (state?.hubInstanceId == conn.hubInstanceId) return;
     await setConnection(conn);
-    ref.invalidate(pairedDesktopsProvider);
     await tryReconnect();
   }
 
@@ -89,7 +87,9 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
     if (state?.hubInstanceId == conn.hubInstanceId) return unpair();
     await _store.remove(conn.hubInstanceId);
     ref.read(draftsProvider).forget(conn.hubInstanceId);
-    ref.invalidate(pairedDesktopsProvider);
+    // The active one is still the same, so the list that follows it has to be
+    // told: through the container, as a provider may not do it to its own.
+    ref.container.invalidate(pairedDesktopsProvider);
   }
 
   Future<void> _clearForIdentity(DesktopConnection conn) async {

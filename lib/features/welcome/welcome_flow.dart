@@ -65,7 +65,10 @@ class _SplashGateState extends ConsumerState<SplashGate> {
         cloud.timeout(_cloudWait, onTimeout: () {}),
         if (!reduceMotion) Future.delayed(const Duration(milliseconds: 700)),
       ]);
-      if (mounted) setState(() => _ready = true);
+      if (mounted) {
+        ref.listenManual(_homeReads, (_, _) {});
+        setState(() => _ready = true);
+      }
       // If we're paired, silently reconnect via the signaling mailbox — cached
       // data shows meanwhile, and it flips to Live if the desktop answers.
       ref.read(desktopProvider.notifier).tryReconnect().ignore();
@@ -99,6 +102,19 @@ class _SplashGateState extends ConsumerState<SplashGate> {
     );
   });
 
+  static final _tooOld = Provider<bool>((ref) =>
+      !ref.watch(_shown).cloud && ref.watch(desktopProvider) != null && !ref.watch(demoModeProvider) && desktopTooOld(ref.watch(mobileCapabilitiesProvider).asData?.value));
+
+  /// What the home reads through, kept up to date from outside every screen:
+  /// read by the home for the first time, or woken by it as it comes back from
+  /// under another one, it would change in the middle of a frame.
+  static final _homeReads = Provider<void>((ref) {
+    ref
+      ..listen(mcpClientProvider, (_, _) {})
+      ..listen(mobileCapabilitiesProvider, (_, _) {});
+    if (ref.watch(_shown).readable && !ref.watch(_tooOld)) ref.listen(inboxCountProvider, (_, _) {});
+  });
+
   /// Another source, or none any more: nothing opened from the one before
   /// stays on top. The screen under it goes first: uncovered as it was, it
   /// would read everything again from the new source in the middle of a frame.
@@ -125,13 +141,6 @@ class _SplashGateState extends ConsumerState<SplashGate> {
     // What the last source can do says nothing about this one: until this one
     // has said it, neither shows.
     final caps = ref.watch(mobileCapabilitiesProvider);
-    // What the home reads through stays up to date also under another screen:
-    // woken by the home as it comes back, it would change it in the middle of
-    // a frame.
-    ref.listen(mcpClientProvider, (_, _) {});
-    ref.listen(mobileCapabilitiesProvider, (_, _) {});
-    final tooOld = conn != null && !demo && !cloud && desktopTooOld(caps.asData?.value);
-    if (_ready && !tooOld && (conn != null || demo || shown.readable)) ref.listen(inboxCountProvider, (_, _) {});
     final switching = caps.isLoading && caps.value != null && caps.value!.fromCloud != cloud;
     if (_leaving) return const _SplashScreen();
     final Widget screen;
@@ -143,7 +152,7 @@ class _SplashGateState extends ConsumerState<SplashGate> {
       screen = const _SplashScreen(key: ValueKey('switching'));
     } else if (cloud) {
       screen = const CompanionShell(key: ValueKey('home-cloud'));
-    } else if (tooOld) {
+    } else if (ref.watch(_tooOld)) {
       screen = const UpdateDesktopScreen(key: ValueKey('update-desktop'));
     } else if (conn != null || demo) {
       screen = const CompanionShell(key: ValueKey('home'));

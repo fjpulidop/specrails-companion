@@ -472,6 +472,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('who signs out and in again has the projects once more', (tester) async {
+    final cloud = FakeCloud(opened: true, carries: true, state: FakeCloud.inside());
+    final app = await _start(tester, cloud);
+    await app.read(cloudProvider.notifier).signOut();
+    await _wait(tester);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    cloud.say(FakeCloud.inside());
+    await _wait(tester);
+    expect(_key('cloud-home'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('in the settings, one of two computers is forgotten, and then the one in use is unpaired', (tester) async {
+    const studio = DesktopConnection(token: 't', hubName: 'Studio', hubInstanceId: 'h1', deviceId: 'd1');
+    const laptop = DesktopConnection(token: 't', hubName: 'Laptop', hubInstanceId: 'h2', deviceId: 'd2');
+    final app = await _start(tester, FakeCloud()), desktops = app.read(desktopProvider.notifier);
+    await desktops.setConnection(studio);
+    await desktops.setConnection(laptop);
+    await _wait(tester);
+    Navigator.of(tester.element(find.byType(SplashGate))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    expect(find.descendant(of: _key('paired-h2'), matching: find.text('In use')), findsOneWidget);
+    await tester.tap(find.byTooltip('Forget this Desktop'));
+    await _wait(tester);
+    expect(_key('paired-h1'), findsNothing);
+    expect(_key('paired-h2'), findsOneWidget);
+    await desktops.unpair();
+    await _wait(tester);
+    expect(_key('paired-h2'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('with a computer paired it comes first; the cloud is offered while it does not answer, and chosen in the settings', (tester) async {
     const paired = DesktopConnection(token: 't', hubName: 'Studio', hubInstanceId: 'h1', deviceId: 'd1');
     final cloud = FakeCloud(state: FakeCloud.inside());
