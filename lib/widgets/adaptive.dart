@@ -1,8 +1,10 @@
+import 'dart:async' show Timer;
 import 'dart:math' show max;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:flutter/services.dart';
 
 import '../core/breakpoints.dart';
@@ -689,6 +691,22 @@ class ComposerBottomGap extends StatefulWidget {
 
 class _ComposerBottomGapState extends State<ComposerBottomGap> {
   bool _focused = false;
+  Timer? _goesDown;
+
+  /// With a screen reader on, a browser sends its click after the finger that
+  /// put the cursor here: with the field already further down, it would fall on
+  /// something else and take the cursor away.
+  void _onFocus(bool focused) {
+    _goesDown?.cancel();
+    if (!focused || !SemanticsBinding.instance.semanticsEnabled) return setState(() => _focused = focused);
+    _goesDown = Timer(const Duration(milliseconds: 100), () => setState(() => _focused = true));
+  }
+
+  @override
+  void dispose() {
+    _goesDown?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -698,7 +716,7 @@ class _ComposerBottomGapState extends State<ComposerBottomGap> {
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onFocusChange: (f) => setState(() => _focused = f),
+      onFocusChange: _onFocus,
       child: Padding(
         padding: EdgeInsets.only(bottom: keyboard ? 0 : mq.padding.bottom + widget.rest),
         child: widget.child,
