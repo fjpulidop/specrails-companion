@@ -267,6 +267,9 @@ class ReadableWidth extends StatelessWidget {
 String formatUsd(BuildContext context, num value) =>
     NumberFormat.simpleCurrency(name: 'USD', locale: Localizations.localeOf(context).languageCode).format(value);
 
+/// How long something took, in whole seconds as Desktop rounds them: both say the same.
+Duration nearestSecond(int ms) => Duration(seconds: ms < 0 ? 0 : (ms / 1000).round());
+
 /// The link to Desktop as a halo around a capsule (the mission header's
 /// pill): green when live, red when down, and while it connects an amber
 /// light runs round the edge like a spinner. A change of state sends one

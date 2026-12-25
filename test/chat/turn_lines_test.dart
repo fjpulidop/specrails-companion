@@ -25,6 +25,9 @@ void main() {
       expect(wordsSeen(tester), 'Edited 1 file +24 −3 · read 4 files · ran 2 commands · 34s');
       await showOnPhone(tester, WorkLine(work: work([done('read', 1), done('something-new', 2)], asked: 1, failed: 1, lasted: const Duration(milliseconds: 300))), width: 780);
       expect(wordsSeen(tester), 'Read 1 file · used 2 tools · 1 asked for your OK · 1 failed');
+      // The same second that Desktop says.
+      await showOnPhone(tester, WorkLine(work: work([done('read', 1)], lasted: const Duration(milliseconds: 33600))), width: 780);
+      expect(wordsSeen(tester), 'Read 1 file · 34s');
     });
 
     testWidgets('only what failed has a colour of its own', (tester) async {
@@ -130,6 +133,21 @@ void main() {
         ),
       );
       expect(seen, Duration.zero);
+    });
+
+    testWidgets('a second counts when it is over', (tester) async {
+      Duration? seen;
+      await showOnPhone(
+        tester,
+        EverySecond(
+          since: DateTime.now().subtract(const Duration(milliseconds: 4700)),
+          builder: (_, gone) {
+            seen = gone;
+            return const SizedBox();
+          },
+        ),
+      );
+      expect(seen, const Duration(seconds: 4));
     });
   });
 

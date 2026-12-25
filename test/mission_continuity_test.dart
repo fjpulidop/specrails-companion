@@ -540,6 +540,8 @@ void main() {
 
     test('elapsed times read short', () {
       expect([12, 185, 3840].map((s) => shortDuration(Duration(seconds: s))), ['12s', '3m 5s', '1h 4m']);
+      // To the nearest second, as Desktop does.
+      expect([-40, 1499, 1500, 59600, 3599500].map((ms) => shortDuration(Duration(milliseconds: ms))), ['0s', '1s', '2s', '1m 0s', '1h 0m']);
     });
   });
 

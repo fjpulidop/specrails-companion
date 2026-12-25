@@ -13,6 +13,8 @@ import 'status_pills.dart' show LiveDot, shortDuration;
 /// is null or the page is not seen.
 class EverySecond extends StatefulWidget {
   final DateTime? since;
+
+  /// With the whole seconds that have gone by.
   final Widget Function(BuildContext context, Duration? gone) builder;
   const EverySecond({super.key, required this.since, required this.builder});
   @override
@@ -67,7 +69,10 @@ class _EverySecondState extends State<EverySecond> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _gone);
+  Widget build(BuildContext context) {
+    final gone = _gone;
+    return widget.builder(context, gone == null ? null : Duration(seconds: gone.inSeconds));
+  }
 }
 
 /// How far the lines between the bubbles are from the edge: their mark is under

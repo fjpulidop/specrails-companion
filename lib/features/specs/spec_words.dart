@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/spec_models.dart';
-import '../../widgets/common.dart' show formatUsd;
+import '../../widgets/common.dart' show formatUsd, nearestSecond;
 import '../missions/mission_event_cards.dart' show cardTime;
 
 /// The singular or the plural wording of a count.
@@ -132,7 +132,7 @@ String logLineText(BuildContext context, RailLogLine line) => context.tr(switch 
 
 /// Time worked or allowed: `45 s`, `18 min`, `4 h`, `1 h 20 min`.
 String workedWords(int ms) {
-  final d = Duration(milliseconds: ms < 0 ? 0 : ms);
+  final d = nearestSecond(ms);
   if (d.inMinutes < 1) return '${d.inSeconds} s';
   if (d.inHours < 1) return '${d.inMinutes} min';
   final minutes = d.inMinutes % 60;

@@ -7,6 +7,7 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mission_models.dart';
 import '../../widgets/adaptive.dart';
+import '../../widgets/common.dart' show nearestSecond;
 import 'model_picker.dart' show providerLabel;
 
 /// What the mission is about, its sub-agents and its plan of work, in one row
@@ -314,9 +315,9 @@ String subagentPhaseLabel(String phase) => switch (phase) {
   _ => 'Interrupted',
 };
 
-/// `12s`, `3m 5s`, `1h 4m`, as Desktop writes them.
-String shortDuration(Duration d) {
-  if (d.isNegative) return '0s';
+/// `12s`, `3m 5s`, `1h 4m`, as Desktop writes them: to the nearest second.
+String shortDuration(Duration lasted) {
+  final d = nearestSecond(lasted.inMilliseconds);
   if (d.inHours > 0) return '${d.inHours}h ${d.inMinutes % 60}m';
   if (d.inMinutes > 0) return '${d.inMinutes}m ${d.inSeconds % 60}s';
   return '${d.inSeconds}s';
