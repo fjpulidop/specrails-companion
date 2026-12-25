@@ -250,6 +250,21 @@ String shortCost(double? usd) =>
     usd == null ? '—' : '\$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';
 
 
+/// What goes over something that scrolls: it clears in its first points, and from there it is solid.
+class FadesOut extends CustomPainter {
+  final Color color;
+  const FadesOut(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fade = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withValues(alpha: 0), color]);
+    canvas.drawRect(Offset.zero & size, Paint()..shader = fade.createShader(Rect.fromLTWH(0, 0, size.width, 20)));
+  }
+
+  @override
+  bool shouldRepaint(FadesOut old) => old.color != color;
+}
+
 /// Keeps reading content at a comfortable width on tablets (centred, top-aligned).
 class ReadableWidth extends StatelessWidget {
   final Widget child;

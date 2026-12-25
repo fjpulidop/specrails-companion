@@ -18,7 +18,7 @@ import '../cloud/cloud_words.dart';
 import '../cloud/order_status.dart';
 import '../cloud/order_words.dart' show orderComputer;
 import '../specs/spec_actions.dart' show confirmSpecAction;
-import '../../widgets/common.dart' show formatUsd;
+import '../../widgets/common.dart' show FadesOut, formatUsd;
 import '../../data/mcp_client.dart';
 import '../../data/demo_mcp_client.dart';
 import '../../widgets/edge_navigation.dart';
@@ -1838,7 +1838,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Widget _foot(MissionSnapshot snapshot) {
     final bg = Theme.of(context).scaffoldBackgroundColor;
     return CustomPaint(
-      painter: _FadesOut(bg),
+      painter: FadesOut(bg),
       child: SafeArea(top: false, bottom: false, child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3562,21 +3562,6 @@ class _JustCameState extends State<_JustCame> {
 
   @override
   Widget build(BuildContext context) => AbsorbPointer(absorbing: _isNew, child: widget.child);
-}
-
-/// What goes over a conversation: it clears in its first points, and from there it is solid.
-class _FadesOut extends CustomPainter {
-  final Color color;
-  const _FadesOut(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fade = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withValues(alpha: 0), color]);
-    canvas.drawRect(Offset.zero & size, Paint()..shader = fade.createShader(Rect.fromLTWH(0, 0, size.width, 20)));
-  }
-
-  @override
-  bool shouldRepaint(_FadesOut old) => old.color != color;
 }
 
 /// Back to the end of the conversation, as in any chat, and how many things

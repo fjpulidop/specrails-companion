@@ -391,6 +391,25 @@ void main() {
     expect(find.text('Cancellations').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('the list of the menu goes out of sight before its buttons, and all of it can be reached', (tester) async {
+    await _size(tester, const Size(320, 568));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await _wait(tester);
+    final buttons = tester.getRect(find.byKey(const ValueKey('menu-new-mission')));
+    final fade = tester.getRect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FadesOut));
+    expect(fade.top, lessThan(buttons.top - 20));
+    expect(fade.bottom, greaterThan(buttons.bottom));
+    await tester.drag(find.text('Projects'), const Offset(0, -2000));
+    await _wait(tester);
+    expect(tester.getRect(find.byKey(const ValueKey('menu-all-missions'))).bottom, lessThanOrEqualTo(fade.top));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the menu searches in place: results by kind replace the menu, Clear brings it back', (tester) async {
     await _phone(tester);
     await tester.pumpWidget(ProviderScope(

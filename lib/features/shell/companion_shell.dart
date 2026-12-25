@@ -1486,6 +1486,14 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                   ],
                 ],
               ),
+            // The list goes out of sight before them: it is not read between them.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 88 + MediaQuery.viewInsetsOf(context).bottom,
+              child: CustomPaint(painter: FadesOut(c.backgroundDeep)),
+            ),
             // Settings, Search and New mission on one line: their
             // centres on the new-mission composer's beside the menu. With the
             // keyboard up (searching) the line rides on it.
