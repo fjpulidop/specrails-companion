@@ -115,6 +115,11 @@ the brand only through the graphite palette and the N-a1 mark.
   forgotten with it. A tap opens Edit / Remove. One that is refused is in its
   box again, with what was wrong over it; so is one whose link another takes the
   place of.
+- Back from a cut or from the background the conversation is read again, as
+  often as it takes, and says that it is old if that takes over four seconds. A
+  quick reply waits for that: the question may have been answered elsewhere.
+  What can be pressed takes no tap in its first 400 ms, since the finger was
+  going for what was there before.
 - Cards (Intent, spec draft, rail launch, delivery, flow offer, workspace
   plan) render full width outside the bubbles, with their decisions as buttons.
 - Tables are as wide as their words ask, up to 200 pt a column, and go sideways

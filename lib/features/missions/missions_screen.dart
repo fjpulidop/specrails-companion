@@ -190,6 +190,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       ..still = _still
       ..following.addListener(_followed);
     _reader = null;
+    _caughtUp();
     _missed = true;
     _stopping = false;
     _keepPlace();
@@ -275,6 +276,19 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   void _lost() {
     _feed.missed();
     _missed = true;
+    _expect();
+  }
+
+  /// Runs while something that was missed is waited for: over, it has taken so
+  /// long to come that it is worth a word.
+  Timer? _late;
+  void _expect() => _late ??= Timer(linkShownAfter, () => setState(() {}));
+
+  void _caughtUp() {
+    _missed = false;
+    _unread = 0;
+    _late?.cancel();
+    _late = null;
   }
 
   MobileCapabilities? _capabilities;
@@ -615,9 +629,19 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _due = due;
     _refreshTimer = Timer(after, () {
       _unschedule();
-      if (mounted) _refresh();
+      if (mounted) _capabilities == null ? _load() : _refresh();
     });
   }
+
+  /// An answer did not come, and nothing may say that Desktop can be reached
+  /// again: it is asked for again after a while, each time a longer one.
+  void _readLater() {
+    _expect();
+    if (_online) _schedule(after: Duration(seconds: const [2, 4, 8, 15, 30][_unread.clamp(0, 4)]));
+    _unread++;
+  }
+
+  int _unread = 0;
 
   void _unschedule() {
     _refreshTimer?.cancel();
@@ -699,7 +723,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         }
       }
     } catch (error) {
-      if (mounted && epoch == _epoch) setState(() => _error = '$error');
+      if (mounted && epoch == _epoch) {
+        setState(() => _error = '$error');
+        if (error is MissionRequestException && error.unreachable) _readLater();
+      }
     } finally {
       if (mounted && epoch == _epoch) setState(() => _loading = false);
     }
@@ -813,7 +840,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           if (_outgoing.any((message) => !message.waiting && !message.sent)) feed.begin();
           _reads++;
           _show(read: true);
-          _missed = false;
+          _caughtUp();
           _reader ??= TurnReader(feed);
           _keepFeed(_seen(_repo), widget.projectId, selected!, feed);
         }
@@ -837,9 +864,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         _forgetMission('$error');
         return;
       }
-      // Out of reach for a moment: what is on screen stands, and the link
-      // coming back reads it again.
-      if (error is MissionRequestException && error.unreachable && _snapshot != null) return;
+      // Out of reach for a moment: what is on screen stands until it is read again.
+      if (error is MissionRequestException && error.unreachable) {
+        _readLater();
+        if (_snapshot != null) return;
+      }
       setState(() => _error = '$error');
     } finally {
       // Without an answer, what was heard meanwhile is what there is.
@@ -1177,7 +1206,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   }
 
   Future<void> _sendChoice(String choice, String questionId) async {
-    if (!_canControl || _lastSpoken?.id != questionId || _working) return;
+    if (!_canControl) return;
+    // Back from a cut or from the background: it may have been answered elsewhere, and something else asked.
+    if (_missed) {
+      setState(() => _acting = true);
+      await (_reading ?? _refresh());
+      if (!mounted) return;
+      setState(() => _acting = false);
+      if (_missed) return _decisionFailure(context.tr('Connection lost. Trying again…'));
+    }
+    if (_lastSpoken?.id != questionId || _working) return;
     await _send(choice: choice, questionId: questionId);
   }
 
@@ -1341,6 +1379,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _refreshTimer?.cancel();
     _listTimer?.cancel();
     _resyncTimer?.cancel();
+    _late?.cancel();
     _lifecycle.dispose();
     _ticker.dispose();
     _live.dispose();
@@ -1383,7 +1422,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final cloud = ref.watch(sourceProvider) == DataSource.cloud ? ref.watch(cloudProvider.select((view) => view.state)) : null;
     final copy = cloud != null && cloud.offline, elsewhere = _snapshot?.mission.elsewhere;
     // Back on line, what is on the screen is still of before the cut until it has been read again.
-    final isLost = away || (manager?.isSilent ?? false) || (_away && _missed && _selected != null);
+    // Of the cloud it is known when it is a copy, and that is said.
+    final isBehind = _missed && _selected != null, isOld = away || isBehind && cloud == null && _late?.isActive == false;
+    final isLost = isOld || (manager?.isSilent ?? false) || _away && isBehind;
     if (isLost != _away) {
       _away = isLost;
       // Not while the page is being built.
@@ -1397,7 +1438,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final isUnknown = away && _capabilities == null;
     final notices = [
       if (_error != null && !isUnknown) _notice(friendlyError(context, _error!).message, error: true, action: _load),
-      if (away && !isUnknown) _notice('Disconnected · showing the last received state. Your messages go out when the connection is back.'),
+      if (isOld && !isUnknown) _notice('Disconnected · showing the last received state. Your messages go out when the connection is back.'),
       if (copy) _notice(cloudFreshness(context, cloud)),
       if (elsewhere != null) _notice(elsewhereWords(context, elsewhere, asks: _about?.at != null && _about?.at?.why == null)),
       if (_capabilities?.reason != null && !(widget.asPage && _isDemo)) _notice(_capabilities!.reason!),
@@ -1934,6 +1975,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final at = _about?.at;
     final cards = at == null ? const <OrderCan>[] : [for (final can in _about!.can) if (can.kind == 'mission.card') can];
     final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty || cards.isNotEmpty;
+    final asked = decisions.isEmpty ? last?.id : plan?.id ?? older?.id;
     // How it ended is told in the conversation: the bar is for what can be pressed, or for whoever is not there.
     final told = end != null && retry == null && (_follow.following.value || !_endUnseen);
     final error = failed != null || stopped && !told, pills = _statusPills(snapshot);
@@ -1974,22 +2016,25 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         summary: "${context.tr('Decision')} · ${decisions.isNotEmpty ? context.tr('Workspace plan') : asks.isEmpty ? snapshot.mission.title : asks}",
         tone: c.warning,
         icon: Icons.question_answer_outlined,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final offer in continuations)
-                  FilledButton(onPressed: _canControl ? () => _runOffer(offer) : null, child: Text(offer.label)),
-                for (final decision in decisions) TextButton(onPressed: decision.onTap, child: Text(decision.label)),
-                for (final option in options)
-                  OutlinedButton(onPressed: _canControl ? () => _sendChoice(option, last!.id) : null, child: Text(option)),
-              ],
-            ),
-            for (final card in cards) _askedCard(card, at!),
-          ],
+        child: _JustCame(
+          key: ValueKey('asks-$asked'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final offer in continuations)
+                    FilledButton(onPressed: _canControl ? () => _runOffer(offer) : null, child: Text(offer.label)),
+                  for (final decision in decisions) TextButton(onPressed: decision.onTap, child: Text(decision.label)),
+                  for (final option in options)
+                    OutlinedButton(onPressed: _canControl ? () => _sendChoice(option, last!.id) : null, child: Text(option)),
+                ],
+              ),
+              for (final card in cards) _askedCard(card, at!),
+            ],
+          ),
         ),
       );
     } else if (working) {
@@ -3450,6 +3495,35 @@ class _QueuedBubble extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What can be pressed and was not there a moment ago takes no tap yet: a
+/// finger already on its way was going for what it took the place of.
+class _JustCame extends StatefulWidget {
+  final Widget child;
+  const _JustCame({super.key, required this.child});
+  @override
+  State<_JustCame> createState() => _JustCameState();
+}
+
+class _JustCameState extends State<_JustCame> {
+  bool _isNew = true;
+  late final Timer _seen;
+
+  @override
+  void initState() {
+    super.initState();
+    _seen = Timer(const Duration(milliseconds: 400), () => setState(() => _isNew = false));
+  }
+
+  @override
+  void dispose() {
+    _seen.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AbsorbPointer(absorbing: _isNew, child: widget.child);
 }
 
 /// What goes over a conversation: it clears in its first points, and from there it is solid.
