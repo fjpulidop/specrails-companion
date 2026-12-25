@@ -678,18 +678,41 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('spec-criterion-text')), 'An empty list exports only the header.');
       await tester.enterText(find.byKey(const ValueKey('spec-criterion-reason')), 'It was left out.');
       await tester.pump();
-      final answer = desk.mcp.busy = Completer();
+      final reader = tester.ensureSemantics(), answer = desk.mcp.busy = Completer();
+      expect(find.semantics.byLabel('Why'), findsOne);
       await tester.tap(find.byKey(const ValueKey('spec-criterion-done')));
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('spec-criterion-text')), warnIfMissed: false);
       await tester.tap(find.text('For you to judge'), warnIfMissed: false);
       await _settle(tester);
-      expect(tester.testTextInput.hasAnyClients, false);
+      expect([tester.testTextInput.hasAnyClients, find.semantics.byLabel('Why').evaluate().length], [false, 0]);
       expect(tester.widget<AppSegmented<bool>>(find.byKey(const ValueKey('spec-criterion-kind'))).value, false);
+      reader.dispose();
       answer.complete();
       await _settle(tester);
       expect(find.byKey(const ValueKey('spec-criterion-done')), findsNothing);
     });
+
+    for (final (how, isDone) in [('and hears that it was not done', false), ('and stays where they were when it is', true)]) {
+      testWidgets('whoever does not wait for it leaves, $how', (tester) async {
+        final desk = await _panel(tester, standingJson(recordJson(state: 'delivered', over: {'delivery': {'pullRequests': []}})));
+        for (final key in ['spec-panel-more', 'spec-more-take-back', 'spec-confirm']) {
+          await tester.tap(find.byKey(ValueKey(key)));
+          await _settle(tester);
+        }
+        await tester.enterText(find.byKey(const ValueKey('spec-text-field')), 'It went to the wrong branch.');
+        await tester.pump();
+        if (!isDone) desk.onChange = (_, _) => {'error': {'code': 'conflict', 'message': 'Specrails is closing.'}};
+        final answer = desk.mcp.busy = Completer();
+        await tester.tap(find.byKey(const ValueKey('spec-text-done')));
+        await _settle(tester);
+        await tester.tap(find.text('Close'));
+        await tester.pump(const Duration(milliseconds: 50));
+        answer.complete();
+        await _settle(tester);
+        expect([find.byKey(const ValueKey('spec-text-field')), find.byType(SpecPanel), find.text('Specrails is closing.')], [findsNothing, findsOneWidget, isDone ? findsNothing : findsOneWidget]);
+      });
+    }
 
     testWidgets('it is not told as done when what asked for it has gone', (tester) async {
       final desk = await _panel(tester, standingJson(_intent()));

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
@@ -56,11 +57,13 @@ class _Uploads extends FakeSpecMcp {
 class _Tickets extends DemoRepository {
   String name = 'Cart', state = 'todo';
   bool isCut = false;
+  Completer<void>? busy;
   @override
   Future<List<Ticket>> tickets(String pid) async => [Ticket(id: 7, title: name, status: state, description: '', labels: [])];
   @override
   Future<bool> patchTicket(String pid, int tid, {String? title, String? status, String? priority}) async {
     expect((pid, tid), ('p', 7));
+    await busy?.future;
     if (isCut) return false;
     name = title ?? name;
     state = status ?? state;
@@ -213,6 +216,24 @@ void main() {
     await tester.tap(key('spec-text-done'));
     await tester.pumpAndSettle();
     expect((tickets.name, tester.any(key('spec-text-done'))), ('Checkout', false));
+  });
+
+  testWidgets('a title that they did not wait for is there once it is written', (tester) async {
+    final tickets = _Tickets()..busy = Completer();
+    await _open(tester, tickets: tickets, actions: {'update'});
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'Checkout');
+    await tester.pump();
+    await tester.tap(key('spec-text-done'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    tickets.busy!.complete();
+    await tester.pumpAndSettle();
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(key('spec-text-field')).controller!.text, 'Checkout');
   });
 
   testWidgets('C1 an Intent uses the record editor without ticket update permission', (tester) async {

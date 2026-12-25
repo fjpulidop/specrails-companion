@@ -57,6 +57,12 @@ class _SpecDockState extends ConsumerState<SpecDock> {
       ? ref.read(specRepositoryProvider) != null && ref.read(canSpecProvider('edit')) && ref.read(specStandingProvider((pid: pid, id: id))).value?.record.state == 'intent'
       : ref.read(mobileCapabilitiesProvider).value?.canMcp('specrails_specs', action) == true;
 
+  void _reread() {
+    if (!mounted) return;
+    ref.invalidate(ticketsProvider(pid));
+    refreshSpecs(ref, pid);
+  }
+
   Future<void> _act(String action, String title) async {
     if (busy || !allowed(action) || demoGuard(context, ref)) return;
     setState(() => busy = true);
@@ -67,23 +73,25 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         final result = await uploadAttachment(context, ref, file, tool: 'specrails_specs', target: {'project': pid, 'ref': '$id'});
         if (result == null || !mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.name)));
+        _reread();
       } else if (action == 'edit') {
         return await editIntentText(context, ref, (pid: pid, id: id), field: 'title', title: context.tr('Title'), current: title, minLines: 1);
       } else {
         final repo = ref.read(repoProvider), failed = context.tr('Update failed');
-        final next = await askSpecText(
+        await askSpecText(
           context,
           title: context.tr('Title'),
           initial: title,
           action: context.tr('Save'),
           minLines: 1,
           most: mostTitle,
-          send: (next) async => next == title || await repo?.patchTicket(pid, id, title: next) == true ? null : failed,
+          send: (next) async {
+            if (next != title && await repo?.patchTicket(pid, id, title: next) != true) return failed;
+            _reread();
+            return null;
+          },
         );
-        if (!mounted || next == null || next == title) return;
       }
-      ref.invalidate(ticketsProvider(pid));
-      refreshSpecs(ref, pid);
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Update failed')));
     } finally {

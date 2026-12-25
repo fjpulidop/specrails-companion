@@ -337,13 +337,13 @@ bool hasLittleRoom(BuildContext context) => hasLargeLetters(context) && MediaQue
 class SheetEnds extends StatelessWidget {
   final Widget done;
 
-  /// What it does is under way: it is not left meanwhile.
-  final bool busy;
-  const SheetEnds(this.done, {super.key, this.busy = false});
+  /// What it does is under way: it is not left meanwhile, unless it [goesOn] without them.
+  final bool busy, goesOn;
+  const SheetEnds(this.done, {super.key, this.busy = false, this.goesOn = false});
 
   @override
   Widget build(BuildContext context) {
-    final leave = SpecButton(context.tr('Cancel'), onPressed: busy ? null : () => Navigator.pop(context, _leaves));
+    final leave = SpecButton(context.tr(busy && goesOn ? 'Close' : 'Cancel'), onPressed: busy && !goesOn ? null : () => Navigator.pop(context, _leaves));
     return hasLargeLetters(context) && MediaQuery.sizeOf(context).width < 600
         ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [done, const SizedBox(height: 8), leave])
         : Row(children: [Expanded(child: leave), const SizedBox(width: 10), Expanded(child: done)]);
@@ -377,7 +377,11 @@ class WriteSheet extends StatelessWidget {
             child: SingleChildScrollView(
               child: ExcludeFocus(
                 excluding: busy,
-                child: AbsorbPointer(absorbing: busy, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
+                child: ExcludeSemantics(
+                  // In a browser, a screen reader writes in a field of the page's own.
+                  excluding: busy,
+                  child: AbsorbPointer(absorbing: busy, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
+                ),
               ),
             ),
           ),
@@ -439,7 +443,7 @@ class _AskSheetState<T extends Object> extends State<_AskSheet<T>> {
 
   Future<void> _end(T typed) async {
     if (widget.send case final send?) {
-      final host = ScaffoldMessenger.of(context), failed = context.tr('Update failed');
+      final sheet = ModalRoute.of(context)!, host = ScaffoldMessenger.of(context), failed = context.tr('Update failed');
       setState(() {
         _busy = true;
         _failure = null;
@@ -450,7 +454,7 @@ class _AskSheetState<T extends Object> extends State<_AskSheet<T>> {
       } catch (_) {
         failure = failed; // What asked for it is not there any more.
       }
-      if (!mounted) {
+      if (!mounted || !sheet.isActive) {
         if (failure != null) host.showSnackBar(SnackBar(content: Text(failure)));
         return;
       }
@@ -476,7 +480,7 @@ class _AskSheetState<T extends Object> extends State<_AskSheet<T>> {
             padding: const EdgeInsets.only(bottom: 12),
             child: Semantics(liveRegion: true, child: Text(failure, style: TextStyle(fontSize: 14, height: 1.35, color: context.colors.danger))),
           ),
-        SheetEnds(busy: _busy, SpecButton(widget.action, key: ValueKey(widget.name), filled: true, busy: _busy, onPressed: typed == null ? null : () => _end(typed))),
+        SheetEnds(busy: _busy, goesOn: true, SpecButton(widget.action, key: ValueKey(widget.name), filled: true, busy: _busy, onPressed: typed == null ? null : () => _end(typed))),
       ]),
       children: widget.children,
     );
