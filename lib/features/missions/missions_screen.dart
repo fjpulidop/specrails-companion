@@ -143,6 +143,7 @@ class MissionsScreen extends ConsumerStatefulWidget {
 
 class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTickerProviderStateMixin {
   final _draft = TextEditingController();
+  final _writing = FocusNode();
   late final Drafts _allDrafts;
 
   _Seen _seen(MissionRepository? repository) => repository == null ? _Seen() : (_seenBy[repository] ??= _Seen());
@@ -1389,6 +1390,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     _stage.dispose();
     _follow.dispose();
     _draft.dispose();
+    _writing.dispose();
     super.dispose();
   }
 
@@ -2287,6 +2289,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                         child: TextField(
                         key: const ValueKey('mission-composer'),
                         controller: _draft,
+                        focusNode: _writing,
                         enabled: _capabilities?.control == true || asksToWrite != null,
                         minLines: 1,
                         // Nothing is cut: too long is said, and does not go.
@@ -2549,7 +2552,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Future<void> _waitingActions(OutgoingMessage message) async {
     final choice = await _askAbout(message.text);
     if (!mounted || choice == null || message.sent) return;
-    choice == 'edit' ? _outbox.takeBack(message) : _outbox.drop(message);
+    if (choice == 'edit') {
+      _outbox.takeBack(message);
+      _writing.requestFocus();
+    } else {
+      _outbox.drop(message);
+    }
     setState(() => _feed.forget(message.id));
   }
 

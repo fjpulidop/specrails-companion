@@ -436,6 +436,7 @@ void main() {
     expect(waits, findsOneWidget);
     await choose('Edit');
     expect(_box(tester), 'Ship it on Friday');
+    expect(tester.widget<TextField>(_key('mission-composer')).focusNode!.hasFocus, isTrue);
     await _send(tester);
     expect(waits, findsOneWidget);
     await choose('Remove queued message');
