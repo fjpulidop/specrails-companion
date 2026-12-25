@@ -10925,7 +10925,7 @@ const translations = <String, Map<String, String>>{
     "Its agent is at it, in its mission. Once it delivers again and the checks pass, it can be merged.": "エージェントがミッションで対応中です。再納品してチェックが通れば、マージできます。",
     "Asked its agent: you can follow it in its mission.": "エージェントに依頼しました。ミッションで進み具合を確認できます。",
     "The chain «{name}» starts it when its turn comes.": "チェーン「{name}」が順番になったら開始します。",
-    "It comes after #{id} in its chain «{name}»: its Specs are built in order.": "チェーン「{name}」で #{id} の次です。チェーンの Spec は順番に作られます。",
+    "It comes after #{id} in its chain «{name}»: its Specs are built in order.": "チェーン「{name}」で #{id} の次です。チェーンの Spec は順番に実装されます。",
     "It is the first of its chain «{name}»: building it gets the chain going, and the next Specs follow on the same branch.": "チェーン「{name}」の最初の Spec です。作り始めるとチェーンが動き出し、次の Spec は同じブランチで続きます。",
     "Who builds its Specs": "Spec を作るのは",
     "To begin with, the agent of the mission that planned it. It goes for every Spec that has not started.": "最初は、このチェーンを計画したミッションのエージェントです。まだ始まっていないすべての Spec に適用されます。",
