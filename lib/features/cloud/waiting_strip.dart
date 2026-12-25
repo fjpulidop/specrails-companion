@@ -53,7 +53,7 @@ class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
       key: ValueKey(Object.hashAllUnordered([for (final one in news) one.key])),
       icon: one == null ? inboxKindIcon(InboxKind.other) : newsIcon(one),
       color: one == null ? inboxKindColor(context, InboxKind.other) : newsColor(context, one),
-      text: one == null ? context.trf('{n} things new from your agents', {'n': news.length}) : newsLine(context, one),
+      text: one == null ? context.trf('{n} updates from your agents', {'n': news.length}) : newsLine(context, one),
       action: one == null ? 'See' : 'Open',
       onAction: () {
         ref.read(newsStripProvider.notifier).close();

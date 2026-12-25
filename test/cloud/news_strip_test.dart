@@ -163,7 +163,7 @@ void main() {
     await _go(tester);
     cloud.hears([FakeCloud.newsOf(_answer), FakeCloud.newsOf(_delivery), FakeCloud.newsOf(_ready)]);
     await _wait(tester, 30);
-    expect(_says('3 things new from your agents'), findsOneWidget);
+    expect(_says('3 updates from your agents'), findsOneWidget);
     expect(_says('Open'), findsNothing);
     // Having been told how many is having been told.
     expect(cloud.had, containsAll([_answer, _delivery, _ready]));
@@ -273,7 +273,7 @@ void main() {
     cloud.hears([FakeCloud.newsOf(_answer)]);
     cloud.looking!.complete();
     await _untilSaid(tester);
-    expect(_says('2 things new from your agents'), findsOneWidget);
+    expect(_says('2 updates from your agents'), findsOneWidget);
   });
 
   testWidgets('and so it is when the look takes less than the lists', (tester) async {
@@ -290,7 +290,7 @@ void main() {
     _show(tester);
     cloud.hears([FakeCloud.newsOf(_answer)]);
     await _untilSaid(tester);
-    expect(_says('2 things new from your agents'), findsOneWidget);
+    expect(_says('2 updates from your agents'), findsOneWidget);
   });
 
   testWidgets('out of reach it says what its copy has', (tester) async {
@@ -312,7 +312,7 @@ void main() {
     await _go(tester);
     cloud.hears([FakeCloud.newsOf(_card), FakeCloud.newsOf(_delivery)]);
     await _wait(tester);
-    expect(_says('2 things new from your agents'), findsOneWidget);
+    expect(_says('2 updates from your agents'), findsOneWidget);
     cloud.hears([], gone: {_card});
     await _wait(tester);
     expect(_says('Waiting for you: $_delivery'), findsOneWidget);
@@ -486,7 +486,7 @@ void main() {
         expect(find.descendant(of: _strip, matching: find.textContaining(words['A Spec ended without passing its checks']!)), findsOneWidget);
         cloud.hears([FakeCloud.newsOf(_card)]);
         await _wait(tester);
-        expect(_says(words['{n} things new from your agents']!.replaceFirst('{n}', '2')), findsOneWidget);
+        expect(_says(words['{n} updates from your agents']!.replaceFirst('{n}', '2')), findsOneWidget);
         fits('See');
       }
     });
