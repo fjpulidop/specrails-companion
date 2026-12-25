@@ -62,7 +62,7 @@ void main() {
         'agreed': {'at': '2030-01-01T10:00:00Z', 'then': 'live', 'said': {'text': 'Go ahead.'}},
         'notStarted': {'reason': 'The rail is busy.'},
       }));
-      expect((record.agreed!.at, record.agreed!.then, record.agreed!.said, record.notStarted), ('2030-01-01T10:00:00Z', 'live', 'Go ahead.', 'The rail is busy.'));
+      expect((record.agreed!.at, record.agreed!.then, record.agreed!.said, record.notStarted?.reason), ('2030-01-01T10:00:00Z', 'live', 'Go ahead.', 'The rail is busy.'));
     });
   });
 

@@ -167,7 +167,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       danger: true,
     );
     if (!yes || !mounted) return;
-    final reason = await askSpecText(context, title: context.tr('Why'), hint: context.tr('Why it is taken back'), action: context.tr('Take the delivery back'));
+    final reason = await askSpecText(context, title: context.tr('Why'), hint: context.tr('Why it is taken back'), action: context.tr('Take the delivery back'), most: mostReason);
     if (reason == null || !mounted) return;
     await _run('take-back', () => runSpecAction(context, ref, _pid, (repo) => repo.takeBack(_pid, standing.record.id, reason)));
   }
@@ -334,7 +334,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing))),
               ?more,
             ]),
-          if (!card) SpecAgreedLines(to: _key, standing: standing),
+          if (!card) ...[SpecAgreedLines(to: _key, standing: standing), IntentUnwritten(to: _key, record: record)],
           if (standing.elsewhere case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, _item, where)),
           if (standing.branch != null)
             Padding(
@@ -350,7 +350,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
           if (!widget.actionsDocked) SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started, onLive: (mission) => _started(mission, live: true)),
           if (card) ...[
             IntentCard(key: _card, to: _key, standing: standing, aside: more),
-            if (!widget.actionsDocked) Padding(padding: const EdgeInsets.only(top: 16), child: IntentGesture(to: _key, card: _card)),
+            if (!widget.actionsDocked) Padding(padding: const EdgeInsets.only(top: 16), child: IntentGesture(to: _key)),
           ] else if (record.state == 'intent' && !_can('edit'))
             SpecIntentReading(projectId: _pid, standing: standing)
           else if (record.state == 'intent')

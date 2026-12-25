@@ -14,8 +14,8 @@ class _Desk {
 }
 
 Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 6; i++) {
-    await tester.pump(const Duration(milliseconds: 60));
+  for (var i = 0; i < 7; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
   }
 }
 
@@ -302,6 +302,17 @@ void main() {
       {'op': 'rule', 'rule': 'specrailsFailure', 'value': {'retries': 2}},
       {'op': 'start', 'mode': 'alone', 'conversation': 'conv-1', 'ref': '7'},
     ]);
+  });
+
+  testWidgets('limits they are writing are not thrown away by a touch outside their sheet', (tester) async {
+    await _panel(tester, standingJson(recordJson()));
+    await tester.tap(find.byKey(const ValueKey('spec-build-alone')));
+    await _settle(tester);
+    await tester.enterText(find.byKey(const ValueKey('spec-rule-minutes')), '20');
+    await tester.pump();
+    await tester.tapAt(const Offset(200, 20));
+    await _settle(tester);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('spec-rule-minutes'))).controller!.text, '20');
   });
 
   testWidgets('with large letters, its sheets are still read whole and used', (tester) async {

@@ -10,10 +10,10 @@ import 'intent_card_parts.dart';
 import 'spec_ui.dart';
 
 /// Adds a criterion the person writes.
-Future<void> addIntentCriterion(BuildContext context, WidgetRef ref, SpecKey to) async {
-  final draft = await askSpecCriterion(context, title: context.tr('Add a criterion'), action: context.tr('Add it'));
-  if (draft != null && context.mounted) await changeIntent(context, ref, to, AddCriterion(draft.text, judgement: draft.judgement));
-}
+Future<void> addIntentCriterion(BuildContext context, WidgetRef ref, SpecKey to) => writeOnIntent(context, ref, to, (isWriting) async {
+  final draft = await askSpecCriterion(context, title: context.tr('Add a criterion'), action: context.tr('Add it'), onWriting: isWriting);
+  return draft == null ? null : AddCriterion(draft.text, judgement: draft.judgement);
+});
 
 /// What will be true at the end: the list that agreeing leaves, one line each,
 /// with what the recommended answers would write in it.
@@ -68,28 +68,33 @@ class IntentCriteria extends ConsumerWidget {
       ?saidBefore(context, beforeOf(seen, judge), now: judge.text, reads: (who) => context.tr(who == 'person' ? 'For you to judge' : 'Can be checked')),
       if (editable)
         CardActions(children: [
-          SpecButton(context.tr('Change it'), key: ValueKey('intent-change-${criterion.id}'), onPressed: () => _change(context, ref, criterion)),
+          SpecButton(context.tr('Change it'), key: ValueKey('intent-change-${criterion.id}'), onPressed: () => _change(context, ref, item)),
           SpecButton(context.tr('Remove'), key: ValueKey('intent-remove-${criterion.id}'), onPressed: () => changeIntent(context, ref, to, ChangeCriterion(criterion, remove: true))),
           CardSaid(criterion.id),
         ]),
     ]);
   }
 
-  Future<void> _change(BuildContext context, WidgetRef ref, SpecCriterion criterion) async {
+  Future<void> _change(BuildContext context, WidgetRef ref, CardCriterion item) async {
+    final criterion = item.criterion, how = criterion.shown ?? '';
     if (lockedText(context, criterion.text)) return;
-    final how = criterion.shown ?? '';
-    final draft = await askSpecCriterion(
-      context,
-      title: context.trf('Criterion {id}', {'id': criterion.id}),
-      text: criterion.text,
-      judgement: criterion.judgement,
-      // Written back without the places of the computer, it would lose them.
-      shown: holdsRedaction(how) ? null : how,
-      action: context.tr('Save'),
-    );
-    if (draft == null || !context.mounted) return;
-    final text = draft.text == criterion.text ? null : draft.text, judgement = draft.judgement == criterion.judgement ? null : draft.judgement;
-    final shown = draft.shown == null || draft.shown == how ? null : draft.shown;
-    if (text != null || judgement != null || shown != null) await changeIntent(context, ref, to, ChangeCriterion(criterion, text: text, judgement: judgement, shown: shown));
+    // What it says is in front of them as they write.
+    ref.read(seenPartsProvider(to).notifier).see(criterionParts(item));
+    await writeOnIntent(context, ref, to, (isWriting) async {
+      final draft = await askSpecCriterion(
+        context,
+        title: context.trf('Criterion {id}', {'id': criterion.id}),
+        text: criterion.text,
+        judgement: criterion.judgement,
+        // Written back without the places of the computer, it would lose them.
+        shown: holdsRedaction(how) ? null : how,
+        action: context.tr('Save'),
+        onWriting: isWriting,
+      );
+      if (draft == null) return null;
+      final text = draft.text == criterion.text ? null : draft.text, judgement = draft.judgement == criterion.judgement ? null : draft.judgement;
+      final shown = draft.shown == null || draft.shown == how ? null : draft.shown;
+      return text == null && judgement == null && shown == null ? null : ChangeCriterion(criterion, text: text, judgement: judgement, shown: shown);
+    });
   }
 }

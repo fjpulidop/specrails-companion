@@ -4,7 +4,7 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart';
-import '../../data/intent_providers.dart' show toPlan;
+import '../../data/intent_providers.dart' show intentAgreementProvider, startingOf, toPlan;
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
@@ -147,6 +147,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
     final chain = widget.chain, pid = widget.projectId;
     final tone = chainTone(context, chain);
     final note = chainNote(context, chain);
+    final starting = startingOf(ref.watch(intentAgreementProvider(toPlan(pid, chain.id)))) != null;
     final launches = ref.watch(canSpecProvider('launch_chain')), holds = ref.watch(canSpecProvider('hold_chain')), discards = ref.watch(canSpecProvider('discard_chain'));
     return Card(
       key: ValueKey('spec-chain-${chain.id}'),
@@ -224,7 +225,8 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
                     key: ValueKey('chain-launch-${chain.id}'),
                     icon: Icons.play_arrow,
                     filled: true,
-                    onPressed: _busy == null && chain.standing == 'ready' ? () => showChainLaunchSheet(context, projectId: pid, chain: chain) : null,
+                    busy: starting,
+                    onPressed: _busy == null && !starting && chain.standing == 'ready' ? () => showChainLaunchSheet(context, projectId: pid, chain: chain) : null,
                   ),
                 if (chain.state == 'running' && holds)
                   SpecButton(
@@ -435,7 +437,7 @@ class _ChainScreenState extends ConsumerState<ChainScreen> {
     return Scaffold(
       // Its card says its name whole.
       appBar: AppNavBar(floating: true, title: Text(plan ? context.tr('Plan|chain') : chain?.name ?? context.tr('Chain'))),
-      bottomNavigationBar: plan ? PlanGesture(projectId: projectId, chain: chain, card: _card) : null,
+      bottomNavigationBar: plan ? PlanGesture(projectId: projectId, chain: chain) : null,
       body: Column(children: [
         const OutOfReach(),
         Expanded(
@@ -474,17 +476,7 @@ Future<void> openChainScreen(BuildContext context, {required String projectId, r
 /// The limit is set here once and goes for every Spec that has not started;
 /// the other rules stay as the project has them.
 Future<bool> showChainLaunchSheet(BuildContext context, {required String projectId, required SpecChain chain}) async {
-  final done = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    backgroundColor: context.colors.background,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-      child: _ChainLaunchSheet(projectId: projectId, chain: chain),
-    ),
-  );
+  final done = await showWriteSheet<bool>(context, _ChainLaunchSheet(projectId: projectId, chain: chain));
   return done == true;
 }
 
@@ -523,8 +515,10 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
     try {
       final rules = await ref.read(specRepositoryProvider)?.projectRules(widget.projectId);
       if (!mounted || rules == null) return;
+      final written = _written;
       setState(() {
         _project = rules;
+        if (written) return;
         _minutesValue = rules.minutes;
         _spendValue = rules.spendUsd;
         _minutes.text = figureText(rules.minutes);
@@ -542,6 +536,7 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
     super.dispose();
   }
 
+  bool get _written => _minutes.text != figureText(_project == null ? 240 : _project!.minutes) || _spend.text != figureText(_project?.spendUsd);
   bool get _valid => (_minutesValue == null || (_minutesValue!.isFinite && _minutesValue! > 0)) && (_spendValue == null || (_spendValue!.isFinite && _spendValue! > 0));
 
   Future<void> _confirm() async {
@@ -592,10 +587,14 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final engine = _engine;
-    return SingleChildScrollView(
+    return WriteSheet(
       key: const ValueKey('chain-launch-sheet'),
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      written: _written,
+      ends: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_failure != null) Padding(key: const ValueKey('chain-launch-failure'), padding: const EdgeInsets.only(bottom: 12), child: Text(_failure!, style: TextStyle(fontSize: 13, height: 1.35, color: c.danger))),
+        SheetEnds(busy: _busy, SpecButton(context.tr('Launch'), key: const ValueKey('chain-launch-confirm'), filled: true, busy: _busy, onPressed: _busy || !_valid ? null : _confirm)),
+      ]),
+      children: [
         Text(context.tr('Launch the chain'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: c.textPrimary)),
         const SizedBox(height: 6),
         Text(
@@ -635,10 +634,7 @@ class _ChainLaunchSheetState extends ConsumerState<_ChainLaunchSheet> {
         SpecLimitField(label: context.tr('Spend'), unit: 'USD', controller: _spend, value: _spendValue, fallback: 10, keyName: 'spend', onChanged: (value) => setState(() => _spendValue = value)),
         const SizedBox(height: 8),
         Text(context.tr('The other rules stay as the project has them. They are changed on Desktop.'), style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
-        if (_failure != null) Padding(key: const ValueKey('chain-launch-failure'), padding: const EdgeInsets.only(top: 10), child: Text(_failure!, style: TextStyle(fontSize: 13, height: 1.35, color: c.danger))),
-        const SizedBox(height: 16),
-        SheetEnds(busy: _busy, SpecButton(context.tr('Launch'), key: const ValueKey('chain-launch-confirm'), filled: true, busy: _busy, onPressed: _busy || !_valid ? null : _confirm)),
-      ]),
+      ],
     );
   }
 }

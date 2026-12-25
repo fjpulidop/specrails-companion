@@ -94,11 +94,22 @@ the brand only through the graphite palette and the N-a1 mark.
   (`AgreeBar`): build it, or only save it. What is in the way is said over it
   and leads there. Pressed while it is still being read, it waits, says so and
   goes on by itself; pressed again, it does not.
+- What to be careful with is whole over the gesture, up to half of the screen.
+  When it is longer it ends the card, a line over the buttons leads there, and
+  no yes goes before all of it has been in sight.
 - Each thing is corrected where it is written, and shows at once what is still
-  on its way to Desktop. A yes only goes to what they read: whatever is new or
-  was reworded since they last had it in front says `New` or `Changed` where it
-  is, also on the line that opens what is folded, and what it said before is
-  under it (`sinceRead`).
+  on its way to Desktop. A yes takes what they had in front, with what they had
+  already said (`intentAgreementProvider`): it waits for what they are writing
+  and does not go without it. What could not be written stays on the card, to
+  send it again or drop it (`IntentUnwritten`), and a sheet with something
+  written in it does not close by a touch outside it or a drag (`WriteSheet`).
+- A finger that taps twice presses once, also on what has just come under it
+  (`OnePress`).
+- Whatever is new or was reworded since they last had it in front says `New` or
+  `Changed` where it is, also on the line that opens what is folded, and what it
+  said before is under it (`sinceRead`). It has been in front once it was in
+  sight for a second, or opened (`InSight`). What is new out of sight is said
+  over the gesture, which leads there first.
 - What is recommended is already chosen, with what it writes under it. What was
   decided can be turned over, and back.
 - Nobody agrees from a list or a notice, nor through the cloud: there the card

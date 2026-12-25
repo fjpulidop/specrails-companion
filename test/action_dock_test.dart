@@ -214,6 +214,30 @@ void main() {
     expect(find.byType(SpecStatusControl), findsNothing);
   });
 
+  testWidgets('the title of an Intent that could not be written is kept, to send it again', (tester) async {
+    var cut = true;
+    final mcp = FakeSpecMcp((op, _) => switch (op) {
+      'state' => state('intent'),
+      'edit' when cut => {'error': {'code': 'offline', 'message': 'There is no link.'}},
+      _ => {},
+    });
+    await _open(tester, mcp: mcp);
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'New title');
+    await tester.pump();
+    await tester.tap(key('spec-text-done'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('New title'), findsOneWidget);
+    cut = false;
+    await tester.ensureVisible(key('intent-unwritten-again'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('intent-unwritten-again'));
+    await tester.pumpAndSettle();
+    expect(mcp.changes.last['patch'], {'title': 'New title'});
+    expect(key('intent-unwritten-again'), findsNothing);
+  });
+
   testWidgets('C1 C5 no writes without the capability or through redacted text', (tester) async {
     await _open(tester, tickets: _Tickets());
     expect(dock, findsNothing);

@@ -29,7 +29,7 @@ class IntentQuestion extends ConsumerWidget {
       Semantics(
         header: true,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (first && !readOnly) Text(context.tr('Answer this first'), style: TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w600, color: c.warning)),
+          if (first && !readOnly) Text(context.tr('Answer this first'), style: TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w600, color: c.primary)),
           Text.rich(
             TextSpan(text: question.question, children: [?freshSpan(context, freshTogether(seen, questionParts(question)))]),
             style: TextStyle(fontSize: 16, height: 1.35, fontWeight: FontWeight.w600, color: c.textPrimary),
@@ -68,14 +68,18 @@ class IntentAnswers extends ConsumerWidget {
     final delegated = going == null ? question.delegated : going.delegated;
     final own = going == null ? (question.answer != null && chosen == -1 ? question.answer : null) : going.answer;
 
-    void settle({int? option, String? answer, bool delegated = false}) {
-      ref.read(seenPartsProvider(to).notifier).see(questionParts(question));
-      changeIntent(context, ref, to, SettleQuestion(position, question, option: option, answer: answer, delegated: delegated));
+    void see() => ref.read(seenPartsProvider(to).notifier).see(questionParts(question));
+    void settle({int? option, bool delegated = false}) {
+      see();
+      changeIntent(context, ref, to, SettleQuestion(position, question, option: option, delegated: delegated));
     }
 
-    Future<void> write() async {
-      final text = await askSpecText(context, title: question.question, initial: own != null && !holdsRedaction(own) ? own : '', hint: context.tr('Your answer'), action: context.tr('Save'));
-      if (text != null && text.isNotEmpty && text != own && context.mounted) settle(answer: text);
+    Future<void> write() {
+      see();
+      return writeOnIntent(context, ref, to, (isWriting) async {
+        final text = await askSpecText(context, title: question.question, initial: own != null && !holdsRedaction(own) ? own : '', hint: context.tr('Your answer'), action: context.tr('Save'), onWriting: isWriting);
+        return text == null || text.isEmpty || text == own ? null : SettleQuestion(position, question, answer: text);
+      });
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -16,7 +16,10 @@ abstract class RpcReadCache {
 class RpcResult {
   final int status;
   final dynamic json;
-  RpcResult(this.status, this.json);
+
+  /// Nobody answered now: it is what was answered to the same read before.
+  final bool remembered;
+  RpcResult(this.status, this.json, {this.remembered = false});
 
   bool get ok => status >= 200 && status < 300;
   Map<String, dynamic> get map =>
@@ -189,7 +192,7 @@ class RpcChannel {
     final cached = cache.read(key);
     if (cached != null) {
       try {
-        return RpcResult(200, jsonDecode(cached));
+        return RpcResult(200, jsonDecode(cached), remembered: true);
       } catch (_) {/* corrupt entry → fall through to the live (failed) result */}
     }
     return res;

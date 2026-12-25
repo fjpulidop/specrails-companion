@@ -73,7 +73,7 @@ class SpecAgreedLines extends ConsumerWidget {
     // A yes to a whole plan is taken back whole, on its chain.
     final plan = chainOfSpec(ref.watch(specChainsProvider(to.pid)).value ?? const [], to.id);
     final undo = standing.undoable && standing.elsewhere == null && ref.watch(canSpecProvider('undo')) && (plan == null || !isPlanUndoable(ref, to.pid, plan));
-    final failed = record.state == 'saved' ? record.notStarted : null;
+    final failed = record.state == 'saved' ? record.notStarted?.reason : null;
     if (said == null && !undo && failed == null) return const SizedBox.shrink();
     return Column(key: const ValueKey('spec-agreed'), crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (said != null) Padding(padding: const EdgeInsets.only(top: 4), child: CardSaid(context.trf('You said: “{words}”', {'words': said}))),

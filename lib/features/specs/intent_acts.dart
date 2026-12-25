@@ -25,6 +25,30 @@ Future<bool> changeIntent(BuildContext context, WidgetRef ref, SpecKey key, Inte
   return _told(host, await ref.read(intentActsProvider(key).notifier).change(change));
 }
 
+/// Changes one thing of the card with what they write where [ask] shows them. It goes even when its card is not there any more.
+Future<bool> writeOnIntent(BuildContext context, WidgetRef ref, SpecKey key, Future<IntentChange?> Function(ValueSetter<bool> isWriting) ask) async {
+  final host = ScaffoldMessenger.of(context), acts = ref.read(intentActsProvider(key).notifier);
+  return _told(host, await acts.write((isWriting) async {
+    final change = await ask(isWriting);
+    if (change == null || context.mounted && demoGuard(context, ref)) return null;
+    HapticFeedback.selectionClick();
+    return change;
+  }));
+}
+
+/// Writes again something of theirs that could not be written.
+Future<bool> writeAgain(BuildContext context, WidgetRef ref, SpecKey key, IntentChange unwritten) async {
+  final host = ScaffoldMessenger.of(context);
+  return _told(host, await ref.read(intentActsProvider(key).notifier).writeAgain(unwritten));
+}
+
+/// Has it read again.
+Future<bool> checkIntent(BuildContext context, WidgetRef ref, SpecKey key) async {
+  if (demoGuard(context, ref)) return false;
+  final host = ScaffoldMessenger.of(context);
+  return _told(host, await ref.read(intentActsProvider(key).notifier).check());
+}
+
 /// Anything else done on it.
 Future<bool> actOnIntent(BuildContext context, WidgetRef ref, SpecKey key, Future<McpEnvelope> Function(SpecRepository repo) action) async {
   if (demoGuard(context, ref)) return false;
@@ -33,10 +57,10 @@ Future<bool> actOnIntent(BuildContext context, WidgetRef ref, SpecKey key, Futur
 }
 
 /// Leaves to the agent something the reader marked, or words of theirs that lost their place.
-Future<bool> askTheAgent(BuildContext context, WidgetRef ref, SpecKey key, {String? mark, TypedWords? words}) async {
+Future<bool> askTheAgent(BuildContext context, WidgetRef ref, SpecKey key, {String? mark, IntentChange? unwritten}) async {
   if (demoGuard(context, ref)) return false;
   final host = ScaffoldMessenger.of(context);
-  return _told(host, await ref.read(intentActsProvider(key).notifier).askAgent(mark: mark, words: words));
+  return _told(host, await ref.read(intentActsProvider(key).notifier).askAgent(mark: mark, unwritten: unwritten));
 }
 
 bool _told(ScaffoldMessengerState host, McpEnvelope? env) {
@@ -47,9 +71,11 @@ bool _told(ScaffoldMessengerState host, McpEnvelope? env) {
 }
 
 /// Why it was not done, at the foot of whatever screen they are in.
-void tellRefusal(ScaffoldMessengerState host, McpEnvelope env) => host
+void tellRefusal(ScaffoldMessengerState host, McpEnvelope env) => _say(host, (context) => agreeRefusalText(context, env));
+
+void _say(ScaffoldMessengerState host, String Function(BuildContext context) words, {int seconds = 8}) => host
   ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(agreeRefusalText(host.context, env)), persist: false, duration: const Duration(seconds: 8)));
+  ..showSnackBar(SnackBar(content: Text(words(host.context)), persist: false, duration: Duration(seconds: seconds)));
 
 String agreeRefusalText(BuildContext context, McpEnvelope env) => switch (refusalOf(env)) {
   'no-repository' => specRefusalText(context, env) ?? context.tr(needsGitText),
@@ -79,18 +105,20 @@ bool lockedText(BuildContext context, String text) {
 /// Writes one of its texts.
 Future<void> editIntentText(BuildContext context, WidgetRef ref, SpecKey key, {required String field, required String title, required String current, String? hint, int minLines = 2}) async {
   if (lockedText(context, current)) return;
-  final text = await askSpecText(context, title: title, initial: current, hint: hint, action: context.tr('Save'), minLines: minLines);
-  if (text == null || text == current || !context.mounted) return;
-  await changeIntent(context, ref, key, WriteField(field, text));
+  await writeOnIntent(context, ref, key, (isWriting) async {
+    final text = await askSpecText(context, title: title, initial: current, hint: hint, action: context.tr('Save'), minLines: minLines, most: field == 'title' ? mostTitle : mostText, onWriting: isWriting);
+    return text == null || text == current ? null : WriteField(field, text);
+  });
 }
 
 /// Writes one of its short lists, one line for each thing.
 Future<void> editIntentLines(BuildContext context, WidgetRef ref, SpecKey key, {required String field, required String title, required List<String> current}) async {
   if (lockedText(context, current.join('\n'))) return;
-  final text = await askSpecText(context, title: title, initial: current.join('\n'), hint: context.tr('One per line'), action: context.tr('Save'), minLines: 3, allowEmpty: true);
-  if (text == null || !context.mounted) return;
-  final lines = {for (final line in text.split('\n')) if (line.trim().isNotEmpty) line.trim()}.toList();
-  if (lines.join('\n') != current.join('\n')) await changeIntent(context, ref, key, WriteField(field, lines));
+  await writeOnIntent(context, ref, key, (isWriting) async {
+    final text = await askSpecText(context, title: title, initial: current.join('\n'), hint: context.tr('One per line'), action: context.tr('Save'), minLines: 3, allowEmpty: true, most: mostList, onWriting: isWriting);
+    final lines = {for (final line in (text ?? '').split('\n')) if (line.trim().isNotEmpty) line.trim()}.toList();
+    return text == null || lines.join('\n') == current.join('\n') ? null : WriteField(field, lines);
+  });
 }
 
 /// Attaches a photo or a file of the phone to it.

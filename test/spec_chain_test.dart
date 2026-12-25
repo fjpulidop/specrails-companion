@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
@@ -24,6 +25,18 @@ Map<String, dynamic> memberJson(int id, String state, {String? title, String? mo
 Map<String, dynamic> chainJson({String id = 'K1', String name = 'Milestone 1', String state = 'draft', String standing = 'ready', int done = 0, int? current, String? conversationId, String? heldReason, List<Map<String, dynamic>>? members}) {
   final list = members ?? [memberJson(11, 'saved', title: 'Export customers'), memberJson(12, 'saved', title: 'Import customers'), memberJson(13, 'saved', title: 'Merge duplicates')];
   return {'id': id, 'name': name, 'state': state, 'standing': standing, 'total': list.length, 'done': done, 'current': ?current, 'conversationId': ?conversationId, 'heldReason': ?heldReason, 'members': list};
+}
+
+/// A Desktop that takes its time to say the rules of the project.
+class _LateRules extends FakeSpecMcp {
+  final come = Completer<void>();
+  _LateRules(super.answer);
+
+  @override
+  Future<McpEnvelope> read(String tool, Map<String, dynamic> args) async {
+    if ((args['options'] as Map?)?['op'] == null) await come.future;
+    return super.read(tool, args);
+  }
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -244,7 +257,21 @@ void main() {
     await _settle(tester);
     expect(mcp.changes.last, {'op': 'launch_chain', 'chain': 'K1', 'rules': {'budget': null}});
     expect(find.byKey(const ValueKey('chain-launch-failure')), findsOneWidget);
-    expect(find.text('Launch the chain'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chain-launch-sheet')), findsOneWidget);
+  });
+
+  testWidgets('a limit written before the project\'s own arrives is the one it is launched with', (tester) async {
+    final mcp = _LateRules((op, _) => op == null ? {'rules': rulesJson} : {'chain': chainJson()});
+    await tester.pumpWidget(specApp(mcp, SpecChainCard(projectId: 'p1', chain: SpecChain.fromJson(chainJson()))));
+    await tester.tap(find.byKey(const ValueKey('chain-launch-K1')));
+    await _settle(tester);
+    await tester.enterText(find.byKey(const ValueKey('spec-rule-minutes')), '20');
+    mcp.come.complete();
+    await _settle(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey('chain-launch-confirm')));
+    await tester.tap(find.byKey(const ValueKey('chain-launch-confirm')));
+    await _settle(tester);
+    expect(mcp.changes.last['rules'], {'budget': {'minutes': 20.0, 'spendUsd': null}});
   });
 
   testWidgets('the pill of a mission that holds a plan says what is left, then how far its chain is', (tester) async {

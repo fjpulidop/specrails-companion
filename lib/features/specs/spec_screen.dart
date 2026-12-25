@@ -68,14 +68,16 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
     final summaries = ref.watch(specSummariesProvider(projectId)).value, recorded = summaries?.containsKey(specId) ?? true;
     final standing = ref.watch(specStandingProvider((pid: projectId, id: specId))).value;
     final isIntent = (standing?.record.state ?? summaries?[specId]?.state) == 'intent';
+    final to = (pid: projectId, id: specId);
     final target = standing == null || personTasksOf(standing, ref.watch(orderAboutProvider(specItem(projectId, specId))).value).any((task) => task.kind == 'amendment')
         ? null
         : mergeTargetOf(standing, ref.watch(specChainsProvider(projectId)).value ?? const []);
     final overlay = target != null && !standing!.pendingDelivery;
     // An Intent they can agree to has its gesture there, and everything else about it on its card.
     final agrees = standing != null && isIntentCard(ref, standing) && standing.summary.intent != null && standing.elsewhere == null && ref.watch(canSpecProvider('agree'));
+    final foot = agrees && !isBeingLookedAt(standing);
     final Widget actions = agrees
-        ? IntentGesture(to: (pid: projectId, id: specId), card: _card)
+        ? IntentGesture(to: to)
         : SpecDock(
             projectId: projectId,
             specId: specId,
@@ -87,7 +89,9 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
           );
     return Scaffold(
       // Its texts are written in sheets of their own: the keyboard moves nothing here.
-      resizeToAvoidBottomInset: !agrees,
+      resizeToAvoidBottomInset: !foot,
+      // There nothing that is said at the foot of the screen covers it.
+      bottomNavigationBar: foot ? actions : null,
       appBar: AppNavBar(
         floating: true,
         title: Text('${isIntent ? 'Intent' : 'Spec'} #$specId'),
@@ -137,7 +141,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
                   ),
                 ),
               ),
-              if (!overlay) actions,
+              if (!overlay && !foot) actions,
             ],
           ),
           if (overlay) Positioned(left: 0, right: 0, bottom: 0, child: actions),

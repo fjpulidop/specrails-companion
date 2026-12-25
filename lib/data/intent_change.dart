@@ -23,6 +23,15 @@ sealed class IntentChange {
   /// What they typed, when they typed something.
   TypedWords? get words => null;
 
+  /// What was missing of it and this writes (see [IntentGap.kind]).
+  String? get fills => null;
+
+  /// Whether [record] already says it: whoever wrote it did not hear that it was done.
+  bool isIn(SpecRecord record);
+
+  /// Whether what it is about is in [now].
+  bool hasPlaceIn(SpecRecord now) => now.state == 'intent';
+
   /// The same change where that is in [now]. Null when it is not there any more, or was there already.
   IntentChange? movedTo(SpecRecord now) => null;
 }
@@ -37,7 +46,13 @@ class SettleQuestion extends IntentChange {
   const SettleQuestion(this.position, this.question, {this.option, this.answer, this.delegated = false});
 
   @override
-  Future<McpEnvelope> send(SpecRepository repo, String pid, int id) => repo.settle(pid, id, position, asked: question.question, option: option, answer: answer, delegated: delegated);
+  Future<McpEnvelope> send(SpecRepository repo, String pid, int id) => repo.settle(pid, id, position, asked: question.question, option: option, chosen: _chosen, answer: answer, delegated: delegated);
+
+  /// False when it only opens it again.
+  bool get isAnswer => option != null || answer != null || delegated;
+
+  /// The option by what it says: the agent may have put another in its place.
+  String? get _chosen => option == null ? null : question.options[option!].text;
 
   SpecQuestion? _asked(SpecRecord record) => record.openQuestions.where((q) => q.question == question.question).firstOrNull;
 
@@ -62,9 +77,20 @@ class SettleQuestion extends IntentChange {
   TypedWords? get words => answer == null ? null : (about: question.question, text: answer!);
 
   @override
+  bool isIn(SpecRecord record) => switch (_asked(record)) {
+    null => false,
+    final asked => delegated ? asked.delegated && asked.byPerson : asked.answer == (_chosen ?? answer) && !asked.delegated && (asked.byPerson || asked.answer == null),
+  };
+
+  @override
+  bool hasPlaceIn(SpecRecord now) => super.hasPlaceIn(now) && _asked(now) != null;
+
+  @override
   IntentChange? movedTo(SpecRecord now) {
     final at = now.openQuestions.indexWhere((q) => q.question == question.question);
-    return at == -1 || at == position ? null : SettleQuestion(at, now.openQuestions[at], option: option, answer: answer, delegated: delegated);
+    if (at == -1) return null;
+    final there = option == null ? null : now.openQuestions[at].options.indexWhere((other) => other.text == _chosen);
+    return there == -1 || at == position && there == option ? null : SettleQuestion(at, now.openQuestions[at], option: there, answer: answer, delegated: delegated);
   }
 }
 
@@ -94,6 +120,15 @@ class TurnDecision extends IntentChange {
 
   @override
   TypedWords? get words => instead == null ? null : (about: decision.text, text: instead!);
+
+  @override
+  bool isIn(SpecRecord record) => switch (_stands(record)) {
+    null => false,
+    final stands => back ? stands.turned == null : instead == null ? stands.takenOtherwise : stands.turned != null && stands.text == instead,
+  };
+
+  @override
+  bool hasPlaceIn(SpecRecord now) => super.hasPlaceIn(now) && _stands(now) != null;
 }
 
 /// Words a criterion, says who judges it or how it will be shown, or takes it out.
@@ -103,7 +138,7 @@ class ChangeCriterion extends IntentChange {
   final bool? judgement;
   final bool remove;
 
-  /// The reader's marks that writing it settles.
+  /// The reader's marks that writing it settles, in the reader's own words.
   final List<String> answers;
   const ChangeCriterion(this.criterion, {this.text, this.shown, this.judgement, this.remove = false, this.answers = const []});
 
@@ -114,7 +149,18 @@ class ChangeCriterion extends IntentChange {
   Set<String> parts(SpecRecord record) => criterionSays(criterion.id);
 
   @override
-  TypedWords? get words => text == null ? null : (about: criterion.text, text: text!);
+  TypedWords? get words => answers.isNotEmpty || (text ?? '').isEmpty && (shown ?? '').isEmpty ? null : (about: criterion.text, text: [?text, ?shown].join('\n'));
+
+  SpecCriterion? _stands(SpecRecord record) => record.activeCriteria.where((c) => c.id == criterion.id).firstOrNull;
+
+  @override
+  bool isIn(SpecRecord record) => switch (_stands(record)) {
+    null => remove,
+    final now => !remove && (text == null || now.text == text) && (judgement == null || now.judgement == judgement) && (shown == null || (now.shown ?? '') == shown),
+  };
+
+  @override
+  bool hasPlaceIn(SpecRecord now) => super.hasPlaceIn(now) && _stands(now) != null;
 }
 
 /// Writes one criterion more.
@@ -129,6 +175,15 @@ class AddCriterion extends IntentChange {
 
   @override
   Set<String> parts(SpecRecord record) => {for (final c in record.activeCriteria) if (c.text == text) ...criterionSays(c.id)};
+
+  @override
+  TypedWords? get words => answers.isNotEmpty ? null : (about: '', text: text);
+
+  @override
+  String get fills => 'criteria';
+
+  @override
+  bool isIn(SpecRecord record) => record.activeCriteria.any((c) => c.text == text);
 }
 
 /// Writes one of its texts or short lists: `title`, `problem`, `outcome`, `constraints` or `outOfScope`.
@@ -137,11 +192,22 @@ class WriteField extends IntentChange {
   final Object value;
   const WriteField(this.field, this.value);
 
+  String get _text => value is List ? (value as List).join('\n') : '$value';
+
   @override
   Future<McpEnvelope> send(SpecRepository repo, String pid, int id) => repo.edit(pid, id, {field: value});
 
   @override
   Set<String> parts(SpecRecord record) => {field};
+
+  @override
+  TypedWords? get words => _text.isEmpty ? null : (about: '', text: _text);
+
+  @override
+  String? get fills => _text.isEmpty ? null : field;
+
+  @override
+  bool isIn(SpecRecord record) => (cardSays(record)[field] ?? '') == _text;
 }
 
 /// Says in which repositories of the project it is built.
@@ -154,6 +220,12 @@ class ChooseRepositories extends IntentChange {
 
   @override
   Set<String> parts(SpecRecord record) => const {'repositories'};
+
+  @override
+  String? get fills => ids.isEmpty ? null : 'repositories';
+
+  @override
+  bool isIn(SpecRecord record) => record.repositoryIds.join('\n') == ids.join('\n');
 }
 
 /// Has it go the lighter way of a small change, or in full.
@@ -166,10 +238,20 @@ class GoLight extends IntentChange {
 
   @override
   Set<String> parts(SpecRecord record) => const {};
+
+  @override
+  bool isIn(SpecRecord record) => record.small?.on == small;
+}
+
+/// What is on its way counts as done: nobody waits for an answer that has just been given.
+extension OnItsWay on Iterable<IntentChange> {
+  bool answers(SpecQuestion question) => whereType<SettleQuestion>().where((change) => change.question.question == question.question).lastOrNull?.isAnswer ?? false;
+  bool fills(String gap) => any((change) => change.fills == gap);
 }
 
 /// What the person had [seen], with what a change of theirs has just written
-/// and nothing that somebody else wrote meanwhile.
+/// and nothing that somebody else wrote meanwhile. Not even what theirs took
+/// the place of: that stays there as it was, for them to be told.
 CardSays withTheirs(CardSays seen, IntentChange change, SpecRecord before, SpecRecord after) {
   final says = cardSays(after), theirs = {...change.parts(before), ...change.parts(after)};
   final words = <String, Set<String?>>{};
@@ -187,5 +269,16 @@ CardSays withTheirs(CardSays seen, IntentChange change, SpecRecord before, SpecR
   return {
     for (final part in seen.entries) if (!theirs.contains(part.key)) part.key: part.value,
     for (final part in says.entries) if (theirs.contains(part.key)) part.key: part.value,
+    ...takenOver(seen, change, before, after),
+  };
+}
+
+/// What somebody else had written where a change of theirs has just been written, and the person had not [seen].
+CardSays takenOver(CardSays seen, IntentChange change, SpecRecord before, SpecRecord after) {
+  final was = cardSays(before), now = cardSays(after);
+  return {
+    if (seen.isNotEmpty)
+      for (final part in change.parts(before))
+        if (was[part] case final text? when text.isNotEmpty && text != seen[part] && now.containsKey(part) && text != now[part]) part: text,
   };
 }

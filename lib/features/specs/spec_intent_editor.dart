@@ -57,14 +57,14 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
 
   Future<void> _editText(String field, String title, String current, {String? hint}) async {
     if (_locked(current)) return;
-    final text = await askSpecText(context, title: title, initial: current, hint: hint, action: context.tr('Save'));
+    final text = await askSpecText(context, title: title, initial: current, hint: hint, action: context.tr('Save'), most: field == 'title' ? mostTitle : mostText);
     if (text == null || text == current || !mounted) return;
     await _edit(field, {field: text});
   }
 
   Future<void> _editLines(String field, String title, List<String> current, {String? hint}) async {
     if (_locked(current.join('\n'))) return;
-    final text = await askSpecText(context, title: title, initial: current.join('\n'), hint: hint, action: context.tr('Save'), minLines: 3, allowEmpty: true);
+    final text = await askSpecText(context, title: title, initial: current.join('\n'), hint: hint, action: context.tr('Save'), minLines: 3, allowEmpty: true, most: mostList);
     if (text == null || !mounted) return;
     final lines = {for (final line in text.split('\n')) if (line.trim().isNotEmpty) line.trim()}.toList();
     await _edit(field, {field: lines});

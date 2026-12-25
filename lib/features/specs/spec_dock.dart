@@ -14,8 +14,8 @@ import '../../widgets/common.dart';
 import '../board/spec_status_control.dart';
 import '../cloud/order_status.dart';
 import '../missions/mission_attachments.dart';
+import 'intent_acts.dart' show editIntentText;
 import 'spec_merge.dart';
-import 'spec_actions.dart';
 import 'spec_pill.dart';
 import 'spec_tasks.dart';
 import 'spec_ui.dart';
@@ -62,13 +62,11 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         final result = await uploadAttachment(context, ref, file, tool: 'specrails_specs', target: {'project': pid, 'ref': '$id'});
         if (result == null || !mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.name)));
+      } else if (action == 'edit') {
+        return await editIntentText(context, ref, (pid: pid, id: id), field: 'title', title: context.tr('Title'), current: title, minLines: 1);
       } else {
-        final next = await askSpecText(context, title: context.tr('Title'), initial: title, action: context.tr('Save'), minLines: 1);
+        final next = await askSpecText(context, title: context.tr('Title'), initial: title, action: context.tr('Save'), minLines: 1, most: mostTitle);
         if (!mounted || next == null || next == title || !allowed(action)) return;
-        if (action == 'edit') {
-          await runSpecAction(context, ref, pid, (repo) => repo.edit(pid, id, {'title': next}));
-          return;
-        }
         final ok = await ref.read(repoProvider)?.patchTicket(pid, id, title: next) ?? false;
         if (!mounted) return;
         if (!ok) {

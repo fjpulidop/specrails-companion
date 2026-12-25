@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
@@ -51,6 +52,21 @@ void main() {
     await pressOn(tester, 'chain-undo-K1');
     expect(desk.acts.last, {'op': 'undo_chain', 'chain': 'K1'});
     expect([_by('plan-card-K1').evaluate().length, _by('intent-gesture').evaluate().length], [1, 1]);
+  });
+
+  testWidgets('it is not asked for again while what it builds is made ready', (tester) async {
+    final desk = await _open(tester, _plan()), starts = desk.busy = Completer();
+    await pressOn(tester, 'intent-agree-alone');
+    // Its steps are saved before the first of them starts.
+    for (final record in desk.records.values) {
+      record..['state'] = 'saved'..['agreed'] = {'at': '2030-01-01T10:00:00Z', 'then': 'alone', 'from': 'phone'};
+    }
+    await hears(tester);
+    await goBy(tester);
+    await pressOn(tester, 'chain-launch-K1');
+    expect(_by('chain-launch-sheet'), findsNothing);
+    starts.complete();
+    await goBy(tester);
   });
 
   testWidgets('while a step is read the yes waits, and goes on by itself', (tester) async {
@@ -199,6 +215,42 @@ void main() {
       await goBy(tester);
       expect([_note(tester), tester.any(find.text('Points for a friend  New'))], ['It has just changed. Read it again before you go on', true]);
     });
+  });
+
+  testWidgets('a step written again where they are not looking is said over the button, which takes them to it', (tester) async {
+    final desk = await _open(tester, _plan(), size: const Size(390, 480));
+    desk.records[5]!['outcome'] = 'Points pay for all of it.';
+    await hears(tester);
+    await goBy(tester, 5);
+    expect([_says('Points pay for all of it.').hitTestable(), find.text('One thing is new or has changed where you cannot see it')], [findsNothing, findsOneWidget]);
+    await pressOn(tester, 'intent-news');
+    await goBy(tester);
+    expect([_says('Points pay for all of it.').hitTestable(), _by('intent-news')], [findsOneWidget, findsNothing]);
+    await pressOn(tester, 'intent-agree-alone');
+    expect(desk.records[4]!['state'], 'building');
+  });
+
+  testWidgets('what to be careful with in any of its steps has been in sight before a yes', (tester) async {
+    final desk = await _open(tester, _plan({'careful': [for (final what in ['The bank', 'The shop', 'The law']) '$what says that a point given is not taken back, whatever happens to the purchase that gave it, and not even when whoever bought it asks for their money.']}), size: const Size(390, 844));
+    await pressOn(tester, 'intent-agree-alone');
+    expect(desk.records[4]!['state'], 'intent');
+    for (var i = 0; i < 6; i++) {
+      await pressOn(tester, 'intent-careful-above');
+      await goBy(tester);
+    }
+    expect(_says('Careful: The law says').hitTestable(), findsOneWidget);
+    await pressOn(tester, 'intent-agree-alone');
+    expect(desk.records[4]!['state'], 'building');
+  });
+
+  testWidgets('a plan that could not be read says so, and is read again', (tester) async {
+    final desk = await _open(tester, _plan()..offline = true);
+    await goBy(tester, 30);
+    expect([find.text('It could not be read.'), find.text('This chain is no longer there.')], [findsOneWidget, findsNothing]);
+    desk.offline = false;
+    await tester.tap(find.text('Try again'));
+    await goBy(tester);
+    expect(_by('plan-card-K1'), findsOneWidget);
   });
 
   testWidgets('a step with something missing is where the gesture takes them', (tester) async {

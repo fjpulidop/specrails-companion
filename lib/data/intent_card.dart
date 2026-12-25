@@ -138,6 +138,7 @@ CardPart shownPart(CardCriterion criterion) => (key: 'shown:${criterion.key}', t
 CardPart judgePart(CardCriterion criterion) => (key: 'judge:${criterion.key}', text: criterion.criterion.judgement ? 'person' : 'proof');
 CardPart decisionPart(SpecDecision decision) => (key: 'decision:${decision.id}', text: decision.text);
 CardPart carefulPart(String text) => (key: 'careful:$text', text: text);
+bool isCareful(String part) => part.startsWith('careful:');
 
 /// All that is said together of a question, and of a criterion. The first part names it.
 List<CardPart> questionParts(SpecQuestion question) => [questionPart(question), answerPart(question)];
@@ -212,14 +213,43 @@ CardSays cardSays(SpecRecord record) => {for (final part in cardParts(record)) p
 /// Where the card says a criterion (see [criterionParts]).
 Set<String> criterionSays(String key) => {'criterion:$key', 'shown:$key', 'judge:$key'};
 
-/// The same for a whole plan: the place of each of its Intents in it, and what its card says.
-CardSays planSays(Iterable<SpecRecord> steps) => {
-  for (final (place, step) in steps.indexed) ...{'${step.id}/': '$place', for (final part in cardParts(step)) '${step.id}/${part.key}': part.text},
+/// The steps of a plan in their order: which ones there are, and which ones each goes after.
+CardSays orderSays(List<int> steps) => {
+  for (final (place, id) in steps.indexed) ...{'$id/': '', for (final before in steps.take(place)) '$id/>$before': ''},
 };
-bool saysTheSame(CardSays one, CardSays other) => one.length == other.length && saysNothingElse(one, other);
 
-/// All that [now] says was said [before]: something may have been taken out of it, and the rest is as it was.
-bool saysNothingElse(CardSays now, CardSays before) => now.entries.every((part) => before[part.key] == part.value);
+/// The same steps in the order that [says].
+List<int> orderIn(CardSays says) {
+  final after = <int, int>{};
+  for (final part in says.keys) {
+    after.update(int.parse(part.split('/').first), (count) => count + 1, ifAbsent: () => 0);
+  }
+  return after.keys.toList()..sort((a, b) => after[a]!.compareTo(after[b]!));
+}
+
+/// The same for a whole plan: its order, and what the card of each of its Intents says.
+CardSays planSays(List<SpecRecord> steps) {
+  final order = orderSays([for (final step in steps) step.id]);
+  return {
+    for (final step in steps) ...{for (final place in order.keys) if (place.startsWith('${step.id}/')) place: '', for (final part in cardParts(step)) '${step.id}/${part.key}': part.text},
+  };
+}
+
+bool saysTheSame(CardSays one, CardSays other) => firstNews(one, other) == null && firstNews(other, one) == null;
+
+/// What keeps its words when its name changes: the recommended answer they had read writes, once it is chosen, the criterion it said.
+final _renamed = RegExp(r'(\d+/)?(criterion|shown|judge|decision):');
+
+/// The parts that [now] says and were not said [before], in their order.
+Iterable<String> newsIn(CardSays now, CardSays before) => now.keys.where((key) {
+  final text = now[key]!;
+  if (before[key] == text) return false;
+  final kind = before.containsKey(key) ? null : _renamed.matchAsPrefix(key)?.group(0);
+  return kind == null || !before.entries.any((other) => other.value == text && other.key.startsWith(kind));
+});
+
+/// The first of them. Null: something may have been taken out of it, and the rest is as it was.
+String? firstNews(CardSays now, CardSays before) => newsIn(now, before).firstOrNull;
 
 /// What the person has in front when they press: what it says, and what the reader left marked (`<Spec>:<mark>`).
 typedef InFront = ({CardSays says, Set<String> marks});
