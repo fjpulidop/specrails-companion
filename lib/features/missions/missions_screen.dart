@@ -1784,7 +1784,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             head: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(height: _topInset),
+                // The conversation shows through the last of the bar, but not over something that is said right under it.
+                if (notices.isEmpty && running.isEmpty) SizedBox(height: _topInset) else ColoredBox(color: context.colors.background, child: SizedBox(width: double.infinity, height: _topInset)),
                 ...notices,
                 // Apps the mission started: a slim live bar (like a call in progress)
                 // instead of cards in the chat; it opens them in a sheet.

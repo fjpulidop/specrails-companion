@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,23 @@ Future<void> _wait(WidgetTester tester, [int times = 8]) async {
   for (var i = 0; i < times; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
+}
+
+/// The mission of [cloud] in the app, as wide as a phone.
+Future<void> _open(WidgetTester tester, FakeCloud cloud) async {
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      cloudHostProvider.overrideWithValue(cloud),
+      cloudAnswerProvider.overrideWithValue(''),
+      cloudOfferedProvider.overrideWithValue(true),
+      reconnectControllerProvider.overrideWithValue(null),
+    ],
+    child: const CompanionApp(),
+  ));
+  await _wait(tester, 14);
+  const screen = MissionsScreen(projectId: 'p-shop', projectName: 'Shop', initialMissionId: 'm-export', detailOnly: true, asPage: true);
+  Navigator.of(tester.element(find.byKey(const ValueKey('cloud-home')))).push(MaterialPageRoute<void>(builder: (_) => screen));
+  await _wait(tester, 14);
 }
 
 void main() {
@@ -65,19 +83,7 @@ void main() {
       }
 
       there([_said(1, 'I look at the list first.')], works: true);
-      await tester.pumpWidget(ProviderScope(
-        overrides: [
-          cloudHostProvider.overrideWithValue(cloud),
-          cloudAnswerProvider.overrideWithValue(''),
-          cloudOfferedProvider.overrideWithValue(true),
-          reconnectControllerProvider.overrideWithValue(null),
-        ],
-        child: const CompanionApp(),
-      ));
-      await _wait(tester, 14);
-      const screen = MissionsScreen(projectId: 'p-shop', projectName: 'Shop', initialMissionId: 'm-export', detailOnly: true, asPage: true);
-      Navigator.of(tester.element(find.byKey(const ValueKey('cloud-home')))).push(MaterialPageRoute<void>(builder: (_) => screen));
-      await _wait(tester, 14);
+      await _open(tester, cloud);
 
       final first = find.text('I look at the list first.'), copies = find.byType(CopyTurnButton);
       expect(first, findsOneWidget);
@@ -107,4 +113,31 @@ void main() {
       await _wait(tester);
     });
   }
+
+  testWidgets('nothing of the conversation is seen between the title and what is said under it', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final cloud = FakeCloud(state: FakeCloud.inside(), carries: true);
+    cloud.answer = (frame) {
+      final usual = '${frame['path']}'.startsWith('/v1/orders') ? null : cloud.usual(frame);
+      if (usual?.json case {'data': {'conversation': {'id': 'm-export'}, 'messages': final List messages}}) {
+        final json = usual!.json as Map, data = json['data'] as Map, at = DateTime.now().toUtc().toIso8601String();
+        return (status: 200, json: {...json, 'data': {...data, 'conversation': {...data['conversation'] as Map, 'elsewhere': {'name': 'Studio', 'workingSince': at}}, 'messages': [...messages, for (var i = 0; i < 9; i++) {'created_at': at, ..._said(i, 'The columns on the screen, in that order. ' * 6)}]}});
+      }
+      return null;
+    };
+    await _open(tester, cloud);
+    final band = tester.getRect(find.ancestor(of: find.textContaining('Working on Studio'), matching: find.byType(Material)).first);
+    final image = (await tester.runAsync(() => (tester.binding.renderViews.single.debugLayer! as OffsetLayer).toImage(Offset.zero & const Size(390, 844))))!;
+    final bytes = (await tester.runAsync(image.toByteData))!;
+    int at(int x, int y) => bytes.getUint32((y * 390 + x) * 4);
+    // As solid as where the title is.
+    final bare = at(80, 2);
+    expect({for (var y = band.top.toInt() - 14; y < band.top; y++) for (var x = 80; x < 300; x++) at(x, y)}, {bare});
+    // And the conversation goes on under them.
+    expect({for (var x = 80; x < 300; x++) at(x, band.bottom.toInt() + 20)}, isNot({bare}));
+    await tester.pumpWidget(const SizedBox());
+    await _wait(tester);
+  });
 }
