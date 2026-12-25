@@ -268,6 +268,14 @@ void main() {
     expect(places, [...places]..sort());
   });
 
+  testWidgets('whoever hears a saved Spec hears each thing apart and in its place, and knows its headings', (tester) async {
+    final reader = tester.ensureSemantics();
+    await _panel(tester, standingJson(recordJson()));
+    final heard = [for (final node in find.semantics.byPredicate((node) => node.label.isNotEmpty).evaluate()) (node.label, node.flagsCollection.isHeader)];
+    expect(heard, containsAllInOrder([('Export customers', true), ('#7', false), ('Saved', false), ('CRITERIA', true), ('PROBLEM', true), ('People copy the list by hand.', false), ('RULES AND LIMIT', true)]));
+    reader.dispose();
+  });
+
   testWidgets('what the person can do next is the last thing on a saved Spec, after its criteria and rules', (tester) async {
     await _panel(tester, standingJson(recordJson(over: {'conversationId': 'conv-1'})));
     final buttons = tester.getTopLeft(find.byKey(const ValueKey('spec-build-live'))).dy;

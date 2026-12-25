@@ -221,7 +221,7 @@ class PlanCardState extends ConsumerState<PlanCard> with InSight {
       Padding(padding: const EdgeInsets.only(top: 4), child: CardSaid(context.tr('Its order and its name are changed on Desktop.'))),
       for (final step in steps) IntentUnwritten(key: placeOf('${step.record.id}/unwritten'), to: _keyOf(step), record: step.record),
       if (questions.any((each) => each.places.theirs.isNotEmpty)) ...[
-        Semantics(header: true, child: SpecHeading(context.tr('Yours to decide'))),
+        SpecHeading(context.tr('Yours to decide')),
         for (final (:step, :places) in questions)
           for (final placed in places.theirs)
             Padding(
@@ -235,7 +235,7 @@ class PlanCardState extends ConsumerState<PlanCard> with InSight {
             ),
       ],
       if (decided.isNotEmpty) ...[
-        Semantics(header: true, child: SpecHeading(context.tr('What I will do if you say nothing'))),
+        SpecHeading(context.tr('What I will do if you say nothing')),
         for (final (:step, :places) in decided) IntentDecisions(to: _keyOf(step), record: step.record, aside: places.aside, readOnly: step.record.state != 'intent', placeOf: (part) => placeOf('${step.record.id}/$part')),
       ],
       if (_below.isNotEmpty) const SizedBox(height: 12),

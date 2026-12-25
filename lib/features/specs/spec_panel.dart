@@ -331,7 +331,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
           if (widget.heading && record.state != 'intent')
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text(record.title.isEmpty ? context.tr('Untitled') : record.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+              child: Semantics(header: true, child: Text(record.title.isEmpty ? context.tr('Untitled') : record.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.3))),
             ),
           if (!card)
             Row(children: [
@@ -367,7 +367,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         ],
       ),
     );
-    return widget.actionsDocked ? panel : AgreeHost(to: toIntent(_key), card: _card, onOpenMission: (mission) => _started(mission, live: true), child: panel);
+    // Whoever hears it gets each thing apart and in its place.
+    final heard = Semantics(container: true, explicitChildNodes: true, child: panel);
+    return widget.actionsDocked ? heard : AgreeHost(to: toIntent(_key), card: _card, onOpenMission: (mission) => _started(mission, live: true), child: heard);
   }
 
   List<Widget> _built(SpecStanding standing) {

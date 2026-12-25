@@ -48,7 +48,7 @@ class _SpecRepositoriesSectionState extends ConsumerState<SpecRepositoriesSectio
     final named = record.repositoryIds;
     final editable = !widget.readOnly && (record.state == 'intent' || record.state == 'saved') && ref.watch(canSpecProvider('repositories'));
     if (repositories.length <= 1 || (!editable && named.isEmpty)) return const SizedBox.shrink();
-    final heading = Semantics(header: true, child: SpecHeading(context.tr('Repositories'), mark: widget.mark));
+    final heading = SpecHeading(context.tr('Repositories'), mark: widget.mark);
     if (!editable) {
       return Column(key: const ValueKey('spec-repositories'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         heading,

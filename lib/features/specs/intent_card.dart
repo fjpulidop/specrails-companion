@@ -218,7 +218,7 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
       ),
       if (sinceRead(context, seen, parts['repositories'], reads: (ids) => ids.split('\n').map(widget.standing.repositoryName).join(', ')) case final before?) Padding(padding: const EdgeInsets.only(top: 4), child: before),
     ]);
-    Widget section(String title, Widget body) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Semantics(header: true, child: SpecHeading(context.tr(title))), body]);
+    Widget section(String title, Widget body) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SpecHeading(context.tr(title)), body]);
     return Column(
       key: const ValueKey('intent-card'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -261,7 +261,7 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
           if (record.problem.trim().isEmpty) KeyedSubtree(key: placeOf('problem'), child: CardText('', asks: context.tr(_asks['problem']!), style: const TextStyle(), onEdit: readOnly ? null : () => _edit('problem'))),
           IntentUnwritten(key: _unwritten, to: widget.to, record: record),
           if (theirs.isNotEmpty) ...[
-            if (view.small) const SizedBox(height: 18) else Semantics(header: true, child: SpecHeading(context.tr('Yours to decide'))),
+            if (view.small) const SizedBox(height: 18) else SpecHeading(context.tr('Yours to decide')),
             for (final (index, placed) in theirs.indexed)
               Padding(
                 key: ValueKey('intent-question-${placed.position}'),
@@ -316,7 +316,7 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
     final seen = ref.watch(seenPartsProvider(widget.to)), seeingNow = (key: seeingPart, text: seeing ?? '');
     return [
       if (aside.isNotEmpty || definingDecisions(record).isNotEmpty) ...[
-        Semantics(header: true, child: SpecHeading(context.tr('What I will do if you say nothing'))),
+        SpecHeading(context.tr('What I will do if you say nothing')),
         IntentDecisions(to: widget.to, record: record, aside: aside, readOnly: readOnly, placeOf: placeOf),
       ],
       if (seeing != null)
@@ -419,7 +419,7 @@ class IntentUnwritten extends ConsumerWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final hasPlace in const [true, false])
         if ([for (final change in all) if (change.hasPlaceIn(record) == hasPlace) change] case final left when left.isNotEmpty) ...[
-          Semantics(header: true, child: SpecHeading(context.tr(hasPlace ? notSavedText : isIntent ? 'You wrote this, and what it was about has gone' : 'You wrote this, and it is not part of the Spec'))),
+          SpecHeading(context.tr(hasPlace ? notSavedText : isIntent ? 'You wrote this, and what it was about has gone' : 'You wrote this, and it is not part of the Spec')),
           for (final change in left)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),

@@ -27,12 +27,15 @@ class SpecHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final style = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .6, color: c.textMuted);
-    return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 6),
-      child: Row(children: [
-        Expanded(child: Text.rich(TextSpan(text: text.toUpperCase(), children: [?mark]), style: style)),
-        if (trailing != null) Text(trailing!, style: style.copyWith(letterSpacing: 0)),
-      ]),
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 20, bottom: 6),
+        child: Row(children: [
+          Expanded(child: Text.rich(TextSpan(text: text.toUpperCase(), children: [?mark]), style: style)),
+          if (trailing != null) Text(trailing!, style: style.copyWith(letterSpacing: 0)),
+        ]),
+      ),
     );
   }
 }
