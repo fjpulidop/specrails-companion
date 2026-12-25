@@ -171,6 +171,7 @@ class MissionRepository {
     String queueId, {
     String mode = 'queue',
     List<String> attachmentIds = const [],
+    String? questionId,
   }) async {
     await _call('specrails_missions', {
       'action': 'send',
@@ -180,6 +181,7 @@ class MissionRepository {
         'queueId': queueId,
         'deliveryMode': mode,
         if (attachmentIds.isNotEmpty) 'attachmentIds': attachmentIds,
+        'questionId': ?questionId,
         'waitMs': 0,
       },
     });
@@ -469,6 +471,7 @@ class DemoMissionRepository extends MissionRepository {
     String queueId, {
     String mode = 'queue',
     List<String> attachmentIds = const [],
+    String? questionId,
   }) async => _readOnly();
   @override
   Future<void> abort(String pid, String cid) async => _readOnly();

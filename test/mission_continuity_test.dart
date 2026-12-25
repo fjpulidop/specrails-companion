@@ -34,6 +34,9 @@ class _Desktop extends MissionRepository {
   int reads = 0;
   Duration? slow;
   final sends = <String>[];
+
+  /// The message that each one was said to answer.
+  final answered = <String?>[];
   Object? sendError;
 
   @override
@@ -53,8 +56,9 @@ class _Desktop extends MissionRepository {
   }
 
   @override
-  Future<void> send(String pid, String cid, String text, String queueId, {String mode = 'queue', List<String> attachmentIds = const []}) async {
+  Future<void> send(String pid, String cid, String text, String queueId, {String mode = 'queue', List<String> attachmentIds = const [], String? questionId}) async {
     sends.add(queueId);
+    answered.add(questionId);
     if (sendError != null) throw sendError!;
   }
 }
@@ -159,6 +163,8 @@ void main() {
     await _rest(tester);
     expect(desktop.sends, hasLength(3));
     expect(desktop.sends.last, isNot(desktop.sends.first));
+    // With another question by then, Desktop would not take it.
+    expect(desktop.answered, ['a1', 'a1', 'a2']);
     await tester.pumpWidget(const SizedBox());
   });
 

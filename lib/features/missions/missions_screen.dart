@@ -1259,7 +1259,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     });
     // Written again because it has not left: it is the same one, and is tried now.
     if (isOnItsWay) return _outbox.flush();
-    await _outbox.send(OutgoingMessage(id: attempt.id, project: widget.projectId, mission: cid, text: text, mode: attempt.mode, attachments: attachments, choice: choice != null, after: _working ? null : _feed.rows.lastOrNull?.element ?? ''));
+    await _outbox.send(OutgoingMessage(id: attempt.id, project: widget.projectId, mission: cid, text: text, mode: attempt.mode, attachments: attachments, choice: choice != null, question: questionId, after: _working ? null : _feed.rows.lastOrNull?.element ?? ''));
   }
 
   /// The person's messages on their way to the open mission.

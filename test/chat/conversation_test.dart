@@ -60,7 +60,7 @@ class _Desktop extends MissionRepository {
   }
 
   @override
-  Future<void> send(String pid, String cid, String text, String queueId, {String mode = 'queue', List<String> attachmentIds = const []}) async {
+  Future<void> send(String pid, String cid, String text, String queueId, {String mode = 'queue', List<String> attachmentIds = const [], String? questionId}) async {
     sent.add(queueId);
     if (takes case final wait?) await wait.future;
     if (refuses case final error?) throw error;

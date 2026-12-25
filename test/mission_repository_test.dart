@@ -156,6 +156,8 @@ void main() {
       });
       await repository.send('project', 'mission', 'Now', 'k2', mode: 'steer', attachmentIds: ['a1']);
       expect(body()['options'], {'queueId': 'k2', 'deliveryMode': 'steer', 'attachmentIds': ['a1'], 'waitMs': 0});
+      await repository.send('project', 'mission', 'Yes', 'k3', questionId: 'm9');
+      expect(body()['options'], {'queueId': 'k3', 'deliveryMode': 'queue', 'questionId': 'm9', 'waitMs': 0});
       await repository.steer('project', 'mission', 'stable-key');
       expect(body(), containsPair('action', 'queue_steer'));
       expect(body()['options'], {'queueId': 'stable-key'});

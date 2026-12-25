@@ -133,6 +133,7 @@ class _Repository extends MissionRepository {
     String queueId, {
     String mode = 'queue',
     List<String> attachmentIds = const [],
+    String? questionId,
   }) async {
     sends.add((text: text, id: queueId, mode: mode));
     if (failSend) throw Exception('Response timed out');

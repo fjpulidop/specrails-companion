@@ -13,7 +13,7 @@ import 'rpc_channel.dart';
 /// A message the person sent that Desktop has not answered for yet. Its id
 /// makes sending it again safe: Desktop takes each id once.
 class OutgoingMessage {
-  OutgoingMessage({required this.id, required this.project, required this.mission, required this.text, this.mode = 'queue', this.attachments = const [], this.choice = false, this.after, DateTime? at})
+  OutgoingMessage({required this.id, required this.project, required this.mission, required this.text, this.mode = 'queue', this.attachments = const [], this.choice = false, this.question, this.after, DateTime? at})
     : at = at ?? DateTime.now();
 
   OutgoingMessage.fromJson(Map<String, dynamic> json)
@@ -33,6 +33,9 @@ class OutgoingMessage {
   /// A quick reply (an option tapped), not the composer's words: it answers
   /// what is on the screen, now or not at all.
   final bool choice;
+
+  /// The message a quick reply answers: with another one asked since, Desktop does not take it.
+  final String? question;
 
   /// The last thing in the conversation when it was sent, if nobody was at
   /// work: its answer goes after it. Null: it waits for its turn at the end.
@@ -172,7 +175,7 @@ class MissionOutbox {
   /// Why it did not arrive; null if it did.
   Future<Object?> _leave(OutgoingMessage message) async {
     try {
-      await _repository!.send(message.project, message.mission, message.text, message.id, mode: message.mode, attachmentIds: [for (final one in message.attachments) one.id]);
+      await _repository!.send(message.project, message.mission, message.text, message.id, mode: message.mode, attachmentIds: [for (final one in message.attachments) one.id], questionId: message.question);
       return null;
     } catch (error) {
       return error;
