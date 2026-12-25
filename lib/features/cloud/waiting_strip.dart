@@ -6,7 +6,6 @@ import '../../core/theme.dart';
 import '../../data/cloud/cloud_strip.dart';
 import '../../data/cloud/notice_opening.dart';
 import '../../data/inbox_models.dart';
-import '../../data/inbox_providers.dart';
 import '../inbox/inbox_format.dart';
 import '../inbox/news_format.dart';
 import '../inbox/what_waits_in_view.dart';
@@ -69,10 +68,6 @@ class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
     final row = ref.watch(waitingStripProvider), strip = ref.read(waitingStripProvider.notifier);
     if (row == null) return null;
     _look();
-    // It goes as soon as what it says does not wait any more.
-    ref.listen(visibleInboxProvider, (_, rows) {
-      if (!rows.any((one) => one.id == row.id)) strip.close();
-    });
     if (!_isNews) return null;
     return _Strip(
       key: ValueKey(row.id),

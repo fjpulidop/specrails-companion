@@ -18,10 +18,11 @@ class WaitingStrip extends Notifier<InboxItem?> {
   /// It is being looked for, and the page is not in front.
   bool _looks = false, _isHidden = false;
   int _turn = 0;
+  ProviderSubscription<List<InboxItem>>? _waits;
 
   @override
   InboxItem? build() {
-    ref.listen(sourceProvider, (_, _) => state = null);
+    ref.listen(sourceProvider, (_, _) => _say(null));
     // It was looked for out of reach. Now what is new is here.
     ref.listen(cloudProvider.select((view) => view.state.offline), (_, isOffline) {
       if (_looks && !isOffline) _look(_known!, first: Future.value()).ignore();
@@ -53,12 +54,23 @@ class WaitingStrip extends Notifier<InboxItem?> {
   }
 
   /// The person went to another screen, and it is not to be in the way there. What waits is still in Needs you.
-  void movedOn() => state = null;
+  void movedOn() => _say(null);
 
   void close() {
     _turn++;
     _looks = false;
-    state = null;
+    _say(null);
+  }
+
+  /// It goes as soon as what it says does not wait any more.
+  void _say(InboxItem? row) {
+    _waits?.close();
+    _waits = row == null
+        ? null
+        : ref.listen(visibleInboxProvider, (_, rows) {
+            if (!rows.any((one) => one.id == row.id)) close();
+          });
+    state = row;
   }
 
   Future<void> _look(Set<String> known, {required Future<void> first}) async {
@@ -80,7 +92,7 @@ class WaitingStrip extends Notifier<InboxItem?> {
     _known = null;
     if (!isHere) return;
     // With nothing new, what it was saying still stands.
-    state = news ?? state;
+    _say(news ?? state);
     if (_isHidden) hidden();
   }
 }
