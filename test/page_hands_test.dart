@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/translations.dart';
 import 'package:specrails_companion/demo_page/page_hands.dart';
+import 'package:specrails_companion/demo_page/page_links.dart';
 
 void main() {
   Element root() => WidgetsBinding.instance.rootElement!;
@@ -49,6 +50,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find(const PageTarget(key: 'under')), isNotNull);
     expect(find(const PageTarget(text: 'Over')), isNull);
+  });
+
+  testWidgets('says that it opens no other page, once however many times it is asked', (tester) async {
+    await page(tester, const SizedBox());
+    sayNoOtherPages(root(), 'es');
+    sayNoOtherPages(root(), 'es');
+    await tester.pumpAndSettle();
+    expect(find(const PageTarget(text: 'La demo no abre otras páginas.')), isNotNull);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find(const PageTarget(text: 'La demo no abre otras páginas.')), isNull);
   });
 
   testWidgets('does not find what is under another page', (tester) async {

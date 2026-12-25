@@ -15,6 +15,7 @@ import 'core/localization.dart';
 import 'demo_page/page_app.dart';
 import 'demo_page/page_focus.dart';
 import 'demo_page/page_hands.dart';
+import 'demo_page/page_links.dart';
 import 'demo_page/page_transport.dart';
 import 'main.dart';
 
@@ -46,6 +47,10 @@ extension type _PageTarget._(JSObject _) implements JSObject {
 
 @JS('specrailsDemo')
 external set _handle(_PageHandle handle);
+
+/// `window.open`, which every link of the app goes through.
+@JS('open')
+external set _open(JSFunction open);
 
 PageTarget _target(_PageTarget target) => PageTarget(
       key: target.key,
@@ -114,6 +119,9 @@ void main() {
     web.window.dispatchEvent(web.Event('companion-theme'));
   });
   _lendHands(container);
+  _open = (([JSAny? _, JSAny? _, JSAny? _]) {
+    if (WidgetsBinding.instance.rootElement case final root?) sayNoOtherPages(root, container.read(languageProvider));
+  }).toJS;
   runApp(UncontrolledProviderScope(container: container, child: const CompanionApp(surround: touchedByMouse)));
   // The page can uncover it.
   WidgetsBinding.instance.addPostFrameCallback((_) => _post(_PageMessage(type: 'specrails-demo:ready', scene: 'phone')));
