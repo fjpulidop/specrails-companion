@@ -700,7 +700,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
         );
       case _Kind.inbox:
         return Scaffold(
-          appBar: AppNavBar(floating: true, title: AppText('Inbox'), leading: menu, actions: const [LinkPill()]),
+          appBar: AppNavBar(floating: true, title: AppText('Needs you'), leading: menu, actions: const [LinkPill()]),
           body: InboxScreen(onOpenMission: _openMission),
         );
       case _Kind.all:
@@ -1378,7 +1378,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       selected: widget.view.kind == _Kind.inbox,
                       onTap: widget.onInbox,
                       trailing: inbox > 0 ? Badge(label: Text(inbox > 99 ? '99+' : '$inbox')) : chevron,
-                      child: AppText(inbox > 0 ? 'Needs you' : 'Inbox'),
+                      child: const AppText('Needs you'),
                     ),
                   ),
                   header(

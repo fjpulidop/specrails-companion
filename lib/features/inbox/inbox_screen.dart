@@ -196,7 +196,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         Column(key: const ValueKey('inbox-error'), children: [
           Icon(Icons.cloud_off, size: 44, color: colors.textMuted),
           const SizedBox(height: 12),
-          AppText('Could not load the inbox', style: TextStyle(color: colors.textMuted)),
+          AppText('Could not load what needs you', style: TextStyle(color: colors.textMuted)),
           const SizedBox(height: 12),
           OutlinedButton.icon(onPressed: _refresh, icon: const Icon(Icons.refresh), label: const AppText('Retry')),
         ]),
@@ -303,7 +303,7 @@ class _OfflineBanner extends StatelessWidget {
         child: Row(children: [
           Icon(Icons.wifi_off, size: 16, color: context.colors.warning),
           const SizedBox(width: 8),
-          const Expanded(child: AppText('Offline. Showing the last inbox Desktop sent.', style: TextStyle(fontSize: 12))),
+          const Expanded(child: AppText('Offline. Showing what Desktop last sent.', style: TextStyle(fontSize: 12))),
         ]),
       );
 }

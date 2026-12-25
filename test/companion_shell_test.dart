@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:specrails_companion/widgets/adaptive.dart' show AppNavBar;
 import 'package:specrails_companion/widgets/menu_back_icon.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
@@ -408,7 +409,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('connected directly, a waiting decision on the home screen opens the Inbox, which has the buttons that decide', (tester) async {
+  testWidgets('connected directly, a waiting decision on the home screen opens the list of what waits, which has the buttons that decide', (tester) async {
     await _phone(tester);
     await tester.pumpWidget(ProviderScope(
       overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
@@ -418,10 +419,10 @@ void main() {
     final first = find.descendant(of: find.byKey(const ValueKey('needs-you')), matching: find.byType(InkWell)).at(1);
     await tester.tap(first);
     await _wait(tester);
-    expect(find.byKey(const ValueKey('needs-you')), findsNothing, reason: 'the Inbox replaced the home screen');
-    expect(find.text('Inbox'), findsWidgets);
+    expect(find.byKey(const ValueKey('needs-you')), findsNothing, reason: 'the list replaced the home screen');
+    expect(find.widgetWithText(AppNavBar, 'Needs you'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    // The Inbox keeps a refresh timer: let it run out after unmounting.
+    // The list keeps a refresh timer: let it run out after unmounting.
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 1));
   });

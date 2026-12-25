@@ -11,7 +11,7 @@ the brand only through the graphite palette and the N-a1 mark.
   one thin navigation bar and one composer. Nothing permanent sits between
   them; status that must stay visible is a single line.
 - **One navigation.** A side menu (round button top-left, or a swipe from the
-  left edge) moves between places: projects, recents, Inbox. Inside a project,
+  left edge) moves between places: Needs you, projects, recents. Inside a project,
   its three places (Missions · Board · Analytics) are the bottom tab bar on
   phones — on the project and under the composer of each of its chats — so
   they are one tap away without a second bar on top.
@@ -28,7 +28,7 @@ the brand only through the graphite palette and the N-a1 mark.
 - `CompanionShell` (`lib/features/shell/`): main area + side menu. Main views:
   new mission (mark, question, composer), a mission chat, a project
   (Missions · Board · Analytics in the bottom tab bar on phones and narrow
-  tablets), Inbox, all missions. A project's missions list has a floating
+  tablets), Needs you, all missions. A project's missions list has a floating
   "New mission" pill bottom right, where the thumb is.
 - Wide screens (≥ 900, an iPad in landscape) put the
   menu beside the main area, with the open project's places nested under it
@@ -37,9 +37,10 @@ the brand only through the graphite palette and the N-a1 mark.
   has none), never an empty pane. The sidebar button (top left) folds the
   menu away and brings it back; the choice is kept, and under 1280 opening a
   mission folds it on its own.
-- Menu: title + link status + search; **Projects** (collapsible), **Recents**
-  (missions, a blue dot while working, "See all"), **More** (Inbox). Settings
-  (round, bottom-left) and New mission (filled, bottom-right) float at its foot.
+- Menu: title + link status; **Needs you** with how many wait, **Projects**
+  (collapsible), **Recents** (missions, a blue dot while working, "See all").
+  Settings (round, bottom-left), search and New mission (filled, bottom-right)
+  float at its foot.
 - Mission chat (`MissionsScreen` with `asPage`): nav bar = menu/back, title,
   status line ("Working…", provider · model) and the actions menu; tapping the
   title opens the mission's details sheet (model, repositories, apps).
