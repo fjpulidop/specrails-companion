@@ -543,7 +543,8 @@ class _BounceState extends State<_Bounce> with SingleTickerProviderStateMixin {
 }
 
 /// Anything tappable that should feel physical: it sinks a little under the
-/// finger and springs back (Reduce Motion: no scaling).
+/// finger and springs back (Reduce Motion: no scaling). A keyboard reaches it
+/// too, with a ring round it.
 class Pressable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -554,25 +555,41 @@ class Pressable extends StatefulWidget {
 }
 
 class _PressableState extends State<Pressable> {
-  bool _down = false;
+  bool _down = false, _isFocused = false;
   void _set(bool v) {
     if (widget.onTap == null && widget.onLongPress == null) return;
     if (_down != v) setState(() => _down = v);
   }
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTapDown: (_) => _set(true),
-    onTapUp: (_) => _set(false),
-    onTapCancel: () => _set(false),
-    onTap: widget.onTap,
-    onLongPress: widget.onLongPress,
-    child: AnimatedScale(
-      scale: _down && !MediaQuery.of(context).disableAnimations ? 0.88 : 1,
-      duration: Duration(milliseconds: _down ? 90 : 220),
-      curve: _down ? Curves.easeOut : Curves.easeOutBack,
-      child: AnimatedOpacity(opacity: _down ? .75 : 1, duration: const Duration(milliseconds: 120), child: widget.child),
+  Widget build(BuildContext context) => FocusableActionDetector(
+    enabled: widget.onTap != null,
+    onShowFocusHighlight: (shown) => setState(() => _isFocused = shown),
+    actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap?.call())},
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _set(true),
+      onTapUp: (_) => _set(false),
+      onTapCancel: () => _set(false),
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      child: AnimatedScale(
+        scale: _down && !MediaQuery.of(context).disableAnimations ? 0.88 : 1,
+        duration: Duration(milliseconds: _down ? 90 : 220),
+        curve: _down ? Curves.easeOut : Curves.easeOutBack,
+        child: AnimatedOpacity(
+          opacity: _down ? .75 : 1,
+          duration: const Duration(milliseconds: 120),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: _isFocused ? Border.all(color: context.colors.primary, width: 2) : null,
+            ),
+            child: widget.child,
+          ),
+        ),
+      ),
     ),
   );
 }

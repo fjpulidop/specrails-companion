@@ -14,6 +14,7 @@ import 'package:specrails_companion/data/mission_repository.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
+import 'package:specrails_companion/features/missions/mission_content.dart' show CopyTurnButton;
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/turn_lines.dart';
 
@@ -582,6 +583,32 @@ void main() {
     await _rest(tester, 600);
     expect(find.text('Connection lost. Trying again…'), findsNothing);
     expect(_bubbles(tester), contains('bubble-11'));
+  });
+
+  testWidgets('with a keyboard what can be done with an answer is reached and done, and End goes to the end', (tester) async {
+    await open(tester, _Desktop()..messages = _long);
+    final copies = find.descendant(of: find.byKey(_conversation), matching: find.byType(CopyTurnButton));
+    bool isReached() => copies.evaluate().any((button) => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<CopyTurnButton>() == button.widget);
+    for (var i = 0; i < 20 && !isReached(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(isReached(), isTrue);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(copied, startsWith('Answer '));
+    await tester.drag(find.byKey(_conversation), const Offset(0, 400));
+    await _rest(tester);
+    expect(_position(tester).extentAfter, greaterThan(200));
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await _rest(tester);
+    expect(_position(tester).extentAfter, lessThan(1));
   });
 
   testWidgets('a screen reader hears that it works, each thing it says and that it replied', (tester) async {

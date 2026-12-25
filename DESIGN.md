@@ -153,6 +153,8 @@ the brand only through the graphite palette and the N-a1 mark.
   where it stays. The dot of the line over the message box breathes.
 - The side menu follows the finger and settles with ease-out cubic (300 ms).
 - Tab icons spring when selected; round buttons sink to 88 % under the finger.
+  With a keyboard, Tab reaches them too and they get a 2 pt ring of `primary`;
+  in a conversation, End goes to its end.
 - The live dot breathes while an app runs.
 - Reduce Motion: no slides, springs or scaling; everything simply appears, words
   as they arrive. Lights stand still, and with nothing to draw nothing is drawn.

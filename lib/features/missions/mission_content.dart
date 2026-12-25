@@ -318,6 +318,7 @@ class MissionMarkdown extends StatelessWidget {
           vertical: 8,
         ),
         tableCellsPadding: const EdgeInsets.all(8),
+        tableBorder: TableBorder.all(color: colors.textMuted.withValues(alpha: .2)),
         tableColumnWidth: _ColumnWidth(MediaQuery.textScalerOf(context).scale(200)),
       ),
       builders: {'pre': _CodeBlockBuilder(isOpen: codeIsOpen)},

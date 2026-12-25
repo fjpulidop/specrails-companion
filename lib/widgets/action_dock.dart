@@ -151,7 +151,15 @@ class ActionDock extends StatelessWidget {
                 ? null
                 : ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: (room * (embedded ? .19 : .34)).clamp(0, 340)),
-                    child: SingleChildScrollView(primary: false, padding: const EdgeInsets.fromLTRB(12, 10, 12, 0), child: child),
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                      // The outline as it comes is lost over the tint.
+                      child: OutlinedButtonTheme(
+                        data: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(side: BorderSide(color: tone.withValues(alpha: .4)))),
+                        child: child!,
+                      ),
+                    ),
                   ),
           ),
         ),
