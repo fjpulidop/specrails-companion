@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-import 'package:file_picker/file_picker.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,33 +13,8 @@ import 'package:specrails_companion/data/spec_repository.dart';
 import 'package:specrails_companion/features/board/spec_status_control.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/widgets/action_dock.dart';
+import 'picker_test_support.dart';
 import 'spec_test_support.dart';
-
-final class _File extends PlatformFile {
-  @override
-  String get name => 'notes.txt';
-  @override
-  Future<Uint8List> readAsBytes() async => Uint8List.fromList([65, 66, 67]);
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Picker extends FilePickerPlatform {
-  @override
-  Future<List<PlatformFile>> pickFiles({
-    String? dialogTitle,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
-    Function(FilePickerStatus)? onFileLoading,
-    int compressionQuality = 0,
-    AndroidOptions androidOptions = const AndroidOptions(),
-    DarwinOptions darwinOptions = const DarwinOptions(),
-    WindowsOptions windowsOptions = const WindowsOptions(),
-    LinuxOptions linuxOptions = const LinuxOptions(),
-    WebOptions webOptions = const WebOptions(),
-  }) async => [_File()];
-}
 
 class _Uploads extends FakeSpecMcp {
   _Uploads() : super((_, _) => {'attachmentId': 'A'});
@@ -162,9 +135,7 @@ void main() {
   testWidgets('C1 C6 edit over keyboard, attach through picker and change status', (tester) async {
     final tickets = _Tickets();
     final uploads = _Uploads();
-    final original = FilePickerPlatform.instance;
-    addTearDown(() => FilePickerPlatform.instance = original);
-    FilePickerPlatform.instance = _Picker();
+    picksNotes();
     await _open(tester, uploads: uploads, tickets: tickets, actions: {'update', 'attach'});
     await tester.tap(key('dock-edit'));
     await tester.pumpAndSettle();

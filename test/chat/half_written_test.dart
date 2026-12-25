@@ -18,6 +18,7 @@ import 'package:specrails_companion/features/welcome/welcome_flow.dart';
 import 'package:specrails_companion/main.dart';
 
 import '../cloud/fake_cloud.dart';
+import '../picker_test_support.dart';
 
 const _studio = DesktopConnection(token: 't1', hubName: 'Studio', hubInstanceId: 'h1', deviceId: 'd1');
 const _laptop = DesktopConnection(token: 't2', hubName: 'Laptop', hubInstanceId: 'h2', deviceId: 'd2');
@@ -34,8 +35,11 @@ class _Computer implements PeerTransport {
   final _messages = StreamController<Map<String, dynamic>>.broadcast(), _state = StreamController<PeerState>.broadcast();
   final _has = FakeCloud(opened: true, carries: true);
 
-  /// What it was told, in order.
-  final told = <String>[];
+  /// What it was told, in order, and the files that came with each one.
+  final told = <String>[], files = <List<String>>[];
+
+  /// What a file on its way up waits for.
+  Completer<void>? uploads;
 
   /// What the answer to a message waits for, and the answer when it is not a yes: to all, or to some by their words.
   Completer<void>? takes;
@@ -55,10 +59,15 @@ class _Computer implements PeerTransport {
   void send(Map<String, dynamic> frame) {
     if (frame['type'] != 'rpc') return;
     final body = frame['body'];
-    final isMessage = body is Map && body['action'] == 'send';
-    if (isMessage) told.add('${body['message']}');
+    final isMessage = body is Map && body['action'] == 'send', isFile = body is Map && body['action'] == 'attach';
+    if (isMessage) {
+      told.add('${body['message']}');
+      files.add([...?(body['options'] as Map)['attachmentIds'] as List?]);
+    }
     final answer = isMessage
         ? refuses ?? refusesOne[body['message']] ?? (status: 200, json: const {'v': 2, 'ok': true, 'summary': '', 'data': <String, Object?>{}})
+        : isFile
+        ? (status: 200, json: const {'v': 2, 'ok': true, 'summary': '', 'data': {'attachmentId': 'f1'}})
         : frame['path'] == '/v1/capabilities'
         ? (
             status: 200,
@@ -66,13 +75,14 @@ class _Computer implements PeerTransport {
               'protocolVersion': 5,
               'features': {
                 'missions': true, 'missionControl': true, 'repositories': true, //
-                'mcp': {'specrails_missions': ['list', 'get', 'send'], 'specrails_projects': ['list', 'get'], 'specrails_inbox': ['list']},
+                'mcp': {'specrails_missions': ['list', 'get', 'send', 'attach'], 'specrails_projects': ['list', 'get'], 'specrails_inbox': ['list']},
               },
             },
           )
         : _has.usual(frame);
     void say() => emit({'type': 'rpc_result', 'id': frame['id'], 'status': answer.status, 'json': answer.json});
-    isMessage && takes != null ? takes!.future.then((_) => say()) : scheduleMicrotask(say);
+    final waits = isMessage ? takes : isFile ? uploads : null;
+    waits != null ? waits.future.then((_) => say()) : scheduleMicrotask(say);
   }
 
   void emit(Map<String, dynamic> frame) => _messages.isClosed ? null : _messages.add(frame);
@@ -183,6 +193,30 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a file still going up when its mission is closed goes with the next message', (tester) async {
+    picksNotes();
+    final computer = _Computer()..uploads = Completer();
+    await _start(tester, computer: computer);
+    await _open(tester, _export);
+    await tester.tap(_key('mission-attach'));
+    await _wait(tester);
+    await tester.tap(_key('attach-file'));
+    await _wait(tester);
+    await _open(tester, _export);
+    expect(find.text('notes.txt'), findsNothing);
+    computer.uploads!.complete();
+    await _wait(tester);
+    expect(find.text('notes.txt'), findsOneWidget);
+    await _open(tester, _weekend);
+    expect(find.text('notes.txt'), findsNothing);
+    await _open(tester, _export);
+    await _write(tester, 'With the notes');
+    await _send(tester);
+    expect([computer.told, computer.files], [['With the notes'], [['f1']]]);
+    expect(find.text('notes.txt'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a notice of another mission, tapped while writing, loses nothing', (tester) async {
     final cloud = _in();

@@ -28,13 +28,17 @@ void main() {
 
   test('it goes with whose it is, and what ends later does not bring it back', () {
     final all = Drafts(), computer = all.begin('h1', _nothing)..keep('m1', 'Ship it on Friday');
-    computer.attachments['m1'] = [const PendingAttachment(id: 'f1', name: 'shop.png', type: 'image/png', size: 7)];
+    const file = PendingAttachment(id: 'f1', name: 'shop.png', type: 'image/png', size: 7);
+    computer.attach('m1', file);
+    expect(computer.attachments['m1'], [file]);
     final cloud = all.begin(cloudMissions, _nothing)..keep('m2', 'And the tests?');
     all.forget('h1');
     expect([all.of('m1'), all.of('m2')], ['', 'And the tests?']);
     computer
       ..keep('m1', 'Ship it')
-      ..giveBack('m2', 'Ship it');
+      ..giveBack('m2', 'Ship it')
+      ..attach('m1', file);
+    expect(computer.attachments, isEmpty);
     expect([all.of('m1'), all.of('m2')], ['', 'And the tests?']);
     final again = all.begin('h1', _nothing);
     expect(again.of('m1'), '');
