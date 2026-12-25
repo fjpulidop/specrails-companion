@@ -4,10 +4,12 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart';
+import '../../data/intent_providers.dart' show intentActsProvider;
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import '../cloud/order_launch_sheet.dart';
 import '../cloud/order_status.dart';
+import 'intent_card.dart' show notSavedText;
 import 'spec_actions.dart';
 import 'spec_launch_sheet.dart';
 import 'spec_ui.dart';
@@ -225,8 +227,10 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
         : standing.delivering
         ? context.tr('Delivering')
         : null;
+    // It does not go on without what they have just written about its criteria.
+    final acts = ref.watch(intentActsProvider((pid: _pid, id: _id))), isMissing = acts.isMissingIn(standing.record), goesOn = _busy == null && acts.underway == 0 && !isMissing;
     final delivers = asksDelivery != null || _can('deliver');
-    final canDeliver = asksDelivery != null ? _open(asksDelivery, about!) : !widget.disabled && _busy == null && !standing.delivering;
+    final canDeliver = asksDelivery != null ? _open(asksDelivery, about!) : !widget.disabled && goesOn && !standing.delivering;
     void deliver() => asksDelivery != null ? _askToDeliver(asksDelivery, at!) : _deliver();
     late final redeliver = SpecButton(
       deliveryLabel ?? context.tr('Deliver again'),
@@ -239,6 +243,8 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
       key: const ValueKey('spec-tasks'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // First, for the dock shows only so much at once.
+        if (isMissing && tasks.any((task) => task.amendment == null)) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(context.tr(notSavedText), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted))),
         for (final task in tasks)
           switch (task.kind) {
             'amendment' => _amendment(task.amendment!, about),
@@ -310,11 +316,11 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
                 if (_can('start')) SpecButton(
                   context.tr('Relaunch with more margin…'),
                   key: const ValueKey('spec-stopped-relaunch'),
-                  onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, purpose: SpecLaunchPurpose.relaunch, onStarted: widget.onStarted) : null,
+                  onPressed: goesOn ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, purpose: SpecLaunchPurpose.relaunch, onStarted: widget.onStarted) : null,
                 ),
                 if (asksStart != null)
                   SpecButton(context.tr('Launch it again…'), key: const ValueKey('order-start'), filled: true, onPressed: _open(asksStart, about!) ? () => showOrderLaunchSheet(context, item: _item, can: asksStart) : null),
-                if (_can('start') && !ref.watch(onlyReadsProvider)) SpecButton(context.tr('Take it up live'), key: const ValueKey('spec-stopped-resume'), filled: true, busy: _busy == 'resume', onPressed: _busy == null ? _resume : null),
+                if (_can('start') && !ref.watch(onlyReadsProvider)) SpecButton(context.tr('Take it up live'), key: const ValueKey('spec-stopped-resume'), filled: true, busy: _busy == 'resume', onPressed: goesOn ? _resume : null),
               ],
             ),
           },

@@ -649,6 +649,37 @@ void main() {
     expect(desk.mcp.changes, [{'op': 'restore', 'ref': '7'}]);
   });
 
+  group('without the criterion they have just written, there goes on neither', () {
+    for (final (what, record, goes, op) in [
+      ('a Spec that stopped', recordJson(state: 'stopped', over: {'mode': 'alone', 'conversationId': 'conv-1', 'stop': {'rule': 'noProgress', 'reason': '', 'at': ''}}), 'spec-stopped-resume', 'start'),
+      ('its delivery', recordJson(state: 'building', over: {'mode': 'live', 'conversationId': 'conv-1'}), 'spec-deliver', 'deliver'),
+    ]) {
+      testWidgets(what, (tester) async {
+        final desk = await _panel(tester, standingJson(record), missionId: 'conv-1'), answer = desk.mcp.busy = Completer();
+        Future<List<Object?>> press(String key) async {
+          await tester.tap(find.byKey(ValueKey(key)), warnIfMissed: false);
+          await _settle(tester);
+          return [for (final change in desk.mcp.changes) change['op']];
+        }
+
+        await press('spec-add-criterion');
+        await tester.enterText(find.byKey(const ValueKey('spec-criterion-text')), 'An empty list exports only the header.');
+        await tester.enterText(find.byKey(const ValueKey('spec-criterion-reason')), 'It was left out.');
+        await tester.pump();
+        await press('spec-criterion-done');
+        expect(await press(goes), ['amend'], reason: 'it is on its way');
+        desk.onChange = (op, _) => op == 'amend' ? {'error': {'code': 'conflict', 'message': 'Specrails is closing.'}} : {};
+        answer.complete();
+        await _settle(tester);
+        expect(await press(goes), ['amend'], reason: 'it could not be written');
+        expect(tester.getTopLeft(find.text('Something you wrote is not saved')).dy, lessThan(tester.getTopLeft(find.byKey(ValueKey(goes))).dy), reason: 'why, over what it turns off');
+        desk.onChange = null;
+        await press('intent-unwritten-drop');
+        expect(await press(goes), ['amend', op]);
+      });
+    }
+  });
+
   group('what they wrote stays in front of them until Desktop has it:', () {
     for (final (what, record, opens, done, typed) in [
       ('why a delivery is taken back', recordJson(state: 'delivered', over: {'delivery': {'pullRequests': []}}), ['spec-panel-more', 'spec-more-take-back', 'spec-confirm'], 'spec-text-done', {'spec-text-field': 'It went to the wrong branch.'}),

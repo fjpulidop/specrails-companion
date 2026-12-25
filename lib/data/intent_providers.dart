@@ -202,6 +202,9 @@ class IntentActsState {
   /// What they wrote, is not on its way and [record] does not say.
   List<IntentChange> unwrittenIn(SpecRecord record) => [for (final change in written) if (!changes.contains(change) && !change.isIn(record)) change];
 
+  /// Something of that can be written in [record]: what they press on it does not go without it.
+  bool isMissingIn(SpecRecord record) => unwrittenIn(record).any((change) => change.hasPlaceIn(record));
+
   IntentActsState copyWith({List<IntentChange>? changes, int? underway, bool? writing, bool? stale, List<IntentChange>? written, Set<String>? asked}) =>
       IntentActsState(changes: changes ?? this.changes, underway: underway ?? this.underway, writing: writing ?? this.writing, stale: stale ?? this.stale, written: written ?? this.written, asked: asked ?? this.asked);
 }

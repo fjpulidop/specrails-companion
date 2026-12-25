@@ -482,7 +482,7 @@ class AgreeGesture extends ConsumerWidget {
   AgreeOff? _off(BuildContext context, List<IntentActsState> acts, int unanswered, AgreeCard? Function() card) {
     final each = steps.indexed;
     if (settling || steps.any((step) => step.record.autoCheck?.running ?? false)) return (why: context.tr(autoCheckIsOnItText), go: null);
-    if (each.any((step) => acts[step.$1].unwrittenIn(step.$2.record).any((change) => change.hasPlaceIn(step.$2.record)))) return (why: context.tr(notSavedText), go: () => card()?.goToUnwritten());
+    if (each.any((step) => acts[step.$1].isMissingIn(step.$2.record))) return (why: context.tr(notSavedText), go: () => card()?.goToUnwritten());
     final gaps = [for (final (index, step) in each) if (step.record.state == 'intent') [for (final gap in missingOf(step)) if (!acts[index].changes.fills(gap.kind)) gap]].where((gaps) => gaps.isNotEmpty).firstOrNull ?? const [];
     if (gaps.isNotEmpty || view.stage == 'incomplete' && !acts.any((acts) => acts.changes.any((change) => change.fills != null))) {
       return (why: gaps.isEmpty ? context.tr('It is not complete yet') : gaps.map((gap) => intentGapText(context, gap)).join(' '), go: () => card()?.goTo(gaps.firstOrNull?.kind ?? ''));

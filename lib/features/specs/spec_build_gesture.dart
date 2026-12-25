@@ -82,7 +82,7 @@ class _SpecBuildGestureState extends ConsumerState<SpecBuildGesture> {
   Widget build(BuildContext context) {
     final c = context.colors, record = widget.standing.record, failed = record.notStarted, begins = placeInChain(context, ref, widget.to).begins;
     // It is not built without what they have just written about it.
-    final acts = ref.watch(intentActsProvider(widget.to)), off = acts.unwrittenIn(record).any((change) => change.hasPlaceIn(record)) ? context.tr(notSavedText) : null;
+    final acts = ref.watch(intentActsProvider(widget.to)), off = acts.isMissingIn(record) ? context.tr(notSavedText) : null;
     final starting = startingOf(ref.watch(intentAgreementProvider(toIntent(widget.to)))), busy = _busy || starting != null || acts.underway > 0;
     final live = ref.watch(onlyReadsProvider) ? null : GestureButton(context.tr('Build it now'), key: const ValueKey('spec-build-live'), primary: true, sending: _busy || starting == 'live', busy: busy, off: off, sides: 18, onPressed: off == null ? _live : null);
     final alone = GestureButton(context.tr('Leave it to build alone…|spec'), key: const ValueKey('spec-build-alone'), sending: starting == 'alone', busy: busy, off: off, onPressed: off == null ? _alone : null);
