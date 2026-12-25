@@ -125,7 +125,7 @@ class _WorkLineState extends State<WorkLine> {
           if (one.removed > 0) (text: ' −${one.removed}', tone: c.danger),
         ],
     ];
-    final label = running ? agentActivity(now.tool) : null;
+    final label = running ? agentActivity(now.tool, kind: now.kind) : null;
     final rest = <_Words>[
       if (work.asked > 0) [(text: _count((one: '1 asked for your OK', many: '{n} asked for your OK'), work.asked), tone: null)],
       if (work.failed > 0) [(text: _count((one: '1 failed', many: '{n} failed'), work.failed), tone: c.danger)],

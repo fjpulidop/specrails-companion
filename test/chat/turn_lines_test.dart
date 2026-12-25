@@ -33,6 +33,9 @@ void main() {
       expect(wordsSeen(tester), 'Read 2 files · Terminal  3s');
       await showOnPhone(tester, WorkLine(work: work([done('read', 2)], running: 3), now: MissionCall('Bash', heardAt: DateTime.now())));
       expect(wordsSeen(tester), 'Read 2 files · Terminal +2');
+      // By what it does, and not by the name it does it with.
+      await showOnPhone(tester, WorkLine(work: work([done('read', 2)], running: 1), now: MissionCall.fromJson(const {'tool': 'mcp__specrails__specrails_integrations', 'do': 'search'}, heardAt: DateTime.now())));
+      expect(wordsSeen(tester), 'Read 2 files · Searching');
     });
 
     testWidgets('it is the same element, as tall open as closed', (tester) async {

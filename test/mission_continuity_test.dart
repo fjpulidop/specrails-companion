@@ -521,8 +521,8 @@ void main() {
     });
 
     test('tools read as Desktop names them', () {
-      String say(String? tool, {String? agent}) {
-        final a = agentActivity(tool, agent: agent);
+      String say(String? tool, {String? kind, String? agent}) {
+        final a = agentActivity(tool, kind: kind, agent: agent);
         return a.values.entries.fold(a.key, (s, e) => s.replaceAll('{${e.key}}', '${e.value}'));
       }
 
@@ -532,6 +532,10 @@ void main() {
       // Codex's own names.
       expect([for (final t in ['commandExecution', 'fileChange', 'webSearch', 'specrails.specrails_specs']) say(t)], ['Terminal', 'Editing', 'Web', 'Specs']);
       expect(say('Task', agent: 'Check the API'), 'Agent · Check the API');
+      // What Desktop says that a call does comes before what its name says.
+      expect(say('commandExecution', kind: 'search'), 'Searching');
+      expect([for (final t in ['specs', 'runs', 'overview', 'inbox']) say('mcp__specrails__specrails_$t', kind: 'app')], ['Specs', 'Rails', 'Reading', 'Specrails']);
+      expect([say('mcp__notes__search', kind: 'tool'), say('mcp__', kind: 'tool'), say('SomethingNew', kind: 'tool')], ['MCP · search', 'MCP tool', 'Working']);
     });
 
     test('elapsed times read short', () {

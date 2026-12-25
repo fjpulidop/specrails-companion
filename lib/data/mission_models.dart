@@ -761,11 +761,14 @@ class MissionSubagent {
 /// computer's clock and, if this phone heard it begin, by its own.
 class MissionCall {
   final String tool;
+
+  /// What it does (`read`, `run`…); null from a Desktop that does not say it.
+  final String? kind;
   final DateTime? startedAt, heardAt;
-  const MissionCall(this.tool, {this.startedAt, this.heardAt});
+  const MissionCall(this.tool, {this.kind, this.startedAt, this.heardAt});
 
   static MissionCall? fromJson(Object? json, {DateTime? heardAt}) =>
-      json is! Map || json['tool'] is! String ? null : MissionCall(json['tool'] as String, startedAt: parseDesktopTime(json['startedAt']), heardAt: heardAt);
+      json is! Map || json['tool'] is! String ? null : MissionCall(json['tool'] as String, kind: json['do'] as String?, startedAt: parseDesktopTime(json['startedAt']), heardAt: heardAt);
 
   DateTime? get since => heardAt ?? startedAt;
   bool isTheSame(MissionCall? other) => other != null && other.tool == tool && other.startedAt == startedAt;
