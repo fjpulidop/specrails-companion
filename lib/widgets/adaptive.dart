@@ -65,12 +65,14 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
   /// bar, the title and its status line sit, clearing only in the last
   /// [fadeBand] points. Measured, not a fixed share of the height: with no
   /// status bar above it (a browser tab on Android) a share left the title
-  /// line half see-through, the conversation's text showing under it.
+  /// line half see-through, the conversation's text showing under it. Large
+  /// letters fill the bar, and only the half of the band under it clears.
   static Widget floatingFade(BuildContext context) {
     final b = context.colors.background;
+    final band = MediaQuery.textScalerOf(context).scale(1) > 1.1 ? fadeBand / 2 : fadeBand;
     return LayoutBuilder(builder: (context, box) {
       final h = box.maxHeight;
-      final solid = h.isFinite && h > fadeBand ? (h - fadeBand) / h : .62;
+      final solid = h.isFinite && h > band ? (h - band) / h : .62;
       return DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(

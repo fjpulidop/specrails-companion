@@ -43,6 +43,23 @@ void main() {
     }
   });
 
+  testWidgets('the line under the title is read over nothing else, whatever the size of the text', (tester) async {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      for (final size in [1.0, 1.6]) {
+        await tester.pumpWidget(MaterialApp(
+          theme: buildAppTheme(platform: platform),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(size)),
+            child: const Scaffold(extendBodyBehindAppBar: true, appBar: AppNavBar(floating: true, title: Text('Cancellations'), subtitle: 'Working…')),
+          ),
+        ));
+        final fade = find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).gradient is LinearGradient);
+        final gradient = (tester.widget<DecoratedBox>(fade).decoration as BoxDecoration).gradient! as LinearGradient, bar = tester.getRect(fade);
+        expect(tester.getRect(find.text('Working…')).bottom, lessThanOrEqualTo(bar.top + bar.height * gradient.stops![1]), reason: '${platform.name} $size');
+      }
+    }
+  });
+
   testWidgets('a pill shown again is already there: full width and buttons lit on the first frame', (tester) async {
     Future<void> pill({required bool born}) => tester.pumpWidget(ProviderScope(
       key: ValueKey(born),
