@@ -342,6 +342,43 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('on its side a row of buttons is seen whole, and the edge of the next one', (tester) async {
+    final controller = DockController();
+    addTearDown(controller.dispose);
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    const answers = ['The price of the shop', 'The price of the customer', 'The lowest of both, and say which one it was'];
+    for (final size in const [Size(844, 390), Size(667, 375)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          // What the bar and the tabs cover.
+          builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.only(top: 57, bottom: 75)), child: child!),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: ActionDock(
+                controller: controller,
+                tone: Colors.amber,
+                summary: 'Decision',
+                embedded: true,
+                child: Wrap(spacing: 8, children: [for (final answer in answers) OutlinedButton(onPressed: () {}, child: Text(answer))]),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Rect button(String answer) => tester.getRect(find.widgetWithText(OutlinedButton, answer));
+      final end = tester.getRect(find.byKey(const ValueKey('dock-summary'))).top;
+      final first = button(answers.first);
+      final next = answers.map(button).firstWhere((one) => one.top > first.top);
+      expect(first.bottom, lessThanOrEqualTo(end), reason: '$size');
+      expect(next.top, lessThan(end - 4), reason: '$size');
+    }
+  });
+
   for (final phase in ['saved', 'building', 'stopped', 'decision']) {
     testWidgets('C6 $phase folds, expands, and leaves room for the end', (tester) async {
       final now = state(

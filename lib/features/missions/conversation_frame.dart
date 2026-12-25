@@ -11,17 +11,24 @@ class ConversationFrame extends StatelessWidget {
   const ConversationFrame({super.key, required this.head, required this.foot, required this.conversation});
 
   @override
-  Widget build(BuildContext context) => CustomMultiChildLayout(
-    delegate: _Frame(),
-    children: [
-      LayoutId(
-        id: _Part.conversation,
-        child: LayoutBuilder(builder: (context, constraints) => conversation(context, (constraints as _Covered).covered)),
-      ),
-      LayoutId(id: _Part.head, child: head),
-      LayoutId(id: _Part.foot, child: foot),
-    ],
+  Widget build(BuildContext context) => _alone(
+    CustomMultiChildLayout(
+      delegate: _Frame(),
+      children: [
+        LayoutId(
+          id: _Part.conversation,
+          child: _alone(LayoutBuilder(builder: (context, constraints) => conversation(context, (constraints as _Covered).covered))),
+        ),
+        LayoutId(id: _Part.head, child: _alone(head)),
+        LayoutId(id: _Part.foot, child: _alone(foot)),
+      ],
+    ),
   );
+
+  /// One over another, a screen reader would take them for one thing: the only
+  /// button of the head would name the whole page, and the message box would
+  /// change its place among the rest, and lose the cursor, while one writes.
+  Widget _alone(Widget part) => Semantics(container: true, explicitChildNodes: true, child: part);
 }
 
 enum _Part { conversation, head, foot }

@@ -150,7 +150,9 @@ class ActionDock extends StatelessWidget {
             child: child == null
                 ? null
                 : ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: (room * (embedded ? .19 : .34)).clamp(0, 340)),
+                    // A phone on its side leaves little: a row of buttons is seen whole
+                    // all the same, and the edge of the next one says that there is more.
+                    constraints: BoxConstraints(maxHeight: (room * (embedded ? .19 : .34)).clamp((room * .3).clamp(0, 72), 340)),
                     child: SingleChildScrollView(
                       primary: false,
                       padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),

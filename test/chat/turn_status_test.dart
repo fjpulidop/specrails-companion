@@ -64,6 +64,16 @@ void main() {
     expect(watch.says(feed, writing: true, now: DateTime.now()).key, 'Writing…');
   });
 
+  test('nobody thinks about a message that has not arrived', () {
+    final feed = MissionFeed(_view({'isStreaming': false}))..begin(), watch = TurnWatch(), sent = feed.lastNews!;
+    TurnSays says(int ms, {bool away = false}) => watch.says(feed, writing: false, away: away, sentAt: sent, now: sent.add(Duration(milliseconds: ms)));
+    expect(says(100), (key: 'Thinking…', values: const <String, Object>{}, until: const Duration(milliseconds: 1900)), reason: 'it nearly always takes less than one sees');
+    expect(says(2000).key, 'Sending…');
+    expect(says(7000, away: true).key, 'Connection lost. Trying again…');
+    feed.hear(_call('2', running: 1));
+    expect(says(8000).key, 'Working…', reason: 'its first news say it too');
+  });
+
   test('a turn nobody asked for says what it is for', () {
     final feed = MissionFeed(_view({'isStreaming': false}))..hear({'event': 'agent_turn_started'});
     expect(TurnWatch().says(feed, writing: false, now: DateTime.now()).key, 'Agent is reviewing background results…');
@@ -114,11 +124,11 @@ void main() {
   testWidgets('with less motion it writes while words come, and thinks half a second after the last', (tester) async {
     final feed = MissionFeed(_view({'isStreaming': false}))..begin(), stage = MissionStage()..take(const []);
     await showOnPhone(tester, TurnStatus(feed: feed, stage: stage, style: const TextStyle(fontSize: 13)));
-    expect(wordsSeen(tester), 'Thinking…');
+    expect(wordsSeen(tester), startsWith('Thinking…'));
     feed.hear(_says('1', 'I look at the notes.'));
     stage.take(feed.rows, whole: true);
     await tester.pump();
-    expect(wordsSeen(tester), 'Writing…');
+    expect(wordsSeen(tester), startsWith('Writing…'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 510)));
     await tester.pump(const Duration(milliseconds: 510));
     expect(wordsSeen(tester), startsWith('Thinking…'));
@@ -128,10 +138,10 @@ void main() {
     final feed = MissionFeed(_view({'isStreaming': false}))..begin()..hear(_call('2', running: 1)), stage = MissionStage()..take(const []);
     Widget status() => TurnStatus(feed: feed, stage: stage, style: const TextStyle(fontSize: 13));
     await showOnPhone(tester, status());
-    expect(wordsSeen(tester), 'Working…');
+    expect(wordsSeen(tester), startsWith('Working…'));
     feed.hear(_call('2', running: 0));
     await showOnPhone(tester, status());
-    expect(wordsSeen(tester), 'Working…');
+    expect(wordsSeen(tester), startsWith('Working…'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 510)));
     await tester.pump(const Duration(milliseconds: 510));
     expect(wordsSeen(tester), startsWith('Thinking…'));

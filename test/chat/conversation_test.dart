@@ -17,7 +17,9 @@ import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'package:specrails_companion/features/missions/mission_content.dart' show CopyTurnButton;
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/turn_lines.dart';
+import 'package:specrails_companion/features/missions/turn_status.dart';
 import 'package:specrails_companion/widgets/adaptive.dart' show Pressable;
+import 'package:specrails_companion/widgets/common.dart' show LinkHalo;
 
 import '../connection_manager_test.dart' show FakeTransport;
 import '../support/said_twice.dart';
@@ -206,12 +208,15 @@ void main() {
       }
 
       await stays(20);
+      DateTime? leftAt() => tester.widget<TurnStatus>(find.byType(TurnStatus)).sentAt;
+      expect(leftAt(), isNotNull);
       transport.emit(_news('agent_input_started'));
       desktop
         ..messages = [...before, {'id': 'm1', 'role': 'user', 'content': 'Ship it on Friday', 'created_at': DateTime.now().toUtc().toIso8601String(), 'queue_id': desktop.sent.single, 'delivery_status': 'sent'}]
         ..live = _live()
         ..takes!.complete();
       await stays(60);
+      expect(leftAt(), isNull, reason: 'the computer has it');
       expect(find.text('Sending…'), findsNothing);
       expect(desktop.sent, hasLength(1));
       await tester.pumpWidget(const SizedBox());
@@ -608,10 +613,13 @@ void main() {
     transport.emit(_grows('m1', 0, 'Two of them'));
     await _rest(tester, 400);
     expect(manager.followsWork, isTrue);
+    LinkState light() => tester.widget<LinkHalo>(find.byType(LinkHalo)).state!;
+    expect(light(), LinkState.online);
     manager.markSilent();
     await tester.pump();
     await tester.pump();
     expect(find.text('Connection lost. Trying again…'), findsOneWidget);
+    expect(light(), LinkState.reconnecting);
     expect(find.textContaining('Disconnected'), findsNothing);
     // Another link takes its place, and the turn ended meanwhile.
     desktop
@@ -622,6 +630,7 @@ void main() {
     expect(find.text('Two of them contradict each other.', findRichText: true), findsOneWidget);
     expect(find.text('Connection lost. Trying again…'), findsNothing);
     expect(find.byKey(const ValueKey('mission-stop')), findsNothing);
+    expect(light(), LinkState.online);
     expect(manager.followsWork, isFalse);
   });
 

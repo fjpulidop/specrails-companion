@@ -1272,21 +1272,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   List<OutgoingMessage> get _outgoing => [for (final m in _outbox.messages) if (m.project == widget.projectId && m.mission == _selected) m];
 
   /// The conversation where a turn is taken to have begun with a message that
-  /// leaves, without having heard of it.
-  ({String message, MissionFeed feed})? _begun;
+  /// left [at], until it is known that it arrived.
+  ({String message, MissionFeed feed, DateTime at})? _begun;
 
   /// [message] leaves, waits, has arrived or, with [error], did not go.
   void _onOutgoing(OutgoingMessage message, Object? error) {
     if (!mounted || message.project != widget.projectId) return;
     if (message.sent && _attempts[message.mission]?.id == message.id) _attempts.remove(message.mission);
-    if (_begun case final begun? when begun.message == message.id && (message.waiting || error != null)) {
+    if (_begun case final begun? when begun.message == message.id && (message.sent || message.waiting || error != null)) {
       _begun = null;
-      begun.feed.notBegun();
+      if (!message.sent) begun.feed.notBegun();
     }
     if (error is MissionRequestException && error.revokesAccess) return _forgetMission('$error');
     if (message.mission != _selected) return;
     // The agent has it as soon as it leaves, as far as the person is concerned.
-    if (message.leaving && !message.waiting && _online && _feed.begin()) _begun = (message: message.id, feed: _feed);
+    if (message.leaving && !message.waiting && _online && _feed.begin()) _begun = (message: message.id, feed: _feed, at: DateTime.now());
     if (error != null) {
       _feed.forget(message.id);
       // A quick reply belongs to one assistant turn: nothing may send it
@@ -1573,6 +1573,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           usage: usage,
           consumption: consumption,
           working: snapshot != null && _working,
+          isLost: _away,
           more: _canOrganize && _selected != null ? () => _organize(_selected!, snapshot?.mission.title ?? '') : null,
         ),
       ],
@@ -2049,7 +2050,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             const LiveDot(size: 8),
             const SizedBox(width: 10),
             Expanded(
-              child: TurnStatus(key: ObjectKey(_stage), feed: _feed, stage: _stage, style: ActionDock.words(context), stopping: _stopping, away: _away),
+              child: TurnStatus(key: ObjectKey(_stage), feed: _feed, stage: _stage, style: ActionDock.words(context), stopping: _stopping, away: _away, sentAt: identical(_begun?.feed, _feed) ? _begun?.at : null),
             ),
             // Until a turn ends nobody knows what the first one costs.
             if (cost != null && cost > 0)

@@ -58,4 +58,41 @@ void main() {
       expect(at(tester, 'm25'), before, reason: '$head $foot');
     }
   });
+
+  testWidgets('a screen reader finds the head, the conversation and the foot apart, in that order', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: Column(
+            children: [
+              Expanded(
+                // A page that a swipe closes.
+                child: GestureDetector(
+                  onHorizontalDragEnd: (_) {},
+                  child: ConversationFrame(
+                    head: InkWell(onTap: () {}, child: const Text('Working on Studio')),
+                    foot: IconButton(onPressed: () {}, icon: const Icon(Icons.stop, semanticLabel: 'Interrupt its agent')),
+                    conversation: (_, covered) => ConversationView(
+                      controller: controller,
+                      padding: covered,
+                      items: [ConversationItem('m', (_) => const Text('What was said'))],
+                    ),
+                  ),
+                ),
+              ),
+              TextButton(onPressed: () {}, child: const Text('Board')),
+            ],
+          ),
+        ),
+      ),
+    );
+    // Its line at the top is a button by itself, and not the name of the whole page.
+    expect(tester.getSemantics(find.text('Working on Studio')).childrenCount, 0);
+    expect(
+      tester.semantics.simulatedAccessibilityTraversal().map((node) => node.label).where((label) => label.isNotEmpty),
+      ['Working on Studio', 'What was said', 'Interrupt its agent', 'Board'],
+    );
+    semantics.dispose();
+  });
 }
