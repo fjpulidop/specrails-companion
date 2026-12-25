@@ -625,9 +625,11 @@ void main() {
     desktop
       ..messages = [..._long, _said('m1', 'Two of them contradict each other.', at: '00:01:00.000', turn: 'turn-1')]
       ..live = _atRest;
+    final reads = desktop.reads;
     manager.adopt(FakeTransport());
     await _rest(tester, 400);
     expect(find.text('Two of them contradict each other.', findRichText: true), findsOneWidget);
+    expect(desktop.reads, reads + 1, reason: 'one read tells it all');
     expect(find.text('Connection lost. Trying again…'), findsNothing);
     expect(find.byKey(const ValueKey('mission-stop')), findsNothing);
     expect(light(), LinkState.online);

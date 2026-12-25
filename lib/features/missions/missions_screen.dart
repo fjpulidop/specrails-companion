@@ -679,6 +679,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       return;
     }
     final epoch = ++_epoch;
+    // The read that was due is this one.
+    _unschedule();
     try {
       final capabilities = await repository.capabilities();
       if (!mounted || epoch != _epoch) return;
