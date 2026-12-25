@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/features/missions/conversation_frame.dart';
 import 'package:specrails_companion/features/missions/follow_scroll.dart';
+import 'package:specrails_companion/widgets/adaptive.dart';
 
 void main() {
   late FollowController controller;
@@ -59,40 +61,47 @@ void main() {
     }
   });
 
-  testWidgets('a screen reader finds the head, the conversation and the foot apart, in that order', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Material(
-          child: Column(
-            children: [
-              Expanded(
-                // A page that a swipe closes.
-                child: GestureDetector(
-                  onHorizontalDragEnd: (_) {},
-                  child: ConversationFrame(
-                    head: InkWell(onTap: () {}, child: const Text('Working on Studio')),
-                    foot: IconButton(onPressed: () {}, icon: const Icon(Icons.stop, semanticLabel: 'Interrupt its agent')),
-                    conversation: (_, covered) => ConversationView(
-                      controller: controller,
-                      padding: covered,
-                      items: [ConversationItem('m', (_) => const Text('What was said'))],
-                    ),
-                  ),
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('${platform.name}: a screen reader finds the bar, the head, the conversation and the foot apart, in that order', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(platform: platform),
+          home: Scaffold(
+            extendBodyBehindAppBar: true,
+            appBar: AppNavBar(
+              floating: true,
+              leading: IconButton(onPressed: () {}, icon: const Icon(Icons.menu, semanticLabel: 'Menu')),
+              title: const Text('Prices'),
+              actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.more_horiz, semanticLabel: 'Mission actions'))],
+            ),
+            // A page that a swipe closes.
+            body: GestureDetector(
+              onHorizontalDragEnd: (_) {},
+              child: ConversationFrame(
+                head: Padding(
+                  padding: const EdgeInsets.only(top: 72),
+                  child: InkWell(onTap: () {}, child: const Text('Working on Studio')),
+                ),
+                foot: IconButton(onPressed: () {}, icon: const Icon(Icons.stop, semanticLabel: 'Interrupt its agent')),
+                conversation: (_, covered) => ConversationView(
+                  controller: controller,
+                  padding: covered,
+                  items: [ConversationItem('m', (_) => const Text('What was said'))],
                 ),
               ),
-              TextButton(onPressed: () {}, child: const Text('Board')),
-            ],
+            ),
+            bottomNavigationBar: TextButton(onPressed: () {}, child: const Text('Board')),
           ),
         ),
-      ),
-    );
-    // Its line at the top is a button by itself, and not the name of the whole page.
-    expect(tester.getSemantics(find.text('Working on Studio')).childrenCount, 0);
-    expect(
-      tester.semantics.simulatedAccessibilityTraversal().map((node) => node.label).where((label) => label.isNotEmpty),
-      ['Working on Studio', 'What was said', 'Interrupt its agent', 'Board'],
-    );
-    semantics.dispose();
-  });
+      );
+      // Its line at the top is a button by itself, and not the name of the whole page.
+      expect(tester.getSemantics(find.text('Working on Studio')).childrenCount, 0);
+      expect(
+        tester.semantics.simulatedAccessibilityTraversal().map((node) => node.label).where((label) => label.isNotEmpty),
+        ['Menu', 'Prices', 'Mission actions', 'Working on Studio', 'What was said', 'Interrupt its agent', 'Board'],
+      );
+      semantics.dispose();
+    });
+  }
 }
