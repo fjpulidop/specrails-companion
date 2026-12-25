@@ -44,6 +44,11 @@ void main() {
     expect(translations['ja']!.values.where(short.hasMatch), isEmpty);
   });
 
+  test('in French no line begins with a mark of the one before', () {
+    final loose = RegExp(' [:;?!»]|« ');
+    expect(translations['fr']!.values.where(loose.hasMatch), isEmpty);
+  });
+
   testWidgets('trf translates and fills placeholders in the app language', (
     tester,
   ) async {

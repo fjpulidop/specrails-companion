@@ -784,7 +784,7 @@ void main() {
     testWidgets('says what waits as Desktop says it and which computer has it; the number on the way in agrees', (tester) async {
       await _start(tester, _cloud());
       expect(find.descendant(of: _key('menu-badge'), matching: find.text('3')), findsOneWidget);
-      expect(find.text('Need you: 3'), findsOneWidget);
+      expect(find.text('Need you:\u00a03'), findsOneWidget);
       await _openInbox(tester);
       String headline(String id) => tester.widget<Text>(_key('inbox-headline-$id')).data!;
       expect(headline(_delivery), 'The reviews ran out and some findings still block it; only you can have it delivered as it is. It is on Studio.');
