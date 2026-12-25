@@ -265,15 +265,20 @@ class FadesOut extends CustomPainter {
   bool shouldRepaint(FadesOut old) => old.color != color;
 }
 
-/// Keeps reading content at a comfortable width on tablets (centred, top-aligned).
+/// Keeps reading content at a comfortable width on tablets (centred, top-aligned),
+/// and clear of the notch of a phone on its side.
 class ReadableWidth extends StatelessWidget {
   final Widget child;
   final double maxWidth;
   const ReadableWidth({super.key, required this.child, this.maxWidth = 760});
   @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
+  Widget build(BuildContext context) => SafeArea(
+        top: false,
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
+        ),
       );
 }
 

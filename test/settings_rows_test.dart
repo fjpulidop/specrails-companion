@@ -91,6 +91,20 @@ void main() {
       });
     }
 
+    testWidgets('on its side a page of lists keeps clear of the notch, and its rows no more than upright ($platform)', (tester) async {
+      Rect row() => tester.getRect(find.ancestor(of: find.text('Theme'), matching: find.byType(AppChoiceTile)));
+      double inside() => tester.getRect(find.text('Theme')).left - row().left;
+      await _open(tester, const SettingsScreen(), width: 390, text: 1, platform: platform);
+      final upright = inside();
+      tester.view
+        ..physicalSize = const Size(812, 4000)
+        ..padding = const FakeViewPadding(left: 50, right: 50);
+      await tester.pumpAndSettle();
+      expect(inside(), upright);
+      expect(row().left, greaterThanOrEqualTo(50));
+      expect(row().right, lessThanOrEqualTo(812 - 50));
+    });
+
     testWidgets('what is said of the computer leaves its name whole ($platform)', (tester) async {
       for (final text in [1.0, 1.5]) {
         await _open(tester, const SettingsScreen(), width: 320, text: text, platform: platform, overrides: [demoModeProvider.overrideWith(_DemoOn.new)]);
