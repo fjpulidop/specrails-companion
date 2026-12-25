@@ -120,6 +120,9 @@ final pairedDesktopsProvider = FutureProvider<List<DesktopConnection>>((ref) asy
   ];
 });
 
+/// Whether this app can be paired and unpaired here. On a web page beside a Desktop it comes with that one, for good.
+final pairingOfferedProvider = Provider<bool>((ref) => true);
+
 /// Rebuilt when pairing identity changes; disposal cancels the old handshake.
 final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
   ref,
