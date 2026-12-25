@@ -385,6 +385,19 @@ class MissionMessage {
 
   /// When it was written (local time); null when Desktop did not say.
   final DateTime? at;
+
+  /// The turn it is of. A Desktop that does not tell a turn apart keeps all of
+  /// it in one message.
+  final String? turnId;
+
+  /// What it was while it waited for its turn, when the person sent it.
+  final String? queueId;
+
+  /// The calls the agent made between two things it said (`turn-work`).
+  final TurnWork? work;
+
+  /// How a turn that did not end by itself ended (`turn-end`).
+  final TurnEnd? end;
   const MissionMessage({
     required this.id,
     required this.role,
@@ -396,6 +409,10 @@ class MissionMessage {
     this.attachments = const [],
     this.at,
     this.automatic,
+    this.turnId,
+    this.queueId,
+    this.work,
+    this.end,
   });
   factory MissionMessage.fromJson(Map<String, dynamic> json) => MissionMessage(
     id: '${json['id'] ?? ''}',
@@ -407,10 +424,105 @@ class MissionMessage {
     attachments: missionRows(json['attachments']).map(MissionAttachment.fromJson).where((a) => a.id.isNotEmpty).toList(),
     at: parseDesktopTime(json['created_at']),
     automatic: json['automatic'] is String && (json['automatic'] as String).isNotEmpty ? json['automatic'] as String : null,
+    turnId: _turnIdOf(json),
+    queueId: json['queue_id']?.toString(),
+    work: TurnWork.fromJson(json['card']),
+    end: TurnEnd.fromJson(json['card']),
     card: json['card'] is Map
         ? Map<String, dynamic>.from(json['card'] as Map)
         : null,
   );
+
+  /// The same message with [content]: what was heard of it word by word.
+  MissionMessage saying(String content) => MissionMessage(
+    id: id,
+    role: role,
+    content: content,
+    receipt: receipt,
+    status: status,
+    card: card,
+    intents: intents,
+    attachments: attachments,
+    at: at,
+    automatic: automatic,
+    turnId: turnId,
+    queueId: queueId,
+    work: work,
+    end: end,
+  );
+
+  static String? _turnIdOf(Map<String, dynamic> json) {
+    final turn = json['core_turn_id'] ?? (json['card'] is Map ? (json['card'] as Map)['turnId'] : null);
+    return turn is String && turn.isNotEmpty ? turn : null;
+  }
+}
+
+/// One kind of work and how much of it: `read` 4, `edit` 2 with its lines.
+typedef WorkDone = ({String kind, int n, int added, int removed});
+
+/// The calls that followed one another between two things the agent said, and
+/// what they did. Never which command, path or output: Desktop keeps those.
+class TurnWork {
+  final DateTime? startedAt, endedAt;
+  final int calls, running, failed, asked;
+
+  /// What is over, each kind in the order it was first done.
+  final List<WorkDone> did;
+  const TurnWork({this.startedAt, this.endedAt, this.calls = 0, this.running = 0, this.failed = 0, this.asked = 0, this.did = const []});
+
+  static TurnWork? fromJson(Object? json) {
+    if (json is! Map || json['kind'] != 'turn-work') return null;
+    int n(Object? v) => v is num ? v.toInt() : 0;
+    return TurnWork(
+      startedAt: parseDesktopTime(json['startedAt']),
+      endedAt: parseDesktopTime(json['endedAt']),
+      calls: n(json['calls']),
+      running: n(json['running']),
+      failed: n(json['failed']),
+      asked: n(json['asked']),
+      did: [
+        for (final one in missionRows(json['did']))
+          if (n(one['n']) > 0) (kind: '${one['do'] ?? 'tool'}', n: n(one['n']), added: n(one['added']), removed: n(one['removed'])),
+      ],
+    );
+  }
+
+  /// Calls begin and end, and neither is undone: what tells more is the later of two.
+  int get _told => calls + (calls - running) + (endedAt == null ? 0 : 1);
+  bool isLaterThan(TurnWork other) => _told > other._told;
+}
+
+/// How a turn ended when it did not by itself: the person stopped it,
+/// Specrails was closed, its provider failed…
+class TurnEnd {
+  /// `stopped`, `interrupted` or `failed`.
+  final String status;
+
+  /// `stopped`, `closed`, `not_started`, `no_answer`, `provider_inactivity`,
+  /// `tool_inactivity`, `policy_unenforceable` or `other`.
+  final String code;
+  final String? provider;
+
+  /// The provider's own words.
+  final String? detail;
+  final DateTime? startedAt, endedAt;
+  const TurnEnd({required this.status, required this.code, this.provider, this.detail, this.startedAt, this.endedAt});
+
+  static TurnEnd? fromJson(Object? json) {
+    if (json is! Map || json['kind'] != 'turn-end') return null;
+    String? words(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+    return TurnEnd(
+      status: words(json['status']) ?? 'failed',
+      code: words(json['code']) ?? 'other',
+      provider: words(json['provider']),
+      detail: words(json['detail']),
+      startedAt: parseDesktopTime(json['startedAt']),
+      endedAt: parseDesktopTime(json['endedAt']),
+    );
+  }
+
+  bool get failed => status == 'failed';
+  Duration? get lasted => startedAt == null || endedAt == null ? null : endedAt!.difference(startedAt!);
 }
 
 class PendingMissionMessage {
@@ -640,6 +752,56 @@ class MissionSubagent {
   bool get running => phase == 'running';
 }
 
+/// A call that runs: its tool (the provider's own name) and since when, by the
+/// computer's clock and, if this phone heard it begin, by its own.
+class MissionCall {
+  final String tool;
+  final DateTime? startedAt, heardAt;
+  const MissionCall(this.tool, {this.startedAt, this.heardAt});
+
+  static MissionCall? fromJson(Object? json, {DateTime? heardAt}) =>
+      json is! Map || json['tool'] is! String ? null : MissionCall(json['tool'] as String, startedAt: parseDesktopTime(json['startedAt']), heardAt: heardAt);
+
+  DateTime? get since => heardAt ?? startedAt;
+  bool isTheSame(MissionCall? other) => other != null && other.tool == tool && other.startedAt == startedAt;
+}
+
+/// What a turn has open: something it is saying, or calls it is making. Its id
+/// is the one its message will have.
+class MissionPiece {
+  final String id;
+  final DateTime? startedAt;
+
+  /// The words so far; null for calls.
+  final String? text;
+  final TurnWork? work;
+
+  /// The call that runs now, the newest.
+  final MissionCall? now;
+  const MissionPiece({required this.id, this.startedAt, this.text, this.work, this.now});
+
+  static MissionPiece? fromJson(Object? json, String text) {
+    if (json is! Map || json['id'] is! String) return null;
+    final work = TurnWork.fromJson(json['work']);
+    return MissionPiece(id: json['id'] as String, startedAt: parseDesktopTime(json['startedAt']), text: work == null ? text : null, work: work, now: MissionCall.fromJson(json['now']));
+  }
+}
+
+/// A turn under way.
+class MissionTurn {
+  final String id;
+
+  /// The person's message began it, and not the agent on its own (its sub-agents finished).
+  final bool mine;
+  final DateTime? startedAt;
+  final MissionPiece? piece;
+  const MissionTurn({required this.id, this.mine = true, this.startedAt, this.piece});
+
+  static MissionTurn? fromJson(Object? json, String text) => json is! Map || json['id'] is! String
+      ? null
+      : MissionTurn(id: json['id'] as String, mine: json['origin'] == null || json['origin'] == 'user', startedAt: parseDesktopTime(json['startedAt']), piece: MissionPiece.fromJson(json['piece'], text));
+}
+
 /// What the agent is doing as the snapshot was read.
 class MissionLive {
   /// The tool the running turn called last (the provider's own name).
@@ -648,7 +810,20 @@ class MissionLive {
   /// A turn the agent started on its own (its sub-agents finished): its words
   /// so far; null when none runs.
   final String? background;
-  const MissionLive({this.tool, this.background});
+
+  /// When what runs began.
+  final DateTime? startedAt;
+
+  /// This Desktop tells apart what the agent says and does along a turn. An
+  /// older one gives the words of the whole turn, without saying where they go.
+  final bool inPieces;
+
+  /// The turns under way, on such a Desktop: the person's and the agent's own.
+  final List<MissionTurn> turns;
+
+  /// What is being said is longer than what a read tells.
+  final bool cut;
+  const MissionLive({this.tool, this.background, this.startedAt, this.inPieces = false, this.turns = const [], this.cut = false});
 }
 
 class MissionSnapshot {
@@ -734,6 +909,13 @@ class MissionSnapshot {
       live: MissionLive(
         tool: (running ? live['tool'] : background?['tool'])?.toString(),
         background: background == null ? null : '${background['text'] ?? ''}',
+        startedAt: parseDesktopTime(running ? live['startedAt'] : background?['startedAt']),
+        inPieces: live.containsKey('turn'),
+        cut: live['textTruncated'] == true,
+        turns: [
+          ?MissionTurn.fromJson(live['turn'], '${live['streamingText'] ?? ''}'),
+          ?MissionTurn.fromJson(background?['turn'], '${background?['text'] ?? ''}'),
+        ],
       ),
       offers: offers,
       usage: MissionUsageSummary.fromJson(json['usage']),

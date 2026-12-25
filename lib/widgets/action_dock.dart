@@ -23,32 +23,49 @@ class ActionDock extends StatelessWidget {
   // Leave room for the outside stroke and rounded corners above the viewport edge.
   static const bottomGap = 6.0;
 
+  /// Of a dock with nothing but its summary.
+  static const lineHeight = 36.0;
+
+  /// How the summary is written.
+  static TextStyle words(BuildContext context) => TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: context.colors.textPrimary);
+
   final DockController controller;
   final String summary;
   final String? compactSummary;
   final IconData icon;
   final Color tone;
-  final Widget child;
+
+  /// What goes on now, in place of the icon and the summary.
+  final Widget? live;
+
+  /// Null: the summary is all there is.
+  final Widget? child;
   final bool embedded;
   const ActionDock({
     super.key,
     required this.controller,
-    required this.summary,
+    this.summary = '',
     this.compactSummary,
-    required this.icon,
+    this.icon = Icons.bolt,
     required this.tone,
+    this.live,
     required this.child,
     this.embedded = false,
   });
+
+  /// How much of the screen the keyboard takes. Scaffold consumes the inset
+  /// when it makes the body smaller.
+  static double keyboardOf(BuildContext context) {
+    final view = View.of(context);
+    return view.viewInsets.bottom / view.devicePixelRatio;
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final media = MediaQuery.of(context);
     final duration = media.disableAnimations ? Duration.zero : const Duration(milliseconds: 200);
-    // Scaffold consumes the inset when resizing the body.
-    final view = View.of(context);
-    final keyboard = view.viewInsets.bottom / view.devicePixelRatio;
+    final keyboard = keyboardOf(context);
     final room = media.size.height - keyboard - media.padding.vertical;
     return Center(
       heightFactor: 1,
@@ -59,7 +76,8 @@ class ActionDock extends StatelessWidget {
           child: ValueListenableBuilder<bool>(
             valueListenable: controller,
             builder: (context, folded, content) {
-              final compact = folded || keyboard > 0 && (!embedded || room < 350);
+              // Typing leaves only the summary: nothing else in it is needed to write.
+              final compact = content == null || folded || keyboard > 0;
               return AnimatedContainer(
                 duration: duration,
                 curve: Curves.easeOutCubic,
@@ -83,35 +101,42 @@ class ActionDock extends StatelessWidget {
                       top: false,
                       bottom: !embedded,
                       child: Semantics(
-                        button: true,
-                        expanded: !compact,
+                        button: content != null,
+                        expanded: content == null ? null : !compact,
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            if (compact) FocusManager.instance.primaryFocus?.unfocus();
-                            controller.value = !compact;
-                          },
+                          onTap: content == null
+                              ? null
+                              : () {
+                                  if (compact) FocusManager.instance.primaryFocus?.unfocus();
+                                  controller.value = !compact;
+                                },
                           child: Container(
                             key: const ValueKey('dock-summary'),
-                            constraints: const BoxConstraints(minHeight: 48),
+                            constraints: BoxConstraints(minHeight: content == null ? lineHeight : 48),
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                             child: Row(
                               children: [
-                                Icon(icon, size: 18, color: tone),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    compact ? compactSummary ?? summary : summary,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: c.textPrimary),
+                                if (live case final live?)
+                                  Expanded(child: live)
+                                else ...[
+                                  Icon(icon, size: 18, color: tone),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      compact ? compactSummary ?? summary : summary,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: words(context),
+                                    ),
                                   ),
-                                ),
-                                AnimatedRotation(
-                                  turns: compact ? 0 : .5,
-                                  duration: duration,
-                                  child: Icon(Icons.keyboard_arrow_up, color: tone),
-                                ),
+                                ],
+                                if (content != null)
+                                  AnimatedRotation(
+                                    turns: compact ? 0 : .5,
+                                    duration: duration,
+                                    child: Icon(Icons.keyboard_arrow_up, color: tone),
+                                  ),
                               ],
                             ),
                           ),
@@ -122,10 +147,12 @@ class ActionDock extends StatelessWidget {
                 ),
               );
             },
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: (room * (embedded ? .19 : .34)).clamp(0, 340)),
-              child: SingleChildScrollView(primary: false, padding: const EdgeInsets.fromLTRB(12, 10, 12, 0), child: child),
-            ),
+            child: child == null
+                ? null
+                : ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: (room * (embedded ? .19 : .34)).clamp(0, 340)),
+                    child: SingleChildScrollView(primary: false, padding: const EdgeInsets.fromLTRB(12, 10, 12, 0), child: child),
+                  ),
           ),
         ),
       ),

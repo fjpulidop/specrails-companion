@@ -57,6 +57,9 @@ class RpcChannel {
   // ignore: prefer_initializing_formals — keep the public named params `cache`/`connected`.
   RpcChannel(this._send, {RpcReadCache? cache, bool Function()? connected}) : _cache = cache, _connected = connected;
 
+  /// Where what comes from this computer is kept; null where nothing is.
+  RpcReadCache? get store => _cache;
+
   final Set<String> _pendingMutations = {};
   bool get hasPendingMutations => _pendingMutations.isNotEmpty;
 

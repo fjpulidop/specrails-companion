@@ -78,13 +78,40 @@ the brand only through the graphite palette and the N-a1 mark.
 - Bubbles: the person's on the right in `primary` with `onPrimary` text, the
   agent's on the left in `surfaceAlt`; 20 pt corners with the speaker-side
   bottom corner tucked to 6 pt; max width 84 % (620 pt on wide screens).
+- **A turn is told as it happens.** Each thing the agent says is a bubble of its
+  own. What it did between two of them is one line outside the bubbles ("Read 4
+  files · ran 2 commands · 34s"), the same from its first call to its last. The
+  pieces of a turn go 8 pt apart and turns 16. The time and what can be done with
+  an answer are said once, under the last thing said, when the turn is over; a
+  stop or a failure has its line there, with the words of the provider.
+- **Words come out as they are written** (`MissionStage`, `Reveal`): whole words,
+  or characters in Chinese and Japanese, at a rhythm that catches up and never
+  leaps. Marks that are only half written are not seen (`paintable`). The bubble
+  that grew is the one that stays: nothing in it is swapped, and closing it does
+  not change its height. What nobody saw being written (opened in the middle, back
+  from a cut or from another app) is there whole.
+- **What is read does not move.** The end is followed until a finger goes up, a
+  little is enough, and again from 60 pt of the end, with the button or on
+  sending (`FollowController`). The button says how many things were said
+  meanwhile.
+- **The line over the message box** says what the agent is at, for how long and
+  what the mission has cost (`TurnStatus`). It is there in the frame in which a
+  message is sent and until the last word is out; then what can be done with the
+  answer takes its height, and what it asks appears. With the keyboard up it is
+  the only line there. A failure, a stop on its way and a lost connection are
+  said in it too, and none of them moves the conversation.
+- What is written and not sent stays with its mission, also if the phone closes
+  the page: where the conversations are kept, and forgotten with them.
 - Cards (Intent, spec draft, rail launch, delivery, flow offer, workspace
   plan) render full width outside the bubbles, with their decisions as buttons.
+- Tables are as wide as their words ask, up to 200 pt a column, and go sideways
+  by themselves.
 - Queued messages: the person's bubble at 55 % with a clock and "Queued for
   the next turn"; a tap opens Edit / Steer now / Remove.
 - Running apps: a slim live bar under the nav bar (breathing dot, count,
   address) and a centred system line in the chat; both open the apps sheet.
-- Long press on a bubble copies it (system action sheet).
+- Holding a word selects it, also over several bubbles; the button under an
+  answer copies the last thing said.
 - Composer: round attach button, a 20-radius filled field, and one 36 pt round
   button that sends — or, while the agent works and nothing is typed, stops it
   (danger fill). While working with text typed, a segmented control picks
@@ -122,11 +149,13 @@ the brand only through the graphite palette and the N-a1 mark.
 
 ## Motion
 
-- New messages rise in from their speaker's side (320 ms, ease-out cubic).
+- In a conversation only words move: a message, a line of work or a card appears
+  where it stays. The dot of the line over the message box breathes.
 - The side menu follows the finger and settles with ease-out cubic (300 ms).
 - Tab icons spring when selected; round buttons sink to 88 % under the finger.
 - The live dot breathes while an app runs.
-- Reduce Motion: no slides, springs or scaling; everything simply appears.
+- Reduce Motion: no slides, springs or scaling; everything simply appears, words
+  as they arrive. Lights stand still, and with nothing to draw nothing is drawn.
 
 ## Web specifics
 
@@ -137,7 +166,8 @@ home indicator and the status bar.
 
 `web/index.html` makes the browser behave like an app: no page bounce or
 pull-to-refresh, no pinch or double-tap zoom, no tap highlight or long-press
-callout (text inputs keep native editing).
+callout (text inputs keep native editing). The text is as large as the phone's
+own, between 0.85 and 1.6 times.
 
 For a screen reader the browser gets what a tooltip says and then the label, so
 what has both is read twice. A `Tooltip` over something that already says its

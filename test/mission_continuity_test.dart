@@ -192,14 +192,14 @@ void main() {
     final desktop = _Desktop();
     desktop.json['live'] = {'isStreaming':true, 'tool':'Read'};
     final (transport, _) = await _open(tester, desktop);
-    expect(find.textContaining('Working · Reading'), findsOneWidget);
+    expect(find.text('Reading'), findsOneWidget);
     desktop.json['live'] = {};
     desktop.json['messages'] = [
       {'id':'a2','role':'assistant','delivery_status':'failed','content':'Tool unavailable'},
     ];
     transport.emit(_news('agent_done'));
     await _rest(tester);
-    expect(find.textContaining('Working · Reading'), findsNothing);
+    expect(find.text('Reading'), findsNothing);
     expect(find.text('Failed'), findsOneWidget);
     expect(find.text('Tool unavailable'), findsWidgets);
     expect(find.byKey(const ValueKey('mission-retry')), findsNothing);
@@ -264,7 +264,7 @@ void main() {
     await _rest(tester, 500);
     transport.emit(_news('agent_tool', {'tool':'Grep'}));
     await _rest(tester, 1000);
-    expect(find.textContaining('Working · Searching'), findsOneWidget);
+    expect(find.text('Searching'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
