@@ -236,6 +236,11 @@ void main() {
     expect(tester.widget<TextField>(key('spec-text-field')).controller!.text, 'Checkout');
   });
 
+  testWidgets('what was agreed to keeps the title it was agreed with', (tester) async {
+    await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? state('saved') : {}), tickets: _Tickets(), actions: {'update', 'attach'});
+    expect((tester.any(key('dock-edit')), tester.any(key('dock-attach'))), (false, true));
+  });
+
   testWidgets('C1 an Intent uses the record editor without ticket update permission', (tester) async {
     final mcp = FakeSpecMcp((op, _) => op == 'state' ? state('intent') : {});
     await _open(tester, mcp: mcp);

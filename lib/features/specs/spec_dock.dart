@@ -115,7 +115,8 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     final title = intent ? record!.title : ticket?.title ?? record?.title ?? '';
     final legacy = record == null && ref.watch(specRepositoryProvider) == null;
     final actions = [
-      if ((intent ? s!.elsewhere == null && ref.watch(canSpecProvider('edit')) : update && title.isNotEmpty) && !holdsRedaction(title))
+      // What was agreed to keeps its title: Desktop refuses another one for its card, or puts it back.
+      if ((intent ? s!.elsewhere == null && ref.watch(canSpecProvider('edit')) : legacy && update && title.isNotEmpty) && !holdsRedaction(title))
         IconButton(
           key: const ValueKey('dock-edit'),
           tooltip: context.tr('Edit'),
