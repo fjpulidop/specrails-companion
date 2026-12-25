@@ -17,10 +17,12 @@ import 'package:specrails_companion/features/board/specs_columns_board.dart';
 import 'package:specrails_companion/features/board/specs_zone.dart';
 import 'package:specrails_companion/features/missions/status_pills.dart';
 import 'package:specrails_companion/features/project/project_live.dart';
+import 'package:specrails_companion/features/specs/spec_chain.dart';
 import 'package:specrails_companion/features/specs/spec_pill.dart';
 import 'package:specrails_companion/features/specs/spec_rails_list.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/specs/spec_state_pill.dart';
+import 'connection_manager_test.dart' show FakeTransport;
 import 'spec_test_support.dart';
 
 Future<void> _settle(WidgetTester tester) async {
@@ -303,4 +305,39 @@ void main() {
     await _settle(tester);
     expect(mcp.calls.length, greaterThan(before));
   });
+
+  for (final (name, open) in [
+    ('Spec', (BuildContext home) => openSpecScreen(home, projectId: 'p1', specId: 7)),
+    ('chain', (BuildContext home) => openChainScreen(home, projectId: 'p1', chainId: 'K1')),
+  ]) {
+    testWidgets('a $name opened with no project behind it changes as it does on the computer, also while the phone was out of reach', (tester) async {
+      final manager = ConnectionManager(), transport = FakeTransport(open: true);
+      manager.adopt(transport);
+      addTearDown(manager.dispose);
+      var title = 'Export customers';
+      Map<String, dynamic> spec() => recordJson(over: {'title': title});
+      final mcp = FakeSpecMcp((op, _) => switch (op) {
+        'state' => standingJson(spec()),
+        'chains' => {'chains': [{'id': 'K1', 'standing': 'ready', 'members': [{'id': 7, 'title': title, 'state': 'saved'}]}]},
+        _ => {'records': [summaryJson(spec())]},
+      });
+      await tester.pumpWidget(ProviderScope(
+        overrides: [connectionManagerProvider.overrideWithValue(manager), specRepositoryProvider.overrideWithValue(SpecRepository(mcp))],
+        child: MaterialApp(theme: buildAppTheme(), home: const Scaffold(body: SizedBox(key: ValueKey('home')))),
+      ));
+      open(tester.element(find.byKey(const ValueKey('home')))).ignore();
+      await _settle(tester);
+      expect(find.textContaining(title), findsOneWidget);
+      title = 'Export the customers of a shop';
+      transport.emit({'type': 'spec_record_updated', 'projectId': 'p1', 'ticketId': 7, 'summary': summaryJson(spec())});
+      await _settle(tester);
+      expect(find.textContaining(title), findsOneWidget);
+      transport.emitState(PeerState.closed);
+      await _settle(tester);
+      title = 'Export the customers of every shop';
+      transport.emitState(PeerState.connected);
+      await _settle(tester);
+      expect(find.textContaining(title), findsOneWidget);
+    });
+  }
 }
