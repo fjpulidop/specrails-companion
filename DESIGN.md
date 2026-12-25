@@ -108,8 +108,13 @@ the brand only through the graphite palette and the N-a1 mark.
   said in it too, and none of them moves the conversation.
 - What is written and not sent stays with its mission while the page is open,
   also when a notice takes the person to the cloud's copy of it. It is only in
-  memory, never stored, and forgotten on unpairing or signing out. A message
-  that waits for its connection is in its box again if another takes its place.
+  memory, never stored, and forgotten on unpairing or signing out.
+- What is sent out of reach says that it goes out when the connection is back,
+  and does, with any screen in front and also if the phone closed the page
+  (`MissionOutbox`). It is kept beside the copy of the conversations and
+  forgotten with it. A tap opens Edit / Remove. One that is refused is in its
+  box again, with what was wrong over it; so is one whose link another takes the
+  place of.
 - Cards (Intent, spec draft, rail launch, delivery, flow offer, workspace
   plan) render full width outside the bubbles, with their decisions as buttons.
 - Tables are as wide as their words ask, up to 200 pt a column, and go sideways

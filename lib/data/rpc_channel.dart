@@ -7,6 +7,7 @@ import 'dart:convert';
 abstract class RpcReadCache {
   String? read(String key);
   void write(String key, String value);
+  void remove(String key);
   Future<void> clear();
 }
 

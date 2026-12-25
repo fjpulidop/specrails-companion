@@ -18,6 +18,9 @@ class PrefsCache implements RpcReadCache {
   void write(String key, String value) => _prefs.setString('rpc:$key', value).ignore();
 
   @override
+  void remove(String key) => _prefs.remove('rpc:$key').ignore();
+
+  @override
   Future<void> clear() async {
     final keys = _prefs.getKeys().where((key) => key.startsWith('rpc:')).toList();
     await Future.wait(keys.map(_prefs.remove));
