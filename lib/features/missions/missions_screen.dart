@@ -1438,7 +1438,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final away = manager == null ? _repo == null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink) != LinkState.online;
     final cloud = ref.watch(sourceProvider) == DataSource.cloud ? ref.watch(cloudProvider.select((view) => view.state)) : null;
     final copy = cloud != null && cloud.offline, elsewhere = _snapshot?.mission.elsewhere;
-    final isLost = away || (manager?.isSilent ?? false);
+    // Back on line, what is on the screen is still of before the cut until it has been read again.
+    final isLost = away || (manager?.isSilent ?? false) || (_away && _missed && _selected != null);
     if (isLost != _away) {
       _away = isLost;
       // Not while the page is being built.

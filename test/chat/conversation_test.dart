@@ -393,8 +393,15 @@ void main() {
     expect(find.text('Connection lost. Trying again…'), findsOneWidget);
     expect(find.textContaining('Disconnected'), findsOneWidget);
     expect(_bubbles(tester)['bubble-m1'], rectMoreOrLessEquals(at, epsilon: .6), reason: 'what says it moves nothing');
-    desktop.live = _live(piece: {'id': 'm1', 'startedAt': '2026-12-25T00:01:00.000Z'}, text: 'Two of them contradict each other.');
+    final answers = Completer<void>();
+    desktop
+      ..live = _live(piece: {'id': 'm1', 'startedAt': '2026-12-25T00:01:00.000Z'}, text: 'Two of them contradict each other.')
+      ..answers = answers;
     transport.emitState(PeerState.connected);
+    await _rest(tester, 400);
+    expect(find.textContaining('Disconnected'), findsNothing);
+    expect(find.text('Connection lost. Trying again…'), findsOneWidget, reason: 'what is on the screen is of before the cut until it has been read again');
+    answers.complete();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
     await tester.pump(const Duration(milliseconds: 20));
