@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
+import 'package:specrails_companion/data/mission_repository.dart';
 import 'package:specrails_companion/data/reconnect_controller.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'connection_manager_test.dart' show FakeTransport;
@@ -165,6 +166,21 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets('a message on its way does not hold back the link that takes the place of a dead one', (tester) async {
+    final session = ConnectionManager()..adopt(FakeTransport());
+    final next = FakeTransport();
+    final controller = ReconnectController(session: session, cancel: () {}, checkHealth: () async => false, connect: () async => next);
+    final repository = MissionRepository(session.rpc);
+    final refused = expectLater(repository.send('p', 'm', 'Ship it on Friday', 'id-1'), throwsA(isA<MissionRequestException>().having((error) => error.unreachable, 'unreachable', isTrue)));
+    await controller.retryNow(verify: true);
+    expect(session.isOnline, isTrue);
+    await refused;
+    expect(next.sent.where((frame) => frame['type'] == 'rpc'), isEmpty, reason: 'whoever sent it knows whether to send it again');
+    controller.dispose();
+    session.dispose();
+    await tester.pump();
+  });
 
   testWidgets('a launch admitted during a health probe is not cancelled', (
     tester,
