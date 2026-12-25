@@ -1,10 +1,19 @@
 // Small pieces the Spec's screens share: a section heading, a line with its
 // mark, and the sheets that ask the person for a text.
+import 'dart:async';
+import 'dart:math' show max;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter/semantics.dart' show SemanticsRole;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/cloud/cloud_providers.dart' show DataSource, cloudProvider, sourceProvider;
+import '../../data/intent_providers.dart' show OnWriting, Writing;
+import '../../data/providers.dart' show outOfReachProvider;
 import '../../widgets/adaptive.dart';
+import '../cloud/cloud_words.dart' show cloudFreshness;
 
 class SpecHeading extends StatelessWidget {
   final String text;
@@ -18,12 +27,15 @@ class SpecHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final style = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .6, color: c.textMuted);
-    return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 6),
-      child: Row(children: [
-        Expanded(child: Text.rich(TextSpan(text: text.toUpperCase(), children: [?mark]), style: style)),
-        if (trailing != null) Text(trailing!, style: style.copyWith(letterSpacing: 0)),
-      ]),
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 20, bottom: 6),
+        child: Row(children: [
+          Expanded(child: Text.rich(TextSpan(text: text.toUpperCase(), children: [?mark]), style: style)),
+          if (trailing != null) Text(trailing!, style: style.copyWith(letterSpacing: 0)),
+        ]),
+      ),
     );
   }
 }
@@ -80,6 +92,49 @@ class SpecLine extends StatelessWidget {
     );
     return onTap == null ? ReadApart(child: row) : Pressable(onTap: onTap, child: row);
   }
+}
+
+/// Over a Spec or a plan while nobody answers, as over a conversation: it is what was last received.
+class OutOfReach extends ConsumerWidget {
+  const OutOfReach({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cloud = ref.watch(sourceProvider) == DataSource.cloud ? ref.watch(cloudProvider.select((view) => view.state)) : null;
+    if (!(cloud?.offline ?? ref.watch(outOfReachProvider))) return const SizedBox.shrink();
+    final c = context.colors;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: ColoredBox(
+        color: c.info.withValues(alpha: .1),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(children: [
+            Icon(Icons.info_outline, size: 15, color: c.info),
+            const SizedBox(width: 8),
+            Expanded(child: Text(cloud == null ? context.tr('Disconnected · showing the last received state.') : cloudFreshness(context, cloud), style: TextStyle(fontSize: 13, color: c.textPrimary))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// What has not been [read]: it is on its way or, when it could not be, [words] and a way to try again.
+class NotRead extends StatelessWidget {
+  final AsyncValue<Object?> read;
+  final String words;
+  final VoidCallback onAgain;
+  const NotRead(this.read, this.words, {super.key, required this.onAgain});
+
+  @override
+  Widget build(BuildContext context) => read.hasError
+      ? Column(children: [
+          Text(words, style: TextStyle(fontSize: 14, color: context.colors.textMuted)),
+          TextButton(onPressed: onAgain, child: Text(context.tr('Try again'))),
+        ])
+      : const Center(child: CircularProgressIndicator());
 }
 
 /// A compact button of a Spec's row or card (44 pt to the touch).
@@ -181,60 +236,356 @@ class ChoiceRow extends StatelessWidget {
   }
 }
 
+/// A finger that taps twice within this has pressed once.
+const sameTap = Duration(milliseconds: 600);
+
+/// What a finger taps twice counts once, and nothing that has just come to the place of what it tapped takes the second
+/// tap. In a text, that is how a word is chosen.
+class OnePress extends StatefulWidget {
+  final Widget child;
+
+  /// It opens over what they pressed, and only the second tap of the finger that opened it is not for it: neither what is under it now, nor closing it.
+  final bool isOver;
+  const OnePress({super.key, this.isOver = false, required this.child});
+
+  @override
+  State<OnePress> createState() => _OnePressState();
+}
+
+class _OnePressState extends State<OnePress> {
+  /// Every one there is, one under the other, hears every tap: also the one that opens a sheet, and the one that closes it.
+  static final _all = <_OnePressState>[];
+  Offset? _down, _tapped;
+  Timer? _same, _opening;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isOver) _opening = Timer(sameTap, () => setState(() {}));
+    if (_all.lastOrNull?._tapped case final at?) _tap(at);
+    _all.add(this);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_hear);
+  }
+
+  @override
+  void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_hear);
+    _all.remove(this);
+    _same?.cancel();
+    _opening?.cancel();
+    super.dispose();
+  }
+
+  void _hear(PointerEvent event) {
+    if (event is PointerDownEvent) _down = event.position;
+    if (event is PointerUpEvent && _down != null && (event.position - _down!).distance < kTouchSlop) _tap(event.position);
+  }
+
+  void _tap(Offset at) {
+    _same?.cancel();
+    _tapped = at;
+    _same = Timer(sameTap, () => _tapped = null);
+  }
+
+  bool get _isOpening => _opening?.isActive ?? false;
+
+  bool _isSecond(PointerDownEvent tap) {
+    if (widget.isOver && !_isOpening) return false;
+    // Of a screen that is still coming in, whatever is under the finger is not what they saw there.
+    final isComingIn = ModalRoute.of(context)?.animation?.status == AnimationStatus.forward;
+    if (!isComingIn && (_tapped == null || (tap.position - _tapped!).distance > kTouchSlop)) return false;
+    final under = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(under, tap.position, tap.viewId);
+    return !under.path.any((entry) => entry.target is RenderEditable);
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_isOpening,
+    child: RawGestureDetector(
+      excludeFromSemantics: true,
+      gestures: {_SecondTap: GestureRecognizerFactoryWithHandlers<_SecondTap>(_SecondTap.new, (tap) => tap.isSecond = _isSecond)},
+      child: widget.child,
+    ),
+  );
+}
+
+/// Takes a tap for itself, so that nothing under it hears it. Dragged, it is for what scrolls.
+class _SecondTap extends OneSequenceGestureRecognizer {
+  late bool Function(PointerDownEvent tap) isSecond;
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) => super.isPointerAllowed(event) && isSecond(event);
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerUpEvent) resolve(GestureDisposition.accepted);
+    stopTrackingIfPointerNoLongerDown(event);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {}
+
+  @override
+  String get debugDescription => 'second tap';
+}
+
 /// Letters so large that two things hardly fit side by side.
 bool hasLargeLetters(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 13;
+
+/// Letters so large, on a screen so small, that not even what is always in reach fits whole over what is read.
+bool hasLittleRoom(BuildContext context) => hasLargeLetters(context) && MediaQuery.sizeOf(context).width < 600 && MediaQuery.sizeOf(context).height < 700;
 
 /// How a sheet ends: what it does, and leaving it as it was.
 class SheetEnds extends StatelessWidget {
   final Widget done;
 
-  /// What it does is under way: it is not left meanwhile.
-  final bool busy;
-  const SheetEnds(this.done, {super.key, this.busy = false});
+  /// What it does is under way: it is not left meanwhile, unless it [goesOn] without them.
+  final bool busy, goesOn;
+  const SheetEnds(this.done, {super.key, this.busy = false, this.goesOn = false});
 
   @override
   Widget build(BuildContext context) {
-    final leave = SpecButton(context.tr('Cancel'), onPressed: busy ? null : () => Navigator.pop(context));
-    return hasLargeLetters(context)
+    final leave = SpecButton(context.tr(busy && goesOn ? 'Close' : 'Cancel'), onPressed: busy && !goesOn ? null : () => Navigator.pop(context, _leaves));
+    return hasLargeLetters(context) && MediaQuery.sizeOf(context).width < 600
         ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [done, const SizedBox(height: 8), leave])
         : Row(children: [Expanded(child: leave), const SizedBox(width: 10), Expanded(child: done)]);
   }
 }
 
-/// Asks for one text in a sheet over the keyboard. Null when the person backs out.
-Future<String?> askSpecText(BuildContext context, {required String title, String initial = '', String? hint, required String action, int minLines = 2, bool allowEmpty = false}) {
-  final controller = TextEditingController(text: initial);
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    backgroundColor: context.colors.background,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
-      child: StatefulBuilder(
-        builder: (ctx, setState) => SingleChildScrollView(child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('spec-text-field'),
-              controller: controller,
-              autofocus: true,
-              minLines: minLines,
-              maxLines: 8,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(hintText: hint, border: const OutlineInputBorder()),
-              onChanged: (_) => setState(() {}),
+/// A sheet over the keyboard where the person writes. With something [written] in it, a touch outside it or a drag does
+/// not close it, which would throw that away. How it ends ([ends]) is always in sight.
+class WriteSheet extends StatelessWidget {
+  final bool written;
+
+  /// What it does is under way: nothing in it changes meanwhile.
+  final bool busy;
+  final List<Widget> children;
+  final Widget ends;
+  const WriteSheet({super.key, required this.written, this.busy = false, required this.children, required this.ends});
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !written,
+    child: GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      // For a screen reader this would become another thing with the first letter, and the field in it would lose the keyboard.
+      excludeFromSemantics: true,
+      onVerticalDragStart: written ? (_) {} : null,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(height: 36, child: Center(child: Container(width: 32, height: 4, decoration: BoxDecoration(color: context.colors.textMuted.withValues(alpha: .4), borderRadius: BorderRadius.circular(2))))),
+          Flexible(
+            child: SingleChildScrollView(
+              child: ExcludeFocus(
+                excluding: busy,
+                child: ExcludeSemantics(
+                  // In a browser, a screen reader writes in a field of the page's own.
+                  excluding: busy,
+                  child: AbsorbPointer(absorbing: busy, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            SheetEnds(SpecButton(action, key: const ValueKey('spec-text-done'), filled: true, onPressed: allowEmpty || controller.text.trim().isNotEmpty ? () => Navigator.pop(ctx, controller.text.trim()) : null)),
-          ],
-        )),
+          ),
+          const SizedBox(height: 12),
+          ends,
+        ]),
       ),
     ),
+  );
+}
+
+/// What a sheet ends with when they leave it as it was. It ends with nothing when something else closes it.
+const _leaves = #leaves;
+
+/// Shows a [WriteSheet]. Null when they leave it as it was. [taken]: what it gives when something else closes it, like a notice that they open.
+Future<T?> showWriteSheet<T>(BuildContext context, Widget sheet, {T? Function()? taken}) async {
+  final end = await showModalBottomSheet<Object>(context: context, isScrollControlled: true, useSafeArea: true, backgroundColor: context.colors.background, builder: (_) => OnePress(isOver: true, child: sheet));
+  return end is T ? end : end == null ? taken?.call() : null;
+}
+
+/// What a sheet tells of what is in it so far, and whether they have written any of it.
+typedef _Tells<T> = void Function(T typed, {required bool isNew});
+
+/// Asks for something in a sheet, and tells [onWriting] how that goes. What they were writing when something else closed
+/// it is given too, to whoever hears that it was so.
+Future<T?> _ask<T>(BuildContext context, OnWriting<T>? onWriting, Widget Function(_Tells<T> onTyped) sheet) {
+  T? written;
+  return showWriteSheet(context, sheet((typed, {required isNew}) {
+    written = isNew ? typed : null;
+    onWriting?.call(isNew ? Writing.something : Writing.nothing, written);
+  }), taken: () {
+    if (written == null || onWriting == null) return null;
+    onWriting(Writing.left, written);
+    return written;
+  });
+}
+
+/// Does what they wrote in a sheet. Null once it is done, and what came in the way when it is not.
+typedef Send<T> = Future<String?> Function(T typed);
+
+/// A sheet that asks for something. With [send] it stays in front of them, with all that they wrote, until that is done.
+class _AskSheet<T extends Object> extends StatefulWidget {
+  final bool written;
+  final List<Widget> children;
+  final String name, action;
+
+  /// Null: it cannot go as it is.
+  final T? typed;
+  final Send<T>? send;
+  const _AskSheet(this.name, {required this.action, required this.typed, required this.send, required this.written, required this.children});
+
+  @override
+  State<_AskSheet<T>> createState() => _AskSheetState<T>();
+}
+
+class _AskSheetState<T extends Object> extends State<_AskSheet<T>> {
+  bool _busy = false;
+  String? _failure;
+
+  Future<void> _end(T typed) async {
+    if (widget.send case final send?) {
+      final sheet = ModalRoute.of(context)!, host = ScaffoldMessenger.of(context), failed = context.tr('Update failed');
+      setState(() {
+        _busy = true;
+        _failure = null;
+      });
+      String? failure;
+      try {
+        failure = await send(typed);
+      } catch (_) {
+        failure = failed; // What asked for it is not there any more.
+      }
+      if (!mounted || !sheet.isActive) {
+        if (failure != null) host.showSnackBar(SnackBar(content: Text(failure)));
+        return;
+      }
+      if (failure != null) {
+        return setState(() {
+          _busy = false;
+          _failure = failure;
+        });
+      }
+    }
+    Navigator.pop(context, typed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = widget.typed;
+    return WriteSheet(
+      written: widget.written,
+      busy: _busy,
+      ends: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_failure case final failure?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Semantics(liveRegion: true, child: Text(failure, style: TextStyle(fontSize: 14, height: 1.35, color: context.colors.danger))),
+          ),
+        SheetEnds(busy: _busy, goesOn: true, SpecButton(widget.action, key: ValueKey(widget.name), filled: true, busy: _busy, onPressed: typed == null ? null : () => _end(typed))),
+      ]),
+      children: widget.children,
+    );
+  }
+}
+
+/// How much Desktop takes of what they write: how many characters or, of a list, how many in each line and how many lines.
+typedef Most = ({int text, int? lines});
+const Most mostTitle = (text: 200, lines: null), mostText = (text: 4000, lines: null), mostCriterion = (text: 600, lines: null), mostShown = (text: 300, lines: null), mostReason = (text: 1000, lines: null), mostList = (text: 600, lines: 30);
+
+/// How much there is of what there may be too much of.
+({int has, int most}) _measured(String text, Most most) {
+  if (most.lines == null) return (has: text.trim().length, most: most.text);
+  final lines = [for (final line in text.split('\n')) if (line.trim().isNotEmpty) line.trim().length];
+  return lines.length > most.lines! ? (has: lines.length, most: most.lines!) : (has: lines.fold(0, max), most: most.text);
+}
+
+bool _fits(TextEditingController field, Most limit) {
+  final (:has, :most) = _measured(field.text, limit);
+  return has <= most;
+}
+
+/// Where they write. What is too much is said, and never cut.
+class _Field extends StatelessWidget {
+  final String name;
+  final TextEditingController controller;
+  final Most most;
+  final int minLines, maxLines;
+  final bool autofocus;
+  final InputDecoration decoration;
+  final VoidCallback onChanged;
+  const _Field(this.name, {required this.controller, required this.most, required this.minLines, required this.maxLines, this.autofocus = false, required this.decoration, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final (:has, most: top) = _measured(controller.text, most);
+    return TextField(
+      key: ValueKey(name),
+      controller: controller,
+      autofocus: autofocus,
+      minLines: minLines,
+      maxLines: maxLines,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: decoration.copyWith(border: const OutlineInputBorder(), errorText: has > top ? '$has / $top' : null, counterText: has <= top && has > top * .9 ? '$has / $top' : null),
+      onChanged: (_) => onChanged(),
+    );
+  }
+}
+
+/// Asks for one text in a sheet over the keyboard. Null when the person backs out.
+Future<String?> askSpecText(BuildContext context, {required String title, String initial = '', String? hint, required String action, int minLines = 2, bool allowEmpty = false, Most most = mostText, OnWriting<String>? onWriting, Send<String>? send}) =>
+    _ask(context, onWriting, (onTyped) => _TextSheet(title: title, initial: initial, hint: hint, action: action, minLines: minLines, allowEmpty: allowEmpty, most: most, onTyped: onTyped, send: send));
+
+class _TextSheet extends StatefulWidget {
+  final String title, initial, action;
+  final String? hint;
+  final int minLines;
+  final bool allowEmpty;
+  final Most most;
+  final _Tells<String> onTyped;
+  final Send<String>? send;
+  const _TextSheet({required this.title, required this.initial, this.hint, required this.action, required this.minLines, required this.allowEmpty, required this.most, required this.onTyped, this.send});
+
+  @override
+  State<_TextSheet> createState() => _TextSheetState();
+}
+
+class _TextSheetState extends State<_TextSheet> {
+  late final _text = TextEditingController(text: widget.initial);
+  bool get _written => _text.text != widget.initial;
+  String get _typed => _text.text.trim();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _AskSheet(
+    'spec-text-done',
+    action: widget.action,
+    typed: _fits(_text, widget.most) && (widget.allowEmpty || _typed.isNotEmpty) ? _typed : null,
+    send: widget.send,
+    written: _written,
+    children: [
+      Text(widget.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 12),
+      _Field(
+        'spec-text-field',
+        controller: _text,
+        most: widget.most,
+        autofocus: true,
+        minLines: widget.minLines,
+        maxLines: 8,
+        decoration: InputDecoration(hintText: widget.hint),
+        onChanged: () {
+          setState(() {});
+          widget.onTyped(_typed, isNew: _written);
+        },
+      ),
+    ],
   );
 }
 
@@ -246,84 +597,77 @@ typedef CriterionDraft = ({String text, bool judgement, String reason, String? s
 /// Asks for a criterion. [withReason]: the Spec is saved, so a change is an
 /// amendment and says why. [textless]: only the reason is asked (retiring one).
 /// [shown]: how it will be shown to be met, to be corrected too.
-Future<CriterionDraft?> askSpecCriterion(BuildContext context, {required String title, String text = '', bool judgement = false, bool withReason = false, bool textless = false, String? shown, required String action}) {
-  final wording = TextEditingController(text: text), reason = TextEditingController(), how = TextEditingController(text: shown);
-  var forPerson = judgement;
-  return showModalBottomSheet<CriterionDraft>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    backgroundColor: context.colors.background,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
-      child: StatefulBuilder(
-        builder: (ctx, setState) {
-          final ready = (textless || wording.text.trim().isNotEmpty) && (!withReason || reason.text.trim().isNotEmpty);
-          return SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 12),
-                if (!textless) ...[
-                  TextField(
-                    key: const ValueKey('spec-criterion-text'),
-                    controller: wording,
-                    autofocus: true,
-                    minLines: 2,
-                    maxLines: 6,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(hintText: ctx.tr('Something that can be observed when it is done'), border: const OutlineInputBorder()),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 12),
-                  if (hasLargeLetters(ctx))
-                    ChoiceGroup(key: const ValueKey('spec-criterion-kind'), label: title, children: [
-                      ChoiceRow(text: ctx.tr('Can be checked'), chosen: !forPerson, onTap: () => setState(() => forPerson = false)),
-                      ChoiceRow(text: ctx.tr('For you to judge'), chosen: forPerson, divided: true, onTap: () => setState(() => forPerson = true)),
-                    ])
-                  else
-                    AppSegmented<bool>(
-                      key: const ValueKey('spec-criterion-kind'),
-                      segments: {false: ctx.tr('Can be checked'), true: ctx.tr('For you to judge')},
-                      value: forPerson,
-                      onChanged: (v) => setState(() => forPerson = v),
-                    ),
-                  const SizedBox(height: 12),
-                ],
-                if (shown != null) ...[
-                  TextField(
-                    key: const ValueKey('spec-criterion-shown'),
-                    controller: how,
-                    minLines: 1,
-                    maxLines: 4,
-                    maxLength: 300,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(labelText: ctx.tr('How it is shown'), hintText: ctx.tr('What you will do, and what you will see'), border: const OutlineInputBorder(), counterText: ''),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (withReason) ...[
-                  TextField(
-                    key: const ValueKey('spec-criterion-reason'),
-                    controller: reason,
-                    autofocus: textless,
-                    minLines: 1,
-                    maxLines: 4,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(labelText: ctx.tr('Why'), hintText: ctx.tr('Why this changes'), border: const OutlineInputBorder()),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                SheetEnds(SpecButton(action, key: const ValueKey('spec-criterion-done'), filled: true, onPressed: ready ? () => Navigator.pop(ctx, (text: wording.text.trim(), judgement: forPerson, reason: reason.text.trim(), shown: shown == null ? null : how.text.trim())) : null)),
-              ],
-            ),
-          );
-        },
-      ),
-    ),
+Future<CriterionDraft?> askSpecCriterion(BuildContext context, {required String title, String text = '', bool judgement = false, bool withReason = false, bool textless = false, String? shown, required String action, OnWriting<CriterionDraft>? onWriting, Send<CriterionDraft>? send}) =>
+    _ask(context, onWriting, (onTyped) => _CriterionSheet(title: title, text: text, judgement: judgement, withReason: withReason, textless: textless, shown: shown, action: action, onTyped: onTyped, send: send));
+
+class _CriterionSheet extends StatefulWidget {
+  final String title, text, action;
+  final bool judgement, withReason, textless;
+  final String? shown;
+  final _Tells<CriterionDraft> onTyped;
+  final Send<CriterionDraft>? send;
+  const _CriterionSheet({required this.title, required this.text, required this.judgement, required this.withReason, required this.textless, this.shown, required this.action, required this.onTyped, this.send});
+
+  @override
+  State<_CriterionSheet> createState() => _CriterionSheetState();
+}
+
+class _CriterionSheetState extends State<_CriterionSheet> {
+  late final _wording = TextEditingController(text: widget.text), _how = TextEditingController(text: widget.shown);
+  final _reason = TextEditingController();
+  late bool _forPerson = widget.judgement;
+  bool get _written => _wording.text != widget.text || _how.text != (widget.shown ?? '') || _reason.text.isNotEmpty || _forPerson != widget.judgement;
+  CriterionDraft get _typed => (text: _wording.text.trim(), judgement: _forPerson, reason: _reason.text.trim(), shown: widget.shown == null ? null : _how.text.trim());
+  bool get _ready =>
+      (widget.textless || _wording.text.trim().isNotEmpty && _fits(_wording, mostCriterion) && _fits(_how, mostShown)) && (!widget.withReason || _reason.text.trim().isNotEmpty && _fits(_reason, mostReason));
+
+  @override
+  void dispose() {
+    for (final field in [_wording, _how, _reason]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  void _changed([VoidCallback? change]) {
+    setState(change ?? () {});
+    widget.onTyped(_typed, isNew: _written);
+  }
+
+  @override
+  Widget build(BuildContext context) => _AskSheet(
+    'spec-criterion-done',
+    action: widget.action,
+    typed: _ready ? _typed : null,
+    send: widget.send,
+    written: _written,
+    children: [
+      Text(widget.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+      if (!widget.textless) ...[
+        const SizedBox(height: 12),
+        _Field('spec-criterion-text', controller: _wording, most: mostCriterion, autofocus: true, minLines: 2, maxLines: 6, decoration: InputDecoration(hintText: context.tr('Something that can be observed when it is done')), onChanged: _changed),
+        const SizedBox(height: 12),
+        if (hasLargeLetters(context))
+          ChoiceGroup(key: const ValueKey('spec-criterion-kind'), label: widget.title, children: [
+            ChoiceRow(text: context.tr('Can be checked'), chosen: !_forPerson, onTap: () => _changed(() => _forPerson = false)),
+            ChoiceRow(text: context.tr('For you to judge'), chosen: _forPerson, divided: true, onTap: () => _changed(() => _forPerson = true)),
+          ])
+        else
+          AppSegmented<bool>(
+            key: const ValueKey('spec-criterion-kind'),
+            segments: {false: context.tr('Can be checked'), true: context.tr('For you to judge')},
+            value: _forPerson,
+            onChanged: (v) => _changed(() => _forPerson = v),
+          ),
+      ],
+      if (widget.shown != null) ...[
+        const SizedBox(height: 12),
+        _Field('spec-criterion-shown', controller: _how, most: mostShown, minLines: 1, maxLines: 4, decoration: InputDecoration(labelText: context.tr('How it is shown'), hintText: context.tr('What you will do, and what you will see')), onChanged: _changed),
+      ],
+      if (widget.withReason) ...[
+        const SizedBox(height: 12),
+        _Field('spec-criterion-reason', controller: _reason, most: mostReason, autofocus: widget.textless, minLines: 1, maxLines: 4, decoration: InputDecoration(labelText: context.tr('Why'), hintText: context.tr('Why this changes')), onChanged: _changed),
+      ],
+    ],
   );
 }

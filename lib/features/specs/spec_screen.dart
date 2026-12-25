@@ -18,10 +18,12 @@ import '../project/project_live.dart';
 import 'intent_card.dart';
 import 'intent_card_parts.dart' show FromTheTop;
 import 'intent_gesture.dart';
+import 'spec_build_gesture.dart';
 import 'spec_dock.dart';
 import 'spec_merge.dart';
 import '../../widgets/action_dock.dart';
 import 'spec_panel.dart';
+import 'spec_ui.dart' show OutOfReach;
 
 /// One Spec as its own screen: opened from the pill of its mission, from a
 /// card of the board or from a row of the rails list.
@@ -69,14 +71,16 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
     final summaries = ref.watch(specSummariesProvider(projectId)).value, recorded = summaries?.containsKey(specId) ?? true;
     final standing = ref.watch(specStandingProvider((pid: projectId, id: specId))).value;
     final isIntent = (standing?.record.state ?? summaries?[specId]?.state) == 'intent';
+    final to = (pid: projectId, id: specId);
     final target = standing == null || personTasksOf(standing, ref.watch(orderAboutProvider(specItem(projectId, specId))).value).any((task) => task.kind == 'amendment')
         ? null
         : mergeTargetOf(standing, ref.watch(specChainsProvider(projectId)).value ?? const []);
     final overlay = target != null && !standing!.pendingDelivery;
     // An Intent they can agree to has its gesture there, and everything else about it on its card.
     final agrees = standing != null && isIntentCard(ref, standing) && standing.summary.intent != null && standing.elsewhere == null && ref.watch(canSpecProvider('agree'));
+    final builds = standing != null && isBuiltFromHere(context, ref, to, standing), foot = builds || agrees && !isBeingLookedAt(standing);
     final Widget actions = agrees
-        ? IntentGesture(to: (pid: projectId, id: specId), card: _card)
+        ? IntentGesture(to: to)
         : SpecDock(
             projectId: projectId,
             specId: specId,
@@ -85,10 +89,13 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
             missionId: missionId,
             onStarted: open,
             target: target,
+            builds: builds,
           );
     return Scaffold(
       // Its texts are written in sheets of their own: the keyboard moves nothing here.
-      resizeToAvoidBottomInset: !agrees,
+      resizeToAvoidBottomInset: !foot,
+      // There nothing that is said at the foot of the screen covers it.
+      bottomNavigationBar: foot ? actions : null,
       appBar: AppNavBar(
         floating: true,
         title: Text('${isIntent ? 'Intent' : 'Spec'} #$specId'),
@@ -110,6 +117,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
         children: [
           Column(
             children: [
+              const OutOfReach(),
               Expanded(
                 child: NotificationListener<ScrollNotification>(
                   onNotification: dock.onScroll,
@@ -137,7 +145,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
                   ),
                 ),
               ),
-              if (!overlay) actions,
+              if (!overlay && !foot) actions,
             ],
           ),
           if (overlay) Positioned(left: 0, right: 0, bottom: 0, child: actions),

@@ -20,14 +20,15 @@ const checkAnswersWithin = Duration(seconds: 45);
 
 /// Launching a Spec or a chain from the phone: on which computer, what that
 /// one says it is missing, and with which of its agents. Nothing goes out
-/// until "Launch"; choosing a computer only asks it what it has.
-Future<void> showOrderLaunchSheet(BuildContext context, {required OrderItem item, required OrderCan can}) => showModalBottomSheet<void>(
+/// until "Launch"; choosing a computer only asks it what it has. [isPlan]: a
+/// chain that has not started, which is called as on its card.
+Future<void> showOrderLaunchSheet(BuildContext context, {required OrderItem item, required OrderCan can, bool isPlan = false}) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
   backgroundColor: context.colors.background,
-  builder: (_) => _OrderLaunchSheet(item: item, can: can),
+  builder: (_) => _OrderLaunchSheet(item: item, can: can, isPlan: isPlan),
 );
 
 class _OrderLaunchSheet extends ConsumerStatefulWidget {
@@ -35,7 +36,8 @@ class _OrderLaunchSheet extends ConsumerStatefulWidget {
 
   /// As it was offered with the button that opened this.
   final OrderCan can;
-  const _OrderLaunchSheet({required this.item, required this.can});
+  final bool isPlan;
+  const _OrderLaunchSheet({required this.item, required this.can, required this.isPlan});
 
   @override
   ConsumerState<_OrderLaunchSheet> createState() => _OrderLaunchSheetState();
@@ -187,7 +189,7 @@ class _OrderLaunchSheetState extends ConsumerState<_OrderLaunchSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Semantics(header: true, child: Text(context.tr(chain ? 'Launch the chain' : 'Launch this Spec'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4))),
+          Semantics(header: true, child: Text(context.tr(widget.isPlan ? 'Build the plan' : chain ? 'Launch the chain' : 'Launch this Spec'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4))),
           if (about != null && about.title.isNotEmpty) Text(about.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: muted),
           const SizedBox(height: 4),
           Text(context.tr('There it is built with nobody present, and what it spends counts on that computer.'), style: muted),
@@ -210,7 +212,7 @@ class _OrderLaunchSheetState extends ConsumerState<_OrderLaunchSheet> {
           Row(children: [
             Expanded(child: SpecButton(context.tr('Cancel'), onPressed: _busy ? null : () => Navigator.pop(context))),
             const SizedBox(width: 10),
-            Expanded(child: SpecButton(context.tr('Launch'), key: const ValueKey('order-launch-confirm'), filled: true, busy: _busy, onPressed: ready ? _launch : null)),
+            Expanded(child: SpecButton(context.tr(widget.isPlan ? 'Build the plan' : 'Launch'), key: const ValueKey('order-launch-confirm'), filled: true, busy: _busy, onPressed: ready ? _launch : null)),
           ]),
         ],
       ),

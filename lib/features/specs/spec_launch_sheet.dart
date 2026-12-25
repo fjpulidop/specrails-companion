@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
-import '../../data/intent_providers.dart';
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../../data/providers.dart';
@@ -30,12 +29,23 @@ Future<String?> missionForSpec(WidgetRef ref, String pid, SpecRecord record, Str
   return missions.create(pid, provider: providers.isEmpty ? 'claude' : providers.first);
 }
 
+/// Builds a Spec with the person. The mission it is being built in; null when it did not start.
+Future<String?> buildSpecLive(BuildContext context, WidgetRef ref, {required String projectId, required SpecRecord record, String? missionId}) async {
+  String? mission;
+  final env = await runSpecAction(context, ref, projectId, (repo) async {
+    mission = await missionForSpec(ref, projectId, record, missionId);
+    return repo.start(projectId, record.id, 'live', conversation: mission);
+  });
+  return env == null ? null : mission;
+}
+
 /// Launching a Spec on a rail: the agent builds it with nobody present, until
 /// it is delivered or a rule stops it. The rules are set here, by the person,
 /// before it goes. True when it went through; [onStarted] gets its mission.
 ///
-/// [agree]: it is still an Intent, and sending it off is the person's yes to
-/// it. [reason]: why they are asked now, when it is not because they wanted to.
+/// [saysYes]: it is still an Intent, and sending it off is the person's yes to
+/// it, that whoever asked goes on with: here only its rules are written.
+/// [reason]: why they are asked now, when it is not because they wanted to.
 Future<bool> showSpecLaunchSheet(
   BuildContext context, {
   required String projectId,
@@ -43,20 +53,10 @@ Future<bool> showSpecLaunchSheet(
   String? missionId,
   SpecLaunchPurpose purpose = SpecLaunchPurpose.launch,
   ValueChanged<String>? onStarted,
-  Future<AgreeOutcome?> Function()? agree,
+  bool saysYes = false,
   String? reason,
 }) async {
-  final done = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    backgroundColor: context.colors.background,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-      child: _LaunchSheet(projectId: projectId, standing: standing, missionId: missionId, purpose: purpose, onStarted: onStarted, agree: agree, reason: reason),
-    ),
-  );
+  final done = await showWriteSheet<bool>(context, _LaunchSheet(projectId: projectId, standing: standing, missionId: missionId, purpose: purpose, onStarted: onStarted, saysYes: saysYes, reason: reason));
   return done == true;
 }
 
@@ -66,9 +66,9 @@ class _LaunchSheet extends ConsumerStatefulWidget {
   final String? missionId;
   final SpecLaunchPurpose purpose;
   final ValueChanged<String>? onStarted;
-  final Future<AgreeOutcome?> Function()? agree;
+  final bool saysYes;
   final String? reason;
-  const _LaunchSheet({required this.projectId, required this.standing, this.missionId, required this.purpose, this.onStarted, this.agree, this.reason});
+  const _LaunchSheet({required this.projectId, required this.standing, this.missionId, required this.purpose, this.onStarted, required this.saysYes, this.reason});
 
   @override
   ConsumerState<_LaunchSheet> createState() => _LaunchSheetState();
@@ -106,7 +106,7 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
       (repo) async {
         final written = await _writeRules(repo, pid, id);
         if (written != null && !written.ok) return written;
-        if (widget.purpose == SpecLaunchPurpose.rules || widget.agree != null) return written ?? McpEnvelope.fromJson({'v': 2, 'ok': true});
+        if (widget.purpose == SpecLaunchPurpose.rules || widget.saysYes) return written ?? const McpEnvelope(ok: true);
         mission = await missionForSpec(ref, pid, widget.standing.record, widget.missionId);
         return repo.start(pid, id, 'alone', conversation: mission);
       },
@@ -114,9 +114,6 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
         if (mounted) setState(() => _failure = message);
       },
     );
-    if (!mounted) return;
-    // With its rules written. Whatever came of the yes is told over its card.
-    if (env != null && widget.agree != null) await widget.agree!();
     if (!mounted) return;
     setState(() => _busy = false);
     if (env == null) return;
@@ -176,109 +173,107 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
     final purpose = widget.purpose;
     final progress = _rules.noProgress;
     final lines = ruleSummary(context, _rules);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-      child: Column(
-        key: const ValueKey('spec-launch-sheet'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
+    return WriteSheet(
+      key: const ValueKey('spec-launch-sheet'),
+      written: !identical(_rules, widget.standing.rules),
+      busy: _busy,
+      ends: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_failure != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(_failure!, key: const ValueKey('spec-launch-failure'), style: TextStyle(fontSize: 14, height: 1.35, color: c.danger)),
+          ),
+        SheetEnds(
+          busy: _busy,
+          SpecButton(
             context.tr(switch (purpose) {
-              SpecLaunchPurpose.launch => 'Leave it to build alone, on a rail',
-              SpecLaunchPurpose.relaunch => 'Relaunch with more margin',
-              SpecLaunchPurpose.rules => 'The rules of this Spec',
+              SpecLaunchPurpose.launch => 'Launch',
+              SpecLaunchPurpose.relaunch => 'Relaunch',
+              SpecLaunchPurpose.rules => 'Save the rules',
             }),
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            context.tr(switch (purpose) {
-              SpecLaunchPurpose.launch => 'The agent builds it with nobody present, until it is delivered or one of these rules stops it. Only you change them.',
-              SpecLaunchPurpose.relaunch => 'It goes on where it stopped: the same work, decisions and findings. Give it what it lacked.',
-              SpecLaunchPurpose.rules => 'They hold while the Spec is built alone. Only you change them.',
-            }),
-            style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted),
-          ),
-          if (widget.reason case final reason?) Padding(padding: const EdgeInsets.only(top: 6), child: SpecLine(key: const ValueKey('spec-launch-reason'), icon: Icons.schedule, color: c.warning, text: reason)),
-          _rule(
-            'budget',
-            context.tr('The most time the agent may work and the most it may spend on this Spec. Time waiting for a usage limit or the network does not count.'),
-            below: Column(children: [
-              const SizedBox(height: 6),
-              _limit(label: context.tr('Time'), unit: context.tr('minutes'), controller: _minutes, value: _rules.minutes, fallback: 240, keyName: 'minutes', onChanged: (v) => setState(() => _rules = _rules.copyWith(minutes: v))),
-              _limit(label: context.tr('Spend'), unit: 'USD', controller: _spend, value: _rules.spendUsd, fallback: 10, keyName: 'spend', onChanged: (v) => setState(() => _rules = _rules.copyWith(spendUsd: v))),
-            ]),
-          ),
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              key: const ValueKey('spec-launch-more'),
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: EdgeInsets.zero,
-              title: Text(context.tr('More rules'), style: TextStyle(fontSize: 15, color: c.textMuted)),
-              children: [
-                _rule(
-                  'keepTheBar',
-                  context.tr('It never passes by deleting or disabling tests or lowering a threshold. A wrong test is corrected, and it says so.'),
-                  control: Switch.adaptive(key: const ValueKey('spec-rule-keep-the-bar'), value: _rules.keepTheBar, onChanged: (on) => setState(() => _rules = _rules.copyWith(keepTheBar: on))),
-                ),
-                _rule(
-                  'noProgress',
-                  context.tr('The same failure again and again: first a warning to change approach, then it stops.'),
-                  control: Switch.adaptive(key: const ValueKey('spec-rule-no-progress'), value: progress != null, onChanged: (on) => setState(() => _rules = _rules.copyWith(noProgress: on ? (warnAt: 3, stopAt: 6) : null))),
-                  below: progress == null
-                      ? null
-                      : Wrap(spacing: 12, children: [
-                          _stepper(context.tr('Warn at'), progress.warnAt, min: 1, max: progress.stopAt - 1, keyName: 'warn-at', onChanged: (v) => setState(() => _rules = _rules.copyWith(noProgress: (warnAt: v, stopAt: progress.stopAt)))),
-                          _stepper(context.tr('Stop at'), progress.stopAt, min: progress.warnAt + 1, max: 20, keyName: 'stop-at', onChanged: (v) => setState(() => _rules = _rules.copyWith(noProgress: (warnAt: progress.warnAt, stopAt: v)))),
-                        ]),
-                ),
-                _rule(
-                  'specrailsFailure',
-                  context.tr('When Specrails itself fails it retries, then stops. It never works around it.'),
-                  control: _stepper(context.tr('Retries'), _rules.retries, min: 0, max: 10, keyName: 'retries', onChanged: (v) => setState(() => _rules = _rules.copyWith(retries: v))),
-                ),
-                // The two rules that hold free text: read here, changed on Desktop.
-                Padding(
-                  padding: const EdgeInsets.only(top: 6, bottom: 4),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(lines[1], style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary)),
-                    const SizedBox(height: 4),
-                    Text(lines[3], style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary)),
-                    const SizedBox(height: 4),
-                    Text(context.tr('These two are changed on Desktop.'), style: TextStyle(fontSize: 13, color: c.textMuted)),
-                  ]),
-                ),
-              ],
-            ),
-          ),
-          Row(children: [
-            Expanded(child: Text(context.tr('Also use these rules for the next Specs of this project'), style: TextStyle(fontSize: 14, height: 1.3, color: c.textPrimary))),
-            Switch.adaptive(key: const ValueKey('spec-launch-for-project'), value: _forProject, onChanged: (on) => setState(() => _forProject = on)),
-          ]),
-          if (_failure != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(_failure!, key: const ValueKey('spec-launch-failure'), style: TextStyle(fontSize: 14, height: 1.35, color: c.danger)),
-            ),
-          const SizedBox(height: 14),
-          SheetEnds(
+            key: const ValueKey('spec-launch-confirm'),
+            filled: true,
             busy: _busy,
-            SpecButton(
-              context.tr(switch (purpose) {
-                SpecLaunchPurpose.launch => 'Launch',
-                SpecLaunchPurpose.relaunch => 'Relaunch',
-                SpecLaunchPurpose.rules => 'Save the rules',
-              }),
-              key: const ValueKey('spec-launch-confirm'),
-              filled: true,
-              busy: _busy,
-              onPressed: _rules.valid ? _confirm : null,
-            ),
+            onPressed: _rules.valid ? _confirm : null,
           ),
-        ],
-      ),
+        ),
+      ]),
+      children: [
+        Text(
+          context.tr(switch (purpose) {
+            SpecLaunchPurpose.launch => 'Leave it to build alone, on a rail',
+            SpecLaunchPurpose.relaunch => 'Relaunch with more margin',
+            SpecLaunchPurpose.rules => 'The rules of this Spec',
+          }),
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          context.tr(switch (purpose) {
+            SpecLaunchPurpose.launch => 'The agent builds it with nobody present, until it is delivered or one of these rules stops it. Only you change them.',
+            SpecLaunchPurpose.relaunch => 'It goes on where it stopped: the same work, decisions and findings. Give it what it lacked.',
+            SpecLaunchPurpose.rules => 'They hold while the Spec is built alone. Only you change them.',
+          }),
+          style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted),
+        ),
+        if (widget.reason case final reason?) Padding(padding: const EdgeInsets.only(top: 6), child: SpecLine(key: const ValueKey('spec-launch-reason'), icon: Icons.schedule, color: c.warning, text: reason)),
+        _rule(
+          'budget',
+          context.tr('The most time the agent may work and the most it may spend on this Spec. Time waiting for a usage limit or the network does not count.'),
+          below: Column(children: [
+            const SizedBox(height: 6),
+            _limit(label: context.tr('Time'), unit: context.tr('minutes'), controller: _minutes, value: _rules.minutes, fallback: 240, keyName: 'minutes', onChanged: (v) => setState(() => _rules = _rules.copyWith(minutes: v))),
+            _limit(label: context.tr('Spend'), unit: 'USD', controller: _spend, value: _rules.spendUsd, fallback: 10, keyName: 'spend', onChanged: (v) => setState(() => _rules = _rules.copyWith(spendUsd: v))),
+          ]),
+        ),
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            key: const ValueKey('spec-launch-more'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            title: Text(context.tr('More rules'), style: TextStyle(fontSize: 15, color: c.textMuted)),
+            children: [
+              _rule(
+                'keepTheBar',
+                context.tr('It never passes by deleting or disabling tests or lowering a threshold. A wrong test is corrected, and it says so.'),
+                control: Switch.adaptive(key: const ValueKey('spec-rule-keep-the-bar'), value: _rules.keepTheBar, onChanged: (on) => setState(() => _rules = _rules.copyWith(keepTheBar: on))),
+              ),
+              _rule(
+                'noProgress',
+                context.tr('The same failure again and again: first a warning to change approach, then it stops.'),
+                control: Switch.adaptive(key: const ValueKey('spec-rule-no-progress'), value: progress != null, onChanged: (on) => setState(() => _rules = _rules.copyWith(noProgress: on ? (warnAt: 3, stopAt: 6) : null))),
+                below: progress == null
+                    ? null
+                    : Wrap(spacing: 12, children: [
+                        _stepper(context.tr('Warn at'), progress.warnAt, min: 1, max: progress.stopAt - 1, keyName: 'warn-at', onChanged: (v) => setState(() => _rules = _rules.copyWith(noProgress: (warnAt: v, stopAt: progress.stopAt)))),
+                        _stepper(context.tr('Stop at'), progress.stopAt, min: progress.warnAt + 1, max: 20, keyName: 'stop-at', onChanged: (v) => setState(() => _rules = _rules.copyWith(noProgress: (warnAt: progress.warnAt, stopAt: v)))),
+                      ]),
+              ),
+              _rule(
+                'specrailsFailure',
+                context.tr('When Specrails itself fails it retries, then stops. It never works around it.'),
+                control: _stepper(context.tr('Retries'), _rules.retries, min: 0, max: 10, keyName: 'retries', onChanged: (v) => setState(() => _rules = _rules.copyWith(retries: v))),
+              ),
+              // The two rules that hold free text: read here, changed on Desktop.
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 4),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(lines[1], style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary)),
+                  const SizedBox(height: 4),
+                  Text(lines[3], style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary)),
+                  const SizedBox(height: 4),
+                  Text(context.tr('These two are changed on Desktop.'), style: TextStyle(fontSize: 13, color: c.textMuted)),
+                ]),
+              ),
+            ],
+          ),
+        ),
+        Row(children: [
+          Expanded(child: Text(context.tr('Also use these rules for the next Specs of this project'), style: TextStyle(fontSize: 14, height: 1.3, color: c.textPrimary))),
+          Switch.adaptive(key: const ValueKey('spec-launch-for-project'), value: _forProject, onChanged: (on) => setState(() => _forProject = on)),
+        ]),
+      ],
     );
   }
 }

@@ -196,7 +196,6 @@ class ReconnectController {
       if (transport != null) {
         session.adopt(transport);
         _failures = 0;
-        _followWork();
       } else {
         _gaveUp(started);
       }

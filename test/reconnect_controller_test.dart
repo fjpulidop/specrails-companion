@@ -263,7 +263,7 @@ void main() {
     expect(session.isOnline, isTrue);
     expect(transport.disposed, isTrue);
     expect(replacement.disposed, isFalse);
-    expect(states, isEmpty);
+    expect(states, [LinkState.online]);
     controller.dispose();
     session.dispose();
     await tester.pump();
@@ -338,7 +338,7 @@ void main() {
       await tester.pump();
       expect(told, [true, false]);
       expect((link.disposed, other.disposed, session.isOnline), (true, false, true));
-      expect(states, isEmpty);
+      expect(states, [LinkState.online]);
       expect(pings(other), 1, reason: 'the new one is followed too');
       await end(tester);
     });

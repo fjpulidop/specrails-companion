@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,12 +9,13 @@ import 'package:specrails_companion/data/intent_providers.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/spec_models.dart';
-import 'package:specrails_companion/features/missions/status_pills.dart' show LiveDot;
+import 'package:specrails_companion/features/missions/status_pills.dart' show LiveDot, MissionPill;
 import 'package:specrails_companion/features/shell/companion_shell.dart';
 import 'package:specrails_companion/features/specs/intent_gesture.dart';
 import 'package:specrails_companion/features/specs/spec_chain.dart';
 import 'package:specrails_companion/features/specs/spec_pill.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
+import 'package:specrails_companion/features/specs/spec_ui.dart' show ChoiceRow;
 import 'package:specrails_companion/features/today/spend_limits_screen.dart';
 import 'intent_test_support.dart';
 import 'spec_test_support.dart';
@@ -103,8 +105,10 @@ void main() {
     });
 
     testWidgets('a small change in a few lines, with the rest in one', (tester) async {
-      final desk = await _open(tester, IntentDesk([intentJson(over: {'small': {'on': true, 'by': 'agent'}, 'openQuestions': []})]));
+      final desk = await _open(tester, IntentDesk([intentJson(over: {'small': {'on': true, 'by': 'agent'}, 'openQuestions': [], 'sketch': {'hash': 'h', 'at': '', 'note': 'My bookings, with the button.'}})]));
       expect([tester.any(_says('Small change')), tester.any(_says('WHEN IT IS DONE')), tester.any(_says('The two hours count'))], [true, false, false]);
+      // How it will look is never folded.
+      expect(_says('My bookings, with the button.'), findsOneWidget);
       await tester.tap(find.text('Details'));
       await goBy(tester);
       expect(_says('The two hours count'), findsOneWidget);
@@ -158,7 +162,7 @@ void main() {
       await pressOn(tester, 'intent-option-0-2');
       expect(_says('The restaurant gets an email.'), findsOneWidget);
       expect(desk.acts, [
-        {'op': 'item', 'question': 0, 'asked': 'Who else is told?', 'option': 2},
+        {'op': 'item', 'question': 0, 'asked': 'Who else is told?', 'option': 2, 'chosen': 'Everybody who was invited'},
         {'op': 'item', 'question': 0, 'asked': 'Who else is told?', 'open': true},
       ]);
     });
@@ -178,6 +182,18 @@ void main() {
       ]);
     });
 
+    testWidgets('shows the one they pressed as chosen until it is written, wherever its agent puts it meanwhile', (tester) async {
+      final desk = await _open(tester, IntentDesk([intentJson()])), writes = desk.busy = Completer();
+      await pressOn(tester, 'intent-option-0-1');
+      final options = desk.record['openQuestions'][0]['options'] as List;
+      options.insert(0, options.removeAt(1));
+      await hears(tester);
+      expect([for (final row in tester.widgetList<ChoiceRow>(find.byType(ChoiceRow))) if (row.chosen) row.text], ['Nobody']);
+      writes.complete();
+      await goBy(tester);
+      expect(desk.record['openQuestions'][0]['answer'], 'Nobody');
+    });
+
     testWidgets('that nobody recommends an answer to holds the gesture, which takes them there', (tester) async {
       final desk = await _open(tester, IntentDesk([intentJson(over: {'openQuestions': [whoAnswers()]})]), size: const Size(390, 500));
       await tester.drag(_by('spec-screen'), const Offset(0, -900));
@@ -195,14 +211,14 @@ void main() {
 
     testWidgets('that they had enough to decide without is with what will be done, and can still be answered', (tester) async {
       final desk = await _open(tester, IntentDesk([intentJson(over: {'openQuestions': [{...whoAnswers(), 'delegated': true}]})]));
-      expect([tester.any(_says('YOURS TO DECIDE')), tester.any(_says('I decide it as I build'))], [false, true]);
+      expect([tester.any(_says('YOURS TO DECIDE')), tester.any(_says('I will decide it as I build'))], [false, true]);
       await tester.tap(_says('Who answers for a table of eight?'));
       await goBy(tester);
       await tester.tap(find.text('The kitchen'));
       await goBy(tester);
       // It stays where they answered it.
       expect(_says('Who answers for a table of eight? The kitchen'), findsOneWidget);
-      expect(desk.acts, [{'op': 'item', 'question': 0, 'asked': 'Who answers for a table of eight?', 'option': 0}]);
+      expect(desk.acts, [{'op': 'item', 'question': 0, 'asked': 'Who answers for a table of eight?', 'option': 0, 'chosen': 'The kitchen'}]);
     });
   });
 
@@ -278,6 +294,10 @@ void main() {
       expect([tester.any(_says('Auto Check is reading it with fresh eyes')), tester.any(_says('it would still change'))], [true, false]);
       await pressOn(tester, 'intent-agree-alone');
       expect([_offers(tester), _note(tester)], [['Build it now', 'As soon as it is read', 'Just save it'], 'Press again if you think better of it']);
+      await pressOn(tester, 'intent-agree-live');
+      // What waits is not something to press.
+      expect([desk.kept, find.descendant(of: _by('intent-gesture'), matching: find.byType(FilledButton))], [{7: 'live'}, findsNothing]);
+      await pressOn(tester, 'intent-agree-alone');
       await pressOn(tester, 'intent-agree-alone');
       expect([desk.kept, _offers(tester), _note(tester)], [isEmpty, ['Build it now', 'Leave it to build alone', 'Just save it'], 'With the recommended answer to one question']);
     });
@@ -326,7 +346,7 @@ void main() {
       }
 
       const to = (pid: 'demo-project', id: 14, chain: null);
-      await tells(to, const NeedsThem(ChangedMeanwhile()), 'An Intent changed while it was being read');
+      await tells(to, const NeedsThem(ChangedMeanwhile('title')), 'An Intent changed while it was being read');
       expect(tester.widget<SpecScreen>(find.byType(SpecScreen)).specId, 14);
       await tells((pid: 'demo-project', id: null, chain: 'K1'), const Agreed('alone'), 'On a rail');
       expect([tester.widget<ChainScreen>(find.byType(ChainScreen)).chainId, tester.any(find.byType(SpecScreen))], ['K1', false]);
@@ -339,7 +359,7 @@ void main() {
     testWidgets('that Desktop refuses says why, where they are', (tester) async {
       await _open(tester, IntentDesk([intentJson()])..answers['agree'] = [IntentDesk.refusal('no-repository')]);
       await pressOn(tester, 'intent-agree-live');
-      expect(_says('needs a Git repository'), findsOneWidget);
+      expect(find.text('This project has no Git repository to build in.'), findsOneWidget);
       expect(_offers(tester).first, 'Build it now');
     });
 
@@ -358,7 +378,7 @@ void main() {
       await pressOn(tester, 'intent-agree-live');
       expect([_note(tester), desk.record['state']], ['It has just changed. Read it again before you go on', 'intent']);
       expect(_says('Whoever booked can cancel it up to two hours before.  Changed'), findsOneWidget);
-      expect(find.text('Before it said: Whoever booked a table can cancel it themselves.'), findsOneWidget);
+      expect(find.text('It used to say: Whoever booked a table can cancel it themselves.'), findsOneWidget);
       await pressOn(tester, 'intent-agree-live');
       expect(desk.record['state'], 'building');
     });
@@ -371,7 +391,7 @@ void main() {
       expect([fold.top > 56, fold.bottom < tester.getRect(_by('intent-gesture')).top], [true, true]);
       await tester.tap(find.text('What I leave out  Changed'));
       await goBy(tester);
-      expect([tester.any(find.text('What I leave out')), tester.any(find.text('Before it said: Refunds.'))], [true, true]);
+      expect([tester.any(find.text('What I leave out')), tester.any(find.text('It used to say: Refunds.'))], [true, true]);
     });
 
     testWidgets('that comes back says what each thing said, under it', (tester) async {
@@ -385,11 +405,11 @@ void main() {
       options[1]['recommended'] = true;
       await pressOn(tester, 'intent-agree-live');
       for (final (now, before) in [
-        ('Cancel from the phone  Changed', 'Before it was called: Cancel a booking'),
-        ('Who else is told?  Changed', 'Before it said: The restaurant, by email'),
-        ('Its last criteria are written later: The till is done.  Changed', 'Before it said: The kitchen screen is done.'),
-        ('How you will see it: Cancel two of them.  Changed', 'Before it said: Cancel one on your phone.'),
-        ('REPOSITORIES  Changed', 'Before it said: web'),
+        ('Cancel from the phone  Changed', 'It used to be called: Cancel a booking'),
+        ('Who else is told?  Changed', 'It used to say: The restaurant, by email'),
+        ('Its last criteria are written later: The till is done.  Changed', 'It used to say: The kitchen screen is done.'),
+        ('How you will see it: Cancel two of them.  Changed', 'It used to say: Cancel one on your phone.'),
+        ('REPOSITORIES  Changed', 'It used to say: web'),
       ]) {
         expect(tester.getTopLeft(find.text(before)).dy, greaterThan(tester.getTopLeft(_says(now)).dy), reason: now);
       }
@@ -405,14 +425,14 @@ void main() {
 
       desk.record['criteria'][0]..['shown'] = 'npm run e2e'..['kind'] = 'judgement';
       await opened('My bookings has a button to cancel each one.');
-      for (final said in ['My bookings has a button to cancel each one.', 'How it is shown: npm run e2e', 'Before it said: npm test -- bookings', 'For you to judge', 'Before it said: Can be checked']) {
+      for (final said in ['My bookings has a button to cancel each one.', 'How it is shown: npm run e2e', 'It used to say: npm test -- bookings', 'For you to judge', 'It used to say: Can be checked']) {
         expect(find.text(said), findsOneWidget, reason: said);
       }
       (desk.record['criteria'][0] as Json).remove('shown');
       desk.record['criteria'][1]['shown'] = 'npm test -- free';
       await opened('A cancelled table can be booked again.');
       expect(find.text('How it is shown: npm test -- free  New'), findsOneWidget);
-      expect(find.text('Before it said: How it is shown: npm run e2e'), findsOneWidget);
+      expect(find.text('It used to say: How it is shown: npm run e2e'), findsOneWidget);
     });
 
     testWidgets('that comes back for something a small change keeps in one line opens it, and closed it says so', (tester) async {
@@ -529,9 +549,9 @@ void main() {
       await pressOn(tester, 'intent-auto-check');
       // It also saves it: they are told before.
       expect(desk.acts, isEmpty);
-      await tester.tap(find.text('Run Auto Check').last);
+      await tester.tap(find.text('Run Auto Check and save it').last);
       await goBy(tester);
-      expect([tester.any(_says('Auto Check · pass 1 of 2')), _note(tester)], [true, 'Auto Check is on it: it saves it when it ends']);
+      expect([tester.any(_says('Auto Check · pass 1 of 2')), _note(tester)], [true, 'Auto Check is on it, and saves it when it ends']);
       await pressOn(tester, 'intent-stop-auto-check');
       expect([for (final act in desk.acts) act['op']], ['auto_check', 'stop_auto_check']);
       expect(_offers(tester).first, 'Build it now');
@@ -547,7 +567,7 @@ void main() {
     testWidgets('and whatever else Desktop does not take now says why', (tester) async {
       await _open(tester, IntentDesk([intentJson(over: {'reading': {'state': 'failed'}})])
         ..answers['check'] = [IntentDesk.refusal('auto-checking'), IntentDesk.refusal('being-built'), IntentDesk.refusal('being-built', {'message': 'This mission is building #9.'})]);
-      for (final why in ['Auto Check is on it: it saves it when it ends', 'It is already being built.', 'This mission is building #9: deliver it first, or let this one build alone']) {
+      for (final why in ['Auto Check is on it, and saves it when it ends', 'It is already being built.', 'This mission is building #9: deliver it first, or let this one build alone']) {
         await pressOn(tester, 'intent-check');
         expect(_says(why), findsOneWidget);
       }
@@ -657,10 +677,58 @@ void main() {
       expect(find.descendant(of: _by('spec-criterion-C2'), matching: _says('The agent added it after you agreed')), findsOneWidget);
     });
 
-    testWidgets('and it could not start, it says why', (tester) async {
-      await _open(tester, IntentDesk([intentJson(over: {'state': 'saved', 'openQuestions': [], 'notStarted': {'reason': 'The checkout could not be made.'}})]));
-      expect(_says('It is saved, but it could not start: The checkout could not be made.'), findsOneWidget);
+    testWidgets('only to save it, it is built from where their yes was', (tester) async {
+      final desk = await _open(tester, IntentDesk([intentJson(over: {'state': 'saved', 'openQuestions': []})]), size: const Size(390, 844));
+      expect([_by('spec-build-live').hitTestable(), _by('spec-build-alone').hitTestable()], [findsOneWidget, findsOneWidget]);
+      await pressOn(tester, 'spec-build-live');
+      expect([desk.acts.last['op'], _missions], ['start', ['mission-1']]);
     });
+
+    testWidgets('to build it, it is not asked for again while that is made ready', (tester) async {
+      final desk = await _open(tester, IntentDesk([intentJson()])), starts = desk.busy = Completer();
+      await pressOn(tester, 'intent-agree-alone');
+      // It is saved before it starts.
+      desk.record..['state'] = 'saved'..['agreed'] = {'at': '2030-01-01T10:00:00Z', 'then': 'alone', 'from': 'phone'};
+      await hears(tester);
+      await goBy(tester);
+      await pressOn(tester, 'spec-build-live');
+      await pressOn(tester, 'spec-build-alone');
+      expect([desk.acts.length, tester.any(find.byType(BottomSheet)), tester.any(_says('Saved. Build it'))], [1, false, false]);
+      starts.complete();
+      await goBy(tester);
+    });
+
+    for (final (why, says) in [
+      ({'reason': 'The checkout could not be made.'}, 'The checkout could not be made.'),
+      ({'reason': 'fatal: HEAD', 'code': 'repository_has_no_commits'}, 'This project’s repository has no commits yet. Make the first one, and build it again.'),
+      ({'reason': 'A reason of a Spec is 1000 characters at most.', 'code': 'too-long'}, 'It is too long: 1000 characters at most'),
+      ({'reason': 'no-repository', 'code': 'no-repository', 'details': ['7']}, '#7 does not say which repositories it is built in. Choose them on the Spec.'),
+    ]) {
+      testWidgets('and it could not start, it says why over what builds it: $says', (tester) async {
+        await _open(tester, IntentDesk([intentJson(over: {'state': 'saved', 'openQuestions': [], 'notStarted': why})]), size: const Size(390, 844));
+        expect([_says('It is saved, but it could not start: $says').hitTestable(), _by('spec-build-live').hitTestable()], [findsOneWidget, findsOneWidget]);
+      });
+    }
+
+    testWidgets('and taken back when something had been written, it says where that is kept', (tester) async {
+      final desk = await _open(tester, IntentDesk([intentJson()]));
+      await pressOn(tester, 'intent-agree-save');
+      desk.answers['undo'] = [{...desk.standing(7), 'keptIn': ['spec/7-cancel']}];
+      await pressOn(tester, 'spec-undo');
+      expect(_says('It is kept in spec/7-cancel.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('amber is for what to be careful with, and green for what is done', (tester) async {
+    for (final over in [const <String, Object?>{'openQuestions': []}, {'openQuestions': [whoAnswers()]}]) {
+      await tester.pumpWidget(const SizedBox());
+      final desk = await _open(tester, IntentDesk([intentJson(over: over)])), c = tester.element(_by('intent-card')).colors;
+      final standing = SpecStanding.fromJson(desk.standing(7));
+      List<Color?> shown() => [for (final icon in tester.widgetList<Icon>(find.byType(Icon))) icon.color];
+      expect(shown().where({c.warning, c.success}.contains), isEmpty);
+      await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Scaffold(body: SpecPill(summary: standing.summary, standing: standing))));
+      expect([shown().where({c.warning, c.success}.contains), tester.widget<MissionPill>(find.byType(MissionPill)).tint], [isEmpty, c.primary]);
+    }
   });
 
   testWidgets('the pill of its mission says how it stands, and beats while somebody is at it', (tester) async {
@@ -675,7 +743,7 @@ void main() {
     expect(await pill(IntentDesk([intentJson(over: _reading)])), ('Auto Check is reading it with fresh eyes', true));
     expect(await pill(IntentDesk([intentJson(over: _reading)])..kept[7] = 'live'), ('Build it now · As soon as it is read', true));
     expect(await pill(IntentDesk([intentJson(over: {'openQuestions': [whoAnswers()]})])), ('One question waits for you', false));
-    expect(await pill(IntentDesk([intentJson()])), ('Ready', false));
+    expect(await pill(IntentDesk([intentJson()])), ('Intent · Ready', false));
   });
 
   group('for whoever reads it another way', () {

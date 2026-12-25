@@ -12,7 +12,7 @@ const demoIntents = <Map<String, Object?>>[
       'outcome': 'Whoever asks for a new password too many times in a row is told how long to wait.',
       'conversationId': 'demo-review',
       'criteria': [
-        {'id': 'C1', 'text': 'The sixth request within 15 minutes is turned away, and says how long to wait.', 'shown': 'npm test -- password-reset', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
+        {'id': 'C1', 'text': 'The sixth request within 15 minutes is turned away, with a message that says how long to wait.', 'shown': 'npm test -- password-reset', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
         {'id': 'C2', 'text': 'Each request that is turned away leaves a line in the security log, with the time.', 'shown': 'npm test -- security-log', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
         {'id': 'C3', 'text': 'The message they read is clear and kind.', 'shown': 'You read it on the reset page', 'kind': 'judgement', 'accepted': false, 'proposedBy': 'agent'},
       ],
@@ -20,7 +20,7 @@ const demoIntents = <Map<String, Object?>>[
       'outOfScope': ['The sign-in page, which has its own limit.'],
       'openQuestions': [
         {
-          'question': 'Does the limit count for each account, or for each address they connect from?',
+          'question': 'Does the limit apply to each account, or to each address people connect from?',
           'changes': 'Everybody in an office shares one address: five colleagues would use it up together.',
           'options': [
             {
@@ -58,7 +58,7 @@ const demoIntents = <Map<String, Object?>>[
       'found': {
         'places': [
           {'path': 'src/auth/reset.ts', 'symbol': 'requestReset', 'why': 'Every request for a new password comes in here.'},
-          {'path': 'src/auth/sign-in.ts', 'symbol': 'signIn', 'why': 'It already has a limit, to do it the same way.'},
+          {'path': 'src/auth/sign-in.ts', 'symbol': 'signIn', 'why': 'It already has a limit, and this one can work the same way.'},
         ],
         'today': 'Each request sends an email, however many there are.',
         'reuse': ['src/lib/rate-limit.ts, which the sign-in page uses'],
@@ -93,31 +93,31 @@ const demoIntents = <Map<String, Object?>>[
       'id': 16,
       'state': 'intent',
       'title': 'Add Apple Pay to the checkout flow',
-      'problem': 'On a phone, writing the card number is where most people leave.',
-      'outcome': 'Whoever has Apple Pay on their phone pays with one tap, without writing a card number.',
+      'problem': 'On a phone, typing the card number is where most people leave.',
+      'outcome': 'Whoever has Apple Pay on their phone pays with one tap, without typing a card number.',
       'criteria': [
         {'id': 'C1', 'text': 'The payment step shows the Apple Pay button on the phones that have it.', 'shown': 'npm test -- payment-step', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
         {'id': 'C2', 'text': 'On the rest, the payment step stays as it is.', 'shown': 'npm test -- payment-step', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
         {'id': 'C3', 'text': 'The button is the first thing one sees in the step.', 'shown': 'You look at it on your phone', 'kind': 'judgement', 'accepted': false, 'proposedBy': 'agent'},
       ],
-      'outOfScope': ['The payment step of the web on a computer.'],
+      'outOfScope': ['The payment step of the website on a computer.'],
       'openQuestions': [
         {
           'question': 'Which address does the order go to?',
           'changes': 'Somebody who has moved may still have the old one in Apple Pay.',
           'options': [
             {
-              'text': 'The one they wrote in the shop, as today',
+              'text': 'The one they typed in the shop, as today',
               'criteria': [
-                {'text': 'The order goes to the address written in the shop, whatever Apple Pay says.', 'shown': 'npm test -- payment-step', 'kind': 'checkable'},
+                {'text': 'The order goes to the address typed in the shop, whatever Apple Pay says.', 'shown': 'npm test -- payment-step', 'kind': 'checkable'},
               ],
             },
             {
               'text': 'The one Apple Pay gives, already filled in',
               'criteria': [
-                {'text': 'Whoever pays with Apple Pay does not write an address.', 'shown': 'npm test -- payment-step', 'kind': 'checkable'},
+                {'text': 'Whoever pays with Apple Pay does not type an address.', 'shown': 'npm test -- payment-step', 'kind': 'checkable'},
               ],
-              'careful': 'An address outside the delivery areas would only be found out once it is paid.',
+              'careful': 'An address outside the delivery areas would only be found out once the order is paid.',
             },
           ],
         },
@@ -141,7 +141,7 @@ const demoIntents = <Map<String, Object?>>[
       },
       'seeing': 'Open the checkout on your phone and pay with the button at the top.',
       'sketch': {'hash': 'demo-sketch', 'note': 'The payment step, with the button above the card'},
-      'careful': ['It charges people money: a mistake here is paid by whoever buys.'],
+      'careful': ['It charges people money: whoever buys pays for a mistake here.'],
       'reading': {'state': 'done'},
       'readerSeen': {'body': 'demo', 'criteria': {}},
     },
@@ -169,13 +169,13 @@ const demoIntents = <Map<String, Object?>>[
       'state': 'intent',
       'title': 'Search: typo tolerance for product names',
       'problem': 'One wrong letter and the search says there is nothing.',
-      'outcome': 'Whoever writes “snekers” still finds the sneakers.',
+      'outcome': 'Whoever types “snekers” still finds the sneakers.',
       'criteria': [
         {'id': 'C1', 'text': 'Up to two wrong letters in a word still find the product.', 'shown': 'npm test -- search', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
-        {'id': 'C2', 'text': 'What is written right comes first.', 'shown': 'npm test -- search', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
+        {'id': 'C2', 'text': 'What is spelled right comes first.', 'shown': 'npm test -- search', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
       ],
       'decisions': [
-        {'id': 'D1', 'text': 'Words of three letters or fewer have to be written right.', 'reason': 'With so few letters nearly anything would match.', 'by': 'agent', 'defining': true},
+        {'id': 'D1', 'text': 'Words of three letters or fewer have to be spelled right.', 'reason': 'With so few letters nearly anything would match.', 'by': 'agent', 'defining': true},
       ],
       'found': {
         'places': [
@@ -183,7 +183,7 @@ const demoIntents = <Map<String, Object?>>[
         ],
         'commands': ['npm test -- search'],
       },
-      'seeing': 'Write “snekers” in the search box.',
+      'seeing': 'Type “snekers” in the search box.',
       'reading': {'state': 'reading'},
     },
     'summary': {
@@ -209,14 +209,14 @@ const demoIntents = <Map<String, Object?>>[
       'id': 20,
       'state': 'intent',
       'title': 'Prices in the cart with two decimals',
-      'problem': 'The cart writes 12.5 where the rest of the shop writes 12.50.',
+      'problem': 'The cart shows 12.5 where the rest of the shop shows 12.50.',
       'outcome': 'The cart shows 12.50, as the rest of the shop does.',
       'criteria': [
         {'id': 'C1', 'text': 'Every price in the cart has two decimals.', 'shown': 'npm test -- cart-price', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
       ],
       'found': {
         'places': [
-          {'path': 'src/cart/line.tsx', 'symbol': 'CartLine', 'why': 'It writes the price by itself.'},
+          {'path': 'src/cart/line.tsx', 'symbol': 'CartLine', 'why': 'It formats the price on its own.'},
         ],
         'reuse': ['src/lib/money.ts, which the rest of the shop uses'],
         'commands': ['npm test -- cart'],

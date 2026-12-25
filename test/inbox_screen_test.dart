@@ -220,6 +220,18 @@ void main() {
     }
   });
 
+  testWidgets('what was saved and could not start says why, and is built from there', (tester) async {
+    final build = offerOf('build.alone', 'Build it alone', 'specrails_specs', {'action': 'record', 'ref': 'spec:one/7', 'options': {'op': 'start', 'mode': 'alone'}}, tier: 'ai-spawn');
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:start:7', kind: InboxKind.start, title: 'Cancel a booking', why: 'It is saved, but it could not start: every rail is busy.', subject: 'spec:one/7', offers: [build], recommended: 'build.alone')];
+    final mcp = FakeInboxMcp();
+    await pumpInbox(tester, repo, mcp: mcp);
+    expect([find.textContaining('It could not start'), find.text('It is saved, but it could not start: every rail is busy.')], [findsOneWidget, findsOneWidget]);
+    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:start:7')));
+    await tester.pump();
+    await tester.pump();
+    expect(mcp.ran, hasLength(1));
+  });
+
   testWidgets('See options opens the item and runs the move picked there', (tester) async {
     final mcp = FakeInboxMcp();
     final offers = stoppedOffers('spec:one/12');

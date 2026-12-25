@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/intent_card.dart';
+import '../../data/intent_change.dart';
 import '../../data/intent_providers.dart';
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
@@ -17,6 +18,7 @@ import 'intent_decisions.dart';
 import 'intent_folds.dart';
 import 'intent_gesture.dart';
 import 'intent_questions.dart';
+import 'intent_sight.dart';
 import 'intent_state.dart';
 import 'spec_actions.dart';
 import 'spec_screen.dart';
@@ -39,7 +41,7 @@ bool isPlanUndoable(WidgetRef ref, String pid, SpecChain chain) {
 List<SpecStanding?> stepsOf(WidgetRef ref, String pid, SpecChain chain) => [for (final step in chain.members) if (step.state != 'discarded') ref.watch(specStandingProvider((pid: pid, id: step.id))).value];
 
 const _autoCheckText =
-    'Goes through every Intent of the plan, one after another: it takes the recommended answers, settles what the reader marks and saves each one. It stops where only you can answer, and it does not launch the plan.';
+    'Goes through every Intent of the plan, one after another: it takes the recommended answers, settles what the reader marks and saves each one. It leaves you the ones with something only you can answer, and it does not launch the plan.';
 
 /// A plan as the person agrees to it: its steps in the order they are built,
 /// what only they can decide of any of them, and what was decided for them.
@@ -54,8 +56,7 @@ class PlanCard extends ConsumerStatefulWidget {
   ConsumerState<PlanCard> createState() => PlanCardState();
 }
 
-class PlanCardState extends ConsumerState<PlanCard> implements AgreeCard {
-  final _places = <String, GlobalKey>{};
+class PlanCardState extends ConsumerState<PlanCard> with InSight {
   final _questions = QuestionPlaces();
   List<SpecStanding> _steps = const [];
   Timer? _timer;
@@ -75,18 +76,44 @@ class PlanCardState extends ConsumerState<PlanCard> implements AgreeCard {
     super.dispose();
   }
 
-  GlobalKey _placeOf(String part) => _places.putIfAbsent(part, GlobalKey.new);
   SpecKey _keyOf(SpecStanding step) => (pid: widget.projectId, id: step.record.id);
   List<ChainMember> get _members => [for (final member in widget.chain.members) if (member.state != 'discarded') member];
   List<int> get _order => [for (final member in _members) member.id];
   AgreeTo get _to => toPlan(widget.projectId, widget.chain.id);
 
   @override
-  void read() {
+  void agree() {
     for (final step in _steps) {
-      ref.read(seenPartsProvider(_keyOf(step)).notifier).see(cardParts(step.record));
+      ref.read(seenPartsProvider(_keyOf(step)).notifier).agree(step.record);
     }
-    ref.read(seenOrderProvider(_to).notifier).see(_order);
+    ref.read(seenOrderProvider(_to).notifier).agree(_order);
+  }
+
+  /// What to be careful with of the whole plan, when it has no room over the buttons.
+  Set<String> get _below {
+    final careful = {for (final step in _steps) ...carefulOf(step.record)};
+    return carefulFits(context, careful) ? const {} : careful;
+  }
+
+  @override
+  List<Unread> get unread {
+    final all = <Unread>[], order = orderSays(_order);
+    for (final step in _steps) {
+      final to = toIntent(_keyOf(step)), says = cardSays(step.record);
+      for (final part in newsIn(says, ref.read(hadInFrontProvider(to)) ?? says)) {
+        all.add((of: to, part: (key: part, text: says[part]!), at: _whereIs(step.record.id, part)));
+      }
+    }
+    for (final part in newsIn(order, ref.read(hadInFrontProvider(_to)) ?? order)) {
+      all.add((of: _to, part: (key: part, text: ''), at: placeOf(part.split('/').first)));
+    }
+    return all;
+  }
+
+  /// What says [part] of a step. What the plan does not say, the line of the step says that it is new.
+  GlobalKey? _whereIs(int id, String part) {
+    final here = placeOf(isCareful(part) ? part : '$id/${saidAt(part)}');
+    return here.currentContext != null ? here : isCareful(part) ? null : placeOf('$id');
   }
 
   /// Whether a step came to the plan, or was put before or after another, since they last had it in front.
@@ -110,35 +137,45 @@ class PlanCardState extends ConsumerState<PlanCard> implements AgreeCard {
   // What is missing, or was marked, is written in the card of its step.
   @override
   void goTo(String missing) {
-    if (_steps.where((step) => step.summary.intent?.stage == 'incomplete').firstOrNull case final step?) _open(step.record.id);
+    if (_steps.where((step) => step.record.state == 'intent' && missingOf(step).isNotEmpty).firstOrNull case final step?) _open(step.record.id);
   }
 
   @override
   void goToMarks() {
-    if (_steps.where((step) => step.record.openMarks.isNotEmpty).firstOrNull case final step?) showPlace(_placeOf('${step.record.id}'));
+    if (_steps.where((step) => step.record.openMarks.isNotEmpty).firstOrNull case final step?) showPlace(placeOf('${step.record.id}'));
   }
 
   @override
   void goToQuestion() {
     for (final step in _steps) {
-      if (unansweredQuestions(step.record).firstOrNull case final placed?) return showPlace(_placeOf('${step.record.id}/${questionPart(placed.question).key}'));
+      if (unansweredQuestions(step.record).firstOrNull case final placed?) return showPlace(placeOf('${step.record.id}/${questionPart(placed.question).key}'));
     }
   }
 
   @override
-  void goToNews() {
+  void goToNews(String? at) {
     for (final step in _steps) {
-      final own = _placeOf('${step.record.id}'), seen = ref.read(seenPartsProvider(_keyOf(step)));
-      if (_freshPlace(step.record.id) != Fresh.no) return showPlace(own);
-      for (final part in cardParts(step.record)) {
-        if (freshOf(seen, part) == Fresh.no) continue;
-        // What is not said here is said in the card of its step.
-        final here = _placeOf('${step.record.id}/${saidAt(part.key)}');
-        return showPlace(here.currentContext == null ? own : here);
-      }
+      told(toIntent(_keyOf(step)), cardSays(step.record));
     }
-    // What was taken out is nowhere on it: it is read again from its first step.
-    if (_order.firstOrNull case final first?) showPlace(_placeOf('$first'));
+    told(_to, orderSays(_order));
+    _goToPart(at);
+  }
+
+  @override
+  void goToUnwritten([String? at]) {
+    for (final step in _steps) {
+      if (ref.read(intentActsProvider(_keyOf(step))).unwrittenIn(step.record).isNotEmpty) return showPlace(placeOf('${step.record.id}/unwritten'));
+    }
+    _goToPart(at);
+  }
+
+  /// To a part of one of its steps, `<Spec>/<part>`.
+  void _goToPart(String? at) {
+    // What is nowhere on it is looked for from its first step.
+    final [step, ...part] = (at ?? '${_order.firstOrNull}').split('/');
+    final here = placeOf('$step/${saidAt(part.join('/'))}');
+    // What is not said here is said in the card of its step.
+    showPlace(here.currentContext == null ? placeOf(step) : here);
   }
 
   @override
@@ -150,19 +187,22 @@ class PlanCardState extends ConsumerState<PlanCard> implements AgreeCard {
     _steps = steps;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final below = {for (final text in _below) carefulPart(text).key};
       for (final step in steps) {
-        if (!intentIsBlank(step.record)) ref.read(seenPartsProvider(_keyOf(step)).notifier).begin(step.record);
+        if (!intentIsBlank(step.record)) ref.read(seenPartsProvider(_keyOf(step)).notifier).begin(step.record, below: below);
       }
       if (steps.length == _members.length) ref.read(seenOrderProvider(_to).notifier).begin(_order);
+      look();
     });
     final questions = [for (final step in steps) (step: step, places: _questions.of(step.record))];
     final decided = [for (final each in questions) if (each.places.aside.isNotEmpty || definingDecisions(each.step.record).isNotEmpty) each];
-    ({int id, int position})? first;
-    if (view.stage != 'checking') {
-      for (final step in steps) {
-        if (unansweredQuestions(step.record).firstOrNull case final placed? when first == null) first = (id: step.record.id, position: placed.position);
-      }
-    }
+    final first = view.stage == 'checking'
+        ? null
+        : [
+            for (final step in steps)
+              for (final placed in unansweredQuestions(step.record))
+                if (!ref.watch(intentActsProvider(_keyOf(step)).select((acts) => acts.changes.answers(placed.question)))) (id: step.record.id, position: placed.position),
+          ].firstOrNull;
     return Column(key: ValueKey('plan-card-${chain.id}'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ConstrainedBox(
         // As high with its menu as without it.
@@ -177,27 +217,31 @@ class PlanCardState extends ConsumerState<PlanCard> implements AgreeCard {
       _state(context, view, steps),
       const SizedBox(height: 10),
       for (final (index, member) in _members.indexed)
-        KeyedSubtree(key: _placeOf('${member.id}'), child: _step(context, index + 1, member, steps.where((step) => step.record.id == member.id).firstOrNull)),
+        KeyedSubtree(key: placeOf('${member.id}'), child: _step(context, index + 1, member, steps.where((step) => step.record.id == member.id).firstOrNull)),
       Padding(padding: const EdgeInsets.only(top: 4), child: CardSaid(context.tr('Its order and its name are changed on Desktop.'))),
-      for (final step in steps) IntentUnplaced(to: _keyOf(step), record: step.record),
+      for (final step in steps) IntentUnwritten(key: placeOf('${step.record.id}/unwritten'), to: _keyOf(step), record: step.record),
       if (questions.any((each) => each.places.theirs.isNotEmpty)) ...[
-        Semantics(header: true, child: SpecHeading(context.tr('Yours to decide'))),
+        SpecHeading(context.tr('Yours to decide')),
         for (final (:step, :places) in questions)
           for (final placed in places.theirs)
             Padding(
-              key: _placeOf('${step.record.id}/${questionPart(placed.question).key}'),
+              key: placeOf('${step.record.id}/${questionPart(placed.question).key}'),
               padding: const EdgeInsets.only(bottom: 18),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 CardSaid(step.record.title),
                 const SizedBox(height: 2),
-                IntentQuestion(to: _keyOf(step), placed: placed, first: first?.id == step.record.id && first?.position == placed.position, readOnly: step.record.state != 'intent'),
+                IntentQuestion(to: _keyOf(step), placed: placed, first: first == (id: step.record.id, position: placed.position), readOnly: step.record.state != 'intent'),
               ]),
             ),
       ],
       if (decided.isNotEmpty) ...[
-        Semantics(header: true, child: SpecHeading(context.tr('What I will do if you say nothing'))),
-        for (final (:step, :places) in decided) IntentDecisions(to: _keyOf(step), record: step.record, aside: places.aside, readOnly: step.record.state != 'intent', placeOf: (part) => _placeOf('${step.record.id}/$part')),
+        SpecHeading(context.tr('What I will do if you say nothing')),
+        for (final (:step, :places) in decided) IntentDecisions(to: _keyOf(step), record: step.record, aside: places.aside, readOnly: step.record.state != 'intent', placeOf: (part) => placeOf('${step.record.id}/$part')),
       ],
+      if (_below.isNotEmpty) const SizedBox(height: 12),
+      for (final MapEntry(key: text, value: fresh) in carefulOfAll(ref, pid, [for (final step in steps) step.record]).entries)
+        if (_below.contains(text)) KeyedSubtree(key: placeOf(carefulPart(text).key), child: CarefulLine(text, fresh: fresh)),
+      if (hasLittleRoom(context)) PlanGesture(projectId: pid, chain: chain, onCard: true),
     ]);
   }
 
@@ -206,7 +250,7 @@ class PlanCardState extends ConsumerState<PlanCard> implements AgreeCard {
 
   Future<void> _autoCheck({bool explained = false}) async {
     final pid = widget.projectId, id = widget.chain.id;
-    final yes = explained || await confirmSpecAction(context, title: context.tr('Run Auto Check'), body: context.tr(_autoCheckText), action: context.tr('Run Auto Check'));
+    final yes = explained || await confirmSpecAction(context, title: context.tr('Run Auto Check and save it'), body: context.tr(_autoCheckText), action: context.tr('Run Auto Check and save it'));
     if (yes && mounted) await runSpecAction(context, ref, pid, (repo) => repo.autoCheckChain(pid, id));
   }
 
@@ -217,7 +261,7 @@ class PlanCardState extends ConsumerState<PlanCard> implements AgreeCard {
       backgroundColor: context.colors.surface,
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
-          child: ListTile(key: const ValueKey('plan-move-auto-check'), leading: const Icon(Icons.auto_awesome_outlined), title: Text(ctx.tr('Run Auto Check')), subtitle: Text(ctx.tr(_autoCheckText)), onTap: () => Navigator.pop(ctx, true)),
+          child: ListTile(key: const ValueKey('plan-move-auto-check'), leading: const Icon(Icons.auto_awesome_outlined), title: Text(ctx.tr('Run Auto Check and save it')), subtitle: Text(ctx.tr(_autoCheckText)), onTap: () => Navigator.pop(ctx, true)),
         ),
       ),
     );
@@ -252,9 +296,9 @@ class PlanCardState extends ConsumerState<PlanCard> implements AgreeCard {
         else if (chain.autoChecking && ref.watch(canSpecProvider('stop_auto_check_chain')))
           CardQuiet(context.tr('Stop'), key: const ValueKey('plan-stop-auto-check'), icon: Icons.stop_circle_outlined, onPressed: () => runSpecAction(context, ref, pid, (repo) => repo.stopAutoCheckChain(pid, chain.id))),
         if (!running && view.stage == 'failed' && failed.isNotEmpty && ref.watch(canSpecProvider('check')))
-          CardQuiet(context.tr('Try again'), key: const ValueKey('plan-check'), icon: Icons.refresh, onPressed: () => Future.wait([for (final id in failed) actOnIntent(context, ref, (pid: pid, id: id), (repo) => repo.check(pid, id))])),
+          CardQuiet(context.tr('Try again'), key: const ValueKey('plan-check'), icon: Icons.refresh, onPressed: () => Future.wait([for (final id in failed) checkIntent(context, ref, (pid: pid, id: id))])),
         if (!running && view.stage == 'unread' && ref.watch(canSpecProvider('auto_check_chain')))
-          CardQuiet(context.tr('Run Auto Check'), key: const ValueKey('plan-auto-check'), icon: Icons.auto_awesome_outlined, onPressed: _autoCheck),
+          CardQuiet(context.tr('Run Auto Check and save it'), key: const ValueKey('plan-auto-check'), icon: Icons.auto_awesome_outlined, onPressed: _autoCheck),
       ],
     );
   }
@@ -295,29 +339,14 @@ class PlanCardState extends ConsumerState<PlanCard> implements AgreeCard {
 class PlanGesture extends ConsumerWidget {
   final String projectId;
   final SpecChain chain;
-  final GlobalKey<PlanCardState> card;
-  const PlanGesture({super.key, required this.projectId, required this.chain, required this.card});
+  final bool onCard;
+  const PlanGesture({super.key, required this.projectId, required this.chain, this.onCard = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final view = chain.intent!, steps = [for (final step in stepsOf(ref, projectId, chain)) ?step];
+    final steps = [for (final step in stepsOf(ref, projectId, chain)) ?step];
     // They agree to all of it, so all of it has to be there to read.
     if (steps.isEmpty || steps.length != chain.members.where((step) => step.state != 'discarded').length) return const SizedBox.shrink();
-    final records = [for (final step in steps) step.record], unanswered = records.fold<int>(0, (sum, record) => sum + unansweredQuestions(record).length);
-    final missing = steps.where((step) => step.summary.intent?.stage == 'incomplete').firstOrNull;
-    return AgreeGesture(
-      to: toPlan(projectId, chain.id),
-      title: chain.name,
-      records: records,
-      view: view,
-      kept: chain.kept,
-      off: chain.autoChecking || records.any((record) => record.autoCheck?.running ?? false)
-          ? (why: context.tr(autoCheckIsOnItText), go: null)
-          : view.stage == 'incomplete'
-          ? (why: missing == null ? context.tr('It is not complete yet') : missingOf(missing).map((gap) => intentGapText(context, gap)).join(' '), go: () => card.currentState?.goTo(''))
-          : view.stage == 'asks' || unanswered > 0
-          ? (why: waitsForAnswers(context, unanswered == 0 ? view.asks : unanswered), go: () => card.currentState?.goToQuestion())
-          : null,
-    );
+    return AgreeGesture(to: toPlan(projectId, chain.id), title: chain.name, steps: steps, view: chain.intent!, kept: chain.kept, isRemembered: chain.remembered, settling: chain.autoChecking, onCard: onCard);
   }
 }

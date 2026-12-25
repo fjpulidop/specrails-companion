@@ -14,8 +14,9 @@ import '../../widgets/common.dart';
 import '../board/spec_status_control.dart';
 import '../cloud/order_status.dart';
 import '../missions/mission_attachments.dart';
+import 'intent_acts.dart' show editIntentText;
 import 'spec_merge.dart';
-import 'spec_actions.dart';
+import 'spec_build_gesture.dart';
 import 'spec_pill.dart';
 import 'spec_tasks.dart';
 import 'spec_ui.dart';
@@ -29,6 +30,9 @@ class SpecDock extends ConsumerStatefulWidget {
   final String? missionId;
   final ValueChanged<String>? onStarted;
   final DockController controller;
+
+  /// It is saved and nothing of it waits for them: what there is to do is to build it.
+  final bool builds;
   const SpecDock({
     super.key,
     required this.projectId,
@@ -38,6 +42,7 @@ class SpecDock extends ConsumerStatefulWidget {
     this.target,
     this.missionId,
     this.onStarted,
+    this.builds = false,
   });
 
   @override
@@ -52,6 +57,12 @@ class _SpecDockState extends ConsumerState<SpecDock> {
       ? ref.read(specRepositoryProvider) != null && ref.read(canSpecProvider('edit')) && ref.read(specStandingProvider((pid: pid, id: id))).value?.record.state == 'intent'
       : ref.read(mobileCapabilitiesProvider).value?.canMcp('specrails_specs', action) == true;
 
+  void _reread() {
+    if (!mounted) return;
+    ref.invalidate(ticketsProvider(pid));
+    refreshSpecs(ref, pid);
+  }
+
   Future<void> _act(String action, String title) async {
     if (busy || !allowed(action) || demoGuard(context, ref)) return;
     setState(() => busy = true);
@@ -62,22 +73,25 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         final result = await uploadAttachment(context, ref, file, tool: 'specrails_specs', target: {'project': pid, 'ref': '$id'});
         if (result == null || !mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.name)));
+        _reread();
+      } else if (action == 'edit') {
+        return await editIntentText(context, ref, (pid: pid, id: id), field: 'title', title: context.tr('Title'), current: title, minLines: 1);
       } else {
-        final next = await askSpecText(context, title: context.tr('Title'), initial: title, action: context.tr('Save'), minLines: 1);
-        if (!mounted || next == null || next == title || !allowed(action)) return;
-        if (action == 'edit') {
-          await runSpecAction(context, ref, pid, (repo) => repo.edit(pid, id, {'title': next}));
-          return;
-        }
-        final ok = await ref.read(repoProvider)?.patchTicket(pid, id, title: next) ?? false;
-        if (!mounted) return;
-        if (!ok) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Update failed')));
-          return;
-        }
+        final repo = ref.read(repoProvider), failed = context.tr('Update failed');
+        await askSpecText(
+          context,
+          title: context.tr('Title'),
+          initial: title,
+          action: context.tr('Save'),
+          minLines: 1,
+          most: mostTitle,
+          send: (next) async {
+            if (next != title && await repo?.patchTicket(pid, id, title: next) != true) return failed;
+            _reread();
+            return null;
+          },
+        );
       }
-      ref.invalidate(ticketsProvider(pid));
-      refreshSpecs(ref, pid);
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Update failed')));
     } finally {
@@ -101,7 +115,8 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     final title = intent ? record!.title : ticket?.title ?? record?.title ?? '';
     final legacy = record == null && ref.watch(specRepositoryProvider) == null;
     final actions = [
-      if ((intent ? s!.elsewhere == null && ref.watch(canSpecProvider('edit')) : update && title.isNotEmpty) && !holdsRedaction(title))
+      // What was agreed to keeps its title: Desktop refuses another one for its card, or puts it back.
+      if ((intent ? s!.elsewhere == null && ref.watch(canSpecProvider('edit')) : legacy && update && title.isNotEmpty) && !holdsRedaction(title))
         IconButton(
           key: const ValueKey('dock-edit'),
           tooltip: context.tr('Edit'),
@@ -132,6 +147,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         tools: actions.isEmpty ? null : tools,
       );
     }
+    if (widget.builds && s != null) return SpecBuildGesture(to: (pid: pid, id: id), standing: s, missionId: widget.missionId, onOpenMission: widget.onStarted, before: [if (told.isNotEmpty) OrderRows(item)], tools: actions);
     final stopped = record?.state == 'stopped' && (task == null || task.kind == 'stopped');
     final running = record?.state == 'building' && task == null;
     final stop = record?.stop;

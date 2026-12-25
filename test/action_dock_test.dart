@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,11 +29,15 @@ class _Uploads extends FakeSpecMcp {
 
 class _Tickets extends DemoRepository {
   String name = 'Cart', state = 'todo';
+  bool isCut = false;
+  Completer<void>? busy;
   @override
   Future<List<Ticket>> tickets(String pid) async => [Ticket(id: 7, title: name, status: state, description: '', labels: [])];
   @override
   Future<bool> patchTicket(String pid, int tid, {String? title, String? status, String? priority}) async {
     expect((pid, tid), ('p', 7));
+    await busy?.future;
+    if (isCut) return false;
     name = title ?? name;
     state = status ?? state;
     return true;
@@ -83,7 +88,6 @@ Future<void> fold(WidgetTester tester, String phase) async {
   expectGap();
   expect(tester.getSize(dock).height, lessThan(before));
   final expected = switch (phase) {
-    'saved' => '#7 · Saved',
     'building' => '#7 · Working alone · It gave the agent its first turn.',
     'stopped' => '#7 · The Spec stopped · SDK',
     _ => '#7 · Ready to deliver: it waits for your go-ahead',
@@ -168,6 +172,46 @@ void main() {
     expect(tickets.state, 'done');
   });
 
+  testWidgets('the title of a Spec that could not be written stays in front of them, to send it again', (tester) async {
+    final tickets = _Tickets()..isCut = true;
+    await _open(tester, tickets: tickets, actions: {'update'});
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'Checkout');
+    await tester.pump();
+    await tester.tap(key('spec-text-done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update failed'), findsOneWidget);
+    expect(tester.widget<TextField>(key('spec-text-field')).controller!.text, 'Checkout');
+    tickets.isCut = false;
+    await tester.tap(key('spec-text-done'));
+    await tester.pumpAndSettle();
+    expect((tickets.name, tester.any(key('spec-text-done'))), ('Checkout', false));
+  });
+
+  testWidgets('a title that they did not wait for is there once it is written', (tester) async {
+    final tickets = _Tickets()..busy = Completer();
+    await _open(tester, tickets: tickets, actions: {'update'});
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'Checkout');
+    await tester.pump();
+    await tester.tap(key('spec-text-done'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    tickets.busy!.complete();
+    await tester.pumpAndSettle();
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(key('spec-text-field')).controller!.text, 'Checkout');
+  });
+
+  testWidgets('what was agreed to keeps the title it was agreed with', (tester) async {
+    await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? state('saved') : {}), tickets: _Tickets(), actions: {'update', 'attach'});
+    expect((tester.any(key('dock-edit')), tester.any(key('dock-attach'))), (false, true));
+  });
+
   testWidgets('C1 an Intent uses the record editor without ticket update permission', (tester) async {
     final mcp = FakeSpecMcp((op, _) => op == 'state' ? state('intent') : {});
     await _open(tester, mcp: mcp);
@@ -183,6 +227,30 @@ void main() {
       'patch': {'title': 'New title'},
     });
     expect(find.byType(SpecStatusControl), findsNothing);
+  });
+
+  testWidgets('the title of an Intent that could not be written is kept, to send it again', (tester) async {
+    var cut = true;
+    final mcp = FakeSpecMcp((op, _) => switch (op) {
+      'state' => state('intent'),
+      'edit' when cut => {'error': {'code': 'offline', 'message': 'There is no link.'}},
+      _ => {},
+    });
+    await _open(tester, mcp: mcp);
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'New title');
+    await tester.pump();
+    await tester.tap(key('spec-text-done'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('New title'), findsOneWidget);
+    cut = false;
+    await tester.ensureVisible(key('intent-unwritten-again'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('intent-unwritten-again'));
+    await tester.pumpAndSettle();
+    expect(mcp.changes.last['patch'], {'title': 'New title'});
+    expect(key('intent-unwritten-again'), findsNothing);
   });
 
   testWidgets('C1 C5 no writes without the capability or through redacted text', (tester) async {
@@ -350,7 +418,7 @@ void main() {
     }
   });
 
-  for (final phase in ['saved', 'building', 'stopped', 'decision']) {
+  for (final phase in ['building', 'stopped', 'decision']) {
     testWidgets('C6 $phase folds, expands, and leaves room for the end', (tester) async {
       final now = state(
         phase == 'decision' ? 'building' : phase,

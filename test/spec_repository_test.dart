@@ -102,12 +102,12 @@ void main() {
   test('what is settled of an Intent goes out by its place, with the question that was read', () async {
     final mcp = FakeSpecMcp((_, _) => {});
     final repo = SpecRepository(mcp);
-    await repo.settle('p1', 7, 0, asked: 'Who is told?', option: 1);
+    await repo.settle('p1', 7, 0, asked: 'Who is told?', option: 1, chosen: 'Nobody');
     await repo.settle('p1', 7, 0, asked: 'Who is told?', answer: 'The kitchen.');
     await repo.settle('p1', 7, 1, asked: 'Which colour?', delegated: true);
     await repo.settle('p1', 7, 1, asked: 'Which colour?');
-    // With a path taken out it is not the question Desktop has.
-    await repo.settle('p1', 7, 2, asked: 'Is it in [path]?', option: 0);
+    // With a path taken out it is not what Desktop has.
+    await repo.settle('p1', 7, 2, asked: 'Is it in [path]?', option: 0, chosen: 'In [path]');
     await repo.turn('p1', 7, 'D1');
     await repo.turn('p1', 7, 'D1', instead: 'In the time of Madrid.');
     await repo.turn('p1', 7, 'D1', back: true);
@@ -122,7 +122,7 @@ void main() {
     await repo.undo('p1', 7);
     await repo.undoChain('p1', 'K1');
     expect(mcp.changes, [
-      {'op': 'item', 'question': 0, 'asked': 'Who is told?', 'option': 1, 'ref': '7'},
+      {'op': 'item', 'question': 0, 'asked': 'Who is told?', 'option': 1, 'chosen': 'Nobody', 'ref': '7'},
       {'op': 'item', 'question': 0, 'asked': 'Who is told?', 'answer': 'The kitchen.', 'ref': '7'},
       {'op': 'item', 'question': 1, 'asked': 'Which colour?', 'delegated': true, 'ref': '7'},
       {'op': 'item', 'question': 1, 'asked': 'Which colour?', 'open': true, 'ref': '7'},
@@ -154,28 +154,28 @@ void main() {
     test('is given once more by itself when Desktop asks about what they read', () async {
       final mcp = FakeSpecMcp((op, args) => args['confirm'] == 'tok' ? {'started': {'at': 'now'}} : asking(read, args));
       final repo = SpecRepository(mcp);
-      expect((await repo.agree('p1', 7, then: 'live', seen: read)).ok, isTrue);
-      expect((await repo.agreeChain('p1', 'K1', then: 'alone', seen: read, decided: true)).ok, isTrue);
-      final one = {'op': 'agree', 'then': 'live', 'seen': read, 'ref': '7'}, plan = {'op': 'agree_chain', 'chain': 'K1', 'then': 'alone', 'seen': read, 'decided': true};
+      expect((await repo.agree('p1', 7, then: 'live', seen: read, press: 'a')).ok, isTrue);
+      expect((await repo.agreeChain('p1', 'K1', then: 'alone', seen: read, press: 'b', decided: true)).ok, isTrue);
+      final one = {'op': 'agree', 'then': 'live', 'seen': read, 'press': 'a', 'ref': '7'}, plan = {'op': 'agree_chain', 'chain': 'K1', 'then': 'alone', 'seen': read, 'press': 'b', 'decided': true};
       expect(mcp.changes, [one, one, plan, plan]);
       expect([for (final call in mcp.calls) call['confirm']], [null, 'tok', null, 'tok']);
     });
 
     test('is never given to anything else', () async {
       final mcp = FakeSpecMcp((_, args) => asking(other, args));
-      final answer = await SpecRepository(mcp).agree('p1', 7, then: 'live', seen: read);
+      final answer = await SpecRepository(mcp).agree('p1', 7, then: 'live', seen: read, press: 'a');
       expect([answer.errorCode, mcp.calls.length], ['changed-since', 1]);
     });
 
     test('is not repeated when Desktop asks again', () async {
       final mcp = FakeSpecMcp((_, args) => asking(read, args));
-      final answer = await SpecRepository(mcp).agree('p1', 7, then: 'live', seen: read);
+      final answer = await SpecRepository(mcp).agree('p1', 7, then: 'live', seen: read, press: 'a');
       expect([answer.ok, answer.errorCode, mcp.calls.length], [false, 'changed-since', 2]);
     });
 
     test('comes back with what Desktop says when it does not take it', () async {
       final mcp = FakeSpecMcp((_, _) => {'error': {'code': 'to-decide', 'message': 'Something first.', 'needs': {'place': {'running': 1, 'most': 1}}}});
-      final answer = await SpecRepository(mcp).agree('p1', 7, then: 'alone', seen: read);
+      final answer = await SpecRepository(mcp).agree('p1', 7, then: 'alone', seen: read, press: 'a');
       expect([answer.errorCode, answer.error['needs'], mcp.calls.length], ['to-decide', {'place': {'running': 1, 'most': 1}}, 1]);
     });
   });

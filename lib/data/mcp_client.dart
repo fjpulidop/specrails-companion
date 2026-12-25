@@ -131,6 +131,9 @@ class McpEnvelope {
   /// when the tool answered.
   final int? gatewayStatus;
 
+  /// Nobody answered this read now: it is what was answered to it before.
+  final bool remembered;
+
   const McpEnvelope({
     required this.ok,
     this.summary = '',
@@ -150,6 +153,7 @@ class McpEnvelope {
     this.total,
     this.warnings = const [],
     this.gatewayStatus,
+    this.remembered = false,
   });
 
   bool get needsConfirmation => confirmation != null;
@@ -173,7 +177,7 @@ class McpEnvelope {
   factory McpEnvelope.failure(String code, String message, {int? status}) =>
       McpEnvelope(ok: false, errorCode: code, errorMessage: message, summary: message, gatewayStatus: status);
 
-  factory McpEnvelope.fromJson(Object? raw, {String tool = ''}) {
+  factory McpEnvelope.fromJson(Object? raw, {String tool = '', bool remembered = false}) {
     if (raw is! Map) return McpEnvelope.failure('bad_response', 'Desktop sent an unreadable answer.');
     final state = raw['state'] is Map ? raw['state'] as Map : const {};
     final error = raw['error'] is Map ? raw['error'] as Map : null;
@@ -217,6 +221,7 @@ class McpEnvelope {
       cursor: page['cursor'] is String ? page['cursor'] as String : null,
       total: page['total'] is num ? (page['total'] as num).toInt() : null,
       warnings: [if (raw['warnings'] case final List<dynamic> said) ...said.whereType<String>()],
+      remembered: remembered,
     );
   }
 }
@@ -289,7 +294,7 @@ class McpClient {
 
   McpEnvelope _envelope(RpcResult r, String tool) {
     if (r.status == 0 || r.status == 408) return McpEnvelope.failure('offline', 'Desktop is unreachable. Retry when connected.', status: r.status);
-    if (r.ok || (r.json is Map && (r.json as Map)['v'] == 2)) return McpEnvelope.fromJson(r.json, tool: tool);
+    if (r.ok || (r.json is Map && (r.json as Map)['v'] == 2)) return McpEnvelope.fromJson(r.json, tool: tool, remembered: r.remembered);
     final m = r.map;
     final code = '${m['error'] ?? 'http_${r.status}'}';
     return McpEnvelope.failure(code, '${m['detail'] ?? code}', status: r.status);

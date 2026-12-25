@@ -210,7 +210,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           const SizedBox(height: 12),
           const AppText('Nothing needs you', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
-          AppText('Specs, chains and limits that need a decision will show up here.', textAlign: TextAlign.center, style: TextStyle(color: colors.textMuted)),
+          AppText('Intents, Specs, chains and limits that need a decision will show up here.', textAlign: TextAlign.center, style: TextStyle(color: colors.textMuted)),
         ]),
       ]);
     } else {

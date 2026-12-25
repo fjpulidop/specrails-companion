@@ -367,6 +367,14 @@ class SpecRules {
 
 const Object _keep = Object();
 
+/// Why the build of something saved could not start: in the computer's words, the name of that reason when it has one, and the Specs it is about.
+typedef NotStarted = ({String reason, String code, List<String> specs});
+
+NotStarted? notStartedOf(Object? raw) {
+  final j = _map(raw), reason = _text(j['reason']);
+  return reason == null ? null : (reason: reason, code: _text(j['code']) ?? '', specs: _strings(j['details']));
+}
+
 class SpecRecord {
   final int id;
   final SpecState state;
@@ -415,7 +423,7 @@ class SpecRecord {
   final SpecAgreed? agreed;
 
   /// It was saved and its build could not start: why.
-  final String? notStarted;
+  final NotStarted? notStarted;
   const SpecRecord({
     required this.id,
     this.state = 'intent',
@@ -485,7 +493,7 @@ class SpecRecord {
       reading: IntentReading.fromJson(j['reading']),
       autoCheck: SpecAutoCheck.fromJson(j['autoCheck']),
       agreed: SpecAgreed.fromJson(j['agreed']),
-      notStarted: _text(_map(j['notStarted'])['reason']),
+      notStarted: notStartedOf(j['notStarted']),
     );
   }
 
@@ -493,6 +501,9 @@ class SpecRecord {
 
   /// The criteria that count: a retired one is history.
   List<SpecCriterion> get activeCriteria => [for (final c in criteria) if (!c.retired) c];
+
+  /// It is saved and not delivered: its criteria and its rules can still change.
+  bool get canChange => const {'saved', 'building', 'stopped'}.contains(state);
   List<ReaderMark> get openMarks => [for (final m in marks) if (m.open) m];
   List<SpecAmendment> get pendingAmendments => [for (final a in amendments) if (a.pending) a];
   SpecProof? proofOf(String criterionId) => proofs.where((p) => p.criterionId == criterionId).firstOrNull;
@@ -762,6 +773,9 @@ class SpecStanding {
 
   /// The yes that Desktop itself holds until the Intent is read, whoever gave it. Null when Desktop does not say.
   final HeldYes? kept;
+
+  /// Desktop did not answer: this is how it stood when it last did.
+  final bool remembered;
   const SpecStanding({
     required this.record,
     required this.summary,
@@ -782,9 +796,10 @@ class SpecStanding {
     this.notKnown = const {},
     this.undoable = false,
     this.kept,
+    this.remembered = false,
   });
 
-  factory SpecStanding.fromJson(Map<String, dynamic> j, {String? elsewhere}) {
+  factory SpecStanding.fromJson(Map<String, dynamic> j, {String? elsewhere, bool remembered = false}) {
     final record = SpecRecord.fromJson(j['record']);
     final repositories = _maps(_map(j['workspace'])['repositories']);
     return SpecStanding(
@@ -807,6 +822,7 @@ class SpecStanding {
       notKnown: _strings(j['notKnown']).toSet(),
       undoable: j['undoable'] == true,
       kept: _heldYes(j),
+      remembered: remembered,
     );
   }
 
@@ -1006,9 +1022,12 @@ class SpecChain {
 
   /// The yes to the whole plan that Desktop holds until it is read (see [SpecStanding.kept]).
   final HeldYes? kept;
-  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.branch, this.builtBy, this.prUrl, this.members = const [], this.elsewhere, this.intent, this.autoCheck, this.kept});
 
-  factory SpecChain.fromJson(Map<String, dynamic> j) => SpecChain(
+  /// Desktop did not answer: this is how it stood when it last did.
+  final bool remembered;
+  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.branch, this.builtBy, this.prUrl, this.members = const [], this.elsewhere, this.intent, this.autoCheck, this.kept, this.remembered = false});
+
+  factory SpecChain.fromJson(Map<String, dynamic> j, {bool remembered = false}) => SpecChain(
     id: '${j['id'] ?? ''}',
     name: '${j['name'] ?? ''}',
     // The row of a chain another computer has carries what can be decided there in place of the word.
@@ -1029,6 +1048,7 @@ class SpecChain {
     intent: IntentView.fromJson(j['intent']),
     autoCheck: PlanAutoCheck.fromJson(j['autoCheck']),
     kept: _heldYes(j),
+    remembered: remembered,
   );
 
   bool get launched => state != 'draft';

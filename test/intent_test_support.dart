@@ -83,6 +83,16 @@ class IntentDesk extends McpClient {
   Completer<void>? busy;
   bool offline = false;
 
+  /// The Specs whose reading gets no answer now.
+  final silent = <int>{};
+
+  /// How many of the next acts are done and their answer does not arrive.
+  int lost = 0;
+
+  /// The presses it has taken, by their name, and the readings it was asked for and is still at.
+  final _presses = <Object?>{};
+  final _checks = <int, Completer<void>>{};
+
   /// The Auto Check of the whole plan.
   Json? planCheck;
 
@@ -91,12 +101,12 @@ class IntentDesk extends McpClient {
 
   /// What it says with each Spec of the project they are in.
   Json project = const {};
-  final _said = <String, McpEnvelope>{};
+  final _said = <String, Json>{};
   final calls = <Json>[];
   IntentDesk(Iterable<Json> records, {this.plan = const [], this.saysKept = true}) : records = {for (final r in records) r['id'] as int: r}, super(RpcChannel((_) {}), language: () => 'en');
 
-  /// The acts that reached it, as `op` and its options.
-  List<Json> get acts => [for (final c in calls) if (!isMcpRead(c)) {...c['options'] as Json, 'patch': ?c['patch']}];
+  /// The acts that reached it, as `op` and its options, without the name of each press, which is another each time.
+  List<Json> get acts => [for (final c in calls) if (!isMcpRead(c)) {...c['options'] as Json, 'patch': ?c['patch']}..remove('press')];
   Json get record => records.values.first;
 
   static Json refusal(String code, [Json more = const {}]) => {'error': {'code': 'conflict', 'backendCode': code, 'message': code, ...more}};
@@ -148,7 +158,7 @@ class IntentDesk extends McpClient {
       'id': 'K1',
       'name': 'Points for every purchase',
       'state': launched ? 'running' : 'draft',
-      'standing': launched ? 'working' : 'plan',
+      'standing': launched ? 'working' : views.isEmpty ? 'ready' : 'plan',
       'total': steps.length,
       'done': 0,
       'conversationId': 'mission-1',
@@ -164,6 +174,7 @@ class IntentDesk extends McpClient {
   void reads(int id, {List<Json> marks = const [], bool fails = false}) {
     final r = records[id]!..['reading'] = {'state': fails ? 'failed' : 'done', 'round': 1};
     (r['marks'] as List).addAll(marks);
+    _checks.remove(id)?.complete();
     for (final (it, all) in [(id as Object, [r]), ('K1' as Object, [for (final step in plan) records[step]!])]) {
       if (!all.contains(r) || all.any(_reading)) continue;
       final then = kept.remove(it);
@@ -206,7 +217,10 @@ class IntentDesk extends McpClient {
   /// Null once it is done; its refusal when what it is about is not there.
   Json? _item(Json r, Json o) {
     final criteria = _maps(r['criteria']), questions = _maps(r['openQuestions']);
-    if (o['question'] is int && (questions.length <= (o['question'] as int) || o['asked'] != null && questions[o['question'] as int]['question'] != o['asked'])) return refusal('changed-since');
+    if (o['question'] case final int at) {
+      final asked = questions.elementAtOrNull(at), option = o['option'] is int ? _maps(asked?['options']).elementAtOrNull(o['option'] as int) : null;
+      if (asked == null || o['asked'] != null && asked['question'] != o['asked'] || o['chosen'] != null && option?['text'] != o['chosen']) return refusal('changed-since');
+    }
     if (o['criterion'] != null && !criteria.any((c) => c['id'] == o['criterion'] && c['retiredBy'] == null)) return refusal('unknown-criterion');
     if (o['question'] case final int at) {
       final q = questions[at], option = o['option'] is int ? _maps(q['options'])[o['option'] as int] : null;
@@ -231,12 +245,25 @@ class IntentDesk extends McpClient {
       if (o['remove'] == true) c['retiredBy'] = 'person';
       if (o['text'] != null) c..['text'] = o['text']..['accepted'] = true..['proposedBy'] = 'person';
       if (o['shown'] != null) c['shown'] = o['shown'];
+      if (o['kind'] != null) c['kind'] = o['kind'];
     } else {
       (r['criteria'] as List).add(criterionJson('C${criteria.length + 1}', '${o['text']}', kind: '${o['kind'] ?? 'checkable'}'));
     }
     for (final m in _maps(r['marks'])) {
       if ((o['answers'] as List?)?.contains(m['id']) ?? false) m['state'] = 'resolved';
     }
+    return null;
+  }
+
+  /// A criterion of what is saved, and why.
+  Json? _amend(Json r, Json o) {
+    final criteria = _maps(r['criteria']), made = r['amendments'] as List, id = 'A${made.length + 1}', c = criteria.where((c) => c['id'] == o['criterion'] && c['retiredBy'] == null).firstOrNull;
+    if (o['change'] != 'added' && c == null) return refusal('unknown-criterion');
+    final at = c?['id'] ?? 'C${criteria.length + 1}';
+    made.add({'id': id, 'change': o['change'], 'criterionId': at, 'before': ?c?['text'], 'after': ?o['text'], 'reason': o['reason'], 'by': 'person', 'state': 'applied'});
+    if (c == null) (r['criteria'] as List).add(criterionJson(at as String, '${o['text']}', kind: '${o['kind']}'));
+    if (o['change'] == 'changed') c!..['text'] = o['text']..['kind'] = o['kind'];
+    if (o['change'] == 'retired') c!['retiredBy'] = id;
     return null;
   }
 
@@ -261,23 +288,33 @@ class IntentDesk extends McpClient {
       case 'agree' || 'agree_chain':
         final all = id != null ? [records[id]!] : [for (final step in plan) records[step]!], it = id ?? 'K1' as Object, then = '${o['then']}';
         final now = id != null ? view(records[id]!) : _chain()['intent'] as Json?;
+        if (_presses.contains(o['press'])) return {if (id == null) 'chain': _chain() else ...standing(id), 'kept': ?kept.containsKey(it) ? {'then': kept[it]} : null};
         if (now == null) return refusal('not-an-intent');
         if (o['seen'] != now['version']) return refusal('changed-since');
-        if (all.any(_reading)) {
+        // What nobody has read is read first.
+        final unread = [for (final r in all) if (const {'unread', 'failed'}.contains(view(r)?['stage'])) r];
+        if (unread.isNotEmpty || all.any(_reading)) {
           if (!saysKept) return refusal('not-sufficient');
+          for (final r in unread) {
+            r['reading'] = {'state': 'reading', 'round': 1};
+          }
+          _presses.add(o['press']);
           kept[it] = then;
           return {if (id == null) 'chain': _chain() else ...standing(id), 'kept': {'then': then}};
         }
+        _presses.add(o['press']);
         _agreed(all, then);
         return {if (id == null) 'chain': _chain() else ...standing(id), if (then != 'save') 'started': {'mode': then, 'conversationId': all.first['conversationId']}};
       case 'undo' || 'undo_chain':
-        if (kept.remove(id ?? 'K1') == null) (id != null ? [records[id]!] : [for (final step in plan) records[step]!]).forEach(_reopen);
+        if (kept.remove(id ?? 'K1') == null && o['waiting'] != true) (id != null ? [records[id]!] : [for (final step in plan) records[step]!]).forEach(_reopen);
         return id != null ? standing(id) : {'chain': _chain()};
       case 'auto_check' || 'stop_auto_check':
         records[id]!['autoCheck'] = {'state': op == 'auto_check' ? 'running' : 'stopped', 'pass': 1, 'maxPasses': 2};
       case 'auto_check_chain' || 'stop_auto_check_chain':
         planCheck = {'state': op == 'auto_check_chain' ? 'running' : 'stopped', 'total': plan.length, 'done': 0};
         return {'chain': _chain()};
+      case 'check':
+        records[id]!['reading'] = {'state': 'reading', 'round': 1};
       case 'edit':
         records[id]!.addAll(args['patch'] as Json);
       case 'dismiss':
@@ -286,32 +323,58 @@ class IntentDesk extends McpClient {
         return {'ref': 'spec:proj/$id', 'asked': true};
       case 'item':
         if (_item(records[id]!, o) case final refused?) return refused;
+      case 'amend':
+        if (_amend(records[id]!, o) case final refused?) return refused;
     }
     return id == null ? {} : standing(id);
   }
 
-  /// As the phone reads: while Desktop is out of reach, what it said last.
+  static int? _id(Json args) => int.tryParse('${args['ref'] ?? ''}'.split('/').last);
+  static final _unreachable = McpEnvelope.failure('offline', 'Desktop is unreachable. Retry when connected.', status: 0);
+
+  /// As the phone reads: while Desktop does not answer, what it said last.
   @override
   Future<McpEnvelope> read(String tool, Map<String, dynamic> args) async {
-    final asked = jsonEncode(args), answer = await call(tool, args);
-    return offline ? _said[asked] ?? answer : _said[asked] = answer;
+    final asked = jsonEncode(args);
+    calls.add(jsonDecode(asked) as Json);
+    if (offline || silent.contains(_id(args))) return _said[asked] == null ? _unreachable : McpEnvelope.fromJson(_said[asked]!, tool: tool, remembered: true);
+    return McpEnvelope.fromJson(_said[asked] = _answer(args), tool: tool);
   }
 
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     calls.add(jsonDecode(jsonEncode(args)) as Json);
-    if (offline) return McpEnvelope.failure('offline', 'Desktop is unreachable. Retry when connected.', status: 0);
-    if (busy case final busy? when !isMcpRead(args)) await busy.future;
+    if (offline) return _unreachable;
+    if (busy case final busy?) await busy.future;
+    final answer = _answer(args), id = _id(args);
+    if ((args['options'] as Map)['op'] == 'check' && answer['ok'] == true) await (_checks[id!] ??= Completer()).future;
+    return lost > 0 && lost-- > 0 ? _unreachable : McpEnvelope.fromJson(answer, tool: tool);
+  }
+
+  Json _answer(Json args) {
     final o = args['options'] is Map ? Json.from(args['options'] as Map) : <String, dynamic>{};
-    final data = _do(o['op'] as String?, int.tryParse('${args['ref'] ?? ''}'.split('/').last), o, args), error = data['error'];
-    return McpEnvelope.fromJson(jsonDecode(jsonEncode({
+    final data = _do(o['op'] as String?, _id(args), o, args), error = data['error'];
+    return jsonDecode(jsonEncode({
       'v': 2,
       'ok': error is! Map,
       'summary': error is Map ? error['message'] : '',
       if (elsewhere != null) 'state': {'hold': {'kind': 'elsewhere', 'reason': elsewhere}},
       if (error is Map) 'error': error else 'data': data,
-    })) as Json, tool: tool);
+    })) as Json;
   }
+}
+
+/// What a phone keeps of what it read.
+class KeptReads implements RpcReadCache {
+  final _kept = <String, String>{};
+  @override
+  String? read(String key) => _kept[key];
+  @override
+  void write(String key, String value) => _kept[key] = value;
+  @override
+  void remove(String key) => _kept.remove(key);
+  @override
+  Future<void> clear() async => _kept.clear();
 }
 
 /// [screen] on a phone over [desktop]. It is as tall as it takes to see all of it at once.
@@ -337,6 +400,13 @@ Future<void> goBy(WidgetTester tester, [int seconds = 1]) async {
   for (var i = 0; i < seconds * 10; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
+}
+
+/// What is in front is read again, as it is when Desktop says that something moved.
+Future<void> hears(WidgetTester tester) async {
+  refreshSpecsWith(ProviderScope.containerOf(tester.element(find.byType(Scaffold).last), listen: false).invalidate, 'p1');
+  await tester.pump();
+  await tester.pump();
 }
 
 /// Presses what [key] names, and lets what it does happen.

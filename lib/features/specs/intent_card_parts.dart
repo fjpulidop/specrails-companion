@@ -10,8 +10,8 @@ import 'spec_ui.dart';
 
 /// A card that takes the person to what the gesture at its foot is about.
 abstract interface class AgreeCard {
-  /// They agree to it as it is: all of it is read.
-  void read();
+  /// They agree to what they have had in front of it: none of that is new any more.
+  void agree();
 
   /// To what is missing (see [IntentGap.kind]), to write it.
   void goTo(String missing);
@@ -19,11 +19,21 @@ abstract interface class AgreeCard {
   /// To the question that nobody has answered.
   void goToQuestion();
 
-  /// To the first thing that is not as they had read it, or to the beginning when something is gone and nothing says so.
-  void goToNews();
+  /// To what is not as they had it in front, [at] that part (see [InFront.says]), or to the beginning when something is
+  /// gone and nothing says so. From then on they have all of it in front.
+  void goToNews(String? at);
+
+  /// To what they wrote and could not be written or, when there are no words of theirs to show, to [at].
+  void goToUnwritten([String? at]);
 
   /// To what the reading left marked.
   void goToMarks();
+
+  /// To the first thing that is new where they cannot see it.
+  void goToUnseen();
+
+  /// To what to be careful with, when it is on the card.
+  void goToCareful();
 }
 
 /// Does [then] once what has just changed is on the screen.
@@ -185,7 +195,7 @@ class CardSaid extends StatelessWidget {
   Widget build(BuildContext context) => ReadApart(child: Text.rich(TextSpan(text: text, children: [?freshSpan(context, fresh)]), style: TextStyle(fontSize: 14, height: 1.4, color: strong ? context.colors.textPrimary : context.colors.textMuted)));
 }
 
-const _said = 'Before it said: {text}';
+const _said = 'It used to say: {text}';
 
 /// Under something of the card that says something else [now]: what it said. [reads]: how that is read, where it is kept another way.
 Widget? saidBefore(BuildContext context, String? before, {required String now, String Function(String before)? reads, String sentence = _said}) =>
@@ -272,6 +282,9 @@ class CardText extends StatelessWidget {
     ),
   ];
 }
+
+/// The letters of what it does, which is read first.
+TextStyle outcomeStyle(BuildContext context) => TextStyle(fontSize: 20, height: 1.3, fontWeight: FontWeight.w600, letterSpacing: -.3, color: context.colors.textPrimary);
 
 /// A danger, said where it applies.
 class CarefulLine extends StatelessWidget {

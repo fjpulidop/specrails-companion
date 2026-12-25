@@ -126,7 +126,8 @@ class ConnectionManager {
   /// Adopt a freshly-established transport. Wires its frame + state streams,
   /// flips online when the channel is open, and (re)sends active subscriptions.
   /// Over a link that is still up (it was failing its health checks), the new
-  /// one takes its place without the app ever going offline.
+  /// one takes its place without the app ever going offline: it is told that it
+  /// is online again, for what was said while the other did not answer.
   void adopt(PeerTransport transport) {
     if (_disposed) {
       transport.dispose();
@@ -157,8 +158,11 @@ class ConnectionManager {
       }
     });
     if (transport.isOpen) _resubscribe();
-    if (replacing) _rpc.migrate();
     markHeard();
+    if (replacing) {
+      _rpc.migrate();
+      if (!_link.isClosed) _link.add(LinkState.online);
+    }
   }
 
   void _onFrame(Map<String, dynamic> m) {

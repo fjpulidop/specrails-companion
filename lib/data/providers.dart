@@ -253,6 +253,12 @@ final steadyLinkProvider = StreamProvider<LinkState>((ref) {
   return steadyLink(mgr.linkState, mgr.currentLink);
 });
 
+/// Nobody answers, and what is on the screen is what was last received.
+final outOfReachProvider = Provider<bool>((ref) {
+  final mgr = ref.watch(connectionManagerProvider);
+  return mgr != null && (ref.watch(steadyLinkProvider).asData?.value ?? mgr.currentLink) != LinkState.online;
+});
+
 /// The project the user is currently viewing.
 class ActiveProjectNotifier extends Notifier<String?> {
   @override
@@ -290,10 +296,8 @@ final projectsProvider = FutureProvider<List<Project>>((ref) async {
     final messages = mgr.messages.listen((m) {
       if (projectListFrames.contains(m['type'])) ref.invalidateSelf();
     });
-    var last = mgr.currentLink;
     final link = mgr.linkState.listen((s) {
-      if (s == LinkState.online && last != LinkState.online) ref.invalidateSelf();
-      last = s;
+      if (s == LinkState.online) ref.invalidateSelf();
     });
     ref.onDispose(() {
       messages.cancel();
