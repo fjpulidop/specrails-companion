@@ -330,8 +330,10 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
       // As it is now, to know what theirs takes the place of.
       if (change.words != null) await _readAgain(ref, key.pid, [key.id]);
       if (!_isOf(ref)) return null;
+      // Its answer may be what does not get here, or did not the time before.
+      bool isWritten() => _now != null && change.isIn(_now!.record);
       final before = _record;
-      var isGone = false, env = await _askDesktop(ref, (repo) => change.send(repo, key.pid, key.id));
+      var isGone = false, env = change.words != null && isWritten() ? const McpEnvelope(ok: true) : await _askDesktop(ref, (repo) => change.send(repo, key.pid, key.id));
       if (!_isOf(ref)) return null;
       if (!env.ok && const {'changed-since', 'missing-field', 'unknown-decision', 'unknown-criterion'}.contains(refusalOf(env))) {
         // It moved while they were at it: the same, where that is now.
@@ -344,8 +346,7 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
       await _readAgain(ref, key.pid, [key.id]);
       if (!_isOf(ref)) return null;
       final after = _record;
-      // Its answer may be what did not get here.
-      if (!env.ok && _now != null && change.isIn(_now!.record)) env = const McpEnvelope(ok: true);
+      if (!env.ok && isWritten()) env = const McpEnvelope(ok: true);
       if (!env.ok) {
         state = state.copyWith(stale: isGone);
         return isGone ? null : env;

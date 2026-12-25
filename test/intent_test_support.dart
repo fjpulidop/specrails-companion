@@ -255,6 +255,18 @@ class IntentDesk extends McpClient {
     return null;
   }
 
+  /// A criterion of what is saved, and why.
+  Json? _amend(Json r, Json o) {
+    final criteria = _maps(r['criteria']), made = r['amendments'] as List, id = 'A${made.length + 1}', c = criteria.where((c) => c['id'] == o['criterion'] && c['retiredBy'] == null).firstOrNull;
+    if (o['change'] != 'added' && c == null) return refusal('unknown-criterion');
+    final at = c?['id'] ?? 'C${criteria.length + 1}';
+    made.add({'id': id, 'change': o['change'], 'criterionId': at, 'before': ?c?['text'], 'after': ?o['text'], 'reason': o['reason'], 'by': 'person', 'state': 'applied'});
+    if (c == null) (r['criteria'] as List).add(criterionJson(at as String, '${o['text']}', kind: '${o['kind']}'));
+    if (o['change'] == 'changed') c!..['text'] = o['text']..['kind'] = o['kind'];
+    if (o['change'] == 'retired') c!['retiredBy'] = id;
+    return null;
+  }
+
   /// What it holds is for the words the Intent had: written over, it lets go of it.
   Json _do(String? op, int? id, Json o, Json args) {
     final before = id == null ? null : view(records[id]!)?['words'], done = _done(op, id, o, args);
@@ -311,6 +323,8 @@ class IntentDesk extends McpClient {
         return {'ref': 'spec:proj/$id', 'asked': true};
       case 'item':
         if (_item(records[id]!, o) case final refused?) return refused;
+      case 'amend':
+        if (_amend(records[id]!, o) case final refused?) return refused;
     }
     return id == null ? {} : standing(id);
   }

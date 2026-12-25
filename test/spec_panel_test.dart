@@ -643,7 +643,6 @@ void main() {
 
   group('what they wrote stays in front of them until Desktop has it:', () {
     for (final (what, record, opens, done, typed) in [
-      ('a criterion more of a Spec, and why', recordJson(), ['spec-add-criterion'], 'spec-criterion-done', {'spec-criterion-text': 'An empty list exports only the header.', 'spec-criterion-reason': 'It was left out.'}),
       ('why a delivery is taken back', recordJson(state: 'delivered', over: {'delivery': {'pullRequests': []}}), ['spec-panel-more', 'spec-more-take-back', 'spec-confirm'], 'spec-text-done', {'spec-text-field': 'It went to the wrong branch.'}),
       ('a text of an Intent', _intent(), ['spec-intent-problem'], 'spec-text-done', {'spec-text-field': 'Nobody can take the list out.'}),
       ('a criterion more of an Intent', _intent(), ['spec-intent-add-criterion'], 'spec-criterion-done', {'spec-criterion-text': 'An empty list exports only the header.'}),
@@ -672,20 +671,19 @@ void main() {
     }
 
     testWidgets('nothing in it changes meanwhile', (tester) async {
-      final desk = await _panel(tester, standingJson(recordJson()));
-      await tester.tap(find.byKey(const ValueKey('spec-add-criterion')));
+      final desk = await _panel(tester, standingJson(_intent()));
+      await tester.tap(find.byKey(const ValueKey('spec-intent-add-criterion')));
       await _settle(tester);
       await tester.enterText(find.byKey(const ValueKey('spec-criterion-text')), 'An empty list exports only the header.');
-      await tester.enterText(find.byKey(const ValueKey('spec-criterion-reason')), 'It was left out.');
       await tester.pump();
-      final reader = tester.ensureSemantics(), answer = desk.mcp.busy = Completer();
-      expect(find.semantics.byLabel('Why'), findsOne);
+      final reader = tester.ensureSemantics(), answer = desk.mcp.busy = Completer(), fields = find.semantics.byPredicate((node) => node.flagsCollection.isTextField);
+      expect(fields, findsOne);
       await tester.tap(find.byKey(const ValueKey('spec-criterion-done')));
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('spec-criterion-text')), warnIfMissed: false);
-      await tester.tap(find.text('For you to judge'), warnIfMissed: false);
+      await tester.tap(find.text('For you to judge').last, warnIfMissed: false);
       await _settle(tester);
-      expect([tester.testTextInput.hasAnyClients, find.semantics.byLabel('Why').evaluate().length], [false, 0]);
+      expect([tester.testTextInput.hasAnyClients, fields.evaluate().length], [false, 0]);
       expect(tester.widget<AppSegmented<bool>>(find.byKey(const ValueKey('spec-criterion-kind'))).value, false);
       reader.dispose();
       answer.complete();

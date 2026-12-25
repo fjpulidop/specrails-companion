@@ -191,6 +191,88 @@ void main() {
     });
   });
 
+  group('what they write about a criterion that is saved', () {
+    Future<IntentDesk> open(WidgetTester tester, {RpcReadCache? reads}) => _open(tester, IntentDesk([intentJson(over: {'state': 'saved', 'openQuestions': []})]), reads: reads);
+    Future<void> say(WidgetTester tester, {String? text = 'It says how soon the table is free.'}) async {
+      if (text != null) await tester.enterText(_by('spec-criterion-text'), text);
+      await _write(tester, 'The kitchen asked for it.', field: 'spec-criterion-reason', done: 'spec-criterion-done');
+    }
+
+    List<Object?> written(IntentDesk desk) => [for (final amendment in desk.record['amendments'] as List) (amendment['criterionId'], amendment['after'], amendment['reason'])];
+    List<Object?> acts(IntentDesk desk) => [for (final act in desk.acts) act['op']];
+
+    for (final (what, opens, on, text) in [
+      ('one more', ['spec-add-criterion'], 'C3', 'It says how soon the table is free.'),
+      ('other words', ['spec-criterion-C2', 'spec-criterion-change'], 'C2', 'A cancelled table is free at once.'),
+      ('why it goes', ['spec-criterion-C2', 'spec-criterion-retire'], 'C2', null),
+    ]) {
+      testWidgets('stays when it could not be written, and nothing is built without it: $what', (tester) async {
+        final reads = KeptReads(), desk = await open(tester, reads: reads);
+        for (final key in opens) {
+          await pressOn(tester, key);
+        }
+        desk.offline = true;
+        await say(tester, text: text);
+        expect([_says('The kitchen asked for it.'), if (text != null) _says(text)], everyElement(findsOneWidget));
+        // Also when the phone has closed the app by then.
+        await tester.pumpWidget(const SizedBox());
+        desk.offline = false;
+        await _open(tester, desk, reads: reads);
+        await pressOn(tester, 'spec-build-live');
+        expect(acts(desk), ['amend']);
+        await pressOn(tester, 'intent-unwritten-again');
+        expect([written(desk), tester.any(_by('intent-unwritten-again'))], [[(on, text, 'The kitchen asked for it.')], false]);
+        await pressOn(tester, 'spec-build-live');
+        expect(acts(desk).last, 'start');
+      });
+    }
+
+    testWidgets('is with the rest while it is on its way, and nothing is built without it', (tester) async {
+      final desk = await open(tester), answer = desk.busy = Completer();
+      await pressOn(tester, 'spec-add-criterion');
+      await say(tester);
+      expect([_says('It says how soon the table is free.'), find.text('Saving…')], everyElement(findsOneWidget));
+      await pressOn(tester, 'spec-build-live');
+      expect(acts(desk), ['amend']);
+      answer.complete();
+      await goBy(tester);
+      expect(find.text('Saving…'), findsNothing);
+      await pressOn(tester, 'spec-build-live');
+      expect(acts(desk).last, 'start');
+    });
+
+    testWidgets('was written when only its answer did not arrive', (tester) async {
+      final desk = await open(tester)..lost = 1;
+      await pressOn(tester, 'spec-add-criterion');
+      await say(tester);
+      expect(written(desk), hasLength(1));
+      expect([_by('spec-criterion-done'), _by('intent-unwritten-again'), find.byType(SnackBar)], everyElement(findsNothing));
+    });
+
+    testWidgets('is written also when it goes back to what it once said', (tester) async {
+      final desk = await open(tester);
+      for (final text in ['A cancelled table is free at once.', 'A cancelled table is free the next day.', 'A cancelled table is free at once.']) {
+        await pressOn(tester, 'spec-criterion-C2');
+        await pressOn(tester, 'spec-criterion-change');
+        await say(tester, text: text);
+      }
+      expect([written(desk).length, (desk.record['criteria'] as List).last['text']], [3, 'A cancelled table is free at once.']);
+    });
+
+    testWidgets('and does not say why yet is there to be read when the phone closes the app', (tester) async {
+      final reads = KeptReads(), desk = await open(tester, reads: reads);
+      await pressOn(tester, 'spec-add-criterion');
+      await tester.enterText(_by('spec-criterion-text'), 'It says how soon the table is free.');
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, desk, reads: reads);
+      expect([_says('It says how soon the table is free.').evaluate().length, tester.any(_by('intent-unwritten-again'))], [1, false]);
+      // It cannot go as it is, so nothing waits for it.
+      await pressOn(tester, 'spec-build-live');
+      expect(acts(desk), ['start']);
+    });
+  });
+
   group('a yes', () {
     for (final (how, code) in [('got no answer', 'timeout'), ('was refused', 'invalid')]) {
       testWidgets('waits for their answer, and does not go without it when it $how', (tester) async {

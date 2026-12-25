@@ -511,6 +511,16 @@ void main() {
       await phone.settle();
       expect([phone.unwritten, phone.told, (phone.desk.record['criteria'] as List).where((c) => c['text'] == 'The kitchen sees it.')], [isEmpty, ['agreed: live, in mission-1'], hasLength(1)]);
     });
+
+    testWidgets('was written, and that is only known when they try again: it is not written twice either', (tester) async {
+      final phone = await _Phone.open(tester, IntentDesk([intentJson()])..lost = 1);
+      phone.desk.silent.add(7);
+      await phone.acts().change(const AddCriterion('The kitchen sees it.'));
+      expect(phone.unwritten, hasLength(1));
+      phone.desk.silent.clear();
+      expect((await phone.acts().writeAgain(phone.unwritten.single))!.ok, isTrue);
+      expect([phone.unwritten, (phone.desk.record['criteria'] as List).where((c) => c['text'] == 'The kitchen sees it.')], [isEmpty, hasLength(1)]);
+    });
   });
 
   testWidgets('what they wrote is there when the app opens again, whatever it was, until it is written', (tester) async {

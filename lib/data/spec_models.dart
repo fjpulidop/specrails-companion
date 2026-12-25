@@ -501,6 +501,9 @@ class SpecRecord {
 
   /// The criteria that count: a retired one is history.
   List<SpecCriterion> get activeCriteria => [for (final c in criteria) if (!c.retired) c];
+
+  /// It is saved and not delivered: its criteria and its rules can still change.
+  bool get canChange => const {'saved', 'building', 'stopped'}.contains(state);
   List<ReaderMark> get openMarks => [for (final m in marks) if (m.open) m];
   List<SpecAmendment> get pendingAmendments => [for (final a in amendments) if (a.pending) a];
   SpecProof? proofOf(String criterionId) => proofs.where((p) => p.criterionId == criterionId).firstOrNull;

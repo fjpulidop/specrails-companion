@@ -6,13 +6,15 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart';
-import '../../data/intent_providers.dart' show toIntent;
+import '../../data/intent_change.dart' show Amend;
+import '../../data/intent_providers.dart' show intentActsProvider, toIntent;
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
 import '../cloud/order_launch_sheet.dart';
 import '../cloud/order_status.dart';
+import 'intent_acts.dart';
 import 'intent_card.dart';
 import 'intent_card_parts.dart' show outcomeStyle;
 import 'intent_gesture.dart';
@@ -117,27 +119,29 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     if (mission != null) _started(mission, live: true);
   });
 
-  Future<void> _amend(SpecStanding standing, String change, {SpecCriterion? criterion}) {
-    final id = criterion?.id ?? '';
-    return askSpecCriterion(
+  Future<void> _amend(SpecStanding standing, String change, {SpecCriterion? criterion}) => _run(
+    'amend',
+    () => writeOnIntent<CriterionDraft>(
       context,
-      title: switch (change) {
-        'added' => context.tr('A new criterion'),
-        'retired' => context.trf('Retire {id}', {'id': id}),
-        _ => context.trf('Change {id}', {'id': id}),
-      },
-      text: change == 'changed' ? criterion!.text : '',
-      judgement: criterion?.judgement ?? false,
-      withReason: true,
-      textless: change == 'retired',
-      action: context.tr(switch (change) {
-        'added' => 'Add it',
-        'retired' => 'Retire it',
-        _ => 'Change it',
-      }),
-      send: (draft) => sendSpecAction(context, ref, _pid, (repo) => repo.amend(_pid, standing.record.id, change: change, criterion: criterion?.id, text: change == 'retired' ? null : draft.text, judgement: draft.judgement, reason: draft.reason)),
-    );
-  }
+      ref,
+      _key,
+      (onWriting) => askSpecCriterion(
+        context,
+        title: amendmentTitle(context, change, criterion),
+        text: change == 'changed' ? criterion!.text : '',
+        judgement: criterion?.judgement ?? false,
+        withReason: true,
+        textless: change == 'retired',
+        action: context.tr(switch (change) {
+          'added' => 'Add it',
+          'retired' => 'Retire it',
+          _ => 'Change it',
+        }),
+        onWriting: onWriting,
+      ),
+      (draft) => Amend(change, criterion: criterion, text: change == 'retired' ? null : draft.text, judgement: draft.judgement, reason: draft.reason, since: standing.record.amendments.length),
+    ),
+  );
 
   Future<void> _criterionMenu(SpecStanding standing, SpecCriterion criterion) async {
     final c = context.colors;
@@ -235,7 +239,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     return {
       if (isIntentCard(ref, standing) && standing.elsewhere == null) ...intentMoves(ref, standing),
       if (record.conversationId != null && record.conversationId != widget.missionId && widget.onOpenMission != null) 'open',
-      if ((state == 'saved' || state == 'building' || state == 'stopped') && _can('rule')) 'rules',
+      if (record.canChange && _can('rule')) 'rules',
       if (state == 'delivered' && _can('close')) 'close',
       if (state == 'delivered' && _can('take_back')) 'take-back',
       if (state == 'discarded' && _can('restore')) 'restore',
@@ -375,7 +379,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     final settled = record.findings.length - openFindings.length;
     final used = standing.limitUsed, usage = standing.usage;
     final lines = ruleSummary(context, standing.rules);
-    final canAmend = (state == 'saved' || state == 'building' || state == 'stopped') && _busy == null && _can('amend');
+    final canAmend = record.canChange && _can('amend'), amending = ref.watch(intentActsProvider(_key).select((acts) => acts.changes)).whereType<Amend>();
     final log = standing.log.length > 5 ? standing.log.sublist(standing.log.length - 5) : standing.log;
     final delivery = record.delivery;
     final chains = ref.watch(specChainsProvider(_pid)).value ?? const <SpecChain>[];
@@ -407,6 +411,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         () {
           final how = standing.criterionStanding(criterion);
           final proof = record.proofOf(criterion.id);
+          final going = amending.where((change) => change.criterion?.id == criterion.id).firstOrNull;
           return SpecLine(
             key: ValueKey('spec-criterion-${criterion.id}'),
             icon: switch (how) {
@@ -421,8 +426,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               'proven' => c.info,
               _ => c.textMuted,
             },
-            text: '${criterion.id}  ${criterion.text}',
-            under: [
+            text: '${criterion.id}  ${going?.text ?? criterion.text}',
+            under: going != null ? [context.tr('Saving…')] : [
               context.tr(switch (how) {
                 'verified' => 'Verified on the current content',
                 'proven' => 'Has a proof',
@@ -435,13 +440,16 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               if (criterion.shown != null && how != 'retired' && (proof == null || criterion.judgement)) context.trf('How it is shown: {how}', {'how': criterion.shown!}),
               if (proof != null && how != 'retired') proof.command.isNotEmpty ? proof.command : (proof.note ?? proof.artifact ?? ''),
             ].where((line) => line.isNotEmpty).toList(),
-            onTap: canAmend && !criterion.retired ? () => _criterionMenu(standing, criterion) : null,
+            onTap: canAmend && _busy == null && going == null && !criterion.retired ? () => _criterionMenu(standing, criterion) : null,
           );
         }(),
+      for (final added in amending)
+        if (added.criterion == null) SpecLine(icon: Icons.radio_button_unchecked, text: added.text!, under: [context.tr('Saving…')]),
+      IntentUnwritten(to: _key, record: record, amends: true),
       if (canAmend)
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton.icon(key: const ValueKey('spec-add-criterion'), onPressed: () => _amend(standing, 'added'), icon: const Icon(Icons.add, size: 18), label: Text(context.tr('Add a criterion'))),
+          child: TextButton.icon(key: const ValueKey('spec-add-criterion'), onPressed: _busy == null ? () => _amend(standing, 'added') : null, icon: const Icon(Icons.add, size: 18), label: Text(context.tr('Add a criterion'))),
         ),
       if (state == 'building' || state == 'stopped') ...[
         SpecHeading(context.tr('Left before it can be delivered')),

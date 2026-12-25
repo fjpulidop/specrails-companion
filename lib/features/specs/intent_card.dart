@@ -408,11 +408,14 @@ const notSavedText = 'Something you wrote is not saved';
 class IntentUnwritten extends ConsumerWidget {
   final SpecKey to;
   final SpecRecord record;
-  const IntentUnwritten({super.key, required this.to, required this.record});
+
+  /// Of what is saved: what they wrote about its criteria since, which goes with them. The rest is what they wrote before.
+  final bool amends;
+  const IntentUnwritten({super.key, required this.to, required this.record, this.amends = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final all = ref.watch(intentActsProvider(to)).unwrittenIn(record), isIntent = record.state == 'intent';
+    final isIntent = record.state == 'intent', all = ref.watch(intentActsProvider(to)).unwrittenIn(record).where((change) => isIntent || (change is Amend) == amends);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final hasPlace in const [true, false])
         if ([for (final change in all) if (change.hasPlaceIn(record) == hasPlace) change] case final left when left.isNotEmpty) ...[
@@ -446,6 +449,14 @@ class IntentUnwritten extends ConsumerWidget {
       _ => 'Outcome',
     }),
     AddCriterion() => context.tr('A new criterion'),
+    Amend(:final change, :final criterion) => amendmentTitle(context, change, criterion),
     _ => change.words!.about,
   };
 }
+
+/// What is done to a criterion of what is saved.
+String amendmentTitle(BuildContext context, String change, SpecCriterion? criterion) => switch (change) {
+  'added' => context.tr('A new criterion'),
+  'retired' => context.trf('Retire {id}', {'id': criterion!.id}),
+  _ => context.trf('Change {id}', {'id': criterion!.id}),
+};

@@ -4,11 +4,12 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart' show personTasksOf;
-import '../../data/intent_providers.dart' show SpecKey, intentAgreementProvider, startingOf, toIntent;
+import '../../data/intent_providers.dart' show SpecKey, intentActsProvider, intentAgreementProvider, startingOf, toIntent;
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../cloud/order_status.dart' show specItem;
+import 'intent_card.dart' show notSavedText;
 import 'intent_gesture.dart';
 import 'spec_actions.dart';
 import 'spec_launch_sheet.dart';
@@ -79,15 +80,17 @@ class _SpecBuildGestureState extends ConsumerState<SpecBuildGesture> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors, failed = widget.standing.record.notStarted, begins = placeInChain(context, ref, widget.to).begins;
-    final starting = startingOf(ref.watch(intentAgreementProvider(toIntent(widget.to)))), busy = _busy || starting != null;
-    final live = ref.watch(onlyReadsProvider) ? null : GestureButton(context.tr('Build it now'), key: const ValueKey('spec-build-live'), primary: true, sending: _busy || starting == 'live', busy: busy, sides: 18, onPressed: _live);
-    final alone = GestureButton(context.tr('Leave it to build alone…|spec'), key: const ValueKey('spec-build-alone'), sending: starting == 'alone', busy: busy, onPressed: _alone);
+    final c = context.colors, record = widget.standing.record, failed = record.notStarted, begins = placeInChain(context, ref, widget.to).begins;
+    // It is not built without what they have just written about it.
+    final acts = ref.watch(intentActsProvider(widget.to)), off = acts.unwrittenIn(record).any((change) => change.hasPlaceIn(record)) ? context.tr(notSavedText) : null;
+    final starting = startingOf(ref.watch(intentAgreementProvider(toIntent(widget.to)))), busy = _busy || starting != null || acts.underway > 0;
+    final live = ref.watch(onlyReadsProvider) ? null : GestureButton(context.tr('Build it now'), key: const ValueKey('spec-build-live'), primary: true, sending: _busy || starting == 'live', busy: busy, off: off, sides: 18, onPressed: off == null ? _live : null);
+    final alone = GestureButton(context.tr('Leave it to build alone…|spec'), key: const ValueKey('spec-build-alone'), sending: starting == 'alone', busy: busy, off: off, onPressed: off == null ? _alone : null);
     return GestureFrame(
       before: [
         ...widget.before,
         if (failed != null) SpecLine(key: const ValueKey('spec-not-started'), icon: Icons.warning_amber_rounded, color: c.warning, text: context.trf('It is saved, but it could not start: {reason}', {'reason': notStartedText(context, failed)})),
-        if (starting == null && (failed == null || begins != null)) Text(begins ?? context.tr('Saved. Build it with the agent, or let the agent build it alone.'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
+        if (off != null || starting == null && (failed == null || begins != null)) Text(off ?? begins ?? context.tr('Saved. Build it with the agent, or let the agent build it alone.'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
       ],
       buttons: (context, width) => width < 600
           ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -115,8 +115,8 @@ the brand only through the graphite palette and the N-a1 mark.
 - What is recommended is already chosen, with what it writes under it. What was
   decided can be turned over, and back.
 - Saved, it is read in the same order, and is built from where the yes was
-  (`SpecBuildGesture`). What they write about it then stays in its sheet until
-  Desktop has it.
+  (`SpecBuildGesture`), never without what they have just written about its
+  criteria: until Desktop has that, it stays with them.
 - Amber is only for what to be careful with, and green for what is proven. Being
   ready is neither.
 - Nobody agrees from a list or a notice, nor through the cloud: there the card

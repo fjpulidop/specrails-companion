@@ -6,8 +6,8 @@ import 'spec_repository.dart';
 /// Words the person typed, and what they were about when that was something the agent wrote.
 typedef TypedWords = ({String about, String text});
 
-/// One thing the person changes on the card of an Intent, by what it is about,
-/// so that it can still find its place when the Intent moved while they were at it.
+/// One thing the person changes on the card of an Intent, or of what is saved, by what it is about,
+/// so that it can still find its place when that moved while they were at it.
 sealed class IntentChange {
   const IntentChange();
 
@@ -17,6 +17,14 @@ sealed class IntentChange {
     {'decision': final String id} => TurnDecision(SpecDecision(id: id, text: json['about'] as String), instead: json['instead'] as String),
     {'criterion': final String id} => ChangeCriterion(SpecCriterion(id: id, text: json['about'] as String), text: json['text'] as String?, shown: json['shown'] as String?, judgement: json['judgement'] as bool?),
     {'field': final String field} => WriteField(field, json['value'] as Object),
+    {'amendment': final String amendment} => Amend(
+      amendment,
+      criterion: json['of'] == null ? null : SpecCriterion(id: json['of'] as String, text: json['about'] as String),
+      text: json['text'] as String?,
+      judgement: json['judgement'] as bool,
+      reason: json['reason'] as String,
+      since: json['since'] as int,
+    ),
     _ => AddCriterion(json['text'] as String, judgement: json['judgement'] as bool),
   };
 
@@ -238,6 +246,45 @@ class WriteField extends IntentChange {
 
   @override
   bool isIn(SpecRecord record) => (cardSays(record)[field] ?? '') == _text;
+}
+
+/// Changes a criterion of what is saved, adds one or retires one, and says why.
+class Amend extends IntentChange {
+  /// `changed`, `added` or `retired`.
+  final String change, reason;
+
+  /// Null when it is added.
+  final SpecCriterion? criterion;
+
+  /// Null when it is retired.
+  final String? text;
+  final bool judgement;
+
+  /// How many amendments there were when they began to write it, which it is none of, whatever those say.
+  final int since;
+  const Amend(this.change, {this.criterion, this.text, this.judgement = false, required this.reason, required this.since});
+
+  @override
+  Map<String, Object?> toJson() => {'amendment': change, 'of': criterion?.id, 'about': criterion?.text, 'text': text, 'judgement': judgement, 'reason': reason, 'since': since};
+
+  @override
+  Future<McpEnvelope> send(SpecRepository repo, String pid, int id) => repo.amend(pid, id, change: change, criterion: criterion?.id, text: text, judgement: judgement, reason: reason);
+
+  @override
+  Set<String> parts(SpecRecord record) => const {};
+
+  @override
+  TypedWords? get words {
+    final typed = [?text, reason].where((words) => words.isNotEmpty).join('\n');
+    return typed.isEmpty ? null : (about: criterion?.text ?? '', text: typed);
+  }
+
+  @override
+  bool isIn(SpecRecord record) => record.amendments.skip(since).any((made) => !made.byAgent && made.change == change && made.after == text && made.reason == reason && (criterion == null || made.criterionId == criterion!.id));
+
+  /// It does not go without saying why.
+  @override
+  bool hasPlaceIn(SpecRecord now) => now.canChange && reason.isNotEmpty && text != '' && (criterion == null || now.activeCriteria.any((c) => c.id == criterion!.id));
 }
 
 /// Says in which repositories of the project it is built.
