@@ -16,6 +16,7 @@ import 'core/notifications.dart';
 import 'data/cloud/cloud_providers.dart';
 import 'data/cloud/cloud_senders.dart';
 import 'data/cloud/notice_opening.dart';
+import 'data/mission_outbox.dart';
 import 'data/prefs_cache.dart';
 import 'data/spec_notifications.dart';
 import 'data/providers.dart';
@@ -130,6 +131,8 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
     ref.watch(reconnectControllerProvider);
     ref.watch(specNewsAnnouncerProvider);
     ref.watch(removedSenderProvider);
+    // What was sent goes whatever is on the screen.
+    ref.listen(missionOutboxProvider, (_, _) {});
     return MaterialApp(
       title: 'Specrails Companion',
       locale: Locale(ref.watch(languageProvider)),

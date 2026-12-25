@@ -26,13 +26,16 @@ import 'mission_feed_test.dart' show recordedTurns, Recorded;
 /// A Desktop with one mission, that says what each test puts in it.
 class _Desktop extends MissionRepository {
   _Desktop() : super(RpcChannel((_) {}));
-  List<Object?> messages = const [_asked];
+  List<Object?> messages = const [_asked], pending = const [];
   Map<String, Object?> live = const {'isStreaming': false, 'turn': null};
   List<McpOffer> offers = const [];
   int reads = 0;
   final sent = <String>[];
   Object? refuses;
   Completer<void>? answers, takes;
+
+  /// How many of the reads that come have no answer.
+  int unread = 0;
 
   bool isAway = false;
   @override
@@ -48,7 +51,8 @@ class _Desktop extends MissionRepository {
   @override
   Future<MissionSnapshot> snapshot(String pid, String cid, {MissionSnapshot? known}) async {
     reads++;
-    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'live': live}, offers: offers);
+    if (unread-- > 0) throw MissionRequestException(408, 'timeout');
+    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'pendingMessages': pending, 'live': live}, offers: offers);
     if (answers case final wait?) await wait.future;
     return said;
   }
@@ -63,6 +67,8 @@ class _Desktop extends MissionRepository {
   bool aborted = false;
   @override
   Future<void> abort(String pid, String cid) async => aborted = true;
+  @override
+  Future<void> edit(String pid, String cid, String id, String text) async => refuses == null ? null : throw refuses!;
 }
 
 const _asked = {'id': '0', 'role': 'user', 'content': 'Which rules contradict each other?', 'created_at': '2026-12-25 00:00:00.000', 'delivery_status': 'started'};
@@ -441,17 +447,157 @@ void main() {
       ..answers = answers;
     transport.emitState(PeerState.connected);
     await _rest(tester, 400);
-    expect(find.textContaining('Disconnected'), findsNothing);
-    expect(find.text('Connection lost. Trying again…'), findsOneWidget, reason: 'what is on the screen is of before the cut until it has been read again');
+    expect(find.textContaining('Disconnected'), findsOneWidget, reason: 'what is on the screen is of before the cut until it has been read again');
+    expect(find.text('Connection lost. Trying again…'), findsOneWidget);
     answers.complete();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
     await tester.pump(const Duration(milliseconds: 20));
     expect(find.text('Two of them contradict each other.', findRichText: true), findsOneWidget, reason: 'whole: it was written while nobody saw it');
     expect(find.text('Connection lost. Trying again…'), findsNothing);
+    expect(find.textContaining('Disconnected'), findsNothing);
     transport.emit(_grows('m1', 34, ' See R4.'));
     await _rest(tester, 600);
     expect(find.text('Two of them contradict each other. See R4.', findRichText: true), findsOneWidget);
+  });
+
+  for (final isAsleep in [false, true]) {
+    testWidgets('${isAsleep ? 'back from the background' : 'after a cut'}, a read that does not come is asked for again until it does', (tester) async {
+      final desktop = _Desktop()..messages = _long;
+      final (transport, _) = await open(tester, desktop);
+      if (!isAsleep) {
+        transport.emitState(PeerState.closed);
+        await _rest(tester, 6000);
+      }
+      desktop
+        ..messages = [..._long, _said('new', 'It is done.', at: '00:09:00.000', turn: 'turn-1')]
+        ..unread = 2;
+      isAsleep ? _sleepAndWake(tester) : transport.emitState(PeerState.connected);
+      await _rest(tester, 1000);
+      final old = find.textContaining('showing the last received state');
+      expect(_bubbles(tester), isNot(contains('bubble-new')));
+      expect(old, isAsleep ? findsNothing : findsOneWidget);
+      await _rest(tester, 4000);
+      expect(old, findsOneWidget);
+      await _rest(tester, 2000);
+      expect(_bubbles(tester), contains('bubble-new'));
+      expect(old, findsNothing);
+      final reads = desktop.reads;
+      await tester.pump(const Duration(minutes: 5));
+      expect(desktop.reads, reads);
+    });
+  }
+
+  group('what it asked was answered on the computer', () {
+    const first = 'Do I run them all?\n```options\n["Yes","No"]\n```', second = 'They pass. Do I publish it?\n```options\n["Yes","No"]\n```';
+    final meanwhile = [_asked, _said('1', first), {..._asked, 'id': '2', 'content': 'Yes', 'created_at': '2026-12-25 00:05:00.000'}, _said('3', second, at: '00:09:00.000', turn: 'turn-2')];
+    final yes = find.widgetWithText(OutlinedButton, 'Yes');
+
+    testWidgets('and a tap on its answer, back from the background, says nothing to the next question', (tester) async {
+      final desktop = _Desktop()..messages = [_asked, _said('1', first)];
+      await open(tester, desktop);
+      desktop
+        ..messages = meanwhile
+        ..answers = Completer();
+      _sleepAndWake(tester);
+      await _rest(tester, 200);
+      await tester.tap(yes);
+      await tester.pump();
+      expect(tester.widget<OutlinedButton>(yes).onPressed, isNull, reason: 'it was heard');
+      desktop.answers!.complete();
+      desktop.answers = null;
+      await _rest(tester, 600);
+      expect(desktop.sent, isEmpty);
+      // The next one is read, and answered.
+      await tester.tap(yes);
+      await _rest(tester, 200);
+      expect(desktop.sent, hasLength(1));
+    });
+
+    testWidgets('and if it was not, the same tap answers it', (tester) async {
+      final desktop = _Desktop()..messages = [_asked, _said('1', first)];
+      await open(tester, desktop);
+      desktop.answers = Completer();
+      _sleepAndWake(tester);
+      await _rest(tester, 200);
+      await tester.tap(yes);
+      await tester.pump();
+      expect(desktop.sent, isEmpty);
+      desktop.answers!.complete();
+      desktop.answers = null;
+      await _rest(tester, 200);
+      expect(desktop.sent, hasLength(1));
+    });
+
+    testWidgets('and without knowing it nothing is said, and that is told', (tester) async {
+      final desktop = _Desktop()..messages = [_asked, _said('1', first)];
+      await open(tester, desktop);
+      desktop.unread = 2;
+      _sleepAndWake(tester);
+      await _rest(tester, 200);
+      await tester.tap(yes);
+      await _rest(tester, 200);
+      expect(desktop.sent, isEmpty);
+      expect(find.descendant(of: find.byType(SnackBar), matching: find.text('Connection lost. Trying again…')), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(yes).onPressed, isNotNull);
+    });
+
+    testWidgets('and the next question takes no tap that was on its way to the first', (tester) async {
+      final desktop = _Desktop()..messages = [_asked, _said('1', first)];
+      final (transport, _) = await open(tester, desktop);
+      final at = tester.getCenter(yes);
+      desktop.messages = meanwhile;
+      transport.emit(_news('agent_live'));
+      final next = find.text('Decision · Do I publish it?');
+      for (var ms = 0; ms < 3000 && !tester.any(next); ms += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(next, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(at);
+      await _rest(tester, 400);
+      expect(desktop.sent, isEmpty);
+      await tester.tapAt(at);
+      await _rest(tester, 200);
+      expect(desktop.sent, hasLength(1));
+    });
+  });
+
+  testWidgets('a message in the queue that could not be changed does not take the place of what is being written', (tester) async {
+    final desktop = _Desktop()
+      ..pending = const [{'queueId': 'q1', 'text': 'And the tests', 'deliveryMode': 'queue'}]
+      ..live = _live()
+      ..refuses = MissionRequestException(409, 'It is being answered already');
+    await open(tester, desktop);
+    final box = find.byKey(const ValueKey('mission-composer'));
+    await tester.enterText(box, 'Wait, let me look');
+    await tester.tap(find.text('And the tests', findRichText: true));
+    await _rest(tester, 600);
+    await tester.tap(find.text('Edit').last);
+    await _rest(tester, 600);
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'And the tests, all of them');
+    await tester.tap(find.text('Save'));
+    await _rest(tester, 600);
+    expect(tester.widget<TextField>(box).controller!.text, 'And the tests, all of them\nWait, let me look');
+  });
+
+  testWidgets('a message that is too long is kept whole, says so and does not go', (tester) async {
+    final desktop = _Desktop();
+    await open(tester, desktop);
+    final box = find.byKey(const ValueKey('mission-composer')), long = 'x' * messageTextMax, tooLong = find.byKey(const ValueKey('order-too-long'));
+    await tester.enterText(box, '$long and this is what matters');
+    await tester.pump();
+    expect(tester.widget<TextField>(box).controller!.text, endsWith('what matters'));
+    expect(tester.widget<Text>(tooLong).data, 'It is too long: 40025 of 40000 characters.');
+    await tester.tap(find.byKey(const ValueKey('mission-send')));
+    await _rest(tester, 200);
+    expect(desktop.sent, isEmpty);
+    await tester.enterText(box, long);
+    await tester.pump();
+    expect(tooLong, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('mission-send')));
+    await _rest(tester, 200);
+    expect(desktop.sent, hasLength(1));
   });
 
   testWidgets('a computer that stops answering in the middle of a turn is said at once, and what it said meanwhile is there after', (tester) async {
@@ -707,6 +853,13 @@ Future<({String words, int lines})> _readUp(WidgetTester tester) async {
 }
 
 ScrollPosition _position(WidgetTester tester) => tester.state<ScrollableState>(find.descendant(of: find.byKey(_conversation), matching: find.byType(Scrollable)).first).position;
+
+/// The phone is locked for a while, and unlocked.
+void _sleepAndWake(WidgetTester tester) {
+  for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+}
 
 /// Time, not stillness: the agent at work never stands still.
 Future<void> _rest(WidgetTester tester, [int ms = 1000]) async {

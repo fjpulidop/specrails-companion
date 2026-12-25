@@ -39,9 +39,16 @@ class Drafts extends ChangeNotifier {
   /// A link to the missions of [owner] takes the place of the one there was,
   /// which hears of it. [onEnd]: the same, for this one.
   MissionDrafts begin(String owner, VoidCallback onEnd) {
-    _end?.call();
+    end();
     _end = onEnd;
     return _owners[owner] ??= MissionDrafts._(this);
+  }
+
+  /// The link there was leads to those missions no more.
+  void end() {
+    final onEnd = _end;
+    _end = null;
+    onEnd?.call();
   }
 
   /// Unpaired, or signed out.

@@ -251,6 +251,9 @@ bool isMcpRead(Map<String, dynamic> args) {
   };
 }
 
+/// A message with its id: sent again, Desktop does not take it twice.
+bool isMcpTakenOnce(Map<String, dynamic> args) => args['action'] == 'send' && args['options'] is Map && (args['options'] as Map)['queueId'] != null;
+
 /// Calls Desktop's MCP v2 tools through the gateway (`POST /v1/mcp/:tool`).
 /// Desktop runs the same pipeline an MCP client gets: offers, version guards,
 /// permission tiers, confirmations and text in [language].
@@ -268,6 +271,7 @@ class McpClient {
       body: {...args, 'lang': language()},
       timeout: timeout,
       mutation: !isMcpRead(args),
+      isTakenOnce: isMcpTakenOnce(args),
     );
     return _envelope(r, tool);
   }
