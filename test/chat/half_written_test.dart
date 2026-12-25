@@ -300,6 +300,7 @@ void main() {
       await _send(tester);
       expect(_box(tester), isEmpty);
     }
+    expect(find.text('Goes out when the connection is back'), findsNWidgets(2));
     await _write(tester, 'And the tests?');
     cloud.tap!('mission/${_weekend.project}/${_weekend.id}');
     await _wait(tester, 20);
@@ -335,6 +336,39 @@ void main() {
       expect(_box(tester), arrives ? isEmpty : 'Ship it on Friday');
     });
   }
+
+  testWidgets('of two messages in a row the second leaves too when their mission is closed before', (tester) async {
+    final computer = _Computer()..takes = Completer();
+    await _start(tester, computer: computer);
+    await _open(tester, _export);
+    for (final message in ['Ship it on Friday', 'With the notes']) {
+      await _write(tester, message);
+      await _send(tester);
+    }
+    await _close(tester);
+    expect(computer.told, ['Ship it on Friday']);
+    computer.takes!.complete();
+    await _wait(tester);
+    expect(computer.told, ['Ship it on Friday', 'With the notes']);
+    await _open(tester, _export);
+    expect(_box(tester), isEmpty);
+    expect(computer.told, hasLength(2));
+  });
+
+  testWidgets('a message that waits leaves when its mission is opened with the link back', (tester) async {
+    final computer = _Computer(), back = _Computer();
+    final app = await _start(tester, computer: computer);
+    await _open(tester, _export);
+    computer.drops();
+    await _wait(tester);
+    await _write(tester, 'Ship it on Friday');
+    await _send(tester);
+    await _close(tester);
+    await _link(tester, app, back);
+    await _open(tester, _export);
+    expect(back.told, ['Ship it on Friday']);
+    expect(_box(tester), isEmpty);
+  });
 
   testWidgets('the box of a mission opened again follows a message that was still leaving', (tester) async {
     final cloud = _in(), leaves = Completer<void>();

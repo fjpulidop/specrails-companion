@@ -498,6 +498,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (mounted) {
         _wire();
         _load();
+        // The link may have come back while nobody was here.
+        if (_online && _seenHere!.outbox.any((message) => !message.leaving)) _flushOutbox();
       }
     });
   }
@@ -1258,22 +1260,26 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Future<void> _flushOutbox() async {
     final repository = _repo;
     if (_flushing || repository == null) return;
-    final seen = _seen(repository), outbox = seen.outbox;
+    final seen = _seen(repository), outbox = seen.outbox, project = widget.projectId;
     _flushing = true;
     try {
-      while (mounted) {
-        final message = outbox.where((m) => m.project == widget.projectId).firstOrNull;
+      // To the last one, also if this screen is closed meanwhile.
+      while (true) {
+        final message = outbox.where((m) => m.project == project).firstOrNull;
         if (message == null) return;
         final feed = _feed;
         var began = false;
-        message.leaving = true;
+        message
+          ..waiting = false
+          ..leaving = true;
         try {
-          setState(() {
-            message.waiting = false;
-            // The agent has it as soon as it leaves, as far as the person is concerned.
-            began = message.mission == _selected && _online && feed.begin();
-            _show();
-          });
+          if (mounted) {
+            setState(() {
+              // The agent has it as soon as it leaves, as far as the person is concerned.
+              began = message.mission == _selected && _online && feed.begin();
+              _show();
+            });
+          }
           await repository.send(message.project, message.mission, message.text, message.id, mode: message.mode, attachmentIds: [for (final a in message.attachments) a.id]);
           message.sent = true;
           _attempts.remove(message.mission);
@@ -1285,7 +1291,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         } catch (error) {
           if (began) feed.notBegun();
           if (!message.choice && !seen.isOver && error is MissionRequestException && error.unreachable) {
-            message.waiting = true;
+            // What was sent after it waits too.
+            for (final one in outbox) {
+              one.waiting = !one.choice;
+            }
             if (mounted) setState(() {});
             return;
           }
