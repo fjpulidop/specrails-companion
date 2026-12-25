@@ -228,7 +228,7 @@ void main() {
     expect(find.text('Saved. Build it with the agent, or let the agent build it alone.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('spec-build-alone')));
     await _settle(tester);
-    expect(find.text('Launch on a rail'), findsOneWidget);
+    expect(find.text('Leave it to build alone, on a rail'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('spec-rule-minutes')), '20');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('spec-rule-spend-none')));

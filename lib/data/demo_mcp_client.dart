@@ -1,3 +1,4 @@
+import 'demo_intents.dart';
 import 'mcp_client.dart';
 import 'rpc_channel.dart';
 
@@ -85,59 +86,9 @@ class DemoMcpClient extends McpClient {
     'telemetry': {'values': {'agentAuditRetentionDays': 30}},
   };
 
-  static const _demoRules = {
-    'machine': {'strict': true, 'allow': []},
-    'keepTheBar': true,
-    'budget': {'minutes': 240, 'spendUsd': null},
-    'personOnly': {'provided': []},
-    'noProgress': {'warnAt': 3, 'stopAt': 6},
-    'specrailsFailure': {'retries': 1},
-  };
-
   /// The sample project's Specs as Desktop answers them (`options.op: "state"`).
   static const List<Map<String, Object?>> _specs = [
-    {
-      'ref': 'spec:demo/14',
-      'record': {
-        'id': 14,
-        'state': 'intent',
-        'title': 'Rate-limit the password reset endpoint',
-        'problem': 'Nothing stops someone from asking for password resets over and over.',
-        'outcome': 'The password reset endpoint turns away an address that asks too often.',
-        'conversationId': 'demo-review',
-        'criteria': [
-          {'id': 'C1', 'text': 'A sixth request within 15 minutes from one address answers 429 with a Retry-After header.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
-          {'id': 'C2', 'text': 'Limited attempts are logged.', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
-          {'id': 'C3', 'text': 'The message a limited person reads is clear and kind.', 'kind': 'judgement', 'accepted': true, 'proposedBy': 'person'},
-        ],
-        'constraints': ['No new dependency.'],
-        'outOfScope': ['The login endpoint.'],
-        'openQuestions': [
-          {'question': 'Does the limit count per address or per account?'},
-        ],
-        'marks': [
-          {'id': 'M1', 'about': 'criterion', 'criterionId': 'C2', 'text': '"Logged" does not say where one would look to see it.', 'suggestion': 'Each limited attempt adds a line with its address to the security log.', 'state': 'open'},
-        ],
-        'readerSeen': {'body': 'demo', 'criteria': {}},
-      },
-      'summary': {
-        'id': 14,
-        'ref': 'spec:demo/14',
-        'state': 'intent',
-        'conversationId': 'demo-review',
-        'title': 'Rate-limit the password reset endpoint',
-        'criteria': {'total': 3, 'accepted': 2, 'proven': 0, 'judgement': 1},
-        'decisions': 0,
-        'amendments': {'applied': 0, 'pending': 0},
-        'marks': 1,
-        'findings': {'open': 0, 'blocking': 0},
-      },
-      'rules': _demoRules,
-      'gaps': [],
-      'supervisor': {'log': []},
-      'delivering': false,
-      'unread': true,
-    },
+    ...demoIntents,
     {
       'ref': 'spec:demo/15',
       'record': {
@@ -178,7 +129,7 @@ class DemoMcpClient extends McpClient {
         'marks': 0,
         'findings': {'open': 0, 'blocking': 0},
       },
-      'rules': _demoRules,
+      'rules': demoRules,
       'candidateHash': 'demo-hash',
       'gaps': [
         {'kind': 'proof', 'text': 'C3 has no proof yet.', 'refs': ['C3']},
@@ -293,7 +244,7 @@ class DemoMcpClient extends McpClient {
         'marks': 0,
         'findings': {'open': 0, 'blocking': 0},
       },
-      'rules': _demoRules,
+      'rules': demoRules,
       'gaps': [],
       'supervisor': {'log': []},
       'delivering': false,
@@ -436,6 +387,7 @@ class DemoMcpClient extends McpClient {
         },
         'rails' => {'rails': _demoRails, 'capacity': 2},
         'chains' => {'chains': _demoChains},
+        'sketch' => const {'html': demoSketch},
         'state' || null => _specs.where((spec) => '${(spec['record'] as Map)['id']}' == '${args['ref']}'.split('/').last).firstOrNull,
         _ => null,
       };

@@ -102,6 +102,14 @@ class DemoRepository implements DesktopRepository {
           labels: ['backend'],
         ),
         Ticket(
+          id: 20,
+          title: 'Prices in the cart with two decimals',
+          description: 'The cart writes 12.5 where the rest of the shop writes 12.50.',
+          status: 'todo',
+          priority: 'low',
+          labels: ['bug'],
+        ),
+        Ticket(
           id: 7,
           title: 'Migrate product images to WebP',
           description: 'Convert the catalog images to WebP with JPEG fallback. Saved ~38% bandwidth in the spike.',

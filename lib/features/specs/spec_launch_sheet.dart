@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/intent_providers.dart';
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../../data/providers.dart';
@@ -32,6 +33,9 @@ Future<String?> missionForSpec(WidgetRef ref, String pid, SpecRecord record, Str
 /// Launching a Spec on a rail: the agent builds it with nobody present, until
 /// it is delivered or a rule stops it. The rules are set here, by the person,
 /// before it goes. True when it went through; [onStarted] gets its mission.
+///
+/// [agree]: it is still an Intent, and sending it off is the person's yes to
+/// it. [reason]: why they are asked now, when it is not because they wanted to.
 Future<bool> showSpecLaunchSheet(
   BuildContext context, {
   required String projectId,
@@ -39,6 +43,8 @@ Future<bool> showSpecLaunchSheet(
   String? missionId,
   SpecLaunchPurpose purpose = SpecLaunchPurpose.launch,
   ValueChanged<String>? onStarted,
+  Future<AgreeOutcome?> Function()? agree,
+  String? reason,
 }) async {
   final done = await showModalBottomSheet<bool>(
     context: context,
@@ -48,7 +54,7 @@ Future<bool> showSpecLaunchSheet(
     backgroundColor: context.colors.background,
     builder: (ctx) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-      child: _LaunchSheet(projectId: projectId, standing: standing, missionId: missionId, purpose: purpose, onStarted: onStarted),
+      child: _LaunchSheet(projectId: projectId, standing: standing, missionId: missionId, purpose: purpose, onStarted: onStarted, agree: agree, reason: reason),
     ),
   );
   return done == true;
@@ -60,7 +66,9 @@ class _LaunchSheet extends ConsumerStatefulWidget {
   final String? missionId;
   final SpecLaunchPurpose purpose;
   final ValueChanged<String>? onStarted;
-  const _LaunchSheet({required this.projectId, required this.standing, this.missionId, required this.purpose, this.onStarted});
+  final Future<AgreeOutcome?> Function()? agree;
+  final String? reason;
+  const _LaunchSheet({required this.projectId, required this.standing, this.missionId, required this.purpose, this.onStarted, this.agree, this.reason});
 
   @override
   ConsumerState<_LaunchSheet> createState() => _LaunchSheetState();
@@ -98,7 +106,7 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
       (repo) async {
         final written = await _writeRules(repo, pid, id);
         if (written != null && !written.ok) return written;
-        if (widget.purpose == SpecLaunchPurpose.rules) return written ?? McpEnvelope.fromJson({'v': 2, 'ok': true});
+        if (widget.purpose == SpecLaunchPurpose.rules || widget.agree != null) return written ?? McpEnvelope.fromJson({'v': 2, 'ok': true});
         mission = await missionForSpec(ref, pid, widget.standing.record, widget.missionId);
         return repo.start(pid, id, 'alone', conversation: mission);
       },
@@ -106,6 +114,9 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
         if (mounted) setState(() => _failure = message);
       },
     );
+    if (!mounted) return;
+    // With its rules written. Whatever came of the yes is told over its card.
+    if (env != null && widget.agree != null) await widget.agree!();
     if (!mounted) return;
     setState(() => _busy = false);
     if (env == null) return;
@@ -174,7 +185,7 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
         children: [
           Text(
             context.tr(switch (purpose) {
-              SpecLaunchPurpose.launch => 'Launch on a rail',
+              SpecLaunchPurpose.launch => 'Leave it to build alone, on a rail',
               SpecLaunchPurpose.relaunch => 'Relaunch with more margin',
               SpecLaunchPurpose.rules => 'The rules of this Spec',
             }),
@@ -189,6 +200,7 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
             }),
             style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted),
           ),
+          if (widget.reason case final reason?) Padding(padding: const EdgeInsets.only(top: 6), child: SpecLine(key: const ValueKey('spec-launch-reason'), icon: Icons.schedule, color: c.warning, text: reason)),
           _rule(
             'budget',
             context.tr('The most time the agent may work and the most it may spend on this Spec. Time waiting for a usage limit or the network does not count.'),

@@ -1,0 +1,401 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../data/intent_card.dart';
+import '../../data/intent_change.dart';
+import '../../data/intent_providers.dart';
+import '../../data/mission_providers.dart';
+import '../../data/spec_models.dart';
+import '../../data/spec_providers.dart';
+import 'intent_acts.dart';
+import 'intent_card_parts.dart';
+import 'intent_criteria.dart';
+import 'intent_decisions.dart';
+import 'intent_folds.dart';
+import 'intent_questions.dart';
+import 'intent_sketch.dart';
+import 'intent_state.dart';
+import 'spec_actions.dart';
+import 'spec_repositories.dart';
+import 'spec_ui.dart';
+
+/// Whether an Intent is shown as the card that one yes agrees to. With a
+/// Desktop that does not know of it, it is edited part by part, as always.
+bool isIntentCard(WidgetRef ref, SpecStanding standing) {
+  if (standing.record.state != 'intent') return false;
+  final edits = ref.watch(canSpecProvider('edit'));
+  return standing.summary.intent != null ? !edits || ref.watch(canSpecProvider('agree')) : !edits && saysMoreThanBefore(standing.record);
+}
+
+/// Its agent is at work and has not written anything yet.
+bool isBeingLookedAt(SpecStanding standing) => (standing.usage?.turnLive ?? false) && intentIsBlank(standing.record);
+
+/// What has to be written before anybody can agree to it.
+List<IntentGap> missingOf(SpecStanding standing) => [
+  for (final gap in intentGaps(standing.record, buildable: standing.repositories.length))
+    if (!const {'acceptance', 'questions', 'marks'}.contains(gap.kind)) gap,
+];
+
+/// An Intent as the person agrees to it: what it will do, what only they can
+/// decide, what will be true at the end and what was decided for them.
+/// Everything else is one line until it is opened. Each thing is corrected
+/// where it is written; the gesture that agrees to it is at the foot of the screen.
+class IntentCard extends ConsumerStatefulWidget {
+  final SpecKey to;
+  final SpecStanding standing;
+
+  /// Its other actions, beside its name.
+  final Widget? aside;
+  const IntentCard({super.key, required this.to, required this.standing, this.aside});
+
+  @override
+  ConsumerState<IntentCard> createState() => IntentCardState();
+}
+
+class IntentCardState extends ConsumerState<IntentCard> implements AgreeCard {
+  final _places = <String, GlobalKey>{};
+  final _rest = GlobalKey<CardLineState>(), _marks = GlobalKey<CardLineState>();
+  final _questions = QuestionPlaces();
+  Timer? _timer;
+
+  GlobalKey _placeOf(String part) => _places.putIfAbsent(part, GlobalKey.new);
+  SpecRecord get _record => widget.standing.record;
+  IntentView get _view => widget.standing.summary.intent ?? const IntentView(stage: '');
+  bool get _readOnly => widget.standing.elsewhere != null || !ref.read(canSpecProvider('item'));
+
+  @override
+  void initState() {
+    super.initState();
+    // Desktop says that it changed only to whoever has the project open.
+    _timer = Timer.periodic(keptPressEvery, (_) {
+      if (_view.stage == 'checking' || (_record.autoCheck?.running ?? false) || isBeingLookedAt(widget.standing)) ref.invalidate(specStandingProvider(widget.to));
+    });
+    _begin();
+  }
+
+  @override
+  void didUpdateWidget(IntentCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _begin();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  /// The first time there is something to read, all of it is simply what it says.
+  void _begin() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && !intentIsBlank(_record)) ref.read(seenPartsProvider(widget.to).notifier).begin(_record);
+  });
+
+  @override
+  void read() => ref.read(seenPartsProvider(widget.to).notifier).see(cardParts(_record));
+
+  /// What a small change keeps in one line: what was decided for them, how they will see it, and the folds.
+  List<CardPart> get _inside {
+    final aside = {for (final placed in _questions.of(_record).aside) questionPart(placed.question).key};
+    return [
+      for (final part in cardParts(_record))
+        if (const {seeingPart, sketchPart, ...foldedParts}.contains(part.key) || part.key.startsWith('decision:') || aside.contains(saidAt(part.key))) part,
+    ];
+  }
+
+  // ─── Taking them to what is needed ─────────────────────────────────────
+
+  void _show(String place) => showPlace(_placeOf(place));
+
+  @override
+  void goTo(String missing) {
+    _show(missing);
+    switch (missing) {
+      case 'title' || 'problem' || 'outcome':
+        _edit(missing);
+      case 'criteria':
+        addIntentCriterion(context, ref, widget.to);
+    }
+  }
+
+  @override
+  void goToQuestion() {
+    if (unansweredQuestions(_record).firstOrNull case final placed?) _show(questionPart(placed.question).key);
+  }
+
+  @override
+  void goToNews() {
+    final seen = ref.read(seenPartsProvider(widget.to));
+    final part = cardParts(_record).where((part) => freshOf(seen, part) != Fresh.no).firstOrNull;
+    // What was taken out is nowhere on it: it is read again from the beginning.
+    if (part == null) return _show('title');
+    if (_inside.contains(part)) _rest.currentState?.open();
+    _show(saidAt(part.key));
+  }
+
+  @override
+  void goToMarks() {
+    _rest.currentState?.open();
+    onceShown(() {
+      _marks.currentState?.open();
+      _show('check');
+    });
+  }
+
+  Future<void> _edit(String field) {
+    // What it says is in front of them as they write.
+    ref.read(seenPartsProvider(widget.to).notifier).see(cardParts(_record).where((part) => part.key == field));
+    return editIntentText(
+      context,
+      ref,
+      widget.to,
+      field: field,
+      title: context.tr(switch (field) {
+        'title' => 'Title',
+        'problem' => 'Problem',
+        _ => 'Outcome',
+      }),
+      current: switch (field) {
+        'title' => _record.title,
+        'problem' => _record.problem,
+        _ => _record.outcome,
+      },
+      hint: context.tr(_asks[field]!),
+      minLines: field == 'title' ? 1 : 2,
+    );
+  }
+
+  static const _asks = {'title': 'One line that names it', 'problem': 'Why this is worth doing', 'outcome': 'What will be true when it is done'};
+
+  // ─── What it shows ─────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    ref.watch(canSpecProvider('item'));
+    final record = _record, view = _view, readOnly = _readOnly, looking = isBeingLookedAt(widget.standing);
+    final seen = ref.watch(seenPartsProvider(widget.to));
+    final parts = {for (final part in cardParts(record)) part.key: part};
+    Fresh fresh(String part) => switch (parts[part]) {
+      null => Fresh.no,
+      final part => freshOf(seen, part),
+    };
+    final (:theirs, :aside) = _questions.of(record);
+    final first = view.stage == 'checking' ? null : unansweredQuestions(record).firstOrNull;
+    final rest = _theRest(readOnly, aside), folds = _folds(readOnly);
+    final repositories = Column(key: _placeOf('repositories'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SpecRepositoriesSection(
+        pid: widget.to.pid,
+        standing: widget.standing,
+        readOnly: readOnly,
+        mark: freshSpan(context, fresh('repositories')),
+        onChoose: (ids) => changeIntent(context, ref, widget.to, ChooseRepositories(ids)),
+      ),
+      if (sinceRead(context, seen, parts['repositories'], reads: (ids) => ids.split('\n').map(widget.standing.repositoryName).join(', ')) case final before?) Padding(padding: const EdgeInsets.only(top: 4), child: before),
+    ]);
+    Widget section(String title, Widget body) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Semantics(header: true, child: SpecHeading(context.tr(title))), body]);
+    return Column(
+      key: const ValueKey('intent-card'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: KeyedSubtree(
+              key: _placeOf('title'),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  CardText(
+                    record.title,
+                    asks: context.tr(_asks['title']!),
+                    style: TextStyle(fontSize: 15, height: 1.35, fontWeight: FontWeight.w600, color: c.textPrimary),
+                    fresh: fresh('title'),
+                    onEdit: readOnly || looking ? null : () => _edit('title'),
+                  ),
+                  if (sinceRead(context, seen, parts['title'], sentence: 'Before it was called: {text}') case final before?) Padding(padding: const EdgeInsets.only(bottom: 6), child: before),
+                ]),
+              ),
+            ),
+          ),
+          ?widget.aside,
+        ]),
+        _State(to: widget.to, standing: widget.standing, view: view, looking: looking, readOnly: readOnly),
+        if (!looking) ...[
+          const SizedBox(height: 14),
+          KeyedSubtree(
+            key: _placeOf(outcomePart),
+            child: CardText(
+              record.outcome,
+              asks: context.tr(_asks['outcome']!),
+              style: TextStyle(fontSize: 20, height: 1.3, fontWeight: FontWeight.w600, letterSpacing: -.3, color: c.textPrimary),
+              fresh: fresh(outcomePart),
+              onEdit: readOnly ? null : () => _edit('outcome'),
+            ),
+          ),
+          ?sinceRead(context, seen, parts[outcomePart]),
+          if (record.problem.trim().isEmpty) KeyedSubtree(key: _placeOf('problem'), child: CardText('', asks: context.tr(_asks['problem']!), style: const TextStyle(), onEdit: readOnly ? null : () => _edit('problem'))),
+          IntentUnplaced(to: widget.to, record: record),
+          if (theirs.isNotEmpty) ...[
+            if (view.small) const SizedBox(height: 18) else Semantics(header: true, child: SpecHeading(context.tr('Yours to decide'))),
+            for (final (index, placed) in theirs.indexed)
+              Padding(
+                key: ValueKey('intent-question-${placed.position}'),
+                padding: EdgeInsets.only(top: index == 0 ? 4 : 22),
+                child: KeyedSubtree(key: _placeOf(questionPart(placed.question).key), child: IntentQuestion(to: widget.to, placed: placed, first: first?.position == placed.position, readOnly: readOnly)),
+              ),
+          ],
+          KeyedSubtree(
+            key: _placeOf('criteria'),
+            child: view.small
+                ? Padding(padding: const EdgeInsets.only(top: 14), child: _criteria(readOnly))
+                : readOnly && asAgreed(record).isEmpty
+                ? const SizedBox.shrink()
+                : section('When it is done', _criteria(readOnly)),
+          ),
+          if (record.completes case final later?)
+            Padding(
+              key: _placeOf(completesPart),
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                CardSaid(context.trf('Its last criteria are written later: {text}', {'text': later}), fresh: fresh(completesPart)),
+                ?sinceRead(context, seen, parts[completesPart]),
+              ]),
+            ),
+          if (!view.small)
+            ...[...rest, repositories, ...folds]
+          else ...[
+            repositories,
+            if (rest.isNotEmpty || folds.isNotEmpty)
+              CardLine(key: _rest, text: context.tr('Details'), quiet: true, fresh: freshest(seen, _inside), freshInside: true, detail: (_) => Column(key: const ValueKey('intent-details'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [...rest, ...folds])),
+          ],
+          // Where nobody can agree to it, it is said here.
+          if (readOnly) for (final text in carefulOf(record)) CarefulLine(text, fresh: fresh(carefulPart(text).key)),
+        ],
+      ],
+    );
+  }
+
+  Widget _criteria(bool readOnly) => IntentCriteria(to: widget.to, record: _record, plain: _view.small, readOnly: readOnly, placeOf: _placeOf);
+
+  /// What was decided for them and how they will see it. A small change keeps it in one line, with the folds.
+  List<Widget> _theRest(bool readOnly, List<PlacedQuestion> aside) {
+    final record = _record, seeing = record.seeing, sketch = record.sketch;
+    final seen = ref.watch(seenPartsProvider(widget.to)), seeingNow = (key: seeingPart, text: seeing ?? '');
+    return [
+      if (aside.isNotEmpty || definingDecisions(record).isNotEmpty) ...[
+        Semantics(header: true, child: SpecHeading(context.tr('What I will do if you say nothing'))),
+        IntentDecisions(to: widget.to, record: record, aside: aside, readOnly: readOnly, placeOf: _placeOf),
+      ],
+      if (seeing != null)
+        Padding(
+          key: _placeOf(seeingPart),
+          padding: const EdgeInsets.only(top: 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ReadApart(
+              child: Text.rich(
+                TextSpan(text: context.trf('How you will see it: {how}', {'how': seeing}), children: [?freshSpan(context, freshOf(seen, seeingNow))]),
+                style: TextStyle(fontSize: 15, height: 1.4, color: context.colors.textPrimary),
+              ),
+            ),
+            ?sinceRead(context, seen, seeingNow),
+          ]),
+        ),
+      if (sketch != null)
+        Padding(key: _placeOf(sketchPart), padding: const EdgeInsets.only(top: 16), child: IntentSketch(to: widget.to, sketch: sketch, fresh: freshOf(seen, (key: sketchPart, text: sketch.hash)))),
+    ];
+  }
+
+  /// What nobody has to read before agreeing, one line each.
+  List<Widget> _folds(bool readOnly) {
+    final record = _record, folds = intentFolds(context, ref, widget.to, widget.standing, readOnly: readOnly), seen = ref.watch(seenPartsProvider(widget.to));
+    return [
+      if (folds.isNotEmpty) const SizedBox(height: 14),
+      for (final (:name, :label, :part, :body) in folds)
+        KeyedSubtree(
+          key: _placeOf(name),
+          child: CardLine(
+            key: name == 'check' ? _marks : ValueKey('intent-fold-$name'),
+            text: label,
+            fresh: part == null ? Fresh.no : freshOf(seen, part),
+            quiet: name != 'check' || record.openMarks.isEmpty,
+            onOpened: part == null ? null : () => ref.read(seenPartsProvider(widget.to).notifier).see([part]),
+            detail: body,
+          ),
+        ),
+    ];
+  }
+}
+
+/// The first line: where it stands, and what can be done about that when something can.
+class _State extends ConsumerWidget {
+  final SpecKey to;
+  final SpecStanding standing;
+  final IntentView view;
+  final bool looking, readOnly;
+  const _State({required this.to, required this.standing, required this.view, required this.looking, required this.readOnly});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final record = standing.record, running = record.autoCheck?.running ?? false;
+    final words = intentStageWords(context, view, record: record, gaps: missingOf(standing), looking: looking);
+    bool can(String op) => !readOnly && !looking && ref.watch(canSpecProvider(op));
+    final detail = view.stage == 'failed' ? record.reading?.detail ?? record.autoCheck?.detail : null;
+    final acts = [
+      if (running && can('stop_auto_check')) CardQuiet(context.tr('Stop'), key: const ValueKey('intent-stop-auto-check'), icon: Icons.stop_circle_outlined, onPressed: () => actOnIntent(context, ref, to, (repo) => repo.stopAutoCheck(to.pid, to.id))),
+      if (!running && view.stage == 'failed' && can('check')) CardQuiet(context.tr('Try again'), key: const ValueKey('intent-check'), icon: Icons.refresh, onPressed: () => actOnIntent(context, ref, to, (repo) => repo.check(to.pid, to.id))),
+      if (!running && view.stage == 'unread' && can('auto_check')) CardQuiet(context.tr('Run Auto Check'), key: const ValueKey('intent-auto-check'), icon: Icons.auto_awesome_outlined, onPressed: () => runAutoCheck(context, ref, to)),
+    ];
+    final light = !looking && view.small, asked = record.small != null && record.small!.byPerson && !record.small!.on;
+    return IntentStateLine(
+      key: ValueKey('intent-state-${looking ? 'looking' : view.stage}'),
+      view: view,
+      words: words,
+      live: looking || running,
+      detail: detail,
+      acts: [
+        ...acts,
+        if (light) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12), child: CardSaid(context.tr('Small change'))),
+        if ((light || asked) && can('item')) CardQuiet(context.tr(light ? 'Take a closer look' : 'Treat it as a small change'), key: const ValueKey('intent-small'), icon: light ? Icons.search : Icons.bolt_outlined, onPressed: () => changeIntent(context, ref, to, GoLight(!light))),
+      ],
+    );
+  }
+}
+
+/// Has Auto Check take care of all that is left. It also saves it, so they are
+/// told what it does before, unless what they pressed said it already ([explained]).
+Future<void> runAutoCheck(BuildContext context, WidgetRef ref, SpecKey to, {bool explained = false}) async {
+  final yes = explained || await confirmSpecAction(context, title: context.tr('Run Auto Check'), body: context.tr(autoCheckText), action: context.tr('Run Auto Check'));
+  if (yes && context.mounted) await actOnIntent(context, ref, to, (repo) => repo.autoCheck(to.pid, to.id));
+}
+
+const autoCheckText = 'It takes the recommended answers, settles what the reader marks and saves it. If something only you can answer is left, it stops and asks you.';
+
+/// Words of theirs about something that the agent took away meanwhile.
+class IntentUnplaced extends ConsumerWidget {
+  final SpecKey to;
+  final SpecRecord record;
+  const IntentUnplaced({super.key, required this.to, required this.record});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final left = ref.watch(intentActsProvider(to).select((acts) => acts.unplaced));
+    if (left.isEmpty) return const SizedBox.shrink();
+    return Column(key: const ValueKey('intent-unplaced'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SpecHeading(context.tr('You wrote this, and what it was about has gone')),
+      for (final words in left)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (words.about.isNotEmpty) CardSaid(words.about),
+            CardSaid(words.text, strong: true),
+            const SizedBox(height: 6),
+            CardActions(children: [
+              if (record.conversationId != null) SpecButton(context.tr('Send it to the agent'), key: const ValueKey('intent-unplaced-send'), onPressed: () => askTheAgent(context, ref, to, words: words)),
+              CardQuiet(context.tr('Throw it away'), key: const ValueKey('intent-unplaced-drop'), onPressed: () => ref.read(intentActsProvider(to).notifier).drop(words)),
+            ]),
+          ]),
+        ),
+    ]);
+  }
+}

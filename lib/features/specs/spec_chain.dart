@@ -4,6 +4,7 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart';
+import '../../data/intent_providers.dart' show toPlan;
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
@@ -16,6 +17,11 @@ import '../cloud/order_status.dart';
 import '../missions/missions_screen.dart' show effortLabel;
 import '../missions/model_picker.dart';
 import '../missions/status_pills.dart' show LiveDot, MissionPill;
+import 'intent_acts.dart' show actOnIntent;
+import 'intent_card_parts.dart' show CardQuiet, FromTheTop;
+import 'intent_gesture.dart';
+import 'intent_plan.dart';
+import 'intent_state.dart';
 import 'spec_actions.dart';
 import 'spec_limit_field.dart';
 import 'spec_screen.dart';
@@ -62,7 +68,10 @@ String? chainNote(BuildContext context, SpecChain chain) {
   if (chain.heldReason != null) return context.trf('Specrails held it: {reason}', {'reason': reasonWords(context, chain.heldReason!)});
   if (chain.standing == 'stopped' && chain.current != null) return context.trf('#{id} stopped. The Specs behind it wait until it goes on.', {'id': chain.current!});
   if (chain.state == 'held') return context.tr('Nothing new starts until it is launched again. A Spec already at work goes on.');
-  if (!chain.launched && chain.unsaved > 0) return countWords(context, chain.unsaved, '{count} Intent is not saved yet.', '{count} Intents are not saved yet.');
+  if (!chain.launched && chain.unsaved > 0) {
+    final intent = chain.intent;
+    return intent != null ? intentStageWords(context, intent).says : countWords(context, chain.unsaved, '{count} Intent is not saved yet.', '{count} Intents are not saved yet.');
+  }
   return null;
 }
 
@@ -160,6 +169,16 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           Text(chainProgressWords(context, chain), style: TextStyle(fontSize: 13, color: c.textMuted)),
           if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: TextStyle(fontSize: 13, height: 1.35, color: chain.needsPerson ? c.textPrimary : c.textMuted))),
           if (chain.elsewhere case final where?) SpecLine(key: ValueKey('chain-elsewhere-${chain.id}'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, chainItem(pid, chain.id), where)),
+          if (isPlanUndoable(ref, pid, chain))
+            Transform.translate(
+              offset: const Offset(-8, 0),
+              child: CardQuiet(
+                context.tr('Undo'),
+                key: ValueKey('chain-undo-${chain.id}'),
+                icon: Icons.undo,
+                onPressed: _busy == null ? () => _run('undo', () => actOnIntent(context, ref, (pid: pid, id: chain.current!), (repo) => repo.undoChain(pid, chain.id))) : null,
+              ),
+            ),
           const SizedBox(height: 6),
           for (final (index, member) in chain.members.indexed) _member(context, index, member),
           // Every Spec finished: the pull request they share is the person's to merge, once GitHub lets it in.
@@ -191,7 +210,14 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 6),
               child: Row(children: [
-                if (chain.state == 'draft' && launches)
+                // One yes goes for all of it, on a screen where all of it is said.
+                if (isPlanCard(ref, chain))
+                  SpecButton(
+                    context.tr('Open'),
+                    key: ValueKey('chain-open-${chain.id}'),
+                    onPressed: () => openChainScreen(context, projectId: pid, chainId: chain.id, onOpenMission: widget.onOpenMission),
+                  )
+                else if (chain.state == 'draft' && launches)
                   SpecButton(
                     context.tr('Launch…|chain'),
                     key: ValueKey('chain-launch-${chain.id}'),
@@ -337,7 +363,13 @@ class PlanPill extends StatelessWidget {
 
   static String words(BuildContext context, SpecChain chain) {
     if (!chain.launched) {
-      final left = chain.unsaved > 0 ? countWords(context, chain.unsaved, '{count} not saved yet', '{count} not saved yet') : context.tr('Ready to launch|chain');
+      if (keptWords(context, chain.kept, plan: true) case final pressed?) return pressed;
+      final intent = chain.intent;
+      final left = chain.unsaved == 0
+          ? context.tr('Ready to launch|chain')
+          : intent != null && intentStages.contains(intent.stage)
+          ? intentStageWords(context, intent).says
+          : countWords(context, chain.unsaved, '{count} not saved yet', '{count} not saved yet');
       return '${countWords(context, chain.total, 'Plan of {count} Spec', 'Plan of {count} Specs')} · $left';
     }
     return '${chain.name} · ${chainStandingLabel(context, chain.standing)} · ${chainProgressWords(context, chain)}';
@@ -347,13 +379,14 @@ class PlanPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final text = words(context, chain);
-    final tone = chain.launched || chain.needsPerson ? chainTone(context, chain) : null;
+    final intent = chain.launched ? null : chain.intent, waits = chain.needsPerson || intent?.stage == 'asks';
+    final tone = intent != null ? intentTone(context, intent) : chain.launched || chain.needsPerson ? chainTone(context, chain) : null;
     return MissionPill(
       semantics: '${context.tr('Chain')}: $text',
       tint: tone,
       onTap: onTap,
       children: [
-        if (chain.standing == 'working') LiveDot(color: c.info) else Icon(chain.needsPerson ? Icons.pending_actions_outlined : Icons.link, size: 16, color: tone ?? c.textMuted),
+        if (chain.standing == 'working' || intent?.stage == 'checking') LiveDot(color: c.info) else Icon(waits ? Icons.pending_actions_outlined : Icons.link, size: 16, color: tone ?? c.textMuted),
         const SizedBox(width: 6),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 280),
@@ -365,22 +398,43 @@ class PlanPill extends StatelessWidget {
 }
 
 /// One chain as its own screen: opened from the pill of the mission that
-/// planned it. It follows the chain as Desktop moves it.
-class ChainScreen extends ConsumerWidget {
+/// planned it. It follows the chain as Desktop moves it. A plan that is still
+/// being defined is its card, with the gesture that agrees to it at the foot.
+class ChainScreen extends ConsumerStatefulWidget {
   final String projectId, chainId;
   final ValueChanged<String>? onOpenMission;
   const ChainScreen({super.key, required this.projectId, required this.chainId, this.onOpenMission});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChainScreen> createState() => _ChainScreenState();
+}
+
+class _ChainScreenState extends ConsumerState<ChainScreen> {
+  final _card = GlobalKey<PlanCardState>();
+
+  ValueChanged<String>? get _open => widget.onOpenMission == null
+      ? null
+      : (String id) {
+          Navigator.of(context).pop();
+          widget.onOpenMission!(id);
+        };
+
+  @override
+  Widget build(BuildContext context) => AgreeHost(to: toPlan(widget.projectId, widget.chainId), card: _card, onOpenMission: _open, child: _screen(context));
+
+  Widget _screen(BuildContext context) {
+    final projectId = widget.projectId, chainId = widget.chainId, open = _open;
     final async = ref.watch(specChainsProvider(projectId));
     final chains = async.value;
     SpecChain? chain;
     for (final item in chains ?? const <SpecChain>[]) {
       if (item.id == chainId) chain = item;
     }
+    final plan = chain != null && isPlanCard(ref, chain);
     return Scaffold(
-      appBar: AppNavBar(floating: true, title: Text(chain?.name ?? context.tr('Chain'))),
+      // Its card says its name whole.
+      appBar: AppNavBar(floating: true, title: Text(plan ? context.tr('Plan|chain') : chain?.name ?? context.tr('Chain'))),
+      bottomNavigationBar: plan ? PlanGesture(projectId: projectId, chain: chain, card: _card) : null,
       body: ReadableWidth(
         child: RefreshIndicator(
           onRefresh: () async => refreshSpecs(ref, projectId),
@@ -389,15 +443,9 @@ class ChainScreen extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 12, bottom: 32),
             children: [
               if (chain != null) ...[
-                SpecChainCard(
-                  projectId: projectId,
-                  chain: chain,
-                  onOpenMission: onOpenMission == null
-                      ? null
-                      : (id) {
-                          Navigator.of(context).pop();
-                          onOpenMission!(id);
-                        },
+                FromTheTop(
+                  of: plan,
+                  child: plan ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: PlanCard(key: _card, projectId: projectId, chain: chain, onOpenMission: open)) : SpecChainCard(projectId: projectId, chain: chain, onOpenMission: open),
                 ),
                 if (!chain.over && ref.watch(cloudOrdersProvider) != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: OrderNote(chainItem(projectId, chain.id))),
               ] else
