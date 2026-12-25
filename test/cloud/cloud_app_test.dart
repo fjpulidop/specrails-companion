@@ -263,6 +263,9 @@ void main() {
     await tester.tap(_key('open-menu'));
     await _wait(tester);
     expect(_key('menu-project-p-shop'), findsOneWidget);
+    openSpecScreen(tester.element(_key('cloud-home')), projectId: 'p-shop', specId: 3);
+    await _wait(tester);
+    expect(find.descendant(of: find.byType(SpecScreen), matching: find.text('No connection · copy from 7 min ago')), findsOneWidget);
   });
 
   for (final (why, words) in [

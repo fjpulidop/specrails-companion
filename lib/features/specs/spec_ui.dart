@@ -9,8 +9,10 @@ import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/cloud/cloud_providers.dart' show DataSource, cloudProvider, sourceProvider;
 import '../../data/providers.dart' show outOfReachProvider;
 import '../../widgets/adaptive.dart';
+import '../cloud/cloud_words.dart' show cloudFreshness;
 
 class SpecHeading extends StatelessWidget {
   final String text;
@@ -94,7 +96,8 @@ class OutOfReach extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(outOfReachProvider)) return const SizedBox.shrink();
+    final cloud = ref.watch(sourceProvider) == DataSource.cloud ? ref.watch(cloudProvider.select((view) => view.state)) : null;
+    if (!(cloud?.offline ?? ref.watch(outOfReachProvider))) return const SizedBox.shrink();
     final c = context.colors;
     return Semantics(
       container: true,
@@ -106,7 +109,7 @@ class OutOfReach extends ConsumerWidget {
           child: Row(children: [
             Icon(Icons.info_outline, size: 15, color: c.info),
             const SizedBox(width: 8),
-            Expanded(child: Text(context.tr('Disconnected · showing the last received state.'), style: TextStyle(fontSize: 13, color: c.textPrimary))),
+            Expanded(child: Text(cloud == null ? context.tr('Disconnected · showing the last received state.') : cloudFreshness(context, cloud), style: TextStyle(fontSize: 13, color: c.textPrimary))),
           ]),
         ),
       ),
