@@ -35,9 +35,6 @@ class MissionRepository {
   final McpClient _mcp;
   MissionRepository(this._rpc, {McpClient? mcp}) : _mcp = mcp ?? McpClient(_rpc, language: () => 'en');
 
-  /// Where the conversations it brings are kept; null where they are not.
-  RpcReadCache? get store => _rpc.store;
-
   /// How long a screen read or a control waits for Desktop.
   static const _wait = Duration(seconds: 15);
   static String _ref(String cid) => 'mission:$cid';

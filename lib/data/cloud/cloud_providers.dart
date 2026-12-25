@@ -10,6 +10,7 @@ import '../../core/localization.dart';
 import '../../core/platform.dart';
 import '../../core/translations.dart';
 import '../connection_manager.dart';
+import '../mission_drafts.dart';
 import '../providers.dart';
 import 'cloud_door.dart';
 import 'cloud_host_stub.dart' if (dart.library.js_interop) 'cloud_host_web.dart';
@@ -176,6 +177,7 @@ class CloudController extends Notifier<CloudView> {
       }
       _awaiting.clear();
     }
+    if (before.signedIn && !next.signedIn) ref.read(draftsProvider).forget(cloudMissions);
     // Signed out from somewhere else: said on screen, not only by projects that are gone.
     if (shown && before.signedIn && !next.signedIn && next.error != null) ref.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
     // Signed out from here: at once, and only once. Telling the cloud may take a while more, and by then the person may be at something else.

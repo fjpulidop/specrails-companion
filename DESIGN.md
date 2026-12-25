@@ -101,8 +101,10 @@ the brand only through the graphite palette and the N-a1 mark.
   answer takes its height, and what it asks appears. With the keyboard up it is
   the only line there. A failure, a stop on its way and a lost connection are
   said in it too, and none of them moves the conversation.
-- What is written and not sent stays with its mission, also if the phone closes
-  the page: where the conversations are kept, and forgotten with them.
+- What is written and not sent stays with its mission while the page is open,
+  also when a notice takes the person to the cloud's copy of it. It is only in
+  memory, never stored, and forgotten on unpairing or signing out. A message
+  that waits for its connection is in its box again if another takes its place.
 - Cards (Intent, spec draft, rail launch, delivery, flow offer, workspace
   plan) render full width outside the bubbles, with their decisions as buttons.
 - Tables are as wide as their words ask, up to 200 pt a column, and go sideways

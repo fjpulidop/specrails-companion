@@ -1,0 +1,368 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:specrails_companion/core/desktop_connection.dart';
+import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/data/cloud/cloud_providers.dart';
+import 'package:specrails_companion/data/mission_drafts.dart';
+import 'package:specrails_companion/data/prefs_cache.dart';
+import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/data/webrtc_transport.dart';
+import 'package:specrails_companion/features/missions/missions_screen.dart';
+import 'package:specrails_companion/features/welcome/welcome_flow.dart';
+import 'package:specrails_companion/main.dart';
+
+import '../cloud/fake_cloud.dart';
+
+const _studio = DesktopConnection(token: 't1', hubName: 'Studio', hubInstanceId: 'h1', deviceId: 'd1');
+const _laptop = DesktopConnection(token: 't2', hubName: 'Laptop', hubInstanceId: 'h2', deviceId: 'd2');
+
+/// Two missions that the computer and the cloud's copy both have.
+typedef _Mission = ({String project, String id});
+final _Mission _weekend = (project: FakeCloud.project, id: FakeCloud.mission);
+const _Mission _export = (project: 'p-shop', id: 'm-export');
+
+/// A computer paired with: it has what the cloud's copy has, and takes what is said to its missions.
+class _Computer implements PeerTransport {
+  final _messages = StreamController<Map<String, dynamic>>.broadcast(), _state = StreamController<PeerState>.broadcast();
+  final _has = FakeCloud(opened: true, carries: true);
+
+  /// What it was told, in order.
+  final told = <String>[];
+
+  /// What the answer to a message waits for, and the answer when it is not a yes.
+  Completer<void>? takes;
+  ({int status, Object? json})? refuses;
+
+  @override
+  Stream<Map<String, dynamic>> get messages => _messages.stream;
+  @override
+  Stream<PeerState> get state => _state.stream;
+  @override
+  bool get isOpen => true;
+  @override
+  DateTime? get lastHeard => null;
+
+  @override
+  void send(Map<String, dynamic> frame) {
+    if (frame['type'] != 'rpc') return;
+    final body = frame['body'];
+    final isMessage = body is Map && body['action'] == 'send';
+    if (isMessage) told.add('${body['message']}');
+    final answer = isMessage
+        ? refuses ?? (status: 200, json: const {'v': 2, 'ok': true, 'summary': '', 'data': <String, Object?>{}})
+        : frame['path'] == '/v1/capabilities'
+        ? (
+            status: 200,
+            json: const {
+              'protocolVersion': 5,
+              'features': {
+                'missions': true, 'missionControl': true, 'repositories': true, //
+                'mcp': {'specrails_missions': ['list', 'get', 'send'], 'specrails_projects': ['list', 'get'], 'specrails_inbox': ['list']},
+              },
+            },
+          )
+        : _has.usual(frame);
+    void say() => emit({'type': 'rpc_result', 'id': frame['id'], 'status': answer.status, 'json': answer.json});
+    isMessage && takes != null ? takes!.future.then((_) => say()) : scheduleMicrotask(say);
+  }
+
+  void emit(Map<String, dynamic> frame) => _messages.isClosed ? null : _messages.add(frame);
+
+  /// The link is lost.
+  void drops() => _state.add(PeerState.failed);
+
+  @override
+  Future<void> dispose() async {
+    await _messages.close();
+    await _state.close();
+  }
+}
+
+Finder _key(String key) => find.byKey(ValueKey(key));
+
+Future<void> _wait(WidgetTester tester, [int times = 10]) async {
+  for (var i = 0; i < times; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+FakeCloud _in() => FakeCloud(opened: true, carries: true, state: FakeCloud.inside());
+
+/// The app with [cloud] (signed out without one) and, linked, the computer it is paired with.
+Future<ProviderContainer> _start(WidgetTester tester, {FakeCloud? cloud, _Computer? computer}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(390, 844);
+  addTearDown(tester.view.reset);
+  FlutterSecureStorage.setMockInitialValues({if (computer != null) 'specrails-companion.desktop': jsonEncode(_studio.toJson())});
+  final cache = await PrefsCache.create();
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      cloudHostProvider.overrideWithValue(cloud ?? FakeCloud(opened: true, carries: true)),
+      cloudAnswerProvider.overrideWithValue(''),
+      cloudOfferedProvider.overrideWithValue(true),
+      initialLanguageProvider.overrideWithValue('en'),
+      reconnectControllerProvider.overrideWithValue(null),
+      rpcCacheProvider.overrideWithValue(cache),
+    ],
+    child: const CompanionApp(),
+  ));
+  await _wait(tester, 14);
+  final app = ProviderScope.containerOf(tester.element(find.byType(SplashGate)));
+  if (computer != null) await _link(tester, app, computer);
+  return app;
+}
+
+Future<void> _link(WidgetTester tester, ProviderContainer app, _Computer computer) async {
+  app.read(desktopSessionProvider).adopt(computer);
+  await _wait(tester);
+}
+
+/// Under whatever is open.
+NavigatorState _pages(WidgetTester tester) => Navigator.of(tester.element(find.byType(SplashGate, skipOffstage: false)));
+
+/// Opens [mission] as a tap on it does: in a screen of its own, in place of the one that was open.
+Future<void> _open(WidgetTester tester, _Mission mission) async {
+  await _close(tester);
+  _pages(tester).push(MaterialPageRoute<void>(builder: (_) => MissionsScreen(projectId: mission.project, projectName: 'Shop', initialMissionId: mission.id, detailOnly: true, asPage: true)));
+  await _wait(tester, 12);
+}
+
+Future<void> _close(WidgetTester tester) async {
+  _pages(tester).popUntil((page) => page.isFirst);
+  await _wait(tester);
+}
+
+Future<void> _write(WidgetTester tester, String text) async {
+  await tester.enterText(_key('mission-composer'), text);
+  await tester.pump();
+}
+
+Future<void> _send(WidgetTester tester) async {
+  await tester.tap(_key('mission-send'));
+  await _wait(tester, 4);
+}
+
+String _box(WidgetTester tester) => tester.widget<TextField>(_key('mission-composer')).controller!.text;
+
+/// What the browser keeps for this page.
+Future<String> _disk() async {
+  final prefs = await SharedPreferences.getInstance();
+  return [for (final key in prefs.getKeys()) '$key ${prefs.get(key)}'].join('\n');
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final isDirect in [true, false]) {
+    testWidgets('${isDirect ? 'linked to its computer' : 'through the cloud'}: what is half written waits in its own mission, and nowhere else', (tester) async {
+      await _start(tester, cloud: isDirect ? null : _in(), computer: isDirect ? _Computer() : null);
+      await _open(tester, _weekend);
+      await _write(tester, 'Wait, let me look');
+      await _open(tester, _export);
+      expect(_box(tester), isEmpty);
+      await _write(tester, 'And the phone');
+      await _open(tester, _weekend);
+      expect(_box(tester), 'Wait, let me look');
+      await _write(tester, '');
+      await _open(tester, _export);
+      expect(_box(tester), 'And the phone');
+      await _open(tester, _weekend);
+      expect(_box(tester), isEmpty);
+      // The page has it, and the browser nothing.
+      await _wait(tester, 20);
+      expect(await _disk(), isNot(contains('And the phone')));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a notice of another mission, tapped while writing, loses nothing', (tester) async {
+    final cloud = _in();
+    await _start(tester, cloud: cloud);
+    await _open(tester, _export);
+    await _write(tester, 'Wait, let me look');
+    cloud.tap!('mission/${_weekend.project}/${_weekend.id}');
+    await _wait(tester, 20);
+    expect(find.textContaining('I would print them as they come'), findsWidgets);
+    expect(_box(tester), isEmpty);
+    await _open(tester, _export);
+    expect(_box(tester), 'Wait, let me look');
+  });
+
+  testWidgets('it is the same mission through its computer and through the cloud, where a notice leads', (tester) async {
+    final cloud = _in();
+    final app = await _start(tester, cloud: cloud, computer: _Computer());
+    await _open(tester, _export);
+    await _write(tester, 'Wait, let me look');
+    cloud.tap!('mission/${_weekend.project}/${_weekend.id}');
+    await _wait(tester, 20);
+    expect(app.read(sourceProvider), DataSource.cloud);
+    await _open(tester, _export);
+    expect(_box(tester), 'Wait, let me look');
+    await _write(tester, 'Wait, let me look at it');
+    await _close(tester);
+    app.read(sourceChoiceProvider.notifier).choose(null);
+    await _wait(tester);
+    expect(app.read(sourceProvider), DataSource.desktop);
+    await _open(tester, _export);
+    expect(_box(tester), 'Wait, let me look at it');
+  });
+
+  testWidgets('signing out forgets it, also for who signs in again, and not what is written to a computer', (tester) async {
+    final cloud = _in();
+    final app = await _start(tester, cloud: cloud, computer: _Computer());
+    await _open(tester, _weekend);
+    await _write(tester, 'For its computer');
+    await _close(tester);
+    app.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+    await _wait(tester);
+    await _open(tester, _export);
+    await _write(tester, 'For the cloud');
+    unawaited(app.read(cloudProvider.notifier).signOut());
+    await _wait(tester);
+    expect(app.read(sourceProvider), DataSource.desktop);
+    await _open(tester, _export);
+    expect(_box(tester), isEmpty);
+    await _open(tester, _weekend);
+    expect(_box(tester), 'For its computer');
+    await _close(tester);
+    cloud.say(FakeCloud.inside());
+    app.read(sourceChoiceProvider.notifier).choose(DataSource.cloud);
+    await _wait(tester);
+    await _open(tester, _export);
+    expect(_box(tester), isEmpty);
+  });
+
+  testWidgets('unpairing forgets it', (tester) async {
+    final app = await _start(tester, computer: _Computer());
+    await _open(tester, _export);
+    await _write(tester, 'Wait, let me look');
+    await _close(tester);
+    await app.read(desktopProvider.notifier).unpair();
+    await _wait(tester);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(app.read(draftsProvider).of(_export.id), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final isOpen in [true, false]) {
+    testWidgets('a computer that puts this phone out takes it along${isOpen ? '' : ', also with no mission open'}', (tester) async {
+      final computer = _Computer();
+      final app = await _start(tester, computer: computer);
+      await _open(tester, _export);
+      await _write(tester, 'Wait, let me look');
+      if (!isOpen) await _close(tester);
+      computer.emit({'type': 'revoked'});
+      await _wait(tester);
+      await app.read(desktopProvider.notifier).pair(const DesktopConnection(token: 't3', hubName: 'Studio', hubInstanceId: 'h1', deviceId: 'd3'), _Computer());
+      await _wait(tester);
+      await _open(tester, _export);
+      expect(_box(tester), isEmpty);
+    });
+  }
+
+  testWidgets('with two computers each has its own, and only the one that is unpaired forgets', (tester) async {
+    final app = await _start(tester, computer: _Computer());
+    final desktops = app.read(desktopProvider.notifier);
+    await _open(tester, _weekend);
+    await _write(tester, 'For Studio');
+    await _close(tester);
+    await desktops.pair(_laptop, _Computer());
+    await _wait(tester);
+    await _open(tester, _export);
+    await _write(tester, 'For Laptop');
+    await _close(tester);
+    await desktops.switchTo(_studio);
+    await _link(tester, app, _Computer());
+    await desktops.forget(_laptop);
+    await _open(tester, _weekend);
+    expect(_box(tester), 'For Studio');
+    await _close(tester);
+    await desktops.pair(_laptop, _Computer());
+    await _wait(tester);
+    await _open(tester, _export);
+    expect(_box(tester), isEmpty);
+  });
+
+  testWidgets('what waits for a computer that is not used any more is in its box again, once', (tester) async {
+    final cloud = _in(), computer = _Computer();
+    final app = await _start(tester, cloud: cloud, computer: computer);
+    await _open(tester, _export);
+    computer.drops();
+    await _wait(tester);
+    for (final message in ['Ship it on Friday', 'With the notes']) {
+      await _write(tester, message);
+      await _send(tester);
+      expect(_box(tester), isEmpty);
+    }
+    await _write(tester, 'And the tests?');
+    cloud.tap!('mission/${_weekend.project}/${_weekend.id}');
+    await _wait(tester, 20);
+    await _open(tester, _export);
+    expect(_box(tester), 'Ship it on Friday\nWith the notes\nAnd the tests?');
+    await _send(tester);
+    expect(cloud.sent.single['text'], 'Ship it on Friday\nWith the notes\nAnd the tests?');
+    expect(_box(tester), isEmpty);
+    await _close(tester);
+    // Its computer is back: what went already does not go again.
+    app.read(sourceChoiceProvider.notifier).choose(null);
+    final back = _Computer();
+    await _link(tester, app, back);
+    await _open(tester, _export);
+    expect(_box(tester), isEmpty);
+    expect(find.text('Ship it on Friday', findRichText: true), findsNothing);
+    expect([...computer.told, ...back.told], isEmpty);
+  });
+
+  for (final arrives in [true, false]) {
+    testWidgets('a message still leaving when the phone goes to the cloud ${arrives ? 'is not written again' : 'and that never arrives is in its box'}', (tester) async {
+      final cloud = _in(), computer = _Computer()..takes = Completer();
+      await _start(tester, cloud: cloud, computer: computer);
+      await _open(tester, _export);
+      await _write(tester, 'Ship it on Friday');
+      await _send(tester);
+      cloud.tap!('mission/${_weekend.project}/${_weekend.id}');
+      await _wait(tester, 20);
+      await _open(tester, _export);
+      expect(_box(tester), isEmpty);
+      arrives ? computer.takes!.complete() : computer.drops();
+      await _wait(tester);
+      expect(_box(tester), arrives ? isEmpty : 'Ship it on Friday');
+    });
+  }
+
+  testWidgets('the box of a mission opened again follows a message that was still leaving', (tester) async {
+    final cloud = _in(), leaves = Completer<void>();
+    await _start(tester, cloud: cloud);
+    await _open(tester, _export);
+    cloud.holdsBack = (frame) => frame['method'] == 'POST' && frame['path'] == '/v1/orders' ? leaves.future : null;
+    await _write(tester, 'Ship it on Friday');
+    await _send(tester);
+    await _open(tester, _export);
+    expect(_box(tester), 'Ship it on Friday');
+    leaves.complete();
+    await _wait(tester);
+    expect(cloud.sent.single['text'], 'Ship it on Friday');
+    expect(_box(tester), isEmpty, reason: 'it has left');
+  });
+
+  testWidgets('and one that is refused after it was opened again', (tester) async {
+    final computer = _Computer()
+      ..takes = Completer()
+      ..refuses = (status: 409, json: const {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'conflict', 'message': 'The queue is full.'}});
+    await _start(tester, computer: computer);
+    await _open(tester, _export);
+    await _write(tester, 'Ship it on Friday');
+    await _send(tester);
+    await _open(tester, _export);
+    expect(_box(tester), isEmpty);
+    computer.takes!.complete();
+    await _wait(tester);
+    expect(_box(tester), 'Ship it on Friday');
+  });
+}

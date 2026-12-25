@@ -20,12 +20,11 @@ import 'package:specrails_companion/features/missions/turn_lines.dart';
 
 import '../connection_manager_test.dart' show FakeTransport;
 import '../support/said_twice.dart';
-import 'mission_drafts_test.dart' show Store;
 import 'mission_feed_test.dart' show recordedTurns, Recorded;
 
 /// A Desktop with one mission, that says what each test puts in it.
 class _Desktop extends MissionRepository {
-  _Desktop([RpcReadCache? store]) : super(RpcChannel((_) {}, cache: store));
+  _Desktop() : super(RpcChannel((_) {}));
   List<Object?> messages = const [_asked];
   Map<String, Object?> live = const {'isStreaming': false, 'turn': null};
   List<McpOffer> offers = const [];
@@ -427,43 +426,6 @@ void main() {
     expect(find.text('Connection lost. Trying again…'), findsNothing);
     expect(find.byKey(const ValueKey('mission-stop')), findsNothing);
     expect(manager.followsWork, isFalse);
-  });
-
-  testWidgets('what is written and not sent is there on coming back to its mission, and in the next page', (tester) async {
-    final store = Store();
-    final composer = find.byKey(const ValueKey('mission-composer'));
-    String written() => tester.widget<TextField>(composer).controller!.text;
-    final desktop = _Desktop(store);
-    await open(tester, desktop);
-    await tester.enterText(composer, 'Ship it on Friday');
-    await tester.pumpWidget(const SizedBox());
-    await open(tester, desktop);
-    expect(written(), 'Ship it on Friday');
-    await tester.pumpWidget(const SizedBox());
-    final next = _Desktop(store);
-    await open(tester, next);
-    expect(written(), 'Ship it on Friday');
-    await tester.tap(find.byKey(const ValueKey('mission-send')));
-    await _rest(tester, 400);
-    expect(written(), '');
-    await tester.pumpWidget(const SizedBox());
-    await open(tester, _Desktop(store));
-    expect(written(), '', reason: 'it was sent');
-  });
-
-  testWidgets('a message waiting for the connection when the page is closed is in the box of the next one', (tester) async {
-    final store = Store();
-    final desktop = _Desktop(store)..refuses = MissionRequestException(0, 'offline');
-    await open(tester, desktop);
-    await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'Ship it on Friday');
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('mission-send')));
-    await _rest(tester, 400);
-    expect(find.text('Ship it on Friday', findRichText: true), findsOneWidget);
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('mission-composer'))).controller!.text, '');
-    await tester.pumpWidget(const SizedBox());
-    await open(tester, _Desktop(store));
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('mission-composer'))).controller!.text, 'Ship it on Friday');
   });
 
   testWidgets('with the keyboard up the state is one line and the end stays in sight', (tester) async {
