@@ -208,7 +208,7 @@ String turnEndWords(BuildContext context, TurnEnd end) {
   final provider = {'provider': providerLabel(end.provider ?? '')};
   return switch (end.code) {
     'stopped' => context.tr('You stopped it'),
-    'closed' => context.tr('Specrails was closed while it was answering'),
+    'closed' => context.tr('Specrails was closed while the agent was answering'),
     'not_started' when end.provider != null => context.trf('{provider} could not be started', provider),
     'no_answer' => context.tr('It ended without an answer'),
     'provider_inactivity' => context.tr('The provider stopped responding for too long, so the turn ended. Send your message again to continue.'),
