@@ -27,6 +27,16 @@ void main() {
       expect(wordsSeen(tester), 'Read 1 file · used 2 tools · 1 asked for your OK · 1 failed');
     });
 
+    testWidgets('only what failed has a colour of its own', (tester) async {
+      await showOnPhone(tester, WorkLine(work: work([done('edit', 1, added: 24, removed: 3)], failed: 1)), width: 780);
+      final coloured = <String?>[];
+      tester.widget<Text>(find.descendant(of: find.byType(WorkLine), matching: find.byType(Text))).textSpan!.visitChildren((span) {
+        if (span is TextSpan && span.text != null && span.style?.color != null) coloured.add(span.text);
+        return true;
+      });
+      expect(coloured, ['1\u00a0failed']);
+    });
+
     testWidgets('while a call runs it says which one and, from two seconds on, for how long', (tester) async {
       final since = DateTime.now().subtract(const Duration(seconds: 3));
       await showOnPhone(tester, WorkLine(work: work([done('read', 2)], running: 1), now: MissionCall('Bash', startedAt: _start, heardAt: since)));

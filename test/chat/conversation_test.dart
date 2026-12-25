@@ -361,6 +361,49 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Try again').hitTestable(), findsOneWidget);
   });
 
+  group('a failure with nothing to press', () {
+    final bar = find.byKey(const ValueKey('dock-summary')), line = find.descendant(of: find.byType(TurnEndLine), matching: find.text('The servers are overloaded'));
+    late _Desktop desktop;
+    late FakeTransport transport;
+    Future<void> working(WidgetTester tester) async {
+      desktop = _Desktop()
+        ..messages = _long
+        ..live = _live();
+      (transport, _) = await open(tester, desktop);
+    }
+
+    Future<void> fails(WidgetTester tester) async {
+      desktop
+        ..messages = [..._long, _end('failed', 'other', detail: 'The servers are overloaded')]
+        ..live = _atRest;
+      transport.emit(_news('agent_done'));
+      await _rest(tester);
+    }
+
+    testWidgets('is told once, where it happened', (tester) async {
+      await working(tester);
+      await fails(tester);
+      expect(line.hitTestable(), findsOneWidget);
+      expect(bar, findsNothing);
+      await tester.drag(find.byKey(_conversation), const Offset(0, 300));
+      await _rest(tester, 300);
+      expect(bar, findsNothing, reason: 'they have read it');
+    });
+
+    testWidgets('is told over the box to who was not there, until they are', (tester) async {
+      await working(tester);
+      await tester.drag(find.byKey(_conversation), const Offset(0, 300));
+      await _rest(tester, 300);
+      await fails(tester);
+      expect(line.hitTestable(), findsNothing);
+      expect(find.descendant(of: bar, matching: find.textContaining('The agent turn failed.')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('jump-to-latest')));
+      await _rest(tester);
+      expect(line.hitTestable(), findsOneWidget);
+      expect(bar, findsNothing);
+    });
+  });
+
   testWidgets('opened in the middle of a text it is all there, and goes on from there', (tester) async {
     final desktop = _Desktop()
       ..messages = _long

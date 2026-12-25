@@ -83,7 +83,10 @@ the brand only through the graphite palette and the N-a1 mark.
   files · ran 2 commands · 34s"), the same from its first call to its last. The
   pieces of a turn go 8 pt apart and turns 16. The time and what can be done with
   an answer are said once, under the last thing said, when the turn is over; a
-  stop or a failure has its line there, with the words of the provider.
+  stop or a failure has its line there, with the words of the provider. Over the
+  message box a failure is said again only with something to press, or to whoever
+  was reading above when it came. Of all that is between the bubbles, only what
+  failed has a colour.
 - **Words come out as they are written** (`MissionStage`, `Reveal`): whole words,
   or characters in Chinese and Japanese, at a rhythm that catches up, lasts until
   the next piece arrives and never leaps. An answer that is given whole, as some
