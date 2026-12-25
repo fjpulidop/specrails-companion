@@ -171,7 +171,7 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
       return floating ? SwipeFixed(child: appBar) : appBar;
     }
     final canPop = ModalRoute.of(context)?.canPop ?? false;
-    final bar = SafeArea(
+    final toolbar = SafeArea(
       bottom: false,
       // As tall as it is, whatever the size of the text: it grows as far as Material's does.
       child: MediaQuery.withClampedTextScaling(
@@ -201,6 +201,9 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
         ),
       ),
     );
+    // One group for a screen reader, as Material's bar: it is read before the
+    // screen, also when that runs under it.
+    final bar = Semantics(container: true, explicitChildNodes: true, child: toolbar);
     if (floating) {
       // It stays put while the screen under it is swiped (as a system bar).
       return SwipeFixed(
