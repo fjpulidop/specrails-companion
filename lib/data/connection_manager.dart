@@ -262,13 +262,15 @@ class ConnectionManager {
       'projects': {..._projects, ..._inboxProjects}.toList()..sort(),
       'topics': {..._topics, if (_inboxProjects.isNotEmpty) ...appWideTopics}.toList()..sort(),
     };
+    final isNewLink = !identical(_subscribedOn, t);
+    // Also when there is none on screen: to a phone that does not say, Desktop sends the words of them all.
+    if (isNewLink) _sendWatchedMissions();
     // Screens subscribe as they open; only a change is worth a frame.
-    if (!identical(_subscribedOn, t) || jsonEncode(subscription) != jsonEncode(_lastSubscription)) {
+    if (isNewLink || jsonEncode(subscription) != jsonEncode(_lastSubscription)) {
       _subscribedOn = t;
       _lastSubscription = subscription;
       t.send(subscription);
     }
-    if (_missions.isNotEmpty) _sendWatchedMissions();
   }
 
   void dispose() {

@@ -153,13 +153,16 @@ void main() {
     final mgr = ConnectionManager();
     final t = FakeTransport(open: true);
     mgr.adopt(t);
+    mgr.subscribeInbox({'p1', 'p2'});
+    // It says so before it asks for their news: they would come with the words of every mission.
+    expect(t.sent.first, {'type': 'watch_missions', 'conversationIds': isEmpty});
     final left = Object(), right = Object();
     mgr.watchMission(left, 'a');
     mgr.watchMission(left, 'a'); // unchanged: no frame
     mgr.watchMission(right, 'b');
     mgr.watchMission(left, null);
     List<Object?> watched(FakeTransport t) => [for (final m in t.sent) if (m['type'] == 'watch_missions') m['conversationIds']];
-    expect(watched(t), [['a'], ['a', 'b'], ['b']]);
+    expect(watched(t), [[], ['a'], ['a', 'b'], ['b']]);
     final next = FakeTransport(open: true);
     mgr.adopt(next);
     expect(watched(next), [['b']]);

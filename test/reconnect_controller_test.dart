@@ -34,7 +34,7 @@ void main() {
       expect(attempts, 2);
       await tester.pump(const Duration(milliseconds: 20));
       expect(session.isOnline, isTrue);
-      expect(replacement.sent.single['topics'], ['missions']);
+      expect(replacement.sent.singleWhere((frame) => frame['type'] == 'subscribe')['topics'], ['missions']);
       controller.dispose();
       session.dispose();
       await tester.pump();
