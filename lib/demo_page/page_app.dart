@@ -71,5 +71,6 @@ List<Override> pageOverrides({required Uri address, required PeerTransport Funct
       languageProvider.overrideWith(_PageLanguage.new),
       desktopProvider.overrideWith(() => PageDesktopNotifier(connect)),
       pairedDesktopsProvider.overrideWith((ref) async => const [PageDesktopNotifier.connection]),
+      pairingOfferedProvider.overrideWithValue(false),
       cloudOfferedProvider.overrideWithValue(false),
     ];

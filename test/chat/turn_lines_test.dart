@@ -1,0 +1,167 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/data/mission_models.dart';
+import 'package:specrails_companion/features/missions/turn_lines.dart';
+
+import 'page.dart';
+
+final _start = DateTime.utc(2026, 12, 25, 10);
+TurnWork work(List<WorkDone> did, {int running = 0, int failed = 0, int asked = 0, Duration? lasted}) => TurnWork(
+  startedAt: _start,
+  endedAt: lasted == null ? null : _start.add(lasted),
+  calls: did.fold(running, (sum, one) => sum + one.n),
+  running: running,
+  failed: failed,
+  asked: asked,
+  did: did,
+);
+WorkDone done(String kind, int n, {int added = 0, int removed = 0}) => (kind: kind, n: n, added: added, removed: removed);
+
+void main() {
+  group('the work between two things it says', () {
+    testWidgets('says each kind in the order it was first done, the lines it changed and how long it took', (tester) async {
+      await showOnPhone(tester, WorkLine(work: work([done('edit', 1, added: 24, removed: 3), done('read', 4), done('run', 2)], lasted: const Duration(seconds: 34))), width: 780);
+      expect(wordsSeen(tester), 'Edited 1 file +24 −3 · read 4 files · ran 2 commands · 34s');
+      await showOnPhone(tester, WorkLine(work: work([done('read', 1), done('something-new', 2)], asked: 1, failed: 1, lasted: const Duration(milliseconds: 300))), width: 780);
+      expect(wordsSeen(tester), 'Read 1 file · used 2 tools · 1 asked for your OK · 1 failed');
+    });
+
+    testWidgets('only what failed has a colour of its own', (tester) async {
+      await showOnPhone(tester, WorkLine(work: work([done('edit', 1, added: 24, removed: 3)], failed: 1)), width: 780);
+      final coloured = <String?>[];
+      tester.widget<Text>(find.descendant(of: find.byType(WorkLine), matching: find.byType(Text))).textSpan!.visitChildren((span) {
+        if (span is TextSpan && span.text != null && span.style?.color != null) coloured.add(span.text);
+        return true;
+      });
+      expect(coloured, ['1\u00a0failed']);
+    });
+
+    testWidgets('while a call runs it says which one and, from two seconds on, for how long', (tester) async {
+      final since = DateTime.now().subtract(const Duration(seconds: 3));
+      await showOnPhone(tester, WorkLine(work: work([done('read', 2)], running: 1), now: MissionCall('Bash', startedAt: _start, heardAt: since)));
+      expect(wordsSeen(tester), 'Read 2 files · Terminal  3s');
+      await showOnPhone(tester, WorkLine(work: work([done('read', 2)], running: 3), now: MissionCall('Bash', heardAt: DateTime.now())));
+      expect(wordsSeen(tester), 'Read 2 files · Terminal +2');
+      // By what it does, and not by the name it does it with.
+      await showOnPhone(tester, WorkLine(work: work([done('read', 2)], running: 1), now: MissionCall.fromJson(const {'tool': 'mcp__specrails__specrails_integrations', 'do': 'search'}, heardAt: DateTime.now())));
+      expect(wordsSeen(tester), 'Read 2 files · Searching');
+    });
+
+    testWidgets('it is the same element, as tall open as closed', (tester) async {
+      final did = [done('read', 12), done('search', 3), done('edit', 4, added: 240, removed: 31), done('run', 9)];
+      final heights = <double>{};
+      for (final line in [
+        WorkLine(work: work([did.first], running: 1), now: const MissionCall('Read')),
+        WorkLine(work: work(did, running: 1), now: MissionCall('Bash', heardAt: DateTime.now().subtract(const Duration(minutes: 2)))),
+      ]) {
+        await showOnPhone(tester, line);
+        heights.add(tester.getSize(find.byType(WorkLine)).height);
+      }
+      final element = tester.element(find.byType(WorkLine)), open = heights.last;
+      await showOnPhone(tester, WorkLine(work: work([did.first], lasted: const Duration(seconds: 9))));
+      expect(tester.element(find.byType(WorkLine)), element);
+      expect(tester.getSize(find.byType(WorkLine)).height, open);
+      expect(heights.first, lessThan(open), reason: 'it was one line before it was two');
+    });
+
+    testWidgets('what failed and the time are always read, in every language and with large text', (tester) async {
+      final all = work([for (final kind in workKinds.keys) done(kind, 24, added: kind == 'edit' ? 1240 : 0, removed: kind == 'edit' ? 318 : 0)], failed: 7, asked: 2, lasted: const Duration(minutes: 12, seconds: 41));
+      for (final language in languageNames.keys) {
+        for (final scale in [1.0, 2.0]) {
+          // A letter of the tests is twice as wide as a real one.
+          await showOnPhone(tester, WorkLine(work: all), language: language, width: 2 * 340, scale: scale);
+          final seen = wordsSeen(tester);
+          expect(seen, contains('12m 41s'), reason: '$language $scale: $seen');
+          expect(seen, contains('7'), reason: '$language $scale: $seen');
+          expect(seen, contains('…'), reason: '$language $scale: $seen');
+          if (scale == 1) expect(tester.getSize(find.byType(WorkLine)).height, lessThan(8 + 2 * 13 * 1.35 + 2), reason: '$language: two lines: $seen');
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+
+    testWidgets('a screen reader hears what was done, and not a clock', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await showOnPhone(tester, WorkLine(work: work([done('read', 2)], running: 1), now: MissionCall('Bash', heardAt: DateTime.now().subtract(const Duration(seconds: 8)))));
+      expect(find.bySemanticsLabel('Read 2 files, Terminal'), findsOneWidget);
+      await showOnPhone(tester, WorkLine(work: work([done('read', 2), done('run', 1)], failed: 1, lasted: const Duration(seconds: 8))));
+      expect(find.bySemanticsLabel('Read 2 files, ran 1 command, 1 failed, 8s'), findsOneWidget);
+      expect(tester.getSemantics(find.byType(WorkLine)).getSemanticsData().flagsCollection.isLiveRegion, isFalse);
+      semantics.dispose();
+    });
+  });
+
+  group('the clock', () {
+    testWidgets('goes second by second, and stops with the page out of sight', (tester) async {
+      final since = DateTime.now().subtract(const Duration(seconds: 4));
+      var builds = 0;
+      await showOnPhone(tester, EverySecond(since: since, builder: (_, gone) => Text('${gone?.inSeconds} ${builds++}')));
+      final before = builds;
+      await tester.pump(const Duration(seconds: 1));
+      expect(builds, before + 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      final hidden = builds;
+      await tester.pump(const Duration(seconds: 5));
+      expect(builds, hidden, reason: 'nobody looks at it');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(builds, hidden + 1);
+      await showOnPhone(tester, EverySecond(since: null, builder: (_, gone) => Text('$gone ${builds++}')));
+      final still = builds;
+      await tester.pump(const Duration(seconds: 5));
+      expect(builds, still);
+    });
+
+    testWidgets('a computer a little ahead does not count backwards', (tester) async {
+      Duration? seen;
+      await showOnPhone(
+        tester,
+        EverySecond(
+          since: DateTime.now().add(const Duration(seconds: 9)),
+          builder: (_, gone) {
+            seen = gone;
+            return const SizedBox();
+          },
+        ),
+      );
+      expect(seen, Duration.zero);
+    });
+  });
+
+  group('the end of a turn that did not end by itself', () {
+    TurnEnd end(String status, String code, {String? provider, String? detail}) =>
+        TurnEnd(status: status, code: code, provider: provider, detail: detail, startedAt: _start, endedAt: _start.add(const Duration(seconds: 41)));
+
+    testWidgets('says who ended it and after how long, with what the provider said', (tester) async {
+      await showOnPhone(tester, TurnEndLine(end: end('stopped', 'stopped')));
+      expect(wordsSeen(tester), endsWith('You stopped it · 41s'));
+      await showOnPhone(tester, TurnEndLine(end: end('failed', 'not_started', provider: 'codex', detail: 'spawn codex ENOENT')));
+      expect(wordsSeen(tester), contains('Codex could not be started · 41s'));
+      expect(wordsSeen(tester), endsWith('spawn codex ENOENT'));
+    });
+
+    testWidgets('has words for every way of ending in every language, also for one it does not know', (tester) async {
+      for (final language in languageNames.keys) {
+        final said = <String>{};
+        for (final code in ['stopped', 'closed', 'not_started', 'no_answer', 'provider_inactivity', 'tool_inactivity', 'policy_unenforceable', 'other', 'something-new']) {
+          await showOnPhone(tester, TurnEndLine(end: end(code == 'stopped' ? 'stopped' : 'failed', code, provider: 'claude')), language: language);
+          final words = wordsSeen(tester);
+          expect(words, isNot(contains('{')), reason: '$language $code');
+          said.add(words.substring(words.indexOf(RegExp(r'[^\u0000-\u001f\ue000-\uf8ff ]'))));
+        }
+        expect(said.length, 8, reason: 'only what it does not know is said as another: $language');
+      }
+    });
+
+    testWidgets('a screen reader hears it whole', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await showOnPhone(tester, TurnEndLine(end: end('failed', 'other', detail: 'exit 1')));
+      expect(find.bySemanticsLabel('The agent turn failed. · 41s. exit 1'), findsOneWidget);
+      semantics.dispose();
+    });
+  });
+}

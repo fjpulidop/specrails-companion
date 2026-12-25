@@ -6,25 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mission_drafts.dart' show PendingAttachment;
 import '../../data/mission_providers.dart';
 import '../../widgets/decision_flow.dart';
 
 /// Desktop's inline attachment limit (MCP `attach` with `options.base64`).
 const maxAttachmentBytes = 5 * 1024 * 1024;
-
-/// A file already uploaded to the mission, waiting to go with the next message.
-class PendingAttachment {
-  final String id;
-  final String name;
-  final String type;
-  final int size;
-
-  /// Bytes of an image, for the chip's thumbnail.
-  final Uint8List? preview;
-  const PendingAttachment({required this.id, required this.name, required this.type, required this.size, this.preview});
-
-  bool get isImage => type.startsWith('image/');
-}
 
 enum AttachmentSource { camera, photos, file }
 

@@ -1,7 +1,7 @@
 import '../../data/models.dart' show refId;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/scheduler.dart' show Ticker;
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction, SemanticsService;
 import 'package:flutter/services.dart';
 import 'mission_attachments.dart';
 import 'mission_images.dart';
@@ -18,12 +18,18 @@ import '../cloud/order_status.dart';
 import '../cloud/order_words.dart' show orderComputer;
 import '../specs/spec_actions.dart' show confirmSpecAction;
 import '../../widgets/common.dart' show formatUsd;
-import '../specs/spec_words.dart' show workedWords;
 import '../../data/mcp_client.dart';
 import '../../data/demo_mcp_client.dart';
 import '../../widgets/edge_navigation.dart';
 import 'agent_activity.dart';
 import 'composer_halo.dart';
+import 'conversation_frame.dart';
+import 'follow_scroll.dart';
+import 'mission_feed.dart';
+import 'mission_stage.dart';
+import 'turn_lines.dart';
+import 'turn_reader.dart';
+import 'turn_status.dart';
 import 'mission_event_cards.dart';
 import 'status_pills.dart';
 import 'context_ring.dart';
@@ -44,6 +50,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../data/connection_manager.dart';
+import '../../data/mission_drafts.dart';
 import '../../data/mission_models.dart';
 import '../../data/mission_providers.dart';
 import '../../data/mission_repository.dart';
@@ -54,17 +61,22 @@ import '../specs/spec_chain.dart';
 import '../specs/spec_pill.dart';
 import '../specs/spec_screen.dart';
 
-/// Snapshot-driven mission workspace. Events invalidate the current view;
-
 /// The last conversation each mission showed, and the last capabilities: a
 /// mission opened again (Back, Forward, the menu) shows them at once while the
 /// fresh read comes, instead of a placeholder title and an empty screen.
 /// Kept per paired Desktop (its repository): another Desktop starts clean.
 class _Seen {
-  final shots = <String, MissionSnapshot>{};
+  _Seen(Drafts all, String owner) {
+    drafts = all.begin(owner, _end);
+  }
 
-  /// Where each conversation was left, and whether it followed the latest.
-  final places = <String, ({double offset, bool following})>{};
+  final feeds = <String, MissionFeed>{};
+
+  /// What is written in each mission and was not sent, and what goes with it: it outlives this.
+  late final MissionDrafts drafts;
+
+  /// Where each conversation was left, and whether it followed its end.
+  final places = <String, ({String? center, double at, bool following})>{};
 
   /// Its running apps (the activity bar must not drop out and back in).
   final processes = <String, List<MissionProcess>>{};
@@ -72,6 +84,20 @@ class _Seen {
   /// Messages on their way to Desktop, oldest first.
   final outbox = <_Outgoing>[];
   MobileCapabilities? capabilities;
+
+  /// Another link took its place, and nothing waits for this one any more.
+  bool isOver = false;
+  void _end() {
+    isOver = true;
+    outbox.reversed.where((message) => !message.leaving).toList().forEach(takeBack);
+  }
+
+  /// [message] does not leave: its words, and its files, are in its box again.
+  void takeBack(_Outgoing message) {
+    if (!outbox.remove(message) || message.choice) return;
+    if (message.attachments.isNotEmpty) drafts.attachments[message.mission] ??= [...message.attachments];
+    drafts.giveBack(message.mission, message.text);
+  }
 }
 
 /// A message the person sent that Desktop has not answered for yet. Its id
@@ -83,25 +109,35 @@ class _Outgoing {
   /// A quick reply (an option tapped), not the composer's words.
   final bool choice;
 
+  /// The last thing in the conversation when it was sent, if nobody was at
+  /// work: its answer goes after it. Null: it waits for its turn at the end.
+  final String? after;
+
   /// Out of reach: it goes when the link is back.
   bool waiting = false;
-  _Outgoing({required this.id, required this.project, required this.mission, required this.text, required this.mode, required this.attachments, required this.choice});
+
+  /// Its answer is waited for now.
+  bool leaving = false;
+
+  /// Desktop has it.
+  bool sent = false;
+  final DateTime at = DateTime.now();
+  _Outgoing({required this.id, required this.project, required this.mission, required this.text, required this.mode, required this.attachments, required this.choice, this.after});
 }
 
 final _seenBy = Expando<_Seen>();
-_Seen _seen(MissionRepository? repository) => repository == null ? _Seen() : (_seenBy[repository] ??= _Seen());
 String _shotKey(String projectId, String missionId) => '$projectId|$missionId';
 
-void _keepShot(_Seen seen, String projectId, String missionId, MissionSnapshot snapshot) {
+void _keepFeed(_Seen seen, String projectId, String missionId, MissionFeed feed) {
   final key = _shotKey(projectId, missionId);
-  seen.shots.remove(key);
-  seen.shots[key] = snapshot;
-  while (seen.shots.length > 12) {
-    seen.shots.remove(seen.shots.keys.first);
+  seen.feeds.remove(key);
+  seen.feeds[key] = feed;
+  while (seen.feeds.length > 12) {
+    seen.feeds.remove(seen.feeds.keys.first);
   }
 }
 
-/// reconnect never reconstructs a transcript from missed token deltas.
+/// A project's missions and their conversations.
 class MissionsScreen extends ConsumerStatefulWidget {
   final String projectId, projectName;
 
@@ -155,131 +191,169 @@ class MissionsScreen extends ConsumerStatefulWidget {
 
 class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTickerProviderStateMixin {
   final _draft = TextEditingController();
-  late final ScrollController _conversationScroll;
-  double _offset = 0;
+  late final Drafts _allDrafts;
+
+  _Seen _seen(MissionRepository? repository) {
+    _Seen begin() => _Seen(_allDrafts, ref.read(missionsOwnerProvider));
+    return repository == null ? begin() : (_seenBy[repository] ??= begin());
+  }
 
   /// What this Desktop's screens saw, held for dispose (ref is gone there).
   _Seen? _seenHere;
-  bool _followLatest = false;
 
-  /// This screen is moving the list itself: any other movement is the
-  /// person's (a drag, the fling after it, a wheel) and says whether they
-  /// still follow the latest message.
-  bool _ownScroll = false;
+  /// What is known of the open mission, what of it is on the screen by now,
+  /// and what a screen reader has heard of it.
+  MissionFeed _feed = MissionFeed();
+  MissionStage _stage = MissionStage();
+  TurnReader? _reader;
 
-  void _moveTo(double offset) {
-    _ownScroll = true;
-    _conversationScroll.jumpTo(offset);
-    _ownScroll = false;
-  }
+  /// Where one is in it: each time a mission is opened it has its own.
+  FollowController _follow = FollowController();
 
-  /// The next follow lands at once (a mission just opened), not as a glide.
-  bool _landNext = true;
+  /// The last thing said when its end was let go of, and how the last turn had
+  /// ended the last time one was there.
+  String? _leftAt, _endSeen;
 
-  /// Keeps the latest message in view by gliding, never jumping: each frame
-  /// closes part of the gap to the end, so content that grows (a message
-  /// revealing, the agent's words arriving) scrolls in smoothly.
-  late final Ticker _glide;
-  Duration _lastGlide = Duration.zero;
-  int _settledFrames = 0;
+  /// What comes was not seen being written: the mission has just been opened,
+  /// or comes back after a cut or from the background.
+  bool _missed = true;
 
-  void _onGlide(Duration elapsed) {
-    final dt = (elapsed - _lastGlide).inMicroseconds / 1e6;
-    _lastGlide = elapsed;
-    if (!mounted || !_conversationScroll.hasClients || !_followLatest) {
-      _stopGlide();
-      return;
-    }
-    final position = _conversationScroll.position;
-    final gap = position.maxScrollExtent - position.pixels;
-    if (gap > 0.5) {
-      _settledFrames = 0;
-      // Exponential ease: ~70 ms time constant, the same feel at any frame rate.
-      final k = 1 - exp(-(dt <= 0 ? 1 / 60 : dt) / 0.07);
-      _moveTo(position.pixels + gap * k);
-      return;
-    }
-    // Settled: stop until something grows again (a rebuild, a reveal, the
-    // live text's next words) and starts it.
-    final revealing = DateTime.now().isBefore(_revealEnd.add(const Duration(milliseconds: 600)));
-    if (!revealing && ++_settledFrames > 20) _stopGlide();
-  }
+  /// Less motion was asked for; the connection is lost, and not for a moment;
+  /// the person asked the agent to stop and it has not yet.
+  bool _still = false, _away = false, _stopping = false;
 
-  void _stopGlide() {
-    if (_glide.isActive) _glide.stop();
-    _lastGlide = Duration.zero;
-    _settledFrames = 0;
-  }
+  static bool get _hidden => const {AppLifecycleState.hidden, AppLifecycleState.paused}.contains(WidgetsBinding.instance.lifecycleState);
+  late final AppLifecycleListener _lifecycle;
 
-  void _scrollToLatest({bool force = false, int passes = 5}) {
-    if (!force && !_followLatest) return;
-    if (force) _followLatest = true;
-    if (!_landNext || _snapshot == null) {
-      if (!_glide.isActive) _glide.start();
-      return;
-    }
-    _landNext = false;
-    _landing = true;
-    _land(passes);
-  }
-
-  /// A conversation opening for the first time stays unseen for the frame
-  /// it takes to land on its latest message (it would show its top first).
-  bool _landing = false;
-
-  /// Lands on the latest message at once; the lazy list refines its extent
-  /// as later markdown cards mount, so a few more frames land again (jumps,
-  /// never a glide: an opening screen must not slide).
-  void _land(int passes) {
+  /// Puts the mission [id] on the screen as it was last known, without waiting
+  /// for the read that comes. [place]: where it was left; at its end without one.
+  void _enter(String? id, {({String? center, double at, bool following})? place}) {
+    final seen = _seenHere = _seen(_repo), key = id == null ? null : _shotKey(widget.projectId, id), known = seen.feeds[key];
+    final stage = _stage, follow = _follow;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_landing) setState(() => _landing = false);
-      if (!_conversationScroll.hasClients || !_followLatest) return;
-      _moveTo(_conversationScroll.position.maxScrollExtent);
-      if (passes > 0) {
-        _land(passes - 1);
-        WidgetsBinding.instance.scheduleFrame();
-      }
+      stage.dispose();
+      follow.dispose();
     });
+    // Another screen may have it too, and each goes on by itself.
+    _feed = known == null ? MissionFeed() : (MissionFeed.like(known)..missed());
+    _stage = MissionStage()..take(_feed.rows);
+    _follow = FollowController(center: place?.center, at: place?.at ?? 0, following: place?.following ?? true)
+      ..still = _still
+      ..following.addListener(_followed);
+    _reader = null;
+    _missed = true;
+    _stopping = false;
+    _keepPlace();
+    _live.value = _snapshot;
+    _processes = seen.processes[key] ?? const [];
+    _activity.value = const [];
+  }
+
+  void _followed() {
+    // What the bar says to whoever was not there goes when they are.
+    if (_follow.following.value && _endUnseen) setState(() {});
+    _keepPlace();
+  }
+
+  void _keepPlace() {
+    _leftAt = _follow.following.value ? null : _stage.shown.where(_isSpoken).lastOrNull?.element ?? '';
+    _endSeen = _lastEnd?.element;
+  }
+
+  /// The last turn ended since the end of the conversation was let go of.
+  bool get _endUnseen {
+    final end = _lastEnd;
+    return end != null && end.element != _endSeen;
+  }
+
+  static bool _isSpoken(FeedRow row) => row.message.role != 'system';
+
+  /// How many things were said since its end was let go of.
+  int get _newSince => _leftAt == null ? 0 : _stage.shown.reversed.takeWhile((row) => row.element != _leftAt).where(_isSpoken).length;
+
+  /// Brings what is known to the screen, at its rhythm, and to who listens to
+  /// it. Whether the screen has to be drawn again. [read]: it was just read.
+  bool _show({bool read = false}) {
+    final other = _stage.take(_feed.rows, whole: _missed || _still || _hidden);
+    if (_stage.moving && !_ticker.isActive) {
+      _ticked = Duration.zero;
+      _rests = false;
+      _ticker.start();
+    }
+    if (!_feed.answers) _stopping = false;
+    _manager?.followWork(this, _feed.working);
+    _say(read: read);
+    return other;
+  }
+
+  void _say({bool read = false}) {
+    for (final words in _reader?.says(context, _feed, stopping: _stopping, away: _away, settled: read) ?? const <String>[]) {
+      SemanticsService.sendAnnouncement(View.of(context), words, Directionality.of(context));
+    }
+  }
+
+  /// Moves only while something is coming out.
+  late final Ticker _ticker;
+  Duration _ticked = Duration.zero;
+
+  /// The last frame took too long: the next one is left free.
+  bool _rests = false;
+  static const _frameMs = 8;
+
+  void _onTick(Duration elapsed) {
+    if (_rests) {
+      _rests = false;
+      return;
+    }
+    final work = Stopwatch()..start(), gone = elapsed - _ticked;
+    _ticked = elapsed;
+    if (_stage.advance(gone.inMicroseconds / 1000)) setState(() {});
+    if (!_stage.moving) return _ticker.stop();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _rests = work.elapsedMilliseconds > _frameMs);
+  }
+
+  /// Nobody sees the page: all is seen when it comes back, and nothing moves meanwhile.
+  void _onHidden() {
+    if (_stage.showAll()) setState(() {});
+  }
+
+  void _onShown() {
+    _lost();
+    _schedule(after: Duration.zero);
+  }
+
+  /// News may have been missed: what comes next is seen as it is.
+  void _lost() {
+    _feed.missed();
+    _missed = true;
   }
 
   MobileCapabilities? _capabilities;
   List<Mission> _missions = [];
   List<ProjectRepositoryInfo> _repositories = [];
   List<MissionProcess> _processes = [];
-  MissionSnapshot? _snapshot;
+  MissionSnapshot? get _snapshot => _feed.snapshot;
 
   /// The snapshot as open sheets follow it (the plan, the sub-agents).
   final _live = ValueNotifier<MissionSnapshot?>(null);
 
-  /// Something just happened that only a working agent does: the screen shows
-  /// it at work at once, until the next read says how it stands.
-  bool _stirring = false;
-  bool get _working => (_snapshot?.running ?? false) || _stirring;
+  bool get _working => _feed.working;
 
-  /// What the agent did this turn, as this screen heard of it.
+  /// What the agent did this turn, as this screen heard of it, with a Desktop
+  /// that does not put it in the conversation.
   final _activity = ValueNotifier<List<ActivityEntry>>(const []);
 
-  int _toolRevision = 0;
-
   void _noteTool(String tool) {
-    _toolRevision++;
-    _tool = tool;
     final a = agentActivity(tool, agent: _snapshot?.subagents.where((s) => s.running).lastOrNull?.description);
     final label = context.trf(a.key, a.values);
     _activity.value = [...(_activity.value.length > 199 ? _activity.value.skip(1) : _activity.value), (label: label, at: DateTime.now())];
-  }
-
-  void _newTurn() {
-    _tool = null;
-    _activity.value = const [];
   }
 
   ConnectionManager? _manager;
 
   /// This screen opened on a mission seen before: its pill is already there.
   bool _shown = false;
-  String? _selected, _error, _tool;
+  String? _selected, _error;
 
   /// Desktop's cards in this mission that wait for a decision, by card id
   /// (`<messageId>:<kind>:<index>`): their buttons show on the card itself.
@@ -296,50 +370,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       _cards.where((c) => c.messageId == messageId && c.kind == kind && c.index == index).firstOrNull;
   String? _deciding;
 
-  /// Messages already on screen: only ones arriving after the mission opened
-  /// reveal, so opening a long mission does not replay its history.
-  final _appeared = <String>{};
-
-  /// When each newly arrived message starts to reveal: several at once queue
-  /// up and come in one after another, never as a wall of text.
-  final _revealAt = <String, DateTime>{};
-  DateTime _revealEnd = DateTime(0);
-  DateTime? _liveShownAt;
-
-  /// Queues the messages of [next] the screen has not shown yet. The final
-  /// message that replaces the live (streamed) text is already on screen in
-  /// words, so it takes the live text's place without revealing again.
-  void _queueReveals(MissionSnapshot? previous, MissionSnapshot next) {
-    final hadLive = (previous?.running ?? false) && (previous!.streamingText + _liveDelta).trim().isNotEmpty;
-    final fresh = [for (final m in next.messages) if (!_appeared.contains(m.id)) m];
-    MissionMessage? handover;
-    if (hadLive && !next.running) {
-      for (final m in fresh) {
-        if (m.role == 'assistant') handover = m;
-      }
-    }
-    final now = DateTime.now();
-    for (final m in fresh) {
-      _appeared.add(m.id);
-      if (m == handover) continue;
-      // The person's own message answers their tap at once; the mission's
-      // messages queue.
-      final start = m.role == 'user' || _revealEnd.isBefore(now) ? now : _revealEnd;
-      _revealAt[m.id] = start;
-      final words = m.content.length;
-      _revealEnd = start.add(Duration(milliseconds: 380 + min(500, words ~/ 4)));
-    }
-  }
-
-  /// Scrolled up, away from the latest message: the jump-down button shows.
-  bool _showJump = false;
-  bool _seededAppear = false;
-
-  /// Live reply text received as `agent_stream` deltas since the last snapshot
-  /// (shown after the snapshot's own `streamingText`), and the deltas received
-  /// since the current snapshot request started (merged by overlap when it lands).
-  String _liveDelta = '', _sinceRequest = '';
-  bool _requesting = false;
   Timer? _resyncTimer;
 
   /// The read under way, what it reads, and whether another is wanted after it.
@@ -349,10 +379,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   String? _forwardMission;
   final _attempts = <String, ({String id, String text, String mode, String? questionId})>{};
   bool _loading = true, _acting = false;
-  final _drafts = <String, String>{};
+  MissionDrafts get _drafts => _seen(_repo).drafts;
   int _epoch = 0, _snapshotVersion = 0;
   Timer? _refreshTimer;
-  StreamSubscription? _messages, _link;
+  StreamSubscription? _messages, _link, _silence;
   String _mode = 'queue';
   MissionRepository? get _repo => ref.read(missionRepositoryProvider);
   bool get _online =>
@@ -438,19 +468,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// Sends what is written to the computer that has the mission. It stays in
   /// the box until it is known to have left, and never goes by itself.
   Future<void> _askToWrite(OrderCan can, OrderPlace at) async {
-    final item = _missionItem, cid = _selected, written = _draft.text, notifier = ref.read(ordersAskedProvider.notifier);
+    final cid = _selected, written = _draft.text, drafts = _drafts;
     if (written.trim().isEmpty) return;
     final sent = await _askIt(can, at, {'text': written.trim()});
-    if (!mounted) {
-      if (!sent) notifier.keepText(item, written);
-      return;
-    }
     if (!sent || cid == null) return;
     // What was written while it left stays, without what already went.
-    final now = _selected == cid ? _draft.text : _drafts[cid] ?? '';
-    if (!now.startsWith(written)) return;
-    final rest = now.substring(written.length).trimLeft();
-    setState(() => _selected == cid ? _draft.value = TextEditingValue(text: rest, selection: TextSelection.collapsed(offset: rest.length)) : _drafts[cid] = rest);
+    final now = drafts.of(cid);
+    if (now.startsWith(written)) drafts.keep(cid, now.substring(written.length).trimLeft());
   }
 
   Future<void> _askToInterrupt(OrderCan can, OrderPlace at) async {
@@ -468,30 +492,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   @override
   void initState() {
     super.initState();
-    _glide = createTicker(_onGlide);
+    _ticker = createTicker(_onTick);
+    _lifecycle = AppLifecycleListener(onHide: _onHidden, onShow: _onShown);
+    _allDrafts = ref.read(draftsProvider)..addListener(_onDrafts);
+    _draft.addListener(_onWritten);
     // Seen before: the mission shows as it was at once (no placeholder title,
     // no empty screen, no pill born again) while the fresh read comes.
     final initial = widget.initialMissionId;
     final seen = _seenHere = _seen(_repo);
-    final shot = initial == null ? null : seen.shots[_shotKey(widget.projectId, initial)];
     _capabilities = seen.capabilities;
-    // Back where it was left: the first frame is the frame the person saw
-    // (no paint at the top, then a jump and a slide to the end).
-    final place = initial == null || shot == null ? null : seen.places[_shotKey(widget.projectId, initial)];
-    _conversationScroll = ScrollController(initialScrollOffset: place?.offset ?? 0)..addListener(() => _offset = _conversationScroll.offset);
-    _offset = place?.offset ?? 0;
-    if (place != null) {
-      _followLatest = place.following;
-      _landNext = false;
-      if (place.following) _land(5);
-    }
-    if (initial != null && shot != null) {
+    if (initial != null && seen.feeds.containsKey(_shotKey(widget.projectId, initial))) {
       _selected = initial;
-      _live.value = shot;
-      _snapshot = shot;
-      _processes = seen.processes[_shotKey(widget.projectId, initial)] ?? const [];
-      _appeared.addAll([for (final m in shot.messages) m.id]);
-      _seededAppear = true;
+      // Back where it was left: the first frame is the frame the person saw.
+      _enter(initial, place: seen.places[_shotKey(widget.projectId, initial)]);
+      _draft.text = seen.drafts.of(initial);
       _shown = true;
       // No spinner over a mission already on screen.
       if (_capabilities != null) _loading = false;
@@ -500,8 +514,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (mounted) {
         _wire();
         _load();
+        // The link may have come back while nobody was here.
+        if (_online && _seenHere!.outbox.any((message) => !message.leaving)) _flushOutbox();
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _follow.still = _still = MediaQuery.disableAnimationsOf(context);
   }
 
   @override
@@ -512,20 +534,25 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       _snapshotVersion++;
       _selected = null;
       _forwardMission = null;
-      _snapshot = null;
+      _enter(null);
       _missions = [];
-      _processes = [];
       _draft.clear();
       _attempts.clear();
-      _drafts.clear();
       _acting = false;
       _load();
     }
   }
 
-  /// Mission news that only adds to what is on screen (the pill already says
-  /// which tool): worth a fresh read, but not one each.
-  static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_usage', 'agent_input_receipt'};
+  /// Mission news that only adds to what is on screen: worth a fresh read, but
+  /// not one each.
+  static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_usage', 'agent_input_receipt', 'agent_resident_state'};
+
+  /// Of those, what has been used and what is loaded. The end of the turn is
+  /// read anyway, so while it goes on they are only looked at now and then.
+  static const _counts = {'agent_context_usage', 'agent_usage', 'agent_resident_state'};
+
+  /// What says that a turn begins: what the last one did is past.
+  static const _beginnings = {'agent_live', 'agent_input_started', 'agent_dequeued', 'agent_turn_started'};
 
   void _wire() {
     final manager = _manager = ref.read(connectionManagerProvider);
@@ -543,34 +570,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       }
       if (type != 'mission.updated') return;
       final news = '${event['event'] ?? ''}';
-      _listStale = true;
+      // What is only said or done in a conversation changes nothing in the list of missions.
+      if (news != 'agent_stream' && !_minorNews.contains(news)) _listStale = true;
       if (event['conversationId'] != _selected) return _scheduleList();
-      if (news == 'agent_live' || news == 'agent_input_started' || news == 'agent_dequeued' || news == 'agent_turn_started') {
-        // A new turn, or the end of one: what the last turn did is past.
-        if (!_working) setState(_newTurn);
-      }
-      if (news == 'agent_input_started' || news == 'agent_turn_started' || news == 'agent_stream' || news == 'agent_tool') {
-        if (!_stirring) setState(() => _stirring = true);
-      }
-      if (event['tool'] case final String tool) setState(() => _noteTool(tool));
-      // Token stream: append the delta in place instead of re-reading the
-      // whole snapshot. A slow resync keeps it honest if a frame was lost.
-      final delta = event['delta'];
-      if (news == 'agent_stream' && delta is String) {
-        if (delta.isNotEmpty) {
-          setState(() {
-            _liveDelta += delta;
-            if (_requesting) _sinceRequest += delta;
-          });
-          _resyncTimer ??= Timer(const Duration(seconds: 8), () {
-            _resyncTimer = null;
-            if (mounted) _refresh();
-          });
-        }
-        return;
-      }
-      if (news.startsWith('agent_') && !_minorNews.contains(news)) _processesStale = _processesStale || news == 'agent_done' || news == 'agent_live';
-      _schedule(after: _minorNews.contains(news) ? const Duration(milliseconds: 2500) : const Duration(milliseconds: 350));
+      _hear(news, event);
     });
     _link = manager?.linkState.listen((state) {
       if (!mounted) return;
@@ -578,12 +581,74 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         _forgetMission('Device access was revoked. Pair with Desktop again.');
         return;
       }
+      if (state != LinkState.online) _lost();
       setState(() {});
       if (state == LinkState.online) {
         _load();
         _flushOutbox();
       }
     });
+    _silence = manager?.silences.listen((isSilent) {
+      if (!mounted) return;
+      if (!isSilent && manager.isOnline) {
+        // It is heard again, or another link took its place: what was said meanwhile may not come.
+        _lost();
+        _schedule(after: Duration.zero);
+      }
+      setState(() {});
+    });
+  }
+
+  /// Takes in news of the open mission. What is said and done comes whole in
+  /// it, so the conversation is read again only when something is missing or
+  /// the news is of something else.
+  void _hear(String news, Map<String, dynamic> event) {
+    final before = _feed.working;
+    if (!before && _beginnings.contains(news)) _unfold();
+    final after = _feed.hear(event), isDrawn = _show();
+    if (event['tool'] case final String tool when !_feed.inPieces) _noteTool(tool);
+    _live.value = _snapshot;
+    // While a text grows only its own bubble is drawn again.
+    if (isDrawn || news != 'agent_stream' || _feed.working != before) setState(() {});
+    if (news == 'agent_done' || news == 'agent_live') _processesStale = true;
+    switch (after) {
+      case AfterNews.nothing:
+        // Without knowing where each piece goes, a slow read keeps it honest if one was lost.
+        if (news != 'agent_stream' || _feed.inPieces) return;
+        _resyncTimer ??= Timer(const Duration(seconds: 8), () {
+          _resyncTimer = null;
+          if (mounted) _refresh();
+        });
+      case AfterNews.read:
+        _readMissing();
+      case AfterNews.asBefore:
+        final wait = switch (news) {
+          // What waited is being answered: its bubble says so at once.
+          'agent_dequeued' => 50,
+          _ when _counts.contains(news) && _feed.working && _feed.inPieces => 30000,
+          _ when _minorNews.contains(news) => 2500,
+          _ => 350,
+        };
+        _schedule(after: Duration(milliseconds: wait));
+    }
+  }
+
+  /// The controls over the message box fold when the conversation is dragged,
+  /// and open for the next thing they ask.
+  void _unfold() {
+    _dock.value = false;
+    _activity.value = const [];
+  }
+
+  DateTime? _missingReadAt;
+
+  /// Something of the conversation did not come: it is read at once, if that
+  /// was not just done.
+  void _readMissing() {
+    final now = DateTime.now(), next = _missingReadAt?.add(const Duration(seconds: 2));
+    final wait = next == null || next.isBefore(now) ? Duration.zero : next.difference(now);
+    _missingReadAt = now.add(wait);
+    _schedule(after: wait);
   }
 
   /// When the next read of the mission is due, at the latest.
@@ -594,13 +659,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   void _schedule({Duration after = const Duration(milliseconds: 500)}) {
     final due = DateTime.now().add(after);
     if (_refreshTimer != null && _due != null && !due.isBefore(_due!)) return;
-    _refreshTimer?.cancel();
+    _unschedule();
     _due = due;
     _refreshTimer = Timer(after, () {
-      _refreshTimer = null;
-      _due = null;
+      _unschedule();
       if (mounted) _refresh();
     });
+  }
+
+  void _unschedule() {
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+    _due = null;
   }
 
   Timer? _listTimer;
@@ -646,9 +716,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         _seen(repository).capabilities = capabilities;
         _error = null;
         if (!capabilities.missions) {
-          _snapshot = null;
+          _enter(null);
           _missions = [];
-          _processes = [];
           _draft.clear();
           _drafts.clear();
           _attempts.clear();
@@ -718,13 +787,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final repository = _repo;
     if (repository == null || _capabilities?.missions != true) return;
     final processErrorPrefix = context.tr('Process history could not refresh');
-    final version = ++_snapshotVersion, selected = _selected;
-    final toolRevision = _toolRevision;
-    _requesting = true;
-    _sinceRequest = '';
+    final version = ++_snapshotVersion, selected = _selected, feed = _feed;
     // The list shows beside the conversation, or tells the shell what there is.
     final list = (_listStale || selected == null) && (!widget.detailOnly || widget.onLoaded != null || _missions.isEmpty);
     final readProcesses = selected != null && _capabilities?.processes == true && (_processesStale || _snapshot?.mission.id != selected);
+    // What was heard until now is in what is read now: it needs no read of its own.
+    if (feed.inPieces) _unschedule();
     try {
       List<Mission>? missions;
       if (list) {
@@ -737,13 +805,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (selected != null) {
         try {
           final known = _snapshot;
+          feed.asking();
           snapshot = await repository.snapshot(widget.projectId, selected, known: known?.mission.id == selected ? known : null);
         } on MissionRequestException catch (error) {
           // Gone on Desktop (trashed there, or from another device): it
           // leaves the navigation as one trashed here does, instead of
           // standing as an unknown conversation.
           if (error.status != 404 || !mounted || version != _snapshotVersion) rethrow;
-          _seen(repository).shots.remove(_shotKey(widget.projectId, selected));
+          _seen(repository).feeds.remove(_shotKey(widget.projectId, selected));
           missionsGone.add(selected);
           if (!widget.detailOnly) {
             _select(null);
@@ -777,35 +846,29 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         return;
       }
       if (missions != null) widget.onLoaded?.call(missions);
+      var isMissing = false;
       setState(() {
         if (missions != null) _missions = missions;
-        if (!_seededAppear && snapshot != null) {
-          _appeared.addAll([for (final m in snapshot.messages) m.id]);
-          _seededAppear = true;
-        } else if (snapshot != null) {
-          _queueReveals(_snapshot, snapshot);
+        if (snapshot != null) {
+          isMissing = feed.read(snapshot);
+          // One on its way there: Desktop may not have known of it when it answered.
+          if (_outgoing.any((message) => !message.waiting && !message.sent)) feed.begin();
+          _reads++;
+          _show(read: true);
+          _missed = false;
+          _reader ??= TurnReader(feed);
+          _keepFeed(_seen(_repo), widget.projectId, selected!, feed);
         }
-        _snapshot = snapshot;
-        if (snapshot != null) _reads++;
-        _live.value = snapshot;
-        if (toolRevision == _toolRevision) _stirring = false;
-        if (snapshot != null && selected != null) _keepShot(_seen(_repo), widget.projectId, selected, snapshot);
+        _live.value = _snapshot;
         if (processes != null || selected == null) _processes = processes ?? const [];
         if (selected != null && processes != null) _seen(_repo).processes[_shotKey(widget.projectId, selected)] = processes;
         _error = processError;
-        // Deltas that arrived while the request was out may already be in the
-        // snapshot; keep only what it does not end with.
-        final said = snapshot == null ? '' : snapshot.running ? snapshot.streamingText : snapshot.live.background;
-        _liveDelta = said == null ? '' : liveTextAfterSnapshot(said, _sinceRequest);
-        // A tool event received during the read is newer than its snapshot.
-        if (toolRevision == _toolRevision) {
-          _tool = snapshot == null || (!snapshot.running && snapshot.live.background == null) ? null : snapshot.live.tool ?? _tool;
-        }
         if (snapshot != null && snapshot.whole) {
           _pending = const {};
           _olderCards = const [];
         }
       });
+      if (isMissing) _readMissing();
       if (snapshot != null && snapshot.whole) _onMenuOffers([for (final o in snapshot.offers) if (o.weighty && !_decidedOnCards(o)) o]);
       // An older Desktop tells its cards apart.
       if (snapshot == null || !snapshot.whole) unawaited(_loadPending());
@@ -821,26 +884,26 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (error is MissionRequestException && error.unreachable && _snapshot != null) return;
       setState(() => _error = '$error');
     } finally {
-      if (version == _snapshotVersion) _requesting = false;
+      // Without an answer, what was heard meanwhile is what there is.
+      if (version == _snapshotVersion) feed.unanswered();
     }
   }
 
   /// An offer that a card of the conversation already makes.
   static bool _decidedOnCards(McpOffer o) => '${o.args['action']}' == 'card_decide';
 
-  void _forgetMission(String reason) {
+  /// [isLost]: this phone may not read these missions any more, and forgets what was written in them.
+  void _forgetMission(String reason, {bool isLost = true}) {
     _epoch++;
     _snapshotVersion++;
     setState(() {
       _selected = null;
       _forwardMission = null;
-      _snapshot = null;
+      _enter(null);
       _missions = [];
-      _processes = [];
-      _live.value = null;
       _repositories = [];
       _draft.clear();
-      _drafts.clear();
+      if (isLost) _drafts.clear();
       _attempts.clear();
       _acting = false;
       _capabilities = MobileCapabilities(reason: reason);
@@ -850,7 +913,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   bool _openedInitial = false;
 
   /// Uploaded attachments per mission, sent with that mission's next message.
-  final Map<String, List<PendingAttachment>> _attachments = {};
+  Map<String, List<PendingAttachment>> get _attachments => _drafts.attachments;
   bool _attaching = false;
 
   Future<void> _attach() async {
@@ -945,31 +1008,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   void _select(String? id) {
     if (id == null && _selected != null) _forwardMission = _selected;
     if (id != null) _forwardMission = null;
-    _followLatest = id != null;
-    if (_selected != null) _drafts[_selected!] = _draft.text;
-    _draft.text = id == null ? '' : (_drafts[id] ?? '');
     _snapshotVersion++;
-    _appeared.clear();
-    _revealAt.clear();
-    _revealEnd = DateTime(0);
-    _landNext = true;
-    final shot = id == null ? null : _seen(_repo).shots[_shotKey(widget.projectId, id)];
-    _seededAppear = shot != null;
-    if (shot != null) _appeared.addAll([for (final m in shot.messages) m.id]);
     _manager?.watchMission(this, id);
     _processesStale = true;
-    _newTurn();
     setState(() {
       _selected = id;
+      _draft.text = id == null ? '' : _drafts.of(id);
       _inline = null;
-      _stirring = false;
-      _live.value = shot;
-      _snapshot = shot;
-      _processes = id == null ? [] : (_seen(_repo).processes[_shotKey(widget.projectId, id)] ?? []);
-      _tool = null;
       _error = null;
-      _liveDelta = '';
-      _sinceRequest = '';
+      _dock.value = false;
+      _enter(id);
     });
     _refresh();
   }
@@ -1004,6 +1052,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     } finally {
       if (mounted && epoch == _epoch) setState(() => _acting = false);
     }
+  }
+
+  /// Asks the agent to stop: it is told until it has.
+  Future<void> _stop() async {
+    HapticFeedback.mediumImpact();
+    setState(() => _stopping = true);
+    _say();
+    await _act((repository) => repository.abort(widget.projectId, _selected!));
+    // It could not be asked.
+    if (mounted && _inline != null) setState(() => _stopping = false);
   }
 
   /// Stops [process] after the person confirms in Desktop's own sheet
@@ -1043,8 +1101,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           if (c is Map) ?MissionCardState.fromJson({...c.cast<String, dynamic>(), 'pending': waiting.contains(c['id'])}),
       ];
     });
-    // They land after the conversation: whoever follows it sees them too.
-    _scrollToLatest();
   }
 
   /// The card [kind] of message [messageId] while it waits for the person.
@@ -1111,8 +1167,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         });
       }
       await _refresh();
-      // The next step of the same card (the spec just created, its launch) is there now: show it.
-      if (env?.ok == true && mounted) _scrollToLatest();
     } finally {
       if (mounted) setState(() => _deciding = null);
     }
@@ -1148,7 +1202,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   }
 
   /// The last message somebody said (Desktop's own rows do not count).
-  MissionMessage? get _lastSpoken => _snapshot?.messages.where((m) => m.role != 'system').lastOrNull;
+  MissionMessage? get _lastSpoken => _feed.rows.where(_isSpoken).lastOrNull?.message;
+
+  /// How the last turn ended when it did not by itself, while nobody has said anything since.
+  FeedRow? get _lastEnd => _feed.rows.reversed.takeWhile((row) => !_isSpoken(row)).where((row) => row.message.end != null).firstOrNull;
+
+  void _onWritten() {
+    if (_selected case final id?) _drafts.keep(id, _draft.text);
+  }
+
+  /// The box has what its mission has, also when that changes from a screen that was closed since.
+  void _onDrafts() {
+    final text = _selected == null ? '' : _allDrafts.of(_selected!);
+    if (text != _draft.text) setState(() => _draft.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length)));
+  }
 
   Future<void> _sendChoice(String choice, String questionId) async {
     if (!_canControl || _lastSpoken?.id != questionId || _working) return;
@@ -1179,14 +1246,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
     final outbox = _seen(_repo).outbox;
     if (outbox.any((m) => m.id == attempt!.id)) return;
-    _scrollToLatest(force: true);
+    // What was being written is seen whole: the person has read enough of it to answer.
+    _stage.showAll();
+    final follow = _follow;
+    // Once its own bubble is there.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(follow, _follow)) follow.toEnd();
+    });
     setState(() {
       _inline = null;
-      outbox.add(_Outgoing(id: attempt!.id, project: widget.projectId, mission: cid, text: text, mode: attempt.mode, attachments: attachments, choice: choice != null));
+      if (!_working) _unfold();
+      outbox.add(_Outgoing(id: attempt!.id, project: widget.projectId, mission: cid, text: text, mode: attempt.mode, attachments: attachments, choice: choice != null, after: _working ? null : _feed.rows.lastOrNull?.element ?? ''));
+      _feed.sends(attempt.id, text);
       // Sent, as far as the person is concerned: the box is free for the next.
       if (choice == null) {
         _draft.clear();
-        _drafts.remove(cid);
         _attachments.remove(cid);
       }
     });
@@ -1202,30 +1276,47 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Future<void> _flushOutbox() async {
     final repository = _repo;
     if (_flushing || repository == null) return;
-    final outbox = _seen(repository).outbox;
+    final seen = _seen(repository), outbox = seen.outbox, project = widget.projectId;
     _flushing = true;
     try {
-      while (mounted) {
-        final message = outbox.where((m) => m.project == widget.projectId).firstOrNull;
+      // To the last one, also if this screen is closed meanwhile.
+      while (true) {
+        final message = outbox.where((m) => m.project == project).firstOrNull;
         if (message == null) return;
+        final feed = _feed;
+        var began = false;
+        message
+          ..waiting = false
+          ..leaving = true;
         try {
-          if (message.waiting) setState(() => message.waiting = false);
-          await repository.send(message.project, message.mission, message.text, message.id, mode: message.mode, attachmentIds: [for (final a in message.attachments) a.id]);
-          _attempts.remove(message.mission);
-          if (mounted && message.mission == _selected) {
-            setState(() => _stirring = true);
-            await _refresh();
+          if (mounted) {
+            setState(() {
+              // The agent has it as soon as it leaves, as far as the person is concerned.
+              began = message.mission == _selected && _online && feed.begin();
+              _show();
+            });
           }
+          await repository.send(message.project, message.mission, message.text, message.id, mode: message.mode, attachmentIds: [for (final a in message.attachments) a.id]);
+          message.sent = true;
+          _attempts.remove(message.mission);
+          if (mounted && message.mission == _selected) await _refresh();
           // Its own bubble until the conversation shows it.
           outbox.remove(message);
+          _feed.forget(message.id);
           if (mounted) setState(() {});
         } catch (error) {
-          if (!message.choice && error is MissionRequestException && error.unreachable) {
-            message.waiting = true;
+          if (began) feed.notBegun();
+          if (!message.choice && !seen.isOver && error is MissionRequestException && error.unreachable) {
+            // What was sent after it waits too.
+            for (final one in outbox) {
+              one.waiting = !one.choice;
+            }
             if (mounted) setState(() {});
             return;
           }
-          outbox.remove(message);
+          // Its words go back to its box, wherever one is now.
+          seen.takeBack(message);
+          feed.forget(message.id);
           if (!mounted) return;
           if (error is MissionRequestException && error.revokesAccess) {
             _forgetMission('$error');
@@ -1243,17 +1334,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             return;
           }
           setState(() {
-            if (message.mission == _selected && _draft.text.isEmpty) {
-              _draft.text = message.text;
-            } else if (message.mission != _selected) {
-              _drafts[message.mission] ??= message.text;
-            }
-            if (message.attachments.isNotEmpty) _attachments[message.mission] ??= [...message.attachments];
-            if (message.mission == _selected) {
-              _inline = (message: friendly.message, retry: friendly.retryable ? () => _send() : null);
-            }
+            if (message.mission == _selected) _inline = (message: friendly.message, retry: friendly.retryable ? () => _send() : null);
           });
           return;
+        } finally {
+          message.leaving = false;
         }
       }
     } finally {
@@ -1302,15 +1387,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         edited.trim().isNotEmpty &&
         mounted &&
         _selected != null) {
-      final cid = _selected!;
+      final cid = _selected!, drafts = _drafts;
       await _act((repository) async {
         try {
           await repository.edit(widget.projectId, cid, message.id, edited);
         } catch (_) {
           // A provider may claim the queued input while the edit dialog is open.
           // Keep the user's revision as a new draft instead of silently losing it.
-          _drafts[cid] = edited;
-          if (mounted && _selected == cid) _draft.text = edited;
+          drafts.keep(cid, edited);
           rethrow;
         }
       });
@@ -1320,23 +1404,28 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   @override
   void dispose() {
     _epoch++;
-    _manager?.watchMission(this, null);
-    _live.dispose();
-    _dock.dispose();
-    _activity.dispose();
+    _manager
+      ?..watchMission(this, null)
+      ..followWork(this, false);
+    _allDrafts.removeListener(_onDrafts);
+    final selected = _selected;
+    if (selected != null && _snapshot != null) {
+      _seenHere?.places[_shotKey(widget.projectId, selected)] = (center: _follow.center, at: _follow.at, following: _follow.following.value);
+    }
     _messages?.cancel();
     _link?.cancel();
+    _silence?.cancel();
     _refreshTimer?.cancel();
     _listTimer?.cancel();
     _resyncTimer?.cancel();
-    _glide.dispose();
+    _lifecycle.dispose();
+    _ticker.dispose();
+    _live.dispose();
+    _dock.dispose();
+    _activity.dispose();
     _askAside.dispose();
-    final selected = _selected;
-    // The list is already gone here: its last offset was kept as it moved.
-    if (selected != null && _snapshot != null) {
-      _seenHere?.places[_shotKey(widget.projectId, selected)] = (offset: _offset, following: _followLatest);
-    }
-    _conversationScroll.dispose();
+    _stage.dispose();
+    _follow.dispose();
     _draft.dispose();
     super.dispose();
   }
@@ -1357,7 +1446,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           previous?.token != next?.token) {
         _messages?.cancel();
         _link?.cancel();
-        _forgetMission('Connection changed. Checking mission access…');
+        _silence?.cancel();
+        _forgetMission('Connection changed. Checking mission access…', isLost: false);
         _wire();
         _load();
       }
@@ -1369,19 +1459,32 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final away = manager == null ? _repo == null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink) != LinkState.online;
     final cloud = ref.watch(sourceProvider) == DataSource.cloud ? ref.watch(cloudProvider.select((view) => view.state)) : null;
     final copy = cloud != null && cloud.offline, elsewhere = _snapshot?.mission.elsewhere;
-    final strip = _error != null || copy || elsewhere != null || away || (_capabilities?.reason != null && !(widget.asPage && _isDemo)) || _capabilities?.missions != true;
-    _insetTaken = strip;
+    // Back on line, what is on the screen is still of before the cut until it has been read again.
+    final isLost = away || (manager?.isSilent ?? false) || (_away && _missed && _selected != null);
+    if (isLost != _away) {
+      _away = isLost;
+      // Not while the page is being built.
+      scheduleMicrotask(() {
+        if (mounted) _say();
+      });
+    }
+    // Over an open conversation, so that none of them moves what is read when it comes or goes.
+    final over = !widget.listOnly && _capabilities?.missions == true && _selected != null && _snapshot != null;
+    // Opened without a connection: there is no state to speak of, nor is it known what can be done with it.
+    final isUnknown = away && _capabilities == null;
+    final notices = [
+      if (_error != null && !isUnknown) _notice(friendlyError(context, _error!).message, error: true, action: _load),
+      if (away && !isUnknown) _notice('Disconnected · showing the last received state. Your messages go out when the connection is back.'),
+      if (copy) _notice(cloudFreshness(context, cloud)),
+      if (elsewhere != null) _notice(elsewhereWords(context, elsewhere, asks: _about?.at != null && _about?.at?.why == null)),
+      if (_capabilities?.reason != null && !(widget.asPage && _isDemo)) _notice(_capabilities!.reason!),
+    ];
     return _page(Column(
       children: [
-        if (strip) SizedBox(height: _topInset),
-        if (_error != null) _notice(friendlyError(context, _error!).message, error: true, action: _load),
-        if (away)
-          _notice(
-            'Disconnected · showing the last received state. Your messages go out when the connection is back.',
-          ),
-        if (copy) _notice(cloudFreshness(context, cloud)),
-        if (elsewhere != null) _notice(elsewhereWords(context, elsewhere, asks: _about?.at != null && _about?.at?.why == null)),
-        if (_capabilities?.reason != null && !(widget.asPage && _isDemo)) _notice(_capabilities!.reason!),
+        if (!over) ...[
+          if (notices.isNotEmpty || _capabilities?.missions != true) SizedBox(height: _topInset),
+          ...notices,
+        ],
         if (_capabilities?.missions != true)
           Expanded(
             child: Center(
@@ -1391,13 +1494,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.lock_outline,
+                      isUnknown ? Icons.cloud_off_outlined : Icons.lock_outline,
                       size: 42,
                       color: context.colors.textMuted,
                     ),
                     const SizedBox(height: 16),
-                    const AppText(
-                      'Missions are not available on this connection',
+                    AppText(
+                      isUnknown ? 'Connection lost. Trying again…' : 'Missions are not available on this connection',
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 12),
@@ -1426,7 +1529,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                   }
                 },
               },
-              child: widget.detailOnly ? _detail() : widget.listOnly ? _list() : LayoutBuilder(
+              child: widget.detailOnly ? _detail(notices) : widget.listOnly ? _list() : LayoutBuilder(
               builder: (context, size) {
                 final wide = size.maxWidth >= 900;
                 return EdgeNavigation(
@@ -1449,7 +1552,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                           child: _list(),
                         ),
                       if (wide) const VerticalDivider(width: 1),
-                      if (wide || _selected != null) Expanded(child: _detail()),
+                      if (wide || _selected != null) Expanded(child: _detail(notices)),
                     ],
                   ),
                 );
@@ -1514,14 +1617,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// starts under it and scrolls beneath it.
   double get _topInset => widget.asPage ? MediaQuery.paddingOf(context).top + _navBar().preferredSize.height : 0;
 
-  /// A one-line status strip (demo, offline, an error): it never pushes the
-  /// chat down by more than a line; a tap shows the whole text.
+  /// A one-line status strip (demo, offline, an error); a tap shows the whole text.
   Widget _notice(String text, {bool error = false, VoidCallback? action}) {
     final c = context.colors;
     final tone = error ? c.danger : c.info;
     final full = context.tr(text);
     return Material(
-      color: tone.withValues(alpha: .1),
+      // It may be over a conversation, which is not seen through it.
+      color: Color.alphaBlend(tone.withValues(alpha: .1), Theme.of(context).scaffoldBackgroundColor),
       child: InkWell(
         onTap: () => ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -1570,7 +1673,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             Padding(
               padding: const EdgeInsets.fromLTRB(32, 24, 32, 0),
               child: AppText(
-                _onlyReads ? 'No missions yet.' : 'Start a mission to discuss a spec, plan changes or follow an implementation.',
+                _away
+                    ? 'Connection lost. Trying again…'
+                    : _onlyReads
+                    ? 'No missions yet.'
+                    : 'Start a mission to discuss a spec, plan changes or follow an implementation.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.textMuted),
               ),
@@ -1636,9 +1743,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     );
   }
 
-  Widget _detail() {
-    final bg = Theme.of(context).scaffoldBackgroundColor;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measureDock());
+  /// The open mission, with [notices] over its conversation.
+  Widget _detail(List<Widget> notices) {
     if (_selected == null) {
       return const Center(
         child: AppText(
@@ -1647,11 +1753,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       );
     }
     final snapshot = _snapshot;
-    _scrollToLatest();
     if (snapshot == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    final running = _processes.where((p) => p.status == 'running').toList();
+    final running = _processes.where((p) => p.status == 'running').toList(), items = _items(snapshot, running);
     return Column(
       children: [
         if (!widget.asPage)
@@ -1707,197 +1812,162 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             ],
           ),
         ),
-        // Apps the mission started: a slim live bar (like a call in progress)
-        // instead of cards in the chat; it opens them in a sheet.
-        if (running.isNotEmpty && !_insetTaken) SizedBox(height: _topInset),
-        if (running.isNotEmpty) _ActivityBar(processes: running, onTap: _showProcesses),
         Expanded(
-          child: Stack(children: [Positioned.fill(child: NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              if (notification is ScrollUpdateNotification && !_ownScroll && notification.depth == 0) {
-                _dock.onScroll(notification);
-                _followLatest = notification.metrics.extentAfter < 80;
-              }
-              // Far from the latest message: offer the way back down.
-              final far = notification.metrics.extentAfter > 400;
-              if (far != _showJump) setState(() => _showJump = far);
-              return false;
-            },
-            child: ConversationSelection(
-              controller: _askAside,
-              child: Opacity(
-              opacity: _landing ? 0 : 1,
-              child: ListView(
-              key: const ValueKey('mission-conversation'),
-              controller: _conversationScroll,
-              // The last message clears the floating dock (next steps + composer).
-              padding: EdgeInsets.fromLTRB(16, 16 + (_insetTaken || running.isNotEmpty ? 0 : _topInset), 16, 16 + _dockHeight),
+          child: ConversationFrame(
+            head: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (snapshot.truncated)
-                  AppText(
-                    'Showing recent conversation excerpts. Open Desktop for the complete history.',
-                    style: TextStyle(color: context.colors.textMuted),
-                  ),
-                ..._messagesWithDays(snapshot.messages),
-                // The agent's words as they come; what it is doing is the
-                // pill's to say, above the message box.
-                if (_saying(snapshot) case final words when words.trim().isNotEmpty)
-                  _Reveal(
-                    key: const ValueKey('reveal-live'),
-                    startAt: _liveShownAt ??= DateTime.now(),
-                    // A steady flow, word by word, whatever size the chunks arrive in.
-                    child: SmoothText(
-                      text: words,
-                      onGrow: _scrollToLatest,
-                      builder: (shown) => _bubble(shown, live: true),
-                    ),
-                  ),
-                if (snapshot.messages.isEmpty && !snapshot.running && _liveDelta.isEmpty && !_onlyReads)
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40),
-                    child: AppText(
-                      'Describe what you want to build. Reference a spec with # and include the repositories it affects.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: context.colors.textMuted),
-                    ),
-                  ),
-                // On their way to Desktop: theirs at once, whatever the link does.
-                for (final message in _outgoing)
-                  if (!snapshot.pending.any((p) => p.id == message.id))
-                    _QueuedBubble(
-                      key: ValueKey('outgoing-${message.id}'),
-                      text: message.text,
-                      label: context.tr(message.waiting ? 'Goes out when the connection is back' : 'Sending…'),
-                    ),
-                // Asked for through the cloud: that computer has them, and the conversation does not say them yet.
-                if (_onlyReads)
-                  for (final message in ref.watch(ordersAskedProvider).onTheirWay(_missionItem, _said(snapshot)))
-                    _QueuedBubble(key: ValueKey('sent-${message.id}'), text: message.text, label: context.tr('Queued for the next turn')),
-                // Messages waiting for the agent: the person's own bubbles,
-                // dimmed with a clock until delivered; a tap offers edit,
-                // steer now or remove.
-                ...snapshot.pending.map(
-                  (message) => _QueuedBubble(
-                    key: ValueKey('queued-${message.id}'),
-                    text: message.text,
-                    label: context.tr(message.mode == 'steer' ? 'Pending steering' : 'Queued for the next turn'),
-                    onTap: _canControl ? () => _queuedActions(message) : null,
-                    // A double tap steers it in now: the quickest way to the agent.
-                    onDoubleTap: _canControl && message.mode != 'steer' ? () => _steerNow(message) : null,
-                  ),
-                ),
-                // The chat says it too, as a system line, where the work is happening.
-                for (final process in running)
-                  _SystemLine(
-                    key: ValueKey('process-line-${process.id}'),
-                    icon: isApple(context) ? CupertinoIcons.play_circle : Icons.play_circle_outline,
-                    text: '${process.command} · ${process.repositoryName ?? context.tr('Project')}',
-                    onTap: _showProcesses,
-                  ),
+                SizedBox(height: _topInset),
+                ...notices,
+                // Apps the mission started: a slim live bar (like a call in progress)
+                // instead of cards in the chat; it opens them in a sheet.
+                if (running.isNotEmpty) _ActivityBar(processes: running, onTap: _showProcesses),
               ],
             ),
-              ),
-            ),
-          )),
-          // Back to the latest message, as in any chat.
-          Positioned(
-            right: 14,
-            bottom: 12 + _dockHeight,
-            child: IgnorePointer(
-              ignoring: !_showJump,
-              child: AnimatedScale(
-                scale: _showJump ? 1 : .6,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutBack,
-                child: AnimatedOpacity(
-                  opacity: _showJump ? 1 : 0,
-                  duration: const Duration(milliseconds: 160),
-                  child: _RoundIconButton(
-                    key: const ValueKey('jump-to-latest'),
-                    tooltip: context.tr('Latest message'),
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      _scrollToLatest(force: true);
-                      setState(() => _showJump = false);
-                    },
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: context.colors.surfaceAlt,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: context.colors.border, width: 0.5),
-                        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 3))],
-                      ),
-                      child: Icon(isApple(context) ? CupertinoIcons.chevron_down : Icons.keyboard_arrow_down, size: 20, color: context.colors.textPrimary),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            conversation: (context, covered) => KeyedSubtree(key: ObjectKey(_follow), child: _conversation(items, covered)),
+            foot: _foot(snapshot),
           ),
-          // The mission's next steps and the composer float over the end of
-          // the conversation, which fades out behind them (as in the chat apps).
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [bg.withValues(alpha: 0), bg.withValues(alpha: .94), bg],
-                  stops: const [0, .35, 1],
-                ),
-              ),
-              child: Column(
-                key: _dockKey,
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 14),
-                  if (_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)
-                    PendingCardsPanel(
-                      // Decisions use the dock below. Keep the remaining mission offers here.
-                      showCards: false,
-                      missionId: _selected!,
-                      revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
-                      // A Desktop that says them with the conversation is not asked again.
-                      offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && o.id != 'retry' && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
-                      enabled: _canControl,
-                      onDecided: _refresh,
-                      onOpenSpec: _openSpec,
-                    ),
-                  _missionDock(snapshot),
-                  if (_onlyReads && (_notAsked.containsKey(_missionItem) || ordersToTell(ref, _missionItem).isNotEmpty))
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .3),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          if (_notAsked[_missionItem] case final no?) OrderRefusal(no.answer, computer: no.computer, onClose: () => setState(() => _notAsked.remove(_missionItem))),
-                          OrderRows(_missionItem),
-                        ]),
-                      ),
-                    ),
-                  if (_onlyReads && _asks('mission.send') == null && _asks('mission.stop') == null)
-                    ComposerBottomGap(child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: OrderNote(_missionItem)))
-                  else
-                    _composer(snapshot),
-                ],
-              ),
-            ),
-          ),
-          ]),
         ),
       ],
     );
   }
 
-  /// What the agent is saying right now, its reply or a turn of its own.
-  String _saying(MissionSnapshot snapshot) =>
-      (snapshot.running ? snapshot.streamingText : snapshot.live.background ?? '') + _liveDelta;
+  Widget _conversation(List<ConversationItem> items, EdgeInsets covered) => Stack(
+    children: [
+      Positioned.fill(
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (notification) => !_working && _dock.onScroll(notification),
+          child: CallbackShortcuts(
+            bindings: {const SingleActivator(LogicalKeyboardKey.end): _follow.toEnd},
+            child: ConversationSelection(
+              controller: _askAside,
+              child: ConversationView(
+                key: const ValueKey('mission-conversation'),
+                controller: _follow,
+                padding: EdgeInsets.fromLTRB(16, 16 + covered.top, 16, 16 + covered.bottom),
+                items: items,
+              ),
+            ),
+          ),
+        ),
+      ),
+      Positioned(
+        right: 14,
+        bottom: 12 + covered.bottom,
+        child: ValueListenableBuilder(
+          valueListenable: _follow.following,
+          builder: (context, following, _) => _ToEnd(
+            isShown: !following,
+            news: _newSince,
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              _follow.toEnd();
+            },
+          ),
+        ),
+      ),
+    ],
+  );
+
+  /// The mission's next steps and the composer go over the end of the
+  /// conversation, which fades out just above them and is not seen through them.
+  Widget _foot(MissionSnapshot snapshot) {
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    return CustomPaint(
+      painter: _FadesOut(bg),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 14),
+          if (_capabilities?.canMcp('specrails_missions', 'card_decide') ?? false)
+            PendingCardsPanel(
+              // Decisions use the dock below. Keep the remaining mission offers here.
+              showCards: false,
+              missionId: _selected!,
+              revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
+              // A Desktop that says them with the conversation is not asked again.
+              offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && o.id != 'retry' && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
+              enabled: _canControl,
+              onDecided: _refresh,
+              onOpenSpec: _openSpec,
+            ),
+          _missionDock(snapshot),
+          if (_onlyReads && (_notAsked.containsKey(_missionItem) || ordersToTell(ref, _missionItem).isNotEmpty))
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .3),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (_notAsked[_missionItem] case final no?) OrderRefusal(no.answer, computer: no.computer, onClose: () => setState(() => _notAsked.remove(_missionItem))),
+                  OrderRows(_missionItem),
+                ]),
+              ),
+            ),
+          if (_onlyReads && _asks('mission.send') == null && _asks('mission.stop') == null)
+            ComposerBottomGap(child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: OrderNote(_missionItem)))
+          else
+            _composer(snapshot),
+        ],
+      ),
+    );
+  }
+
+  /// Everything in the conversation, from its beginning: its messages, what is
+  /// being said and done now, and what waits for its turn.
+  List<ConversationItem> _items(MissionSnapshot snapshot, List<MissionProcess> running) {
+    final rows = _stage.shown, there = {for (final row in rows) row.element, for (final one in snapshot.pending) one.id};
+    final outgoing = [for (final one in _outgoing) if (!there.contains(one.id)) one];
+    return [
+      if (snapshot.truncated)
+        ConversationItem('truncated', (context) => AppText('Showing recent conversation excerpts. Open Desktop for the complete history.', style: TextStyle(color: context.colors.textMuted)), lasts: true),
+      ..._messagesWithDays(rows, outgoing),
+      if (rows.isEmpty && outgoing.isEmpty && !_working && !_onlyReads)
+        ConversationItem(
+          'empty',
+          (context) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 40),
+            child: AppText(
+              'Describe what you want to build. Reference a spec with # and include the repositories it affects.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.colors.textMuted),
+            ),
+          ),
+        ),
+      // Asked for through the cloud: that computer has them, and the conversation does not say them yet.
+      if (_onlyReads)
+        for (final message in ref.watch(ordersAskedProvider).onTheirWay(_missionItem, _said(snapshot)))
+          ConversationItem(message.id, gap: _betweenTurns, (_) => _QueuedBubble(key: ValueKey('sent-${message.id}'), text: message.text, label: context.tr('Queued for the next turn'))),
+      // Messages waiting for the agent: the person's own bubbles,
+      // dimmed with a clock until delivered; a tap offers edit,
+      // steer now or remove.
+      for (final message in snapshot.pending)
+        ConversationItem(
+          message.id,
+          gap: _betweenTurns,
+          (_) => _QueuedBubble(
+            key: ValueKey('queued-${message.id}'),
+            text: message.text,
+            label: context.tr(message.mode == 'steer' ? 'Pending steering' : 'Queued for the next turn'),
+            onTap: _canControl ? () => _queuedActions(message) : null,
+            // A double tap steers it in now: the quickest way to the agent.
+            onDoubleTap: _canControl && message.mode != 'steer' ? () => _steerNow(message) : null,
+          ),
+        ),
+      // The chat says it too, as a system line, where the work is happening.
+      for (final process in running)
+        ConversationItem(
+          'process-${process.id}',
+          gap: _withinTurn,
+          (context) => _SystemLine(
+            key: ValueKey('process-line-${process.id}'),
+            icon: isApple(context) ? CupertinoIcons.play_circle : Icons.play_circle_outline,
+            text: '${process.command} · ${process.repositoryName ?? context.tr('Project')}',
+            onTap: _showProcesses,
+          ),
+        ),
+    ];
+  }
 
   /// The plan the open mission holds (several Specs in order), while it is not finished.
   SpecChain? get _missionPlan {
@@ -1910,24 +1980,27 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The Spec of the open mission, as Desktop last said it; null when it has none.
   SpecSummary? get _missionSpec => _selected == null ? null : ref.watch(missionSpecProvider((pid: widget.projectId, mission: _selected!))).value;
 
+  /// Over the message box: what the agent is at while it has a turn, what
+  /// went wrong or what it asks, and the row of what the mission is about.
   Widget _missionDock(MissionSnapshot snapshot) {
     final c = context.colors;
     final last = _lastSpoken;
-    final options = !_onlyReads && last?.role == 'assistant' && !_working && last?.status != 'failed' && !_outgoing.any((m) => m.choice)
+    // Until the last word of the turn is out. What it asks comes after it.
+    final working = _working || _stage.moving;
+    final options = !_onlyReads && last?.role == 'assistant' && !working && last?.status != 'failed' && !_outgoing.any((m) => m.choice)
         ? parseMissionOptions(last!.content).options
         : const <String>[];
     final plan = _cards.where((card) => card.pending && decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty).firstOrNull;
     final older = _pending.values.firstOrNull;
-    final decisions = _capabilities?.canMcp('specrails_missions', 'card_decide') != true
+    final decisions = working || _capabilities?.canMcp('specrails_missions', 'card_decide') != true
         ? const <CardAction>[]
         : plan != null
         ? _cardActions(plan.messageId, plan.kind, plan.index)
         : older != null
         ? _cardActions(older.id.split(':${older.kind}:').first, older.kind, int.tryParse(older.id.split(':').last) ?? 0)
         : const <CardAction>[];
-    final failed = _inline;
-    final stopped = !_working && last?.status == 'failed';
-    final active = _working || snapshot.live.background != null;
+    final failed = _inline, end = working ? null : _lastEnd?.message.end;
+    final stopped = !working && (end?.failed ?? last?.status == 'failed');
     final enabled = snapshot.offers.where(
       (o) => !o.off && !o.weighty && o.needs.isEmpty && (_capabilities?.canMcp(o.tool, '${o.args['action']}') ?? false),
     );
@@ -1938,70 +2011,92 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final at = _about?.at;
     final cards = at == null ? const <OrderCan>[] : [for (final can in _about!.can) if (can.kind == 'mission.card') can];
     final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty || cards.isNotEmpty;
-    if (failed == null && !stopped && !pending && !active) return _statusPills(snapshot);
-    final error = failed != null || stopped;
-    final reason = failed?.message ?? (last?.role == 'assistant' ? last?.content.trim() : null);
-    final activity = agentActivity(_tool);
+    // How it ended is told in the conversation: the bar is for what can be pressed, or for whoever is not there.
+    final told = end != null && retry == null && (_follow.following.value || !_endUnseen);
+    final error = failed != null || stopped && !told, pills = _statusPills(snapshot);
     final spec = _missionSpec;
-    final usage = spec == null ? null : ref.watch(specStandingProvider((pid: widget.projectId, id: spec.id))).value?.usage;
-    final summary = error
-        ? "${context.tr('Failed')} · ${reason == null || reason.isEmpty ? context.tr('unknown') : reason}"
-        : pending
-        ? "${context.tr('Decision')} · ${decisions.isNotEmpty ? context.tr('Workspace plan') : snapshot.mission.title}"
-        : [
-            context.tr('Working'),
-            context.trf(activity.key, activity.values),
-            if (usage?.wholeWorkedMs case final ms?) workedWords(ms),
-            if (snapshot.usage?.costUsd ?? usage?.wholeSpentUsd case final cost?) formatUsd(context, cost),
-          ].join(' · ');
-    return NotificationListener<SizeChangedLayoutNotification>(
-      onNotification: (_) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _measureDock();
-        });
-        return false;
-      },
-      child: SizeChangedLayoutNotifier(
-        child: ActionDock(
-          controller: _dock,
-          embedded: true,
-          summary: error ? context.tr('Failed') : summary,
-          compactSummary: summary,
-          tone: error
-              ? c.danger
-              : pending
-              ? c.warning
-              : c.success,
-          icon: error
-              ? Icons.error_outline
-              : pending
-              ? Icons.question_answer_outlined
-              : Icons.bolt,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (failed != null)
-                _ErrorLine(key: const ValueKey('mission-inline-error'), message: failed.message, onRetry: _canControl ? failed.retry : null)
-              else if (stopped)
-                Text(reason == null || reason.isEmpty ? context.tr('unknown') : reason),
-              if (retry != null && failed == null) FilledButton(onPressed: () => _runOffer(retry), child: Text(retry.label)),
-              if (pending)
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final offer in continuations)
-                      FilledButton(onPressed: _canControl ? () => _runOffer(offer) : null, child: Text(offer.label)),
-                    for (final decision in decisions) TextButton(onPressed: decision.onTap, child: Text(decision.label)),
-                    for (final option in options)
-                      OutlinedButton(onPressed: _canControl ? () => _sendChoice(option, last!.id) : null, child: Text(option)),
-                  ],
-                ),
-              for (final card in cards) _askedCard(card, at!),
-              if (!error) _statusPills(snapshot),
-            ],
-          ),
+    final cost = snapshot.usage?.costUsd ?? (spec == null ? null : ref.watch(specStandingProvider((pid: widget.projectId, id: spec.id))).value?.usage?.wholeSpentUsd);
+    Widget? dock;
+    if (error) {
+      // How it ended: the conversation has its line, with what the provider said. An older Desktop left it as its last message.
+      final said = failed == null && end != null;
+      final reason = failed?.message ?? (last?.role == 'assistant' ? last?.content.trim() : null) ?? '';
+      final words = said ? turnEndWords(context, end) : context.tr('Failed');
+      final shown = said ? null : (reason.isEmpty ? context.tr('unknown') : reason);
+      dock = ActionDock(
+        controller: _dock,
+        embedded: true,
+        summary: words,
+        compactSummary: [words, ?shown].join(' · '),
+        tone: c.danger,
+        icon: Icons.error_outline,
+        child: shown == null && retry == null
+            ? null
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (failed != null)
+                    _ErrorLine(key: const ValueKey('mission-inline-error'), message: failed.message, onRetry: _canControl ? failed.retry : null)
+                  else if (shown != null)
+                    Text(shown),
+                  if (retry != null && failed == null) FilledButton(onPressed: () => _runOffer(retry), child: Text(retry.label)),
+                ],
+              ),
+      );
+    } else if (pending) {
+      final asks = decisions.isNotEmpty || last == null ? '' : askedIn(last.content);
+      dock = ActionDock(
+        controller: _dock,
+        embedded: true,
+        summary: "${context.tr('Decision')} · ${decisions.isNotEmpty ? context.tr('Workspace plan') : asks.isEmpty ? snapshot.mission.title : asks}",
+        tone: c.warning,
+        icon: Icons.question_answer_outlined,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final offer in continuations)
+                  FilledButton(onPressed: _canControl ? () => _runOffer(offer) : null, child: Text(offer.label)),
+                for (final decision in decisions) TextButton(onPressed: decision.onTap, child: Text(decision.label)),
+                for (final option in options)
+                  OutlinedButton(onPressed: _canControl ? () => _sendChoice(option, last!.id) : null, child: Text(option)),
+              ],
+            ),
+            for (final card in cards) _askedCard(card, at!),
+          ],
         ),
-      ),
+      );
+    } else if (working) {
+      dock = ActionDock(
+        controller: _dock,
+        embedded: true,
+        tone: c.info,
+        live: Row(
+          children: [
+            const LiveDot(size: 8),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TurnStatus(key: ObjectKey(_stage), feed: _feed, stage: _stage, style: ActionDock.words(context), stopping: _stopping, away: _away),
+            ),
+            // Until a turn ends nobody knows what the first one costs.
+            if (cost != null && cost > 0)
+              Text(formatUsd(context, cost), style: TextStyle(fontSize: 13, color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()])),
+          ],
+        ),
+        child: null,
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?dock,
+        // Typing leaves the line of the turn alone over the message box.
+        if (dock == null || ActionDock.keyboardOf(context) == 0) pills,
+      ],
     );
   }
 
@@ -2031,13 +2126,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     ]);
   }
 
-  /// The row above the message box: what the agent is doing, its sub-agents,
-  /// its plan and the Spec.
+  /// The row above the message box: the Spec, its sub-agents and its plan.
   Widget _statusPills(MissionSnapshot snapshot) {
     return MissionStatusPills(
-      working: _working,
-      tool: _tool,
-      background: snapshot.live.background != null,
+      activity: _working && !_feed.inPieces ? _activity.value.length : 0,
       agents: snapshot.subagents,
       plan: snapshot.plan,
       onActivity: _showActivity,
@@ -2099,7 +2191,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     await _refresh();
   }
 
-  /// Height of the floating dock, so the conversation's end clears it.
   /// One selection over the conversation: a passage can run across messages,
   /// and Ask aside lights every message it touches.
   late final _askAside = AskAsideController(
@@ -2112,17 +2203,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     available: () => _selected != null && (_capabilities?.canMcp('specrails_missions', 'ask') ?? false),
   );
 
-  /// Something above the conversation (a notice) already sits under the
-  /// floating header, so the conversation needs no room for it.
-  bool _insetTaken = false;
-  final _dockKey = GlobalKey();
   final _dock = DockController();
-  double _dockHeight = 72;
-
-  void _measureDock() {
-    final h = _dockKey.currentContext?.size?.height;
-    if (h != null && (h - _dockHeight).abs() > 0.5 && mounted) setState(() => _dockHeight = h);
-  }
 
   /// The message bar, as in any messaging app: attach on the left, a rounded
   /// field, and one round button that sends — or, while the agent works and
@@ -2133,7 +2214,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final hasText = _draft.text.trim().isNotEmpty || (_attachments[_selected]?.isNotEmpty ?? false);
     // Through the cloud: what the computer that has it lets be asked, and nothing else.
     final asksToWrite = _onlyReads ? _asks('mission.send') : null, asksToStop = _onlyReads ? _asks('mission.stop') : null;
-    final stopping = _onlyReads ? asksToStop != null && (!hasText || asksToWrite == null) : _working && !hasText;
+    final stopping = _onlyReads ? asksToStop != null && (!hasText || asksToWrite == null) : _feed.answers && !hasText;
     final length = _draft.text.trim().length, tooLong = _onlyReads && length > orderTextMax;
     final canSend = _onlyReads ? asksToWrite != null && asksToWrite.open && !tooLong : _canSend;
     void submit() {
@@ -2162,7 +2243,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 ),
               // While the agent works, a typed message either waits for the
               // next turn or steers the current one.
-              if (!_onlyReads && snapshot.running && hasText)
+              if (!_onlyReads && _feed.answers && hasText)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
                   child: SizedBox(
@@ -2233,7 +2314,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       // One line: centred in the buttons' 40 pt; more lines grow
                       // the pill and the buttons stay at its foot.
                       child: Container(
-                        constraints: const BoxConstraints(minHeight: _composerLine),
+                        constraints: BoxConstraints(minHeight: _composerLineOf(context)),
                         alignment: Alignment.centerLeft,
                         child: TextField(
                         key: const ValueKey('mission-composer'),
@@ -2265,7 +2346,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                   ),
                   const SizedBox(width: 4),
                   AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
+                    duration: _still ? Duration.zero : const Duration(milliseconds: 180),
                     // Grows from 60 %: the incoming button takes a tap from its first frame.
                     transitionBuilder: (child, a) => ScaleTransition(
                       scale: Tween(begin: .6, end: 1.0).animate(a),
@@ -2286,16 +2367,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                             icon: apple ? CupertinoIcons.stop_fill : Icons.stop_rounded,
                             onPressed: asksToStop != null
                                 ? (asksToStop.open ? () => _askToInterrupt(asksToStop.can, asksToStop.at) : null)
-                                : _canControl
-                                ? () {
-                                    HapticFeedback.mediumImpact();
-                                    _act((repository) => repository.abort(widget.projectId, _selected!));
-                                  }
+                                : _canControl && !_stopping
+                                ? _stop
                                 : null,
                           )
                         : _SendButton(
                             key: const ValueKey('mission-send'),
-                            tooltip: snapshot.running && _mode == 'queue' ? context.tr('Queue message') : context.tr('Send message'),
+                            tooltip: _feed.answers && _mode == 'queue' ? context.tr('Queue message') : context.tr('Send message'),
                             color: c.primary,
                             iconColor: c.onPrimary,
                             icon: apple ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded,
@@ -2543,12 +2621,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return _onlyReads && last?.role == 'assistant' && last?.status != 'failed' && !_worksThere(_snapshot!) && nothingToAsk(ref, _missionItem) ? last!.id : null;
   }
 
-  Widget _message(MissionMessage message, {required bool options}) {
+  /// [row], with the time and what can be done with it if it [ends] what was
+  /// said in its turn. [options]: what it lets choose is read with it.
+  Widget _message(FeedRow row, {bool ends = false, bool options = false}) {
+    final message = row.message;
+    if (row.work case final work?) return work.calls == 0 ? const SizedBox.shrink() : WorkLine(work: work, now: row.open?.now);
+    if (message.end case final end?) return TurnEndLine(end: end);
     if (message.role == 'system') {
       final card = message.card;
       if (card == null) return const SizedBox.shrink();
       if (card['kind'] == 'session-summary') {
-        return AutomaticTurnLine(key: ValueKey('summary-${message.id}'), label: 'Session renewed · summary', text: cardString(card['summary']));
+        return AutomaticTurnLine(key: ValueKey('summary-${message.id}'), label: 'Session renewed · summary', text: cardString(card['summary']), onOpen: _follow.letGo);
       }
       // The mission waits for its provider's network now: this outage's card, live, with its actions,
       // on its last "lost" row (a resume that failed the same way leaves another after its turn).
@@ -2581,6 +2664,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           _ => 'Automatic turn',
         },
         text: message.content,
+        onOpen: _follow.letGo,
       );
     }
     return Column(
@@ -2588,12 +2672,19 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       children: [
-        _bubble(
-          message.content,
-          message: message,
-          user: message.role == 'user',
-          options: options,
-        ),
+        if (row.isSaid)
+          // A text that grows draws its own bubble again, and nothing else.
+          ListenableBuilder(
+            listenable: _stage.said(row),
+            builder: (_, _) {
+              final said = _stage.said(row);
+              // No bubble before its first word.
+              if (said.seen.isEmpty && !said.isWhole) return const SizedBox.shrink();
+              return _bubble(said.seen, live: !said.isWhole, options: options && said.isWhole, message: message, element: row.element);
+            },
+          )
+        else
+          _bubble(message.content, user: message.role == 'user', message: message, element: row.element),
         if (message.attachments.isNotEmpty && _repo != null && _selected != null)
           MissionImages(
             cacheScope: '${widget.projectId}/$_selected',
@@ -2602,11 +2693,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             load: _imageLoader(_repo!, _selected!),
           ),
         ..._detachedCards(message),
-        // Under each agent turn: copy it, and when it was said; a wider gap
-        // than between lines keeps one turn apart from the next.
-        if (message.role != 'user')
-          Padding(
-            padding: const EdgeInsets.only(left: 2, bottom: 18),
+        // Under the last thing said in a turn: copy it, and when it was said. As
+        // tall as the line of the turn over the message box, whose place it takes.
+        if (ends)
+          Container(
+            height: ActionDock.lineHeight + ActionDock.bottomGap,
+            padding: const EdgeInsets.only(left: 2, top: ActionDock.bottomGap),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               if (message.content.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-${message.id}'), text: message.content),
               // A new mission from this turn, as in the chat apps.
@@ -2629,9 +2721,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             ]),
           ),
         if (message.role == 'user')
-          Padding(
-            padding: const EdgeInsets.only(right: 8, bottom: 12),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
+          _UnderMine(
+            children: [
               if (message.at != null) ...[
                 Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
                 const SizedBox(width: 4),
@@ -2658,7 +2749,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     : context.colors.textMuted,
               ),
             ),
-            ]),
+            ],
           ),
       ],
     );
@@ -2758,24 +2849,70 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat,
   );
 
+  /// Between two pieces of the same turn, and between any others.
+  static const double _withinTurn = 4, _betweenTurns = 12;
+
   /// The conversation with a day line wherever the date changes ("Today",
-  /// "Yesterday", a date), as in any messaging app.
-  List<Widget> _messagesWithDays(List<MissionMessage> messages) {
-    final out = <Widget>[], asks = _asksInWords;
+  /// "Yesterday", a date), as in any messaging app. [outgoing]: what is on its
+  /// way to Desktop, each after what there was when it was sent.
+  List<ConversationItem> _messagesWithDays(List<FeedRow> rows, List<_Outgoing> outgoing) {
+    final out = <ConversationItem>[], asks = _asksInWords;
+    void add(String id, Widget Function() build, {double gap = _betweenTurns, bool lasts = true}) => out.add(ConversationItem(id, (_) => build(), gap: out.isEmpty ? 0 : gap, lasts: lasts));
     DateTime? last;
-    for (final m in messages) {
-      final at = m.at;
-      if (at != null && (last == null || !DateUtils.isSameDay(last, at))) {
-        out.add(_DayLine(key: ValueKey('day-${at.year}-${at.month}-${at.day}'), day: at));
-        last = at;
+    FeedRow? before;
+    // Whether [at] is the first of its day.
+    bool sayDay(DateTime? at) {
+      if (at == null || (last != null && DateUtils.isSameDay(last, at))) return false;
+      add('day-${at.year}-${at.month}-${at.day}', () => _DayLine(day: at), gap: _withinTurn);
+      last = at;
+      before = null;
+      return true;
+    }
+
+    void sendAfter(bool Function(String? after) goesHere) {
+      for (final message in outgoing.where((one) => goesHere(one.after))) {
+        // It says its day already: nothing moves when it is in the conversation.
+        final isFirst = sayDay(message.at);
+        add(
+          message.id,
+          gap: isFirst ? _withinTurn : _betweenTurns,
+          lasts: false,
+          () => _QueuedBubble(
+            key: ValueKey('outgoing-${message.id}'),
+            text: message.text,
+            label: context.tr(message.waiting ? 'Goes out when the connection is back' : 'Sending…'),
+          ),
+        );
       }
-      out.add(_Reveal(key: ValueKey('reveal-${m.id}'), startAt: _revealAt[m.id], fromRight: m.role == 'user', child: _message(m, options: m.id == asks)));
+    }
+
+    // The turn that goes on in another computer is known by its rows alone.
+    final newest = _snapshot?.mission.elsewhere?.workingSince == null ? null : rows.lastOrNull?.message;
+    final there = newest?.role == 'user' || newest?.end != null ? null : newest?.turnId;
+    // The last thing the agent said in each turn that is over, once all of it is out.
+    final ends = <String>{}, told = <String>{}, elements = <String>{};
+    for (final row in rows.reversed) {
+      elements.add(row.element);
+      final turn = row.message.turnId;
+      if (!row.isSaid || !told.add(turn ?? row.element)) continue;
+      if (row.open == null && !_feed.isLive(turn) && (turn == null || turn != there) && _stage.isOut(row)) ends.add(row.element);
+    }
+    sendAfter((after) => after == '');
+    for (final row in rows) {
+      final m = row.message;
+      sayDay(m.at);
+      final previous = before?.message;
+      final goesOn = previous != null && previous.role != 'user' && m.role != 'user' && m.turnId != null && previous.turnId == m.turnId;
+      add(row.element, () => _message(row, ends: ends.contains(row.element), options: m.id == asks), gap: goesOn || previous == null ? _withinTurn : _betweenTurns);
+      before = row;
       // A branch: where the copied history ends and this mission begins.
       final origin = _snapshot?.forkedFrom;
       if (origin != null && origin.after == m.id) {
-        out.add(_ForkLine(key: const ValueKey('fork-origin'), title: origin.title ?? context.tr('Untitled mission'), onOpen: () => _open(origin.mission)));
+        add('origin', () => _ForkLine(key: const ValueKey('fork-origin'), title: origin.title ?? context.tr('Untitled mission'), onOpen: () => _open(origin.mission)), gap: 0);
       }
+      sendAfter((after) => after == row.element);
     }
+    sendAfter((after) => after != '' && !elements.contains(after));
     return out;
   }
 
@@ -2785,20 +2922,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     bool live = false,
     bool options = false,
     MissionMessage? message,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: KeyedSubtree(
-      key: ValueKey('bubble-${message?.id ?? (live ? 'live' : text.hashCode)}'),
-      child: MissionContent(
-        text: text,
-        user: user,
-        live: live,
-        cardBuilder: (part) => MissionCard(
-          part: part,
-          outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
-        ),
-        showOptions: options,
+    String? element,
+  }) => KeyedSubtree(
+    key: ValueKey('bubble-${element ?? message?.id ?? text.hashCode}'),
+    child: MissionContent(
+      text: text,
+      user: user,
+      live: live,
+      cardBuilder: (part) => MissionCard(
+        part: part,
+        outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
       ),
+      showOptions: options,
     ),
   );
 }
@@ -3162,151 +3297,6 @@ String effortLabel(String effort) => switch (effort) {
 };
 
 
-/// A new message's entrance: it rises in from its speaker's side and fades
-/// up (Reduce Motion: it simply appears).
-/// A message arriving: it grows from nothing at its place while it fades
-/// and rises in, so the conversation makes room for it instead of jumping.
-/// [startAt] null: already on screen (history). A later [startAt] waits its
-/// turn in the queue.
-class _Reveal extends StatefulWidget {
-  final DateTime? startAt;
-  final bool fromRight;
-  final Widget child;
-  const _Reveal({super.key, required this.startAt, this.fromRight = false, required this.child});
-  @override
-  State<_Reveal> createState() => _RevealState();
-}
-
-class _RevealState extends State<_Reveal> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
-  late final Animation<double> _size = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
-  late final Animation<double> _fade = CurvedAnimation(parent: _c, curve: const Interval(.2, 1, curve: Curves.easeOut));
-  Timer? _wait;
-
-  @override
-  void initState() {
-    super.initState();
-    final start = widget.startAt;
-    if (start == null) {
-      _c.value = 1;
-      return;
-    }
-    final delay = start.difference(DateTime.now());
-    if (delay <= Duration.zero) {
-      _c.forward();
-    } else {
-      _wait = Timer(delay, () {
-        if (mounted) _c.forward();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _wait?.cancel();
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.of(context).disableAnimations) return widget.child;
-    return SizeTransition(
-      sizeFactor: _size,
-      alignment: Alignment.topCenter,
-      child: AnimatedBuilder(
-        animation: _fade,
-        child: widget.child,
-        builder: (context, child) => Opacity(
-          opacity: _fade.value,
-          child: Transform.translate(
-            offset: Offset((widget.fromRight ? 12 : 0) * (1 - _fade.value), 10 * (1 - _fade.value)),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Shows a text that grows (the agent's live words) as a steady flow: it
-/// catches up word by word at a pace set by how far behind it is (about half
-/// a second of backlog), instead of jumping by whatever chunk arrived.
-class SmoothText extends StatefulWidget {
-  final String text;
-  final Widget Function(String shown) builder;
-
-  /// Called as more text shows (the conversation follows it down).
-  final VoidCallback? onGrow;
-  const SmoothText({super.key, required this.text, required this.builder, this.onGrow});
-  @override
-  State<SmoothText> createState() => _SmoothTextState();
-}
-
-class _SmoothTextState extends State<SmoothText> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker;
-  late int _shown = widget.text.length;
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = createTicker(_tick);
-  }
-  double _carry = 0;
-  Duration _last = Duration.zero;
-
-  @override
-  void didUpdateWidget(covariant SmoothText old) {
-    super.didUpdateWidget(old);
-    final text = widget.text;
-    if (!text.startsWith(old.text.substring(0, min(_shown, old.text.length)))) {
-      // Replaced, not appended: start over from what still matches.
-      var i = 0;
-      final limit = min(_shown, text.length);
-      while (i < limit && text.codeUnitAt(i) == old.text.codeUnitAt(i)) {
-        i++;
-      }
-      _shown = i;
-    }
-    if (_shown < text.length && !_ticker.isActive) {
-      _last = Duration.zero;
-      _ticker.start();
-    }
-  }
-
-  void _tick(Duration elapsed) {
-    final dt = _last == Duration.zero ? 1 / 60 : (elapsed - _last).inMicroseconds / 1e6;
-    _last = elapsed;
-    final text = widget.text;
-    final behind = text.length - _shown;
-    if (behind <= 0 || MediaQuery.of(context).disableAnimations) {
-      _ticker.stop();
-      if (behind > 0) setState(() => _shown = text.length);
-      return;
-    }
-    // Clear the backlog in ~0.5 s, never slower than 45 characters a second.
-    _carry += max(45, behind / .5) * dt;
-    if (_carry < 1) return;
-    var next = min(text.length, _shown + _carry.floor());
-    _carry -= _carry.floor();
-    // End on a word boundary, so words land whole.
-    while (next < text.length && !RegExp(r'\s').hasMatch(text[next])) {
-      next++;
-    }
-    setState(() => _shown = next);
-    widget.onGrow?.call();
-  }
-
-  @override
-  void dispose() {
-    _ticker.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(widget.text.substring(0, min(_shown, widget.text.length)));
-}
-
 /// The slim live bar under the navigation bar while the mission's apps run.
 class _ActivityBar extends StatelessWidget {
   final List<MissionProcess> processes;
@@ -3321,7 +3311,8 @@ class _ActivityBar extends StatelessWidget {
         ? context.tr('1 app running')
         : context.trf('{n} apps running', {'n': processes.length});
     return Material(
-      color: c.info.withValues(alpha: .12),
+      // The conversation goes under it.
+      color: Color.alphaBlend(c.info.withValues(alpha: .12), Theme.of(context).scaffoldBackgroundColor),
       child: InkWell(
         key: const ValueKey('mission-activity'),
         onTap: () {
@@ -3389,7 +3380,10 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
 /// lines; tapping it shows what the agent was told.
 class AutomaticTurnLine extends StatefulWidget {
   final String label, text;
-  const AutomaticTurnLine({super.key, required this.label, required this.text});
+
+  /// Told when it is opened: what is under it moves down.
+  final VoidCallback? onOpen;
+  const AutomaticTurnLine({super.key, required this.label, required this.text, this.onOpen});
   @override
   State<AutomaticTurnLine> createState() => _AutomaticTurnLineState();
 }
@@ -3407,11 +3401,16 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
           child: _SystemLine(
             icon: apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined,
             text: context.tr(widget.label),
-            onTap: widget.text.trim().isEmpty ? null : () => setState(() => _open = !_open),
+            onTap: widget.text.trim().isEmpty
+                ? null
+                : () {
+                    if (!_open) widget.onOpen?.call();
+                    setState(() => _open = !_open);
+                  },
           ),
         ),
         AnimatedSize(
-          duration: const Duration(milliseconds: 180),
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
           child: !_open
@@ -3472,6 +3471,19 @@ class _SystemLine extends StatelessWidget {
   }
 }
 
+/// What goes under a message of the person: as tall while it waits as when it
+/// has its time and its receipt.
+class _UnderMine extends StatelessWidget {
+  final List<Widget> children;
+  const _UnderMine({required this.children});
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 18),
+    padding: const EdgeInsets.only(top: 2, right: 8),
+    child: Row(mainAxisSize: MainAxisSize.min, children: children),
+  );
+}
+
 /// A message the person sent that waits for the agent: their own bubble,
 /// dimmed, with a clock and what will happen to it.
 class _QueuedBubble extends StatelessWidget {
@@ -3482,57 +3494,115 @@ class _QueuedBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final width = MediaQuery.sizeOf(context).width;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: width < 700 ? width * .84 : 620),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Semantics(
+          onTapHint: onTap == null ? null : context.tr('Edit, steer or remove'),
+          customSemanticsActions: onDoubleTap == null ? null : {CustomSemanticsAction(label: context.tr('Steer now')): onDoubleTap!},
+          child: GestureDetector(
+            onTap: onTap,
+            onDoubleTap: onDoubleTap,
+            child: Opacity(opacity: .6, child: MissionContent(text: text, user: true, showOptions: false)),
+          ),
+        ),
+        _UnderMine(
+          children: [
+            Icon(isApple(context) ? CupertinoIcons.clock : Icons.schedule, size: 12, color: c.warning),
+            const SizedBox(width: 4),
+            Flexible(child: Text(label, style: TextStyle(fontSize: 11, color: c.warning))),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// What goes over a conversation: it clears in its first points, and from there it is solid.
+class _FadesOut extends CustomPainter {
+  final Color color;
+  const _FadesOut(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fade = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withValues(alpha: 0), color]);
+    canvas.drawRect(Offset.zero & size, Paint()..shader = fade.createShader(Rect.fromLTWH(0, 0, size.width, 20)));
+  }
+
+  @override
+  bool shouldRepaint(_FadesOut old) => old.color != color;
+}
+
+/// Back to the end of the conversation, as in any chat, and how many things
+/// were said since it was let go of.
+class _ToEnd extends StatelessWidget {
+  final bool isShown;
+  final int news;
+  final VoidCallback onPressed;
+  const _ToEnd({required this.isShown, required this.news, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors, still = MediaQuery.disableAnimationsOf(context);
+    final words = switch (news) {
+      0 => context.tr('Latest message'),
+      1 => context.tr('1 new message'),
+      _ => context.trf('{n} new messages', {'n': news}),
+    };
+    return ExcludeSemantics(
+      excluding: !isShown,
+      child: IgnorePointer(
+        ignoring: !isShown,
+        child: AnimatedScale(
+          scale: isShown ? 1 : .6,
+          duration: still ? Duration.zero : const Duration(milliseconds: 200),
+          curve: Curves.easeOutBack,
+          child: AnimatedOpacity(
+            opacity: isShown ? 1 : 0,
+            duration: still ? Duration.zero : const Duration(milliseconds: 160),
             child: Semantics(
-              onTapHint: onTap == null ? null : context.tr('Edit, steer or remove'),
-              customSemanticsActions: onDoubleTap == null ? null : {CustomSemanticsAction(label: context.tr('Steer now')): onDoubleTap!},
-              child: GestureDetector(
-              onTap: onTap,
-              onDoubleTap: onDoubleTap,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
-                decoration: BoxDecoration(
-                  color: userBubbleColor(context).withValues(alpha: .6),
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(20),
-                    topRight: Radius.circular(20),
-                    bottomLeft: Radius.circular(20),
-                    bottomRight: Radius.circular(6),
+              button: true,
+              label: words,
+              excludeSemantics: true,
+              child: Pressable(
+                key: const ValueKey('jump-to-latest'),
+                // Out of sight it is not reached with a keyboard either.
+                onTap: isShown ? onPressed : null,
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                  padding: EdgeInsets.symmetric(horizontal: news == 0 ? 0 : 14),
+                  decoration: BoxDecoration(
+                    color: c.surfaceAlt,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: c.border, width: 0.5),
+                    boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 3))],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(isApple(context) ? CupertinoIcons.chevron_down : Icons.keyboard_arrow_down, size: 20, color: c.textPrimary),
+                      if (news > 0) ...[
+                        const SizedBox(width: 6),
+                        Text(words, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.textPrimary)),
+                      ],
+                    ],
                   ),
                 ),
-                child: Text(text, style: TextStyle(fontSize: isApple(context) ? 17 : 16, color: c.textMuted, letterSpacing: isApple(context) ? -0.4 : 0)),
               ),
             ),
-            ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 3, right: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(isApple(context) ? CupertinoIcons.clock : Icons.schedule, size: 12, color: c.warning),
-                const SizedBox(width: 4),
-                Text(label, style: TextStyle(fontSize: 11, color: c.warning)),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// The composer's round send / stop button: presses down under the finger.
-/// The composer's line: one text line, the attach and send buttons.
+/// The composer's line: one of its text, and the buttons beside it, as tall.
 const double _composerLine = 40;
+double _composerLineOf(BuildContext context) => max(_composerLine, MediaQuery.textScalerOf(context).scale(isApple(context) ? 17 : 16) * 1.5 + 16);
 
+/// The composer's round send / stop button: presses down under the finger.
 class _SendButton extends StatelessWidget {
   final Color color, iconColor;
   final IconData icon;
@@ -3558,7 +3628,7 @@ class _SendButton extends StatelessWidget {
           // same 6-pt ring of pill around it on every side.
           child: SizedBox(
             width: _composerLine,
-            height: _composerLine,
+            height: _composerLineOf(context),
             child: Center(
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
@@ -3595,7 +3665,7 @@ class _RoundIconButton extends StatelessWidget {
       label: tooltip,
       child: Pressable(
         onTap: onPressed,
-        child: SizedBox(width: _composerLine, height: _composerLine, child: Center(child: child)),
+        child: SizedBox(width: _composerLine, height: _composerLineOf(context), child: Center(child: child)),
       ),
     ),
   );
@@ -3703,7 +3773,7 @@ class _ForkLine extends StatelessWidget {
 
 class _DayLine extends StatelessWidget {
   final DateTime day;
-  const _DayLine({super.key, required this.day});
+  const _DayLine({required this.day});
 
   @override
   Widget build(BuildContext context) {

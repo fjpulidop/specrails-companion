@@ -192,14 +192,14 @@ void main() {
     final desktop = _Desktop();
     desktop.json['live'] = {'isStreaming':true, 'tool':'Read'};
     final (transport, _) = await _open(tester, desktop);
-    expect(find.textContaining('Working · Reading'), findsOneWidget);
+    expect(find.text('Reading'), findsOneWidget);
     desktop.json['live'] = {};
     desktop.json['messages'] = [
       {'id':'a2','role':'assistant','delivery_status':'failed','content':'Tool unavailable'},
     ];
     transport.emit(_news('agent_done'));
     await _rest(tester);
-    expect(find.textContaining('Working · Reading'), findsNothing);
+    expect(find.text('Reading'), findsNothing);
     expect(find.text('Failed'), findsOneWidget);
     expect(find.text('Tool unavailable'), findsWidgets);
     expect(find.byKey(const ValueKey('mission-retry')), findsNothing);
@@ -264,7 +264,7 @@ void main() {
     await _rest(tester, 500);
     transport.emit(_news('agent_tool', {'tool':'Grep'}));
     await _rest(tester, 1000);
-    expect(find.textContaining('Working · Searching'), findsOneWidget);
+    expect(find.text('Searching'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -521,8 +521,8 @@ void main() {
     });
 
     test('tools read as Desktop names them', () {
-      String say(String? tool, {String? agent}) {
-        final a = agentActivity(tool, agent: agent);
+      String say(String? tool, {String? kind, String? agent}) {
+        final a = agentActivity(tool, kind: kind, agent: agent);
         return a.values.entries.fold(a.key, (s, e) => s.replaceAll('{${e.key}}', '${e.value}'));
       }
 
@@ -532,6 +532,10 @@ void main() {
       // Codex's own names.
       expect([for (final t in ['commandExecution', 'fileChange', 'webSearch', 'specrails.specrails_specs']) say(t)], ['Terminal', 'Editing', 'Web', 'Specs']);
       expect(say('Task', agent: 'Check the API'), 'Agent · Check the API');
+      // What Desktop says that a call does comes before what its name says.
+      expect(say('commandExecution', kind: 'search'), 'Searching');
+      expect([for (final t in ['specs', 'runs', 'overview', 'inbox']) say('mcp__specrails__specrails_$t', kind: 'app')], ['Specs', 'Rails', 'Reading', 'Specrails']);
+      expect([say('mcp__notes__search', kind: 'tool'), say('mcp__', kind: 'tool'), say('SomethingNew', kind: 'tool')], ['MCP · search', 'MCP tool', 'Working']);
     });
 
     test('elapsed times read short', () {

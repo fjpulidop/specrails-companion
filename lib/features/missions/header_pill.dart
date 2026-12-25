@@ -240,7 +240,8 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
         ),
       ),
     );
-    return cloud ? Row(mainAxisSize: MainAxisSize.min, children: [const CloudLight(), pill]) : pill;
+    // Its figures have the place they have, whatever the size of the text.
+    return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.2, child: cloud ? Row(mainAxisSize: MainAxisSize.min, children: [const CloudLight(), pill]) : pill);
   }
 }
 

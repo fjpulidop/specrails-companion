@@ -14,9 +14,10 @@ bool get isInstalledWebApp => BuildInfo.isPageDemo || (kIsWeb && browserStandalo
 /// instead of the companion app: pairing only makes sense from a phone/tablet.
 bool get isDesktopWeb => !BuildInfo.isPageDemo && kIsWeb && browserTouchPoints() == 0;
 
-/// True where a field in focus brings an on-screen keyboard: not in a browser
-/// without a touch screen (the demo on a web page, opened on a computer).
-bool get hasScreenKeyboard => !kIsWeb || browserTouchPoints() > 0;
+/// True where a field in focus brings a keyboard over the bottom of the app: not
+/// in a browser without a touch screen, nor in the demo on a web page, where it
+/// comes over the page and the app keeps its whole height.
+bool get hasScreenKeyboard => !BuildInfo.isPageDemo && (!kIsWeb || browserTouchPoints() > 0);
 
 /// The system whose conventions the app follows: the device's own on native,
 /// and on the web the phone or tablet the browser runs on. The demo on a web

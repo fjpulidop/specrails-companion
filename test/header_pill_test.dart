@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/features/missions/header_pill.dart';
+import 'package:specrails_companion/widgets/adaptive.dart';
 import 'package:specrails_companion/widgets/common.dart';
 import 'package:specrails_companion/widgets/menu_back_icon.dart';
 
@@ -27,6 +28,19 @@ void main() {
     navigationMorph.value = 0;
     await tester.pump();
     expect(find.byType(MoreForwardIcon), findsNothing);
+  });
+
+  testWidgets('a title and the line under it fit in the bar whatever the size of the text', (tester) async {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(platform: platform),
+        home: const MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(1.6)),
+          child: Scaffold(appBar: AppNavBar(title: Text('Cancellations'), subtitle: 'Working…')),
+        ),
+      ));
+      expect(MediaQuery.textScalerOf(tester.element(find.text('Working…'))).scale(100), closeTo(134, .1));
+    }
   });
 
   testWidgets('a pill shown again is already there: full width and buttons lit on the first frame', (tester) async {

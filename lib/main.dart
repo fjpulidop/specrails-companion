@@ -74,7 +74,7 @@ class CompanionApp extends ConsumerStatefulWidget {
 
 class _CompanionAppState extends ConsumerState<CompanionApp> {
   late final AppLifecycleListener _lifecycle;
-  StreamSubscription<void>? _preferences, _network;
+  StreamSubscription<void>? _preferences, _network, _noNetwork;
   late final _moves = _Moves(() {
     ref.read(noticeOpeningProvider.notifier).movedOn();
     ref.read(newsStripProvider.notifier).movedOn();
@@ -98,6 +98,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
       ref.read(reconnectControllerProvider)?.retryNow(verify: true, waking: true);
       ref.read(cloudProvider.notifier).refresh();
     });
+    _noNetwork = networkGone().listen((_) => ref.read(reconnectControllerProvider)?.networkGone());
     // Pause retries while hidden; verify the live channel on foreground return.
     _lifecycle = AppLifecycleListener(
       // On resume (e.g. back from background), silently re-establish the live
@@ -119,6 +120,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
   void dispose() {
     _preferences?.cancel();
     _network?.cancel();
+    _noNetwork?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }

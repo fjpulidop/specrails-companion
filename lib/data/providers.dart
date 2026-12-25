@@ -6,6 +6,7 @@ import 'cloud/cloud_providers.dart';
 import 'connection_manager.dart';
 import 'demo_repository.dart';
 import 'desktop_repository.dart';
+import 'mission_drafts.dart';
 import 'mission_providers.dart' show mcpClientProvider;
 import 'models.dart';
 import 'rpc_channel.dart';
@@ -66,6 +67,7 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
     if (current != null) await _store.remove(current.hubInstanceId);
     await _store.clear();
     state = null;
+    if (current != null) ref.read(draftsProvider).forget(current.hubInstanceId);
     final others = await _store.loadAll();
     ref.invalidate(pairedDesktopsProvider);
     if (others.isNotEmpty) await switchTo(others.first);
@@ -84,6 +86,7 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
   Future<void> forget(DesktopConnection conn) async {
     if (state?.hubInstanceId == conn.hubInstanceId) return unpair();
     await _store.remove(conn.hubInstanceId);
+    ref.read(draftsProvider).forget(conn.hubInstanceId);
     ref.invalidate(pairedDesktopsProvider);
   }
 
@@ -119,6 +122,9 @@ final pairedDesktopsProvider = FutureProvider<List<DesktopConnection>>((ref) asy
     ...all.where((c) => c.hubInstanceId != active?.hubInstanceId),
   ];
 });
+
+/// Whether this app can be paired and unpaired here. On a web page beside a Desktop it comes with that one, for good.
+final pairingOfferedProvider = Provider<bool>((ref) => true);
 
 /// Rebuilt when pairing identity changes; disposal cancels the old handshake.
 final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
@@ -170,6 +176,9 @@ final rpcCacheProvider = Provider<RpcReadCache?>((ref) => null);
 
 final desktopSessionProvider = Provider<ConnectionManager>((ref) {
   final mgr = ConnectionManager(cache: ref.watch(rpcCacheProvider));
+  // A computer that puts this phone out takes along what was written to it.
+  final link = mgr.linkState.where((state) => state == LinkState.revoked).listen((_) => ref.read(draftsProvider).forget(ref.read(desktopProvider)?.hubInstanceId ?? ''));
+  ref.onDispose(link.cancel);
   ref.onDispose(mgr.dispose);
   return mgr;
 });

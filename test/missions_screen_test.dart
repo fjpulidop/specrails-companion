@@ -193,6 +193,9 @@ Future<void> size(WidgetTester tester, Size value) async {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
+/// Where one is in the open conversation.
+ScrollPosition _position(WidgetTester tester) => tester.state<ScrollableState>(find.descendant(of: find.byKey(const ValueKey('mission-conversation')), matching: find.byType(Scrollable)).first).position;
+
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
@@ -246,24 +249,23 @@ void main() {
       await tester.tap(find.text('Mission A'));
       await settle(tester);
       final list = find.byKey(const ValueKey('mission-conversation'));
-      final controller = tester.widget<ListView>(list).controller!;
       await rest(tester);
-      expect(controller.position.extentAfter, lessThan(2));
+      expect(_position(tester).extentAfter, lessThan(2));
       await tester.enterText(find.byType(TextField).first, 'Next step');
       await tester.pump();
       await tester.tap(find.byTooltip('Queue message'));
       await rest(tester);
-      expect(controller.position.extentAfter, lessThan(2));
+      expect(_position(tester).extentAfter, lessThan(2));
       expect(find.byKey(const ValueKey('jump-to-latest')), findsOneWidget);
       await tester.drag(list, const Offset(0, 600));
       await rest(tester);
-      final offset = controller.offset;
-      expect(controller.position.extentAfter, greaterThan(80));
+      final offset = _position(tester).pixels;
+      expect(_position(tester).extentAfter, greaterThan(80));
       // Far from the latest message, the jump-down button is live.
       expect(tester.widget<IgnorePointer>(find.ancestor(of: find.byKey(const ValueKey('jump-to-latest')), matching: find.byType(IgnorePointer)).first).ignoring, isFalse);
       await tester.enterText(find.byType(TextField).first, 'Draft');
       await settle(tester);
-      expect(controller.offset, closeTo(offset, 1));
+      expect(_position(tester).pixels, closeTo(offset, 1));
       expect(tester.takeException(), isNull);
     },
   );
@@ -658,8 +660,7 @@ void main() {
       transport.emit(delta('Checking the '));
       transport.emit(delta('cart totals'));
       transport.emit(delta('IGNORED', cid: 'b'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
+      await rest(tester);
       expect(find.textContaining('Checking the cart totals'), findsOneWidget);
       expect(find.textContaining('IGNORED'), findsNothing);
       expect(repository.snapshotCalls, calls, reason: 'deltas never trigger a full re-read');
@@ -668,7 +669,7 @@ void main() {
       repository.streamingText = 'Checking the cart totals';
       transport.emit({'type': 'mission.updated', 'projectId': 'p', 'conversationId': 'a', 'event': 'agent_tool', 'tool': 'Read'});
       await settle(tester);
-      // The pill says the tool at once; the conversation is read a little later.
+      // The line of the turn says the tool at once; the conversation is read a little later.
       expect(find.text('Reading'), findsOneWidget);
       expect(repository.snapshotCalls, calls);
       await tester.pump(const Duration(milliseconds: 2600));
@@ -770,10 +771,9 @@ void main() {
     final list = find.byKey(const ValueKey('mission-conversation'));
     await tester.drag(list, const Offset(0, 300));
     await rest(tester);
-    final controller = tester.widget<ListView>(list).controller!;
-    final offset = controller.offset;
-    expect(offset, greaterThan(0));
-    expect(controller.position.extentAfter, greaterThan(80));
+    final position = _position(tester), offset = position.pixels;
+    expect(position.extentBefore, greaterThan(0));
+    expect(position.extentAfter, greaterThan(80));
 
     final indicator = find.byKey(const ValueKey('ai-quotas'));
     expect(find.descendant(of: indicator, matching: find.text('12%')), findsOneWidget);
@@ -789,8 +789,8 @@ void main() {
     await tester.tapAt(const Offset(195, 32));
     await rest(tester);
     expect(sheet, findsNothing);
-    expect(tester.widget<ListView>(list).controller, same(controller));
-    expect(controller.offset, closeTo(offset, 1));
+    expect(_position(tester), same(position));
+    expect(position.pixels, closeTo(offset, 1));
   });
   testWidgets('a mission opened again lands where it was left, on the first frame', (tester) async {
     await size(tester, const Size(400, 800));
@@ -802,21 +802,23 @@ void main() {
         home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, asPage: true)),
       ),
     );
-    double offset() => tester.state<ScrollableState>(find.descendant(of: find.byKey(const ValueKey('mission-conversation')), matching: find.byType(Scrollable))).position.pixels;
+    // Where a line that was being read is, in the first frame and after it.
+    double line() => tester.getTopLeft(find.text('History message 14')).dy;
     await tester.pumpWidget(open());
     await settle(tester);
     await tester.pump(const Duration(seconds: 1));
     // Read back a little: the place is the person's, not the end.
     await tester.drag(find.byKey(const ValueKey('mission-conversation')), const Offset(0, 300));
     await rest(tester);
-    final left = offset();
-    expect(left, greaterThan(0));
+    final left = line();
+    expect(left, inInclusiveRange(0, 800));
+    expect(_position(tester).extentAfter, greaterThan(80));
     await tester.pumpWidget(const SizedBox());
     repository.delayed['b'] = Completer<MissionSnapshot>();
     await tester.pumpWidget(open());
-    expect(offset(), closeTo(left, 1), reason: 'the first frame is the frame that was left');
+    expect(line(), closeTo(left, 1), reason: 'the first frame is the frame that was left');
     await tester.pump(const Duration(milliseconds: 300));
-    expect(offset(), closeTo(left, 1), reason: 'no jump to the end, no slide');
+    expect(line(), closeTo(left, 1), reason: 'no jump to the end, no slide');
   });
   testWidgets('a mission gone on Desktop leaves instead of standing as an unknown conversation', (tester) async {
     await size(tester, const Size(700, 900));

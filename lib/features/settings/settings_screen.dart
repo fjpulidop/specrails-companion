@@ -21,6 +21,7 @@ class SettingsScreen extends ConsumerWidget {
     final desktop = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
     final fromCloud = ref.watch(sourceProvider) == DataSource.cloud;
+    final pairing = ref.watch(pairingOfferedProvider);
     final apple = isApple(context);
     final c = context.colors;
     Widget info(String k, String v) => AppListTile(
@@ -96,7 +97,7 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                   );
                 }),
-                AppListTile(
+                if (pairing) AppListTile(
                   key: const ValueKey('pair-another'),
                   leading: Icon(apple ? CupertinoIcons.qrcode_viewfinder : Icons.add_link, color: c.primary),
                   title: AppText(desktop == null ? 'Connect to Desktop' : 'Pair another Desktop', style: TextStyle(color: c.primary)),
@@ -105,7 +106,7 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           if (!demo && ref.watch(cloudOfferedProvider)) const CloudSettingsSection(),
-          if (demo || desktop != null) AppListSection(
+          if (demo || (desktop != null && pairing)) AppListSection(
             footer: context.tr('iOS pauses local connections in the background. Keep the app open to get live updates and alerts.'),
             children: [
               AppListTile(
