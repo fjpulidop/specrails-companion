@@ -164,10 +164,11 @@ void main() {
 
   test('reading a Spec is a read; changing it is not, and long work gets its time', () {
     Map<String, dynamic> call([String? op]) => {'action': 'record', 'project': 'p1', 'ref': '7', if (op != null) 'options': {'op': op}};
-    expect([call(), call('state'), call('rails'), call('summaries')].map(isMcpRead), everyElement(isTrue));
+    expect([call(), call('state'), call('sketch'), call('rails'), call('summaries')].map(isMcpRead), everyElement(isTrue));
     expect([call('edit'), call('item'), call('accept'), call('save'), call('start'), call('deliver'), call('rule'), call('discard')].map(isMcpRead), everyElement(isFalse));
     expect(actionTimeout(call('save')), const Duration(minutes: 6));
     expect(actionTimeout(call('check')), const Duration(minutes: 6));
+    expect(actionTimeout(call('agree')), const Duration(minutes: 6));
     expect(actionTimeout(call('deliver')), const Duration(minutes: 3));
     expect(actionTimeout(call('accept')), const Duration(seconds: 90));
     expect(actionTimeout(call()), const Duration(seconds: 90));

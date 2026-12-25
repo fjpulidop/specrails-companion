@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 import 'mission_providers.dart';
 import 'spec_models.dart';
 import 'spec_repository.dart';
@@ -52,12 +53,15 @@ final specChainsProvider = FutureProvider.family<List<SpecChain>, String>((ref, 
 
 /// A Spec of [pid] changed (Desktop said so, or the person just changed it
 /// here): everything that shows it reads again.
-void refreshSpecs(WidgetRef ref, String pid) {
-  ref.invalidate(specSummariesProvider(pid));
-  ref.invalidate(specRailsProvider(pid));
+void refreshSpecs(WidgetRef ref, String pid) => refreshSpecsWith(ref.invalidate, pid);
+
+/// The same from wherever there is no widget.
+void refreshSpecsWith(void Function(ProviderOrFamily provider) invalidate, String pid) {
+  invalidate(specSummariesProvider(pid));
+  invalidate(specRailsProvider(pid));
   // A chain says how each of its Specs stands.
-  ref.invalidate(specChainsProvider(pid));
+  invalidate(specChainsProvider(pid));
   // One project's Specs are few: every open panel and pill of it reads again.
-  ref.invalidate(specStandingProvider);
-  ref.invalidate(missionSpecProvider);
+  invalidate(specStandingProvider);
+  invalidate(missionSpecProvider);
 }

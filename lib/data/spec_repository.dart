@@ -89,15 +89,91 @@ class SpecRepository {
   /// open question by its position ([answer], or [delegated]). The phone reads
   /// every text with the computer's paths taken out, so it never sends back a
   /// text the person did not write here.
-  Future<McpEnvelope> item(String pid, int id, {String? criterion, String? text, bool? judgement, bool remove = false, int? question, String? answer, bool delegated = false}) => _change(pid, id, 'item', options: {
+  ///
+  /// [shown]: how the criterion will be shown to be met; empty takes it out. [answers]: what
+  /// the reader marked, by its ids, that the criterion written settles.
+  Future<McpEnvelope> item(String pid, int id, {String? criterion, String? text, bool? judgement, String? shown, bool remove = false, int? question, String? answer, bool delegated = false, List<String> answers = const []}) => _change(pid, id, 'item', options: {
     'criterion': ?criterion,
     'text': ?text,
     if (judgement != null) 'kind': judgement ? 'judgement' : 'checkable',
+    'shown': ?shown,
     if (remove) 'remove': true,
     'question': ?question,
     'answer': ?answer,
     if (delegated) 'delegated': true,
+    if (answers.isNotEmpty) 'answers': answers,
   });
+
+  /// Settles a question of the Intent: one of the answers it offers, by its
+  /// place ([option]), a written one ([answer]) or left to the agent
+  /// ([delegated]); with none of them it is open again. An option also writes
+  /// the criteria it carries. [asked]: the question as the phone has it, so
+  /// that an answer never lands on another one.
+  Future<McpEnvelope> settle(String pid, int id, int question, {String? asked, int? option, String? answer, bool delegated = false}) => _change(pid, id, 'item', options: {
+    'question': question,
+    // With a path taken out it is not what Desktop has, and would be refused.
+    if (asked != null && !holdsRedaction(asked)) 'asked': asked,
+    'option': ?option,
+    'answer': ?answer,
+    if (delegated) 'delegated': true,
+    if (option == null && answer == null && !delegated) 'open': true,
+  });
+
+  /// Turns over a decision the agent took: the other way it offers, or the one
+  /// the person writes ([instead]). [back]: as the agent had it.
+  Future<McpEnvelope> turn(String pid, int id, String decision, {String? instead, bool back = false}) =>
+      _change(pid, id, 'item', options: {'decision': decision, if (back) 'back': true else if (instead != null) 'instead': instead else 'turn': true});
+
+  /// Whether it goes the lighter way of a small change.
+  Future<McpEnvelope> small(String pid, int id, bool small) => _change(pid, id, 'item', options: {'small': small});
+
+  /// Leaves to the agent that defines the Intent something the reader marked, or something the person wrote.
+  Future<McpEnvelope> askAgent(String pid, int id, {String? mark, String? text}) => _change(pid, id, 'ask_agent', options: {'mark': ?mark, 'text': ?text});
+
+  /// The person's one yes to an Intent: the recommended answers they did not
+  /// touch are taken, its criteria accepted, and it is saved; then it is built
+  /// with them (`live`), on a rail (`alone`), or left there (`save`). [seen]:
+  /// the version they had in front. [decided]: they were shown what had to be
+  /// decided before it starts.
+  Future<McpEnvelope> agree(String pid, int id, {required String then, required String seen, bool decided = false}) async =>
+      _sayYes(await _change(pid, id, 'agree', options: {'then': then, 'seen': seen, if (decided) 'decided': true}), seen);
+
+  /// The same yes for a whole plan: all its Intents are saved and, with `alone`, built in their order.
+  Future<McpEnvelope> agreeChain(String pid, String chainId, {required String then, required String seen, bool decided = false}) async =>
+      _sayYes(await _change(pid, null, 'agree_chain', options: {'chain': chainId, 'then': then, 'seen': seen, if (decided) 'decided': true}), seen);
+
+  /// Desktop asks once more before anything that spends. The press on the very
+  /// Intent it asks about was that yes, so the phone gives it, once; if it asks
+  /// about another version, the person looks at that one first.
+  Future<McpEnvelope> _sayYes(McpEnvelope env, String seen) async {
+    final asked = env.confirmation;
+    if (asked == null) return env;
+    if (RegExp(r'^[0-9a-f]{16}$').hasMatch(asked.version) && asked.version != seen) return McpEnvelope.failure('changed-since', '');
+    final answer = await _mcp.confirm(asked);
+    return answer.confirmation == null ? answer : McpEnvelope.failure('changed-since', '');
+  }
+
+  /// Takes the yes back while nothing has been built: an Intent again. One that
+  /// Desktop still holds until it is read only stops waiting.
+  Future<McpEnvelope> undo(String pid, int id) => _change(pid, id, 'undo');
+
+  /// The same for a whole plan: every step of it, or none.
+  Future<McpEnvelope> undoChain(String pid, String chainId) => _change(pid, null, 'undo_chain', options: {'chain': chainId});
+
+  /// Has all that is left settled for the person, up to the save. Desktop
+  /// answers at once and goes on with it.
+  Future<McpEnvelope> autoCheck(String pid, int id) => _change(pid, id, 'auto_check');
+  Future<McpEnvelope> stopAutoCheck(String pid, int id) => _change(pid, id, 'stop_auto_check');
+
+  /// The same for every Intent of a plan, one after another.
+  Future<McpEnvelope> autoCheckChain(String pid, String chainId) => _change(pid, null, 'auto_check_chain', options: {'chain': chainId});
+  Future<McpEnvelope> stopAutoCheckChain(String pid, String chainId) => _change(pid, null, 'stop_auto_check_chain', options: {'chain': chainId});
+
+  /// The page the agent drew to agree on how it will look; null when Desktop has none.
+  Future<String?> sketch(String pid, int id) async {
+    final env = await _mcp.read(tool, _args(pid, id: id, op: 'sketch'));
+    return env.ok && env.data['html'] is String ? env.data['html'] as String : null;
+  }
 
   /// Accepts the agent's wording of [criteria] (all of them when null).
   Future<McpEnvelope> accept(String pid, int id, {List<String>? criteria}) => _change(pid, id, 'accept', options: {'criteria': ?criteria});
