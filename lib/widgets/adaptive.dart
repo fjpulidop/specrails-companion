@@ -173,27 +173,31 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
     final canPop = ModalRoute.of(context)?.canPop ?? false;
     final bar = SafeArea(
       bottom: false,
-      child: SizedBox(
-        height: _barHeight,
-        child: NavigationToolbar(
-          middleSpacing: 8,
-          leading: leading ??
-              (canPop
-                  ? LayoutBuilder(builder: (context, box) {
-                      // The toolbar measures Back before it reserves the pill.
-                      // A wide project name can otherwise leave no title at all.
-                      final compact = floating && actions.isNotEmpty && box.maxWidth < Breakpoints.tabletShortestSide;
-                      return CupertinoNavigationBarBackButton(
-                        color: c.primary,
-                        previousPageTitle: compact ? null : previousTitle,
-                        onPressed: () => Navigator.maybePop(context),
-                      );
-                    })
-                  : null),
-          middle: floating ? SwipeFixed(fade: true, child: _title(context, apple: true)) : _title(context, apple: true),
-          trailing: actions.isEmpty
-              ? null
-              : Row(mainAxisSize: MainAxisSize.min, children: actions),
+      // As tall as it is, whatever the size of the text: it grows as far as Material's does.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.34,
+        child: SizedBox(
+          height: _barHeight,
+          child: NavigationToolbar(
+            middleSpacing: 8,
+            leading: leading ??
+                (canPop
+                    ? LayoutBuilder(builder: (context, box) {
+                        // The toolbar measures Back before it reserves the pill.
+                        // A wide project name can otherwise leave no title at all.
+                        final compact = floating && actions.isNotEmpty && box.maxWidth < Breakpoints.tabletShortestSide;
+                        return CupertinoNavigationBarBackButton(
+                          color: c.primary,
+                          previousPageTitle: compact ? null : previousTitle,
+                          onPressed: () => Navigator.maybePop(context),
+                        );
+                      })
+                    : null),
+            middle: floating ? SwipeFixed(fade: true, child: _title(context, apple: true)) : _title(context, apple: true),
+            trailing: actions.isEmpty
+                ? null
+                : Row(mainAxisSize: MainAxisSize.min, children: actions),
+          ),
         ),
       ),
     );
