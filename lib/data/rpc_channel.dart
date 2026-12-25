@@ -7,6 +7,7 @@ import 'dart:convert';
 abstract class RpcReadCache {
   String? read(String key);
   void write(String key, String value);
+  void remove(String key);
   Future<void> clear();
 }
 
@@ -76,6 +77,7 @@ class RpcChannel {
     Object? body,
     Duration timeout = const Duration(seconds: 15),
     bool? mutation,
+    bool isTakenOnce = false,
   }) {
     // Offline (no live DataChannel) → fail fast instead of waiting out the
     // timeout, so a getJson can fall straight back to its cached value.
@@ -92,9 +94,10 @@ class RpcChannel {
       'path': path,
       'body': ?body,
     };
-    // [mutation]: a read sent as POST (an MCP read) is not one.
+    // [mutation]: a read sent as POST (an MCP read) is not one. [isTakenOnce]:
+    // whoever sent it can send it again, so no link is kept to wait for it.
     if (mutation ?? (method != 'GET' && method != 'HEAD')) {
-      _pendingMutations.add(id);
+      if (!isTakenOnce) _pendingMutations.add(id);
     } else {
       _reads[id] = frame;
     }

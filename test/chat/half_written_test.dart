@@ -22,6 +22,8 @@ import '../cloud/fake_cloud.dart';
 const _studio = DesktopConnection(token: 't1', hubName: 'Studio', hubInstanceId: 'h1', deviceId: 'd1');
 const _laptop = DesktopConnection(token: 't2', hubName: 'Laptop', hubInstanceId: 'h2', deviceId: 'd2');
 
+const _full = (status: 409, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'conflict', 'message': 'The queue is full.'}});
+
 /// Two missions that the computer and the cloud's copy both have.
 typedef _Mission = ({String project, String id});
 final _Mission _weekend = (project: FakeCloud.project, id: FakeCloud.mission);
@@ -35,9 +37,10 @@ class _Computer implements PeerTransport {
   /// What it was told, in order.
   final told = <String>[];
 
-  /// What the answer to a message waits for, and the answer when it is not a yes.
+  /// What the answer to a message waits for, and the answer when it is not a yes: to all, or to some by their words.
   Completer<void>? takes;
   ({int status, Object? json})? refuses;
+  final refusesOne = <String, ({int status, Object? json})>{};
 
   @override
   Stream<Map<String, dynamic>> get messages => _messages.stream;
@@ -55,7 +58,7 @@ class _Computer implements PeerTransport {
     final isMessage = body is Map && body['action'] == 'send';
     if (isMessage) told.add('${body['message']}');
     final answer = isMessage
-        ? refuses ?? (status: 200, json: const {'v': 2, 'ok': true, 'summary': '', 'data': <String, Object?>{}})
+        ? refuses ?? refusesOne[body['message']] ?? (status: 200, json: const {'v': 2, 'ok': true, 'summary': '', 'data': <String, Object?>{}})
         : frame['path'] == '/v1/capabilities'
         ? (
             status: 200,
@@ -355,8 +358,118 @@ void main() {
     expect(computer.told, hasLength(2));
   });
 
-  testWidgets('a message that waits leaves when its mission is opened with the link back', (tester) async {
+  testWidgets('a message that waits leaves with any screen in front, and one that is refused says why when its mission is opened', (tester) async {
+    final computer = _Computer(), back = _Computer()..refusesOne['Ship it on Friday'] = _full;
+    final app = await _start(tester, computer: computer);
+    await _open(tester, _export);
+    computer.drops();
+    await _wait(tester);
+    for (final message in ['Ship it on Friday', 'With the notes']) {
+      await _write(tester, message);
+      await _send(tester);
+    }
+    await _close(tester);
+    await _link(tester, app, back);
+    expect(back.told, ['Ship it on Friday', 'With the notes']);
+    await _open(tester, _export);
+    expect(_box(tester), 'Ship it on Friday');
+    final why = find.descendant(of: _key('mission-inline-error'), matching: find.text('The queue is full.'));
+    expect(why, findsOneWidget);
+    // Sent again it is said no more.
+    back.refusesOne.clear();
+    await _send(tester);
+    await _wait(tester);
+    expect(back.told, hasLength(3));
+    expect(why, findsNothing);
+  });
+
+  testWidgets('a message on its way when another link takes the place of a dead one goes through that one', (tester) async {
+    final computer = _Computer()..takes = Completer(), back = _Computer();
+    final app = await _start(tester, computer: computer);
+    await _open(tester, _export);
+    await _write(tester, 'Ship it on Friday');
+    await _send(tester);
+    await _link(tester, app, back);
+    await _wait(tester, 30);
+    expect(app.read(desktopSessionProvider).isOnline, isTrue);
+    expect(back.told, ['Ship it on Friday']);
+    expect(find.text('Goes out when the connection is back'), findsNothing);
+  });
+
+  testWidgets('a message that waits outlives the page, and leaves when there is a link again', (tester) async {
     final computer = _Computer(), back = _Computer();
+    await _start(tester, computer: computer);
+    await _open(tester, _export);
+    computer.drops();
+    await _wait(tester);
+    await _write(tester, 'Ship it on Friday');
+    await _send(tester);
+    await _write(tester, 'Wait, let me look');
+    // The phone closes the page, and the person opens it again.
+    await tester.pumpWidget(const SizedBox());
+    await _start(tester, computer: back);
+    expect(back.told, ['Ship it on Friday']);
+    await _wait(tester);
+    expect(await _disk(), isNot(contains('Ship it on Friday')));
+    await _open(tester, _export);
+    expect(_box(tester), isEmpty);
+  });
+
+  testWidgets('a message that waits can be written on, or thrown away', (tester) async {
+    final computer = _Computer(), back = _Computer();
+    final app = await _start(tester, computer: computer);
+    await _open(tester, _export);
+    computer.drops();
+    await _wait(tester);
+    final waits = find.text('Goes out when the connection is back');
+    Future<void> choose(String what) async {
+      await tester.tap(find.text('Ship it on Friday', findRichText: true).first);
+      await _wait(tester);
+      expect(find.text('Steer now'), findsNothing);
+      await tester.tap(find.text(what));
+      await _wait(tester);
+      expect(waits, findsNothing);
+    }
+
+    await _write(tester, 'Ship it on Friday');
+    await _send(tester);
+    expect(waits, findsOneWidget);
+    await choose('Edit');
+    expect(_box(tester), 'Ship it on Friday');
+    expect(tester.widget<TextField>(_key('mission-composer')).focusNode!.hasFocus, isTrue);
+    await _send(tester);
+    expect(waits, findsOneWidget);
+    await choose('Remove queued message');
+    expect(_box(tester), isEmpty);
+    await _link(tester, app, back);
+    await _wait(tester, 30);
+    expect(back.told, isEmpty);
+    expect(await _disk(), isNot(contains('Ship it on Friday')));
+  });
+
+  testWidgets('a message written again because it has not left is the same one', (tester) async {
+    final computer = _Computer(), back = _Computer();
+    final app = await _start(tester, computer: computer);
+    await _open(tester, _export);
+    computer.drops();
+    await _wait(tester);
+    for (var i = 0; i < 2; i++) {
+      await _write(tester, 'Ship it on Friday');
+      await _send(tester);
+      expect(_box(tester), isEmpty);
+    }
+    expect(find.text('Goes out when the connection is back'), findsOneWidget);
+    await _link(tester, app, back);
+    await _wait(tester, 30);
+    expect(back.told, ['Ship it on Friday']);
+    // Once it has gone, the same words are another message.
+    await _write(tester, 'Ship it on Friday');
+    await _send(tester);
+    expect(back.told, hasLength(2));
+  });
+
+  testWidgets('another computer hears nothing of what waited for the first', (tester) async {
+    final computer = _Computer(), laptop = _Computer();
     final app = await _start(tester, computer: computer);
     await _open(tester, _export);
     computer.drops();
@@ -364,10 +477,11 @@ void main() {
     await _write(tester, 'Ship it on Friday');
     await _send(tester);
     await _close(tester);
-    await _link(tester, app, back);
+    await app.read(desktopProvider.notifier).pair(_laptop, laptop);
+    await _wait(tester, 30);
+    expect(laptop.told, isEmpty);
     await _open(tester, _export);
-    expect(back.told, ['Ship it on Friday']);
-    expect(_box(tester), isEmpty);
+    expect(_box(tester), 'Ship it on Friday');
   });
 
   testWidgets('the box of a mission opened again follows a message that was still leaving', (tester) async {
@@ -388,7 +502,7 @@ void main() {
   testWidgets('and one that is refused after it was opened again', (tester) async {
     final computer = _Computer()
       ..takes = Completer()
-      ..refuses = (status: 409, json: const {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'conflict', 'message': 'The queue is full.'}});
+      ..refuses = _full;
     await _start(tester, computer: computer);
     await _open(tester, _export);
     await _write(tester, 'Ship it on Friday');

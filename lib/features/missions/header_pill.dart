@@ -40,7 +40,10 @@ class MissionHeaderPill extends ConsumerStatefulWidget {
 
   /// The agent is at work: the green halo breathes.
   final bool working;
-  const MissionHeaderPill({super.key, this.quotaScope, required this.usage, this.consumption, required this.context, required this.more, this.working = false, this.moreLabel = 'Mission actions', this.born = false});
+
+  /// What is on the screen may be old, and its words say so: the halo does not call it live.
+  final bool isLost;
+  const MissionHeaderPill({super.key, this.quotaScope, required this.usage, this.consumption, required this.context, required this.more, this.working = false, this.isLost = false, this.moreLabel = 'Mission actions', this.born = false});
   @override
   ConsumerState<MissionHeaderPill> createState() => _HeaderPillState();
 }
@@ -83,7 +86,8 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
     // The link's state, as a halo round the pill (the status dot of the
     // screens without one); none in the demo, nor in the cloud's copy, which has no link to Desktop.
     final manager = ref.watch(connectionManagerProvider), cloud = ref.watch(sourceProvider) == DataSource.cloud;
-    final link = ref.watch(demoModeProvider) || cloud || manager == null ? null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink);
+    final steady = ref.watch(demoModeProvider) || cloud || manager == null ? null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink);
+    final link = widget.isLost && steady == LinkState.online ? LinkState.reconnecting : steady;
     final c = ctx.colors;
     final apple = isApple(ctx);
     final item = apple ? 44.0 : 48.0;

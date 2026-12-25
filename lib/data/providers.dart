@@ -94,6 +94,8 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
     if (state?.hubInstanceId != conn.hubInstanceId ||
         state?.deviceId != conn.deviceId ||
         state?.token != conn.token) {
+      // Before there is a link to the other one: what waits for this one is not for it.
+      ref.read(draftsProvider).end();
       ref.read(reconnectControllerProvider)?.suspend();
       ref.read(desktopSessionProvider).reset();
       await ref.read(desktopSessionProvider).rpc.clearCache();

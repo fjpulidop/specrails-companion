@@ -64,6 +64,16 @@ void main() {
     expect(watch.says(feed, writing: true, now: DateTime.now()).key, 'Writing…');
   });
 
+  test('nobody thinks about a message that has not arrived', () {
+    final feed = MissionFeed(_view({'isStreaming': false}))..begin(), watch = TurnWatch(), sent = feed.lastNews!;
+    TurnSays says(int ms, {bool away = false}) => watch.says(feed, writing: false, away: away, sentAt: sent, now: sent.add(Duration(milliseconds: ms)));
+    expect(says(100), (key: 'Thinking…', values: const <String, Object>{}, until: const Duration(milliseconds: 1900)), reason: 'it nearly always takes less than one sees');
+    expect(says(2000).key, 'Sending…');
+    expect(says(7000, away: true).key, 'Connection lost. Trying again…');
+    feed.hear(_call('2', running: 1));
+    expect(says(8000).key, 'Working…', reason: 'its first news say it too');
+  });
+
   test('a turn nobody asked for says what it is for', () {
     final feed = MissionFeed(_view({'isStreaming': false}))..hear({'event': 'agent_turn_started'});
     expect(TurnWatch().says(feed, writing: false, now: DateTime.now()).key, 'Agent is reviewing background results…');

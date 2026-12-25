@@ -105,11 +105,24 @@ the brand only through the graphite palette and the N-a1 mark.
   message is sent and until the last word is out; then what can be done with the
   answer takes its height, and what it asks appears. With the keyboard up it is
   the only line there. A failure, a stop on its way and a lost connection are
-  said in it too, and none of them moves the conversation.
+  said in it too, and none of them moves the conversation. It says "Sending…",
+  and not that anybody thinks, when a message takes over two seconds to arrive;
+  and with the connection lost the light round the header's buttons is not green.
 - What is written and not sent stays with its mission while the page is open,
   also when a notice takes the person to the cloud's copy of it. It is only in
-  memory, never stored, and forgotten on unpairing or signing out. A message
-  that waits for its connection is in its box again if another takes its place.
+  memory, never stored, and forgotten on unpairing or signing out. Nothing is
+  cut: a message that is too long says so, and does not go.
+- What is sent out of reach says that it goes out when the connection is back,
+  and does, with any screen in front and also if the phone closed the page
+  (`MissionOutbox`). It is kept beside the copy of the conversations and
+  forgotten with it. A tap opens Edit / Remove. One that is refused is in its
+  box again, with what was wrong over it; so is one whose link another takes the
+  place of.
+- Back from a cut or from the background the conversation is read again, as
+  often as it takes, and says that it is old if that takes over four seconds. A
+  quick reply waits for that: the question may have been answered elsewhere.
+  What can be pressed takes no tap in its first 400 ms, since the finger was
+  going for what was there before.
 - Cards (Intent, spec draft, rail launch, delivery, flow offer, workspace
   plan) render full width outside the bubbles, with their decisions as buttons.
 - Tables are as wide as their words ask, up to 200 pt a column, and go sideways
