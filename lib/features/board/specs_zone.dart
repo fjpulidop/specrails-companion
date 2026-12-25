@@ -45,7 +45,7 @@ class SpecsZone extends ConsumerWidget {
       value: tickets,
       onRefresh: refresh,
       emptyIcon: over ? Icons.check_circle_outline : Icons.task_alt,
-      emptyMessage: over ? 'No closed Specs yet' : 'No specs yet',
+      emptyMessage: over ? 'No closed Specs yet' : 'No Specs yet',
       builder: (items) {
         final shown = pick(items, over);
         if (shown.isEmpty) return ListView(children: [const SizedBox(height: 120), EmptyState(icon: over ? Icons.check_circle_outline : Icons.task_alt, message: over ? 'No closed Specs yet' : 'No open Specs')]);
@@ -147,7 +147,7 @@ class SpecBodyView extends ConsumerWidget {
           data: text,
           loading: () => const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: CircularProgressIndicator())),
           error: (_, _) => Row(children: [
-            Expanded(child: AppText('Could not load the spec text.', style: TextStyle(color: context.colors.textMuted))),
+            Expanded(child: AppText('Could not load the text of the Spec.', style: TextStyle(color: context.colors.textMuted))),
             TextButton(onPressed: () => ref.invalidate(specBodyProvider((pid: projectId, id: ticket.id))), child: const AppText('Try again')),
           ]),
         );
@@ -169,7 +169,7 @@ Future<bool> trashSpec(BuildContext context, WidgetRef ref, String projectId, Ti
     persist: false,
     duration: const Duration(seconds: 6),
     backgroundColor: trashed ? null : colors.danger,
-    content: AppText(trashed ? 'Spec moved to trash' : 'Could not move the spec to trash'),
+    content: AppText(trashed ? 'Spec moved to trash' : 'Could not move the Spec to trash'),
     action: trashed
         ? SnackBarAction(
             label: undo,

@@ -41,7 +41,7 @@ class DesktopLandingScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     AppText(
-                      'Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.',
+                      'Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: context.colors.textMuted, fontSize: 16, height: 1.55),
                     ),

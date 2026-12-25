@@ -382,7 +382,7 @@ class DemoIntroScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 20),
                 const _Step(n: '1', icon: Icons.desktop_mac_outlined, title: 'Specrails Desktop runs on your computer',
-                    body: 'Specrails Desktop manages your projects, specs and AI agents locally.'),
+                    body: 'Specrails Desktop manages your projects, Specs and AI agents locally.'),
                 const _Step(n: '2', icon: Icons.qr_code_2, title: 'Pairing shows a QR code',
                     body: 'Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.'),
                 const _Step(n: '3', icon: Icons.phone_iphone, title: 'Scan it with this app',
@@ -400,7 +400,7 @@ class DemoIntroScreen extends ConsumerWidget {
                     SizedBox(width: 10),
                     Expanded(
                       child: AppText(
-                        'The demo uses sample data. Everything is browsable, but actions (launching rails, creating specs…) are disabled.',
+                        'The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.',
                         style: TextStyle(fontSize: 12.5, height: 1.4),
                       ),
                     ),

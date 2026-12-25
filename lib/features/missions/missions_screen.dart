@@ -1644,7 +1644,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     ? 'Connection lost. Trying again…'
                     : _onlyReads
                     ? 'No missions yet.'
-                    : 'Start a mission to discuss a spec, plan changes or follow an implementation.',
+                    : 'Start a mission to discuss a Spec, plan changes or follow an implementation.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.textMuted),
               ),
@@ -1895,7 +1895,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           (context) => Padding(
             padding: const EdgeInsets.symmetric(vertical: 40),
             child: AppText(
-              'Describe what you want to build. Reference a spec with # and include the repositories it affects.',
+              'Describe what you want to build. Reference a Spec with # and include the repositories it affects.',
               textAlign: TextAlign.center,
               style: TextStyle(color: context.colors.textMuted),
             ),

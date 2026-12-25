@@ -514,8 +514,8 @@ const translations = <String, Map<String, String>>{
     "Files": "Files",
     "Approved": "Approved",
     "Spec moved to trash": "Spec moved to trash",
-    "Could not move the spec to trash": "Could not move the spec to trash",
-    "Could not load the spec text.": "Could not load the spec text.",
+    "Could not move the Spec to trash": "Could not move the Spec to trash",
+    "Could not load the text of the Spec.": "Could not load the text of the Spec.",
     "Project settings": "Project settings",
     "General": "General",
     "Repositories are added and edited on Desktop, where their folders are.": "Repositories are added and edited on Desktop, where their folders are.",
@@ -558,7 +558,7 @@ const translations = <String, Map<String, String>>{
     "Command": "Command",
     "Checking Specrails": "Checking Specrails",
     "Checking the mission": "Checking the mission",
-    "Looking at the specs": "Looking at the specs",
+    "Looking at the Specs": "Looking at the Specs",
     "Looking at the deliveries": "Looking at the deliveries",
     "Checking the runs": "Checking the runs",
     "Checking costs and usage": "Checking costs and usage",
@@ -886,8 +886,7 @@ const translations = <String, Map<String, String>>{
         "Work starts only after you send a message.",
     "Select a mission to see the conversation and live work.":
         "Select a mission to see the conversation and live work.",
-    "Start a mission to discuss a spec, plan changes or follow an implementation.":
-        "Start a mission to discuss a spec, plan changes or follow an implementation.",
+    "Start a mission to discuss a Spec, plan changes or follow an implementation.": "Start a mission to discuss a Spec, plan changes or follow an implementation.",
     "Showing recent conversation excerpts. Open Desktop for the complete history.":
         "Showing recent conversation excerpts. Open Desktop for the complete history.",
     "Delivery state reported by Desktop. Review and integration remain on Desktop.":
@@ -896,8 +895,8 @@ const translations = <String, Map<String, String>>{
         "Missions are not available on this connection",
     "On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.":
         "On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.",
-    "Delete spec?": "Delete spec?",
-    "Delete spec": "Delete spec",
+    "Delete Spec?": "Delete Spec?",
+    "Delete Spec": "Delete Spec",
     "Update failed": "Update failed",
     "Spec deleted": "Spec deleted",
     "Delete failed": "Delete failed",
@@ -909,12 +908,10 @@ const translations = <String, Map<String, String>>{
         "iOS pauses local connections in the background. Keep the app open to get live updates and alerts.",
     "This app is a companion for Specrails Desktop — the dashboard that runs AI coding pipelines on your own machine.":
         "This app is a companion for Specrails Desktop — the dashboard that runs AI coding pipelines on your own machine.",
-    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating specs…) are disabled.":
-        "The demo uses sample data. Everything is browsable, but actions (launching rails, creating specs…) are disabled.",
+    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.": "The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.",
     "Specrails Desktop runs on your computer":
         "Specrails Desktop runs on your computer",
-    "Specrails Desktop manages your projects, specs and AI agents locally.":
-        "Specrails Desktop manages your projects, specs and AI agents locally.",
+    "Specrails Desktop manages your projects, Specs and AI agents locally.": "Specrails Desktop manages your projects, Specs and AI agents locally.",
     "Pairing shows a QR code": "Pairing shows a QR code",
     "Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.":
         "Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.",
@@ -978,11 +975,11 @@ const translations = <String, Map<String, String>>{
     "Rails": "Rails",
     "Engine": "Engine",
     "idle": "idle",
-    "No specs yet": "No specs yet",
+    "No Specs yet": "No Specs yet",
     "Remove": "Remove",
     "No description": "No description",
     "Specs": "Specs",
-    "Raw mode uses no AI — your text becomes the spec verbatim. No engine or model to choose: it is instant and free.": "Raw mode uses no AI — your text becomes the spec verbatim. No engine or model to choose: it is instant and free.",
+    "Raw mode uses no AI — your text becomes the Spec verbatim. No engine or model to choose: it is instant and free.": "Raw mode uses no AI — your text becomes the Spec verbatim. No engine or model to choose: it is instant and free.",
     "Agent error": "Agent error",
     "Send failed": "Send failed",
     "Commit failed": "Commit failed",
@@ -992,7 +989,7 @@ const translations = <String, Map<String, String>>{
     "No projects on this desktop yet": "No projects on this desktop yet",
     "Cancel requested": "Cancel requested",
     "Cancel failed": "Cancel failed",
-    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.": "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.",
+    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.": "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.",
     "Already running Specrails Desktop? Open this page on your phone to pair.": "Already running Specrails Desktop? Open this page on your phone to pair.",
     "Get Specrails Desktop": "Get Specrails Desktop",
     "Download and open the desktop app on your Mac, Windows or Linux machine.": "Download and open the desktop app on your Mac, Windows or Linux machine.",
@@ -1013,7 +1010,7 @@ const translations = <String, Map<String, String>>{
     "{n} repositories · one shared backlog": "{n} repositories · one shared backlog",
     "Working on the mission…": "Working on the mission…",
     "Using {tool}…": "Using {tool}…",
-    "Describe what you want to build. Reference a spec with # and include the repositories it affects.": "Describe what you want to build. Reference a spec with # and include the repositories it affects.",
+    "Describe what you want to build. Reference a Spec with # and include the repositories it affects.": "Describe what you want to build. Reference a Spec with # and include the repositories it affects.",
     "Pending steering": "Pending steering",
     "Queued for the next turn": "Queued for the next turn",
     "Long message preview · edit the complete text on Desktop.": "Long message preview · edit the complete text on Desktop.",
@@ -1955,8 +1952,8 @@ const translations = <String, Map<String, String>>{
     "Files": "Archivos",
     "Approved": "Aprobado",
     "Spec moved to trash": "Spec movida a la papelera",
-    "Could not move the spec to trash": "No se pudo mover la spec a la papelera",
-    "Could not load the spec text.": "No se pudo cargar el texto de la spec.",
+    "Could not move the Spec to trash": "No se pudo mover la Spec a la papelera",
+    "Could not load the text of the Spec.": "No se pudo cargar el texto de la Spec.",
     "Project settings": "Ajustes del proyecto",
     "General": "General",
     "Repositories are added and edited on Desktop, where their folders are.": "Los repositorios se añaden y editan en Desktop, donde están sus carpetas.",
@@ -1999,7 +1996,7 @@ const translations = <String, Map<String, String>>{
     "Command": "Comando",
     "Checking Specrails": "Consultando Specrails",
     "Checking the mission": "Revisando la misión",
-    "Looking at the specs": "Mirando los specs",
+    "Looking at the Specs": "Mirando las Specs",
     "Looking at the deliveries": "Mirando las entregas",
     "Checking the runs": "Revisando las ejecuciones",
     "Checking costs and usage": "Revisando costes y uso",
@@ -2327,8 +2324,7 @@ const translations = <String, Map<String, String>>{
         "El trabajo comienza cuando envías un mensaje.",
     "Select a mission to see the conversation and live work.":
         "Selecciona una misión para ver la conversación y el trabajo en directo.",
-    "Start a mission to discuss a spec, plan changes or follow an implementation.":
-        "Inicia una misión para hablar de una spec, planificar cambios o seguir una implementación.",
+    "Start a mission to discuss a Spec, plan changes or follow an implementation.": "Inicia una misión para hablar de una Spec, planificar cambios o seguir una implementación.",
     "Showing recent conversation excerpts. Open Desktop for the complete history.":
         "Se muestran mensajes recientes. Abre Desktop para ver el historial completo.",
     "Delivery state reported by Desktop. Review and integration remain on Desktop.":
@@ -2337,8 +2333,8 @@ const translations = <String, Map<String, String>>{
         "Las misiones no están disponibles en esta conexión",
     "On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.":
         "En Specrails Desktop: Ajustes → Companion móvil → Vincular dispositivo. Escanea el QR que aparece.",
-    "Delete spec?": "¿Eliminar spec?",
-    "Delete spec": "Eliminar spec",
+    "Delete Spec?": "¿Eliminar Spec?",
+    "Delete Spec": "Eliminar Spec",
     "Update failed": "Error al actualizar",
     "Spec deleted": "Spec eliminada",
     "Delete failed": "Error al eliminar",
@@ -2350,12 +2346,10 @@ const translations = <String, Map<String, String>>{
         "iOS pausa las conexiones en segundo plano. Mantén la app abierta para recibir actualizaciones y avisos.",
     "This app is a companion for Specrails Desktop — the dashboard that runs AI coding pipelines on your own machine.":
         "Esta app acompaña a Specrails Desktop, que ejecuta los agentes y el trabajo en tu ordenador.",
-    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating specs…) are disabled.":
-        "La demo usa datos de ejemplo. Puedes explorar, pero las acciones están desactivadas.",
+    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.": "La demo usa datos de ejemplo. Puedes explorar, pero las acciones están desactivadas.",
     "Specrails Desktop runs on your computer":
         "Specrails Desktop se ejecuta en tu ordenador",
-    "Specrails Desktop manages your projects, specs and AI agents locally.":
-        "Specrails Desktop gestiona tus proyectos, specs y agentes de IA localmente.",
+    "Specrails Desktop manages your projects, Specs and AI agents locally.": "Specrails Desktop gestiona tus proyectos, Specs y agentes de IA localmente.",
     "Pairing shows a QR code": "La vinculación muestra un código QR",
     "Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.":
         "Activa el acceso móvil en los ajustes de Specrails Desktop para ver el QR.",
@@ -2419,11 +2413,11 @@ const translations = <String, Map<String, String>>{
     "Rails": "Rails",
     "Engine": "Motor",
     "idle": "inactivo",
-    "No specs yet": "Aún no hay specs",
+    "No Specs yet": "Aún no hay Specs",
     "Remove": "Quitar",
     "No description": "Sin descripción",
     "Specs": "Specs",
-    "Raw mode uses no AI — your text becomes the spec verbatim. No engine or model to choose: it is instant and free.": "El modo Raw no usa IA: tu texto se convierte en la spec tal cual. No hay motor ni modelo que elegir: es instantáneo y gratis.",
+    "Raw mode uses no AI — your text becomes the Spec verbatim. No engine or model to choose: it is instant and free.": "El modo Raw no usa IA: tu texto se convierte en la Spec tal cual. No hay motor ni modelo que elegir: es instantáneo y gratis.",
     "Agent error": "Error del agente",
     "Send failed": "Error al enviar",
     "Commit failed": "Error al crear",
@@ -2433,7 +2427,7 @@ const translations = <String, Map<String, String>>{
     "No projects on this desktop yet": "Aún no hay proyectos en este Desktop",
     "Cancel requested": "Cancelación solicitada",
     "Cancel failed": "No se pudo cancelar",
-    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.": "Mantén tus misiones en marcha desde el teléfono o la tableta.\nVincula con Specrails Desktop para seguir conversaciones, specs y el trabajo en vivo.",
+    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.": "Mantén tus misiones en marcha desde el teléfono o la tableta.\nVincula con Specrails Desktop para seguir conversaciones, Specs y el trabajo en vivo.",
     "Already running Specrails Desktop? Open this page on your phone to pair.": "¿Ya usas Specrails Desktop? Abre esta página en el teléfono para vincularlo.",
     "Get Specrails Desktop": "Consigue Specrails Desktop",
     "Download and open the desktop app on your Mac, Windows or Linux machine.": "Descarga y abre la app de escritorio en tu Mac, Windows o Linux.",
@@ -2454,7 +2448,7 @@ const translations = <String, Map<String, String>>{
     "{n} repositories · one shared backlog": "{n} repositorios · un backlog compartido",
     "Working on the mission…": "Trabajando en la misión…",
     "Using {tool}…": "Usando {tool}…",
-    "Describe what you want to build. Reference a spec with # and include the repositories it affects.": "Describe lo que quieres construir. Referencia una spec con # e incluye los repositorios afectados.",
+    "Describe what you want to build. Reference a Spec with # and include the repositories it affects.": "Describe lo que quieres construir. Referencia una Spec con # e incluye los repositorios afectados.",
     "Pending steering": "Indicación pendiente",
     "Queued for the next turn": "En cola para el siguiente turno",
     "Long message preview · edit the complete text on Desktop.": "Vista previa de mensaje largo · edita el texto completo en Desktop.",
@@ -3396,8 +3390,8 @@ const translations = <String, Map<String, String>>{
     "Files": "Fichiers",
     "Approved": "Approuvé",
     "Spec moved to trash": "Spec déplacée dans la corbeille",
-    "Could not move the spec to trash": "Impossible de déplacer la spec dans la corbeille",
-    "Could not load the spec text.": "Impossible de charger le texte de la spec.",
+    "Could not move the Spec to trash": "Impossible de déplacer la Spec dans la corbeille",
+    "Could not load the text of the Spec.": "Impossible de charger le texte de la Spec.",
     "Project settings": "Paramètres du projet",
     "General": "Général",
     "Repositories are added and edited on Desktop, where their folders are.": "Les dépôts s’ajoutent et se modifient dans Desktop, où sont leurs dossiers.",
@@ -3440,7 +3434,7 @@ const translations = <String, Map<String, String>>{
     "Command": "Commande",
     "Checking Specrails": "Consulte Specrails",
     "Checking the mission": "Consulte la mission",
-    "Looking at the specs": "Regarde les specs",
+    "Looking at the Specs": "Regarde les Specs",
     "Looking at the deliveries": "Regarde les livraisons",
     "Checking the runs": "Vérifie les exécutions",
     "Checking costs and usage": "Vérifie les coûts et l’usage",
@@ -3768,8 +3762,7 @@ const translations = <String, Map<String, String>>{
         "Le travail commence après l’envoi d’un message.",
     "Select a mission to see the conversation and live work.":
         "Sélectionnez une mission pour voir la conversation et le travail en direct.",
-    "Start a mission to discuss a spec, plan changes or follow an implementation.":
-        "Lancez une mission pour discuter d’une spec, planifier ou suivre une implémentation.",
+    "Start a mission to discuss a Spec, plan changes or follow an implementation.": "Lancez une mission pour discuter d’une Spec, planifier ou suivre une implémentation.",
     "Showing recent conversation excerpts. Open Desktop for the complete history.":
         "Messages récents affichés. Ouvrez Desktop pour l’historique complet.",
     "Delivery state reported by Desktop. Review and integration remain on Desktop.":
@@ -3778,8 +3771,8 @@ const translations = <String, Map<String, String>>{
         "Les missions ne sont pas disponibles sur cette connexion",
     "On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.":
         "Dans Specrails Desktop : Paramètres → Companion mobile → Connecter un appareil. Scannez le QR.",
-    "Delete spec?": "Supprimer la spec ?",
-    "Delete spec": "Supprimer la spec",
+    "Delete Spec?": "Supprimer la Spec ?",
+    "Delete Spec": "Supprimer la Spec",
     "Update failed": "Échec de la mise à jour",
     "Spec deleted": "Spec supprimée",
     "Delete failed": "Échec de la suppression",
@@ -3791,12 +3784,10 @@ const translations = <String, Map<String, String>>{
         "iOS suspend les connexions en arrière-plan. Gardez l’app ouverte pour recevoir les mises à jour et alertes.",
     "This app is a companion for Specrails Desktop — the dashboard that runs AI coding pipelines on your own machine.":
         "Cette app accompagne Specrails Desktop, qui exécute les agents et le travail sur votre ordinateur.",
-    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating specs…) are disabled.":
-        "La démo utilise des exemples. Vous pouvez explorer, mais les actions sont désactivées.",
+    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.": "La démo utilise des exemples. Vous pouvez explorer, mais les actions sont désactivées.",
     "Specrails Desktop runs on your computer":
         "Specrails Desktop s’exécute sur votre ordinateur",
-    "Specrails Desktop manages your projects, specs and AI agents locally.":
-        "Specrails Desktop gère vos projets, specs et agents IA localement.",
+    "Specrails Desktop manages your projects, Specs and AI agents locally.": "Specrails Desktop gère vos projets, Specs et agents IA localement.",
     "Pairing shows a QR code": "La connexion affiche un QR",
     "Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.":
         "Activez l’accès mobile dans les paramètres de Specrails Desktop pour afficher le QR.",
@@ -3860,11 +3851,11 @@ const translations = <String, Map<String, String>>{
     "Rails": "Rails",
     "Engine": "Moteur",
     "idle": "inactif",
-    "No specs yet": "Aucune spec pour l'instant",
+    "No Specs yet": "Aucune Spec pour l’instant",
     "Remove": "Retirer",
     "No description": "Aucune description",
     "Specs": "Specs",
-    "Raw mode uses no AI — your text becomes the spec verbatim. No engine or model to choose: it is instant and free.": "Le mode Raw n'utilise pas d'IA — votre texte devient la spec tel quel. Aucun moteur ni modèle à choisir : c'est instantané et gratuit.",
+    "Raw mode uses no AI — your text becomes the Spec verbatim. No engine or model to choose: it is instant and free.": "Le mode Raw n’utilise pas d’IA — votre texte devient la Spec tel quel. Aucun moteur ni modèle à choisir : c’est instantané et gratuit.",
     "Agent error": "Erreur de l'agent",
     "Send failed": "Échec de l'envoi",
     "Commit failed": "Échec de la création",
@@ -3874,7 +3865,7 @@ const translations = <String, Map<String, String>>{
     "No projects on this desktop yet": "Aucun projet sur ce Desktop pour l'instant",
     "Cancel requested": "Annulation demandée",
     "Cancel failed": "Échec de l'annulation",
-    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.": "Faites avancer vos missions depuis votre téléphone ou votre tablette.\nConnectez Specrails Desktop pour suivre conversations, specs et travail en direct.",
+    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.": "Faites avancer vos missions depuis votre téléphone ou votre tablette.\nConnectez Specrails Desktop pour suivre conversations, Specs et travail en direct.",
     "Already running Specrails Desktop? Open this page on your phone to pair.": "Specrails Desktop est déjà lancé ? Ouvrez cette page sur votre téléphone pour le connecter.",
     "Get Specrails Desktop": "Obtenir Specrails Desktop",
     "Download and open the desktop app on your Mac, Windows or Linux machine.": "Téléchargez et ouvrez l'application de bureau sur votre Mac, Windows ou Linux.",
@@ -3895,7 +3886,7 @@ const translations = <String, Map<String, String>>{
     "{n} repositories · one shared backlog": "{n} dépôts · un backlog partagé",
     "Working on the mission…": "Travail sur la mission…",
     "Using {tool}…": "Utilisation de {tool}…",
-    "Describe what you want to build. Reference a spec with # and include the repositories it affects.": "Décrivez ce que vous voulez construire. Référencez une spec avec # et incluez les dépôts concernés.",
+    "Describe what you want to build. Reference a Spec with # and include the repositories it affects.": "Décrivez ce que vous voulez construire. Référencez une Spec avec # et incluez les dépôts concernés.",
     "Pending steering": "Réorientation en attente",
     "Queued for the next turn": "En file pour le prochain tour",
     "Long message preview · edit the complete text on Desktop.": "Aperçu d'un long message · modifiez le texte complet dans Desktop.",
@@ -4837,8 +4828,8 @@ const translations = <String, Map<String, String>>{
     "Files": "Dateien",
     "Approved": "Genehmigt",
     "Spec moved to trash": "Spec in den Papierkorb verschoben",
-    "Could not move the spec to trash": "Die Spec konnte nicht in den Papierkorb verschoben werden",
-    "Could not load the spec text.": "Der Text der Spec konnte nicht geladen werden.",
+    "Could not move the Spec to trash": "Die Spec konnte nicht in den Papierkorb verschoben werden",
+    "Could not load the text of the Spec.": "Der Text der Spec konnte nicht geladen werden.",
     "Project settings": "Projekteinstellungen",
     "General": "Allgemein",
     "Repositories are added and edited on Desktop, where their folders are.": "Repositories werden in Desktop hinzugefügt und bearbeitet, wo ihre Ordner liegen.",
@@ -4881,7 +4872,7 @@ const translations = <String, Map<String, String>>{
     "Command": "Befehl",
     "Checking Specrails": "Prüft Specrails",
     "Checking the mission": "Prüft die Mission",
-    "Looking at the specs": "Sieht sich die Specs an",
+    "Looking at the Specs": "Sieht sich die Specs an",
     "Looking at the deliveries": "Sieht sich die Lieferungen an",
     "Checking the runs": "Prüft die Läufe",
     "Checking costs and usage": "Prüft Kosten und Nutzung",
@@ -5210,8 +5201,7 @@ const translations = <String, Map<String, String>>{
         "Die Arbeit beginnt erst mit deiner Nachricht.",
     "Select a mission to see the conversation and live work.":
         "Wähle eine Mission für Unterhaltung und Live-Arbeit.",
-    "Start a mission to discuss a spec, plan changes or follow an implementation.":
-        "Starte eine Mission, um eine Spec zu besprechen, Änderungen zu planen oder die Umsetzung zu verfolgen.",
+    "Start a mission to discuss a Spec, plan changes or follow an implementation.": "Starte eine Mission, um eine Spec zu besprechen, Änderungen zu planen oder die Umsetzung zu verfolgen.",
     "Showing recent conversation excerpts. Open Desktop for the complete history.":
         "Aktuelle Auszüge. Öffne Desktop für den vollständigen Verlauf.",
     "Delivery state reported by Desktop. Review and integration remain on Desktop.":
@@ -5220,8 +5210,8 @@ const translations = <String, Map<String, String>>{
         "Missionen sind für diese Verbindung nicht verfügbar",
     "On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.":
         "In Specrails Desktop: Einstellungen → Mobile Companion → Gerät koppeln. Scanne den QR-Code.",
-    "Delete spec?": "Spec löschen?",
-    "Delete spec": "Spec löschen",
+    "Delete Spec?": "Spec löschen?",
+    "Delete Spec": "Spec löschen",
     "Update failed": "Aktualisierung fehlgeschlagen",
     "Spec deleted": "Spec gelöscht",
     "Delete failed": "Löschen fehlgeschlagen",
@@ -5233,11 +5223,10 @@ const translations = <String, Map<String, String>>{
         "iOS pausiert Verbindungen im Hintergrund. Lass die App für Live-Updates und Hinweise geöffnet.",
     "This app is a companion for Specrails Desktop — the dashboard that runs AI coding pipelines on your own machine.":
         "Diese App ergänzt Specrails Desktop, das Agenten und Aufgaben auf deinem Computer ausführt.",
-    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating specs…) are disabled.":
-        "Die Demo nutzt Beispieldaten. Du kannst alles ansehen, aber keine Aktionen ausführen.",
+    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.": "Die Demo nutzt Beispieldaten. Du kannst alles ansehen, aber keine Aktionen ausführen.",
     "Specrails Desktop runs on your computer":
         "Specrails Desktop läuft auf deinem Computer",
-    "Specrails Desktop manages your projects, specs and AI agents locally.":
+    "Specrails Desktop manages your projects, Specs and AI agents locally.":
         "Specrails Desktop verwaltet Projekte, Specs und KI-Agenten lokal.",
     "Pairing shows a QR code": "Beim Koppeln erscheint ein QR-Code",
     "Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.":
@@ -5302,11 +5291,11 @@ const translations = <String, Map<String, String>>{
     "Rails": "Rails",
     "Engine": "Engine",
     "idle": "inaktiv",
-    "No specs yet": "Noch keine Specs",
+    "No Specs yet": "Noch keine Specs",
     "Remove": "Entfernen",
     "No description": "Keine Beschreibung",
     "Specs": "Specs",
-    "Raw mode uses no AI — your text becomes the spec verbatim. No engine or model to choose: it is instant and free.": "Der Raw-Modus nutzt keine KI – dein Text wird unverändert zur Spec. Keine Engine und kein Modell zu wählen: sofort und kostenlos.",
+    "Raw mode uses no AI — your text becomes the Spec verbatim. No engine or model to choose: it is instant and free.": "Der Raw-Modus nutzt keine KI – dein Text wird unverändert zur Spec. Keine Engine und kein Modell zu wählen: sofort und kostenlos.",
     "Agent error": "Agentenfehler",
     "Send failed": "Senden fehlgeschlagen",
     "Commit failed": "Erstellen fehlgeschlagen",
@@ -5316,7 +5305,7 @@ const translations = <String, Map<String, String>>{
     "No projects on this desktop yet": "Noch keine Projekte auf diesem Desktop",
     "Cancel requested": "Abbruch angefordert",
     "Cancel failed": "Abbruch fehlgeschlagen",
-    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.": "Halte deine Missionen vom Telefon oder Tablet aus in Bewegung.\nKopple Specrails Desktop, um Unterhaltungen, Specs und laufende Arbeit zu verfolgen.",
+    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.": "Halte deine Missionen vom Telefon oder Tablet aus in Bewegung.\nKopple Specrails Desktop, um Unterhaltungen, Specs und laufende Arbeit zu verfolgen.",
     "Already running Specrails Desktop? Open this page on your phone to pair.": "Specrails Desktop läuft bereits? Öffne diese Seite auf dem Telefon, um zu koppeln.",
     "Get Specrails Desktop": "Specrails Desktop holen",
     "Download and open the desktop app on your Mac, Windows or Linux machine.": "Lade die Desktop-App auf deinen Mac, Windows- oder Linux-Rechner und öffne sie.",
@@ -5337,7 +5326,7 @@ const translations = <String, Map<String, String>>{
     "{n} repositories · one shared backlog": "{n} Repositories · ein gemeinsames Backlog",
     "Working on the mission…": "Arbeite an der Mission…",
     "Using {tool}…": "Verwende {tool}…",
-    "Describe what you want to build. Reference a spec with # and include the repositories it affects.": "Beschreibe, was du bauen möchtest. Verweise mit # auf eine Spec und nenne die betroffenen Repositories.",
+    "Describe what you want to build. Reference a Spec with # and include the repositories it affects.": "Beschreibe, was du bauen möchtest. Verweise mit # auf eine Spec und nenne die betroffenen Repositories.",
     "Pending steering": "Ausstehende Steuerung",
     "Queued for the next turn": "Für den nächsten Zug eingereiht",
     "Long message preview · edit the complete text on Desktop.": "Vorschau einer langen Nachricht · bearbeite den vollständigen Text in Desktop.",
@@ -6279,8 +6268,8 @@ const translations = <String, Map<String, String>>{
     "Files": "Arquivos",
     "Approved": "Aprovado",
     "Spec moved to trash": "Spec movida para a lixeira",
-    "Could not move the spec to trash": "Não foi possível mover a spec para a lixeira",
-    "Could not load the spec text.": "Não foi possível carregar o texto da spec.",
+    "Could not move the Spec to trash": "Não foi possível mover a Spec para a lixeira",
+    "Could not load the text of the Spec.": "Não foi possível carregar o texto da Spec.",
     "Project settings": "Definições do projeto",
     "General": "Geral",
     "Repositories are added and edited on Desktop, where their folders are.": "Os repositórios são adicionados e editados no Desktop, onde estão as pastas.",
@@ -6323,7 +6312,7 @@ const translations = <String, Map<String, String>>{
     "Command": "Comando",
     "Checking Specrails": "A consultar o Specrails",
     "Checking the mission": "A rever a missão",
-    "Looking at the specs": "A ver os specs",
+    "Looking at the Specs": "A ver as Specs",
     "Looking at the deliveries": "A ver as entregas",
     "Checking the runs": "A rever as execuções",
     "Checking costs and usage": "A rever custos e uso",
@@ -6651,8 +6640,7 @@ const translations = <String, Map<String, String>>{
         "O trabalho começa quando envias uma mensagem.",
     "Select a mission to see the conversation and live work.":
         "Seleciona uma missão para ver a conversa e o trabalho em direto.",
-    "Start a mission to discuss a spec, plan changes or follow an implementation.":
-        "Inicia uma missão para discutir uma spec, planear alterações ou acompanhar a implementação.",
+    "Start a mission to discuss a Spec, plan changes or follow an implementation.": "Inicie uma missão para discutir uma Spec, planear alterações ou acompanhar a implementação.",
     "Showing recent conversation excerpts. Open Desktop for the complete history.":
         "Mensagens recentes. Abre o Desktop para ver o histórico completo.",
     "Delivery state reported by Desktop. Review and integration remain on Desktop.":
@@ -6661,8 +6649,8 @@ const translations = <String, Map<String, String>>{
         "Missões indisponíveis nesta ligação",
     "On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.":
         "No Specrails Desktop: Definições → Companion móvel → Ligar dispositivo. Lê o QR.",
-    "Delete spec?": "Eliminar spec?",
-    "Delete spec": "Eliminar spec",
+    "Delete Spec?": "Eliminar Spec?",
+    "Delete Spec": "Eliminar Spec",
     "Update failed": "Falha ao atualizar",
     "Spec deleted": "Spec eliminada",
     "Delete failed": "Falha ao eliminar",
@@ -6674,12 +6662,10 @@ const translations = <String, Map<String, String>>{
         "O iOS pausa ligações em segundo plano. Mantém a app aberta para receber atualizações e alertas.",
     "This app is a companion for Specrails Desktop — the dashboard that runs AI coding pipelines on your own machine.":
         "Esta app acompanha o Specrails Desktop, que executa os agentes e o trabalho no teu computador.",
-    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating specs…) are disabled.":
-        "A demo usa dados de exemplo. Podes explorar, mas as ações estão desativadas.",
+    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.": "A demo usa dados de exemplo. Pode explorar, mas as ações estão desativadas.",
     "Specrails Desktop runs on your computer":
         "O Specrails Desktop corre no teu computador",
-    "Specrails Desktop manages your projects, specs and AI agents locally.":
-        "O Specrails Desktop gere os teus projetos, specs e agentes de IA localmente.",
+    "Specrails Desktop manages your projects, Specs and AI agents locally.": "O Specrails Desktop gere os seus projetos, Specs e agentes de IA localmente.",
     "Pairing shows a QR code": "A ligação apresenta um código QR",
     "Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.":
         "Ativa o acesso móvel nas definições do Specrails Desktop para ver o QR.",
@@ -6743,11 +6729,11 @@ const translations = <String, Map<String, String>>{
     "Rails": "Rails",
     "Engine": "Motor",
     "idle": "inativo",
-    "No specs yet": "Ainda não há specs",
+    "No Specs yet": "Ainda não há Specs",
     "Remove": "Remover",
     "No description": "Sem descrição",
     "Specs": "Specs",
-    "Raw mode uses no AI — your text becomes the spec verbatim. No engine or model to choose: it is instant and free.": "O modo Raw não usa IA — o seu texto torna-se a spec tal como está. Sem motor nem modelo para escolher: é instantâneo e gratuito.",
+    "Raw mode uses no AI — your text becomes the Spec verbatim. No engine or model to choose: it is instant and free.": "O modo Raw não usa IA — o seu texto torna-se a Spec tal como está. Sem motor nem modelo para escolher: é instantâneo e gratuito.",
     "Agent error": "Erro do agente",
     "Send failed": "Falha no envio",
     "Commit failed": "Falha ao criar",
@@ -6757,7 +6743,7 @@ const translations = <String, Map<String, String>>{
     "No projects on this desktop yet": "Ainda não há projetos neste Desktop",
     "Cancel requested": "Cancelamento pedido",
     "Cancel failed": "Falha ao cancelar",
-    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.": "Mantenha as suas missões em andamento a partir do telefone ou tablet.\nLigue ao Specrails Desktop para acompanhar conversas, specs e trabalho em direto.",
+    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.": "Mantenha as suas missões em andamento a partir do telefone ou tablet.\nLigue ao Specrails Desktop para acompanhar conversas, Specs e trabalho em direto.",
     "Already running Specrails Desktop? Open this page on your phone to pair.": "Já usa o Specrails Desktop? Abra esta página no telefone para ligar.",
     "Get Specrails Desktop": "Obter o Specrails Desktop",
     "Download and open the desktop app on your Mac, Windows or Linux machine.": "Transfira e abra a aplicação de computador no seu Mac, Windows ou Linux.",
@@ -6778,7 +6764,7 @@ const translations = <String, Map<String, String>>{
     "{n} repositories · one shared backlog": "{n} repositórios · um backlog partilhado",
     "Working on the mission…": "A trabalhar na missão…",
     "Using {tool}…": "A usar {tool}…",
-    "Describe what you want to build. Reference a spec with # and include the repositories it affects.": "Descreva o que pretende construir. Referencie uma spec com # e inclua os repositórios afetados.",
+    "Describe what you want to build. Reference a Spec with # and include the repositories it affects.": "Descreva o que pretende construir. Referencie uma Spec com # e inclua os repositórios afetados.",
     "Pending steering": "Orientação pendente",
     "Queued for the next turn": "Em fila para o próximo turno",
     "Long message preview · edit the complete text on Desktop.": "Pré-visualização de mensagem longa · edite o texto completo no Desktop.",
@@ -7720,8 +7706,8 @@ const translations = <String, Map<String, String>>{
     "Files": "File",
     "Approved": "Approvato",
     "Spec moved to trash": "Spec spostata nel cestino",
-    "Could not move the spec to trash": "Impossibile spostare la spec nel cestino",
-    "Could not load the spec text.": "Impossibile caricare il testo della spec.",
+    "Could not move the Spec to trash": "Impossibile spostare la Spec nel cestino",
+    "Could not load the text of the Spec.": "Impossibile caricare il testo della Spec.",
     "Project settings": "Impostazioni del progetto",
     "General": "Generale",
     "Repositories are added and edited on Desktop, where their folders are.": "I repository si aggiungono e modificano su Desktop, dove sono le loro cartelle.",
@@ -7764,7 +7750,7 @@ const translations = <String, Map<String, String>>{
     "Command": "Comando",
     "Checking Specrails": "Consulta Specrails",
     "Checking the mission": "Controlla la missione",
-    "Looking at the specs": "Guarda gli spec",
+    "Looking at the Specs": "Guarda le Spec",
     "Looking at the deliveries": "Guarda le consegne",
     "Checking the runs": "Controlla le esecuzioni",
     "Checking costs and usage": "Controlla costi e utilizzo",
@@ -8092,8 +8078,7 @@ const translations = <String, Map<String, String>>{
         "Il lavoro inizia quando invii un messaggio.",
     "Select a mission to see the conversation and live work.":
         "Seleziona una missione per vedere la conversazione e il lavoro in diretta.",
-    "Start a mission to discuss a spec, plan changes or follow an implementation.":
-        "Avvia una missione per discutere una spec, pianificare modifiche o seguire l’implementazione.",
+    "Start a mission to discuss a Spec, plan changes or follow an implementation.": "Avvia una missione per discutere una Spec, pianificare modifiche o seguire l’implementazione.",
     "Showing recent conversation excerpts. Open Desktop for the complete history.":
         "Messaggi recenti. Apri Desktop per la cronologia completa.",
     "Delivery state reported by Desktop. Review and integration remain on Desktop.":
@@ -8102,8 +8087,8 @@ const translations = <String, Map<String, String>>{
         "Missioni non disponibili con questa connessione",
     "On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.":
         "In Specrails Desktop: Impostazioni → Companion mobile → Abbina dispositivo. Scansiona il QR.",
-    "Delete spec?": "Eliminare la spec?",
-    "Delete spec": "Elimina spec",
+    "Delete Spec?": "Eliminare la Spec?",
+    "Delete Spec": "Elimina Spec",
     "Update failed": "Aggiornamento non riuscito",
     "Spec deleted": "Spec eliminata",
     "Delete failed": "Eliminazione non riuscita",
@@ -8115,12 +8100,10 @@ const translations = <String, Map<String, String>>{
         "iOS sospende le connessioni in background. Tieni aperta l’app per aggiornamenti e avvisi.",
     "This app is a companion for Specrails Desktop — the dashboard that runs AI coding pipelines on your own machine.":
         "Questa app affianca Specrails Desktop, che esegue gli agenti e il lavoro sul tuo computer.",
-    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating specs…) are disabled.":
-        "La demo usa dati di esempio. Puoi esplorare, ma le azioni sono disabilitate.",
+    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.": "La demo usa dati di esempio. Puoi esplorare, ma le azioni sono disabilitate.",
     "Specrails Desktop runs on your computer":
         "Specrails Desktop gira sul tuo computer",
-    "Specrails Desktop manages your projects, specs and AI agents locally.":
-        "Specrails Desktop gestisce progetti, spec e agenti IA localmente.",
+    "Specrails Desktop manages your projects, Specs and AI agents locally.": "Specrails Desktop gestisce progetti, Spec e agenti IA localmente.",
     "Pairing shows a QR code": "L’abbinamento mostra un QR",
     "Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.":
         "Attiva l’accesso mobile nelle impostazioni di Specrails Desktop per vedere il QR.",
@@ -8184,11 +8167,11 @@ const translations = <String, Map<String, String>>{
     "Rails": "Rail",
     "Engine": "Motore",
     "idle": "inattivo",
-    "No specs yet": "Ancora nessuna spec",
+    "No Specs yet": "Ancora nessuna Spec",
     "Remove": "Rimuovi",
     "No description": "Nessuna descrizione",
     "Specs": "Spec",
-    "Raw mode uses no AI — your text becomes the spec verbatim. No engine or model to choose: it is instant and free.": "La modalità Raw non usa l'IA — il tuo testo diventa la spec così com'è. Nessun motore o modello da scegliere: è immediato e gratuito.",
+    "Raw mode uses no AI — your text becomes the Spec verbatim. No engine or model to choose: it is instant and free.": "La modalità Raw non usa l’IA — il tuo testo diventa la Spec così com’è. Nessun motore o modello da scegliere: è immediato e gratuito.",
     "Agent error": "Errore dell'agente",
     "Send failed": "Invio non riuscito",
     "Commit failed": "Creazione non riuscita",
@@ -8198,7 +8181,7 @@ const translations = <String, Map<String, String>>{
     "No projects on this desktop yet": "Ancora nessun progetto su questo Desktop",
     "Cancel requested": "Annullamento richiesto",
     "Cancel failed": "Annullamento non riuscito",
-    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.": "Fai avanzare le tue missioni da telefono o tablet.\nAbbina Specrails Desktop per seguire conversazioni, spec e lavoro in tempo reale.",
+    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.": "Fai avanzare le tue missioni da telefono o tablet.\nAbbina Specrails Desktop per seguire conversazioni, Spec e lavoro in tempo reale.",
     "Already running Specrails Desktop? Open this page on your phone to pair.": "Usi già Specrails Desktop? Apri questa pagina sul telefono per abbinarlo.",
     "Get Specrails Desktop": "Scarica Specrails Desktop",
     "Download and open the desktop app on your Mac, Windows or Linux machine.": "Scarica e apri l'app desktop sul tuo Mac, Windows o Linux.",
@@ -8219,7 +8202,7 @@ const translations = <String, Map<String, String>>{
     "{n} repositories · one shared backlog": "{n} repository · un backlog condiviso",
     "Working on the mission…": "Lavoro sulla missione in corso…",
     "Using {tool}…": "Uso di {tool}…",
-    "Describe what you want to build. Reference a spec with # and include the repositories it affects.": "Descrivi cosa vuoi costruire. Fai riferimento a una spec con # e includi i repository interessati.",
+    "Describe what you want to build. Reference a Spec with # and include the repositories it affects.": "Descrivi cosa vuoi costruire. Fai riferimento a una Spec con # e includi i repository interessati.",
     "Pending steering": "Indicazione in attesa",
     "Queued for the next turn": "In coda per il prossimo turno",
     "Long message preview · edit the complete text on Desktop.": "Anteprima di un messaggio lungo · modifica il testo completo su Desktop.",
@@ -9161,8 +9144,8 @@ const translations = <String, Map<String, String>>{
     "Files": "文件",
     "Approved": "已批准",
     "Spec moved to trash": "Spec 已移至废纸篓",
-    "Could not move the spec to trash": "无法将 Spec 移至废纸篓",
-    "Could not load the spec text.": "无法加载 Spec 文本。",
+    "Could not move the Spec to trash": "无法将 Spec 移至废纸篓",
+    "Could not load the text of the Spec.": "无法加载 Spec 文本。",
     "Project settings": "项目设置",
     "General": "通用",
     "Repositories are added and edited on Desktop, where their folders are.": "仓库在 Desktop 中添加和编辑，那里有它们的文件夹。",
@@ -9205,7 +9188,7 @@ const translations = <String, Map<String, String>>{
     "Command": "命令",
     "Checking Specrails": "正在查看 Specrails",
     "Checking the mission": "正在查看任务",
-    "Looking at the specs": "正在查看 Spec",
+    "Looking at the Specs": "正在查看 Spec",
     "Looking at the deliveries": "正在查看交付",
     "Checking the runs": "正在查看运行",
     "Checking costs and usage": "正在查看成本和用量",
@@ -9526,8 +9509,7 @@ const translations = <String, Map<String, String>>{
     "Work starts only after you send a message.": "发送消息后才会开始工作。",
     "Select a mission to see the conversation and live work.":
         "选择任务以查看对话和实时工作。",
-    "Start a mission to discuss a spec, plan changes or follow an implementation.":
-        "启动任务以讨论 Spec、规划更改或跟进实现。",
+    "Start a mission to discuss a Spec, plan changes or follow an implementation.": "启动任务以讨论 Spec、规划更改或跟进实现。",
     "Showing recent conversation excerpts. Open Desktop for the complete history.":
         "显示最近的对话。完整历史请在 Desktop 中查看。",
     "Delivery state reported by Desktop. Review and integration remain on Desktop.":
@@ -9535,8 +9517,8 @@ const translations = <String, Map<String, String>>{
     "Missions are not available on this connection": "此连接不支持任务",
     "On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.":
         "在 Specrails Desktop 中：设置 → 移动 Companion → 配对设备，然后扫描二维码。",
-    "Delete spec?": "删除 Spec？",
-    "Delete spec": "删除 Spec",
+    "Delete Spec?": "删除 Spec？",
+    "Delete Spec": "删除 Spec",
     "Update failed": "更新失败",
     "Spec deleted": "Spec 已删除",
     "Delete failed": "删除失败",
@@ -9548,10 +9530,9 @@ const translations = <String, Map<String, String>>{
         "iOS 会暂停后台连接。请保持应用打开以接收实时更新和提醒。",
     "This app is a companion for Specrails Desktop — the dashboard that runs AI coding pipelines on your own machine.":
         "此应用配合 Specrails Desktop 使用，由 Desktop 在你的电脑上运行代理和工作。",
-    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating specs…) are disabled.":
-        "演示使用示例数据。可以浏览，但操作已禁用。",
+    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.": "演示使用示例数据。可以浏览，但操作已禁用。",
     "Specrails Desktop runs on your computer": "Specrails Desktop 在你的电脑上运行",
-    "Specrails Desktop manages your projects, specs and AI agents locally.":
+    "Specrails Desktop manages your projects, Specs and AI agents locally.":
         "Specrails Desktop 在本地管理项目、Spec 和 AI 代理。",
     "Pairing shows a QR code": "配对时会显示二维码",
     "Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.":
@@ -9615,11 +9596,11 @@ const translations = <String, Map<String, String>>{
     "Rails": "Rail",
     "Engine": "引擎",
     "idle": "空闲",
-    "No specs yet": "暂无 Spec",
+    "No Specs yet": "暂无 Spec",
     "Remove": "移除",
     "No description": "无描述",
     "Specs": "Spec",
-    "Raw mode uses no AI — your text becomes the spec verbatim. No engine or model to choose: it is instant and free.": "Raw 模式不使用 AI——你的文本将原样成为 Spec。无需选择引擎或模型：即时且免费。",
+    "Raw mode uses no AI — your text becomes the Spec verbatim. No engine or model to choose: it is instant and free.": "Raw 模式不使用 AI——你的文本将原样成为 Spec。无需选择引擎或模型：即时且免费。",
     "Agent error": "代理错误",
     "Send failed": "发送失败",
     "Commit failed": "创建失败",
@@ -9629,7 +9610,7 @@ const translations = <String, Map<String, String>>{
     "No projects on this desktop yet": "此 Desktop 上暂无项目",
     "Cancel requested": "已请求取消",
     "Cancel failed": "取消失败",
-    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.": "在手机或平板上推进你的任务。\n与 Specrails Desktop 配对，即可跟进对话、Spec 和实时工作。",
+    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.": "在手机或平板上推进你的任务。\n与 Specrails Desktop 配对，即可跟进对话、Spec 和实时工作。",
     "Already running Specrails Desktop? Open this page on your phone to pair.": "已在运行 Specrails Desktop？在手机上打开此页面进行配对。",
     "Get Specrails Desktop": "获取 Specrails Desktop",
     "Download and open the desktop app on your Mac, Windows or Linux machine.": "在你的 Mac、Windows 或 Linux 电脑上下载并打开桌面应用。",
@@ -9650,7 +9631,7 @@ const translations = <String, Map<String, String>>{
     "{n} repositories · one shared backlog": "{n} 个仓库 · 一个共享待办",
     "Working on the mission…": "正在处理任务…",
     "Using {tool}…": "正在使用 {tool}…",
-    "Describe what you want to build. Reference a spec with # and include the repositories it affects.": "描述你想构建的内容。用 # 引用 Spec，并注明受影响的仓库。",
+    "Describe what you want to build. Reference a Spec with # and include the repositories it affects.": "描述你想构建的内容。用 # 引用 Spec，并注明受影响的仓库。",
     "Pending steering": "待处理的引导",
     "Queued for the next turn": "已排队至下一轮",
     "Long message preview · edit the complete text on Desktop.": "长消息预览 · 请在 Desktop 上编辑完整文本。",
@@ -10592,8 +10573,8 @@ const translations = <String, Map<String, String>>{
     "Files": "ファイル",
     "Approved": "承認しました",
     "Spec moved to trash": "Spec をゴミ箱に移動しました",
-    "Could not move the spec to trash": "Spec をゴミ箱に移動できませんでした",
-    "Could not load the spec text.": "spec のテキストを読み込めませんでした。",
+    "Could not move the Spec to trash": "Spec をゴミ箱に移動できませんでした",
+    "Could not load the text of the Spec.": "Spec のテキストを読み込めませんでした。",
     "Project settings": "プロジェクト設定",
     "General": "一般",
     "Repositories are added and edited on Desktop, where their folders are.": "リポジトリは、フォルダがある Desktop で追加・編集します。",
@@ -10636,7 +10617,7 @@ const translations = <String, Map<String, String>>{
     "Command": "コマンド",
     "Checking Specrails": "Specrails を確認中",
     "Checking the mission": "ミッションを確認中",
-    "Looking at the specs": "Spec を確認中",
+    "Looking at the Specs": "Spec を確認中",
     "Looking at the deliveries": "納品を確認中",
     "Checking the runs": "実行を確認中",
     "Checking costs and usage": "コストと使用量を確認中",
@@ -10958,8 +10939,7 @@ const translations = <String, Map<String, String>>{
     "Work starts only after you send a message.": "メッセージを送信すると作業が始まります。",
     "Select a mission to see the conversation and live work.":
         "ミッションを選択すると会話と作業状況を表示します。",
-    "Start a mission to discuss a spec, plan changes or follow an implementation.":
-        "ミッションを開始して Spec の相談、変更の計画、実装の確認ができます。",
+    "Start a mission to discuss a Spec, plan changes or follow an implementation.": "ミッションを開始して Spec の相談、変更の計画、実装の確認ができます。",
     "Showing recent conversation excerpts. Open Desktop for the complete history.":
         "最近の会話を表示しています。全履歴は Desktop で確認できます。",
     "Delivery state reported by Desktop. Review and integration remain on Desktop.":
@@ -10967,8 +10947,8 @@ const translations = <String, Map<String, String>>{
     "Missions are not available on this connection": "この接続ではミッションを利用できません",
     "On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows.":
         "Specrails Desktop の設定 → モバイル Companion → デバイスのペアリングで QR をスキャンします。",
-    "Delete spec?": "Spec を削除しますか？",
-    "Delete spec": "Spec を削除",
+    "Delete Spec?": "Spec を削除しますか？",
+    "Delete Spec": "Spec を削除",
     "Update failed": "更新に失敗しました",
     "Spec deleted": "Spec を削除しました",
     "Delete failed": "削除に失敗しました",
@@ -10980,11 +10960,10 @@ const translations = <String, Map<String, String>>{
         "iOS はバックグラウンド接続を停止します。更新や通知を受け取るにはアプリを開いてください。",
     "This app is a companion for Specrails Desktop — the dashboard that runs AI coding pipelines on your own machine.":
         "このアプリは、コンピューター上でエージェントや作業を実行する Specrails Desktop と連携します。",
-    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating specs…) are disabled.":
-        "デモはサンプルデータです。閲覧できますが操作は無効です。",
+    "The demo uses sample data. Everything is browsable, but actions (launching rails, creating Specs…) are disabled.": "デモはサンプルデータです。閲覧できますが操作は無効です。",
     "Specrails Desktop runs on your computer":
         "Specrails Desktop はコンピューター上で動作します",
-    "Specrails Desktop manages your projects, specs and AI agents locally.":
+    "Specrails Desktop manages your projects, Specs and AI agents locally.":
         "Specrails Desktop はプロジェクト、Spec、AI エージェントをローカルで管理します。",
     "Pairing shows a QR code": "ペアリング用の QR コードが表示されます",
     "Enable Mobile Access in the Specrails Desktop settings and a pairing QR appears.":
@@ -11048,11 +11027,11 @@ const translations = <String, Map<String, String>>{
     "Rails": "レール",
     "Engine": "エンジン",
     "idle": "待機中",
-    "No specs yet": "Spec はまだありません",
+    "No Specs yet": "Spec はまだありません",
     "Remove": "外す",
     "No description": "説明なし",
     "Specs": "Spec",
-    "Raw mode uses no AI — your text becomes the spec verbatim. No engine or model to choose: it is instant and free.": "Raw モードは AI を使いません。テキストがそのまま Spec になります。エンジンやモデルの選択は不要で、即時かつ無料です。",
+    "Raw mode uses no AI — your text becomes the Spec verbatim. No engine or model to choose: it is instant and free.": "Raw モードは AI を使いません。テキストがそのまま Spec になります。エンジンやモデルの選択は不要で、即時かつ無料です。",
     "Agent error": "エージェントのエラー",
     "Send failed": "送信に失敗しました",
     "Commit failed": "作成に失敗しました",
@@ -11062,7 +11041,7 @@ const translations = <String, Map<String, String>>{
     "No projects on this desktop yet": "この Desktop にはまだプロジェクトがありません",
     "Cancel requested": "キャンセルを要求しました",
     "Cancel failed": "キャンセルに失敗しました",
-    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.": "スマートフォンやタブレットからミッションを進めましょう。\nSpecrails Desktop とペアリングして、会話・Spec・進行中の作業を追えます。",
+    "Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.": "スマートフォンやタブレットからミッションを進めましょう。\nSpecrails Desktop とペアリングして、会話・Spec・進行中の作業を追えます。",
     "Already running Specrails Desktop? Open this page on your phone to pair.": "Specrails Desktop を実行中ですか？ スマートフォンでこのページを開いてペアリングしてください。",
     "Get Specrails Desktop": "Specrails Desktop を入手",
     "Download and open the desktop app on your Mac, Windows or Linux machine.": "Mac、Windows、Linux にデスクトップアプリをダウンロードして開きます。",
@@ -11083,7 +11062,7 @@ const translations = <String, Map<String, String>>{
     "{n} repositories · one shared backlog": "{n} 個のリポジトリ · 共有バックログ",
     "Working on the mission…": "ミッションに取り組んでいます…",
     "Using {tool}…": "{tool} を使用中…",
-    "Describe what you want to build. Reference a spec with # and include the repositories it affects.": "作りたいものを記述してください。# で Spec を参照し、影響するリポジトリも含めてください。",
+    "Describe what you want to build. Reference a Spec with # and include the repositories it affects.": "作りたいものを記述してください。# で Spec を参照し、影響するリポジトリも含めてください。",
     "Pending steering": "保留中の軌道修正",
     "Queued for the next turn": "次のターンにキュー済み",
     "Long message preview · edit the complete text on Desktop.": "長いメッセージのプレビュー · 全文は Desktop で編集してください。",

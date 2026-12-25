@@ -96,7 +96,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
             IconButton(
               key: const ValueKey('spec-trash'),
               icon: Icon(Icons.delete_outline, color: c.danger),
-              tooltip: context.tr('Delete spec'),
+              tooltip: context.tr('Delete Spec'),
               onPressed: () async {
                 if (demoGuard(context, ref)) return;
                 final navigator = Navigator.of(context);
