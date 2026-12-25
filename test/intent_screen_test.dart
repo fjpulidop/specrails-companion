@@ -293,7 +293,7 @@ void main() {
       final desk = await _open(tester, IntentDesk([intentJson(over: {..._reading, 'marks': [markJson('M1')]})]));
       expect([tester.any(_says('Auto Check is reading it with fresh eyes')), tester.any(_says('it would still change'))], [true, false]);
       await pressOn(tester, 'intent-agree-alone');
-      expect([_offers(tester), _note(tester)], [['Build it now', 'As soon as it is read', 'Just save it'], 'Press again if you think better of it']);
+      expect([_offers(tester), _note(tester)], [['Build it now', 'As soon as it is read', 'Just save it'], 'Tap again if you think better of it']);
       await pressOn(tester, 'intent-agree-live');
       // What waits is not something to press.
       expect([desk.kept, find.descendant(of: _by('intent-gesture'), matching: find.byType(FilledButton))], [{7: 'live'}, findsNothing]);
@@ -313,7 +313,7 @@ void main() {
 
     testWidgets('that waits in Desktop, given on another screen, is seen here', (tester) async {
       await _open(tester, IntentDesk([intentJson(over: _reading)])..kept[7] = 'save');
-      expect([_offers(tester).last, _note(tester)], ['As soon as it is read', 'Press again if you think better of it']);
+      expect([_offers(tester).last, _note(tester)], ['As soon as it is read', 'Tap again if you think better of it']);
     });
 
     testWidgets('that goes on while they look at something else is told there, with the way back', (tester) async {
@@ -537,7 +537,7 @@ void main() {
       await pressOn(tester, 'intent-agree-save');
       desk.reads(7, marks: [markJson('M1')]);
       await goBy(tester, 6);
-      expect(_note(tester), 'Auto Check would still change one thing. Press again to go on with it as it is');
+      expect(_note(tester), 'Auto Check would still change one thing. Tap again to go on with it as it is');
       expect(_says('It does not say how soon.'), findsOneWidget);
       await pressOn(tester, 'intent-agree-save');
       expect(desk.record['state'], 'saved');

@@ -215,7 +215,7 @@ class AgreeBar extends StatelessWidget {
     if (onCard) return MediaQuery.withClampedTextScaling(maxScaleFactor: mostGestureLetters, child: Padding(padding: const EdgeInsets.only(top: 16), child: LayoutBuilder(builder: (context, room) => _others(context, room.maxWidth, limits))));
     // How much there is to be careful with is said on its own line.
     final why = (off == carefulAbove ? null : off) ?? offToBuild ?? offLive;
-    final said = notice ?? (waits != null ? waitsFor ?? context.tr('Press again if you think better of it') : why?.why ?? (recommended == 0 ? null : countWords(context, recommended, 'With the recommended answer to one question', 'With the recommended answer to {count} questions')));
+    final said = notice ?? (waits != null ? waitsFor ?? context.tr('Tap again if you think better of it') : why?.why ?? (recommended == 0 ? null : countWords(context, recommended, 'With the recommended answer to one question', 'With the recommended answer to {count} questions')));
     final news = off != null || waits != null || sending != null ? 0 : OutOfSight.of(context);
     return GestureFrame(
       before: [
@@ -418,7 +418,7 @@ class AgreeHostState extends ConsumerState<AgreeHost> {
       _card?.goTo('repositories');
       say(context.tr('It does not say which repositories its work changes.'));
     } else if (needs.commands) {
-      say(context.tr('It would run commands written on another computer. Look at them and accept them on the computer that will run them, and press again'));
+      say(context.tr('It would run commands written on another computer. Look at them and accept them on the computer that will run them, and tap again'));
     } else if (needs.place case final place?) {
       final reason = context.trf('Every rail is busy ({running} of {most}). It will start when one is free', {'running': place.running, 'most': place.most});
       if (!_isPlan) return launch(reason: reason);
@@ -519,14 +519,14 @@ class AgreeGesture extends ConsumerWidget {
         ChangedMeanwhile(:final less) => context.tr(less ? 'Something was taken out of it. Read it again before you go on' : 'It has just changed. Read it again before you go on'),
         // Their own words are on the card, and the gesture is off until something is done about them.
         NotWritten() when records.indexed.every((record) => acts[record.$1].unwrittenIn(record.$2).isEmpty) => context.tr(notWrittenText),
-        LeftMarks() when off == null && marks > 0 => countWords(context, marks, 'Auto Check would still change one thing. Press again to go on with it as it is', 'Auto Check would still change {count} things. Press again to go on with it as it is'),
+        LeftMarks() when off == null && marks > 0 => countWords(context, marks, 'Auto Check would still change one thing. Tap again to go on with it as it is', 'Auto Check would still change {count} things. Tap again to go on with it as it is'),
         _ => null,
       },
       waits: waitingOf(agreement, kept),
       waitsFor: isWriting
-          ? context.tr('It waits for you to finish writing. Press again if you think better of it')
+          ? context.tr('It waits for you to finish writing. Tap again if you think better of it')
           : acts.any((acts) => acts.busy) || agreement is KeptPress && agreement.held == null && (isRemembered || steps.any((step) => step.remembered) || !const {'checking', 'unread', 'failed'}.contains(view.stage))
-          ? context.tr('It goes on as soon as your computer answers. Press again if you think better of it')
+          ? context.tr('It goes on as soon as your computer answers. Tap again if you think better of it')
           : null,
       sending: agreement is SendingPress ? agreement.then : null,
       stage: view.stage,

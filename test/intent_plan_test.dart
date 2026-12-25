@@ -72,7 +72,7 @@ void main() {
   testWidgets('while a step is read the yes waits, and goes on by itself', (tester) async {
     final desk = await _open(tester, _plan(_reading));
     await pressOn(tester, 'intent-agree-alone');
-    expect([find.text('As soon as it is read').evaluate().length, _note(tester)], [1, 'Press again if you think better of it']);
+    expect([find.text('As soon as it is read').evaluate().length, _note(tester)], [1, 'Tap again if you think better of it']);
     desk.reads(5);
     await goBy(tester, 6);
     expect([desk.records[4]!['state'], tester.any(_by('plan-card-K1'))], ['building', false]);
@@ -146,7 +146,7 @@ void main() {
       await pressOn(tester, 'intent-agree-alone');
       desk.reads(5, marks: [markJson('M1')]);
       await goBy(tester, 6);
-      expect(_note(tester), 'Auto Check would still change one thing. Press again to go on with it as it is');
+      expect(_note(tester), 'Auto Check would still change one thing. Tap again to go on with it as it is');
       isInSight(tester, 'Auto Check: one thing it would still change');
       await pressOn(tester, 'intent-agree-alone');
       expect(desk.records[4]!['state'], 'building');

@@ -280,7 +280,7 @@ void main() {
         desk.busy = Completer();
         await pressOn(tester, 'intent-option-0-1');
         await pressOn(tester, 'intent-agree-live');
-        expect(_note(tester), 'It goes on as soon as your computer answers. Press again if you think better of it');
+        expect(_note(tester), 'It goes on as soon as your computer answers. Tap again if you think better of it');
         desk.answers['item'] = [IntentDesk.refusal(code)];
         desk.busy!.complete();
         desk.busy = null;
@@ -316,7 +316,7 @@ void main() {
       // Desktop does not go on with it meanwhile.
       desk.reads(7);
       await goBy(tester, 10);
-      expect([desk.record['state'], _note(tester)], ['intent', 'It waits for you to finish writing. Press again if you think better of it']);
+      expect([desk.record['state'], _note(tester)], ['intent', 'It waits for you to finish writing. Tap again if you think better of it']);
       await pressOn(tester, 'spec-criterion-done');
       await goBy(tester, 3);
       expect([desk.record['state'], _criteriaOf(desk).contains('It says how soon the table is free.')], ['building', true]);
@@ -369,7 +369,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await pressOn(tester, 'intent-option-0-1');
       await pressOn(tester, 'intent-agree-live');
-      expect(_note(tester), 'It goes on as soon as your computer answers. Press again if you think better of it');
+      expect(_note(tester), 'It goes on as soon as your computer answers. Tap again if you think better of it');
       await pressOn(tester, 'intent-agree-live');
       desk.silent.clear();
       await goBy(tester, 10);
