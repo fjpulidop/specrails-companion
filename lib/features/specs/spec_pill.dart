@@ -81,12 +81,7 @@ class SpecPill extends StatelessWidget {
       children: [
         if (live) LiveDot(color: tone ?? c.info) else Icon(waits ? Icons.pending_actions_outlined : Icons.fact_check_outlined, size: 16, color: tone ?? c.textMuted),
         const SizedBox(width: 6),
-        Flexible(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 280),
-            child: Text(kept == null && words.bare ? '$what · $text' : text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary)),
-          ),
-        ),
+        Flexible(child: Text(kept == null && words.bare ? '$what · $text' : text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary))),
       ],
     );
   }
