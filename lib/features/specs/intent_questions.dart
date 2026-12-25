@@ -76,10 +76,13 @@ class IntentAnswers extends ConsumerWidget {
 
     Future<void> write() {
       see();
-      return writeOnIntent(context, ref, to, (isWriting) async {
-        final text = await askSpecText(context, title: question.question, initial: own != null && !holdsRedaction(own) ? own : '', hint: context.tr('Your answer'), action: context.tr('Save'), onWriting: isWriting);
-        return text == null || text.isEmpty || text == own ? null : SettleQuestion(position, question, answer: text);
-      });
+      return writeOnIntent<String>(
+        context,
+        ref,
+        to,
+        (onWriting) => askSpecText(context, title: question.question, initial: own != null && !holdsRedaction(own) ? own : '', hint: context.tr('Your answer'), action: context.tr('Save'), onWriting: onWriting),
+        (text) => text.isEmpty || text == own ? null : SettleQuestion(position, question, answer: text),
+      );
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

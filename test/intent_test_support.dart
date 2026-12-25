@@ -245,6 +245,7 @@ class IntentDesk extends McpClient {
       if (o['remove'] == true) c['retiredBy'] = 'person';
       if (o['text'] != null) c..['text'] = o['text']..['accepted'] = true..['proposedBy'] = 'person';
       if (o['shown'] != null) c['shown'] = o['shown'];
+      if (o['kind'] != null) c['kind'] = o['kind'];
     } else {
       (r['criteria'] as List).add(criterionJson('C${criteria.length + 1}', '${o['text']}', kind: '${o['kind'] ?? 'checkable'}'));
     }

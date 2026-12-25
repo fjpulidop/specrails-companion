@@ -65,8 +65,9 @@ mixin _OfOneComputer<T> on Notifier<T> {
 
 // ─── What the person has read of it ──────────────────────────────────────
 
-/// Where what they last had in front is kept for when the app opens again: with
-/// what was read of a computer linked directly, and forgotten with it.
+/// Where what they last had in front, and what they wrote and is not known to be
+/// written, are kept for when the app opens again: with what was read of a
+/// computer linked directly, and forgotten with it.
 final _keptCardsProvider = Provider<RpcReadCache?>((ref) => ref.watch(demoModeProvider) || ref.watch(sourceProvider) == DataSource.cloud ? null : ref.watch(rpcCacheProvider));
 
 /// What the person last had in front of a card: what their yes takes. Of a
@@ -208,6 +209,9 @@ class IntentActsState {
 /// What there is where they write: nothing that was not there, something, or something that they were taken away from.
 enum Writing { nothing, something, left }
 
+/// Hears of it as they write, with what they have typed so far.
+typedef OnWriting<T> = void Function(Writing now, [T? typed]);
+
 /// The computer that the cards are of, by its id. Null: they are the cloud's copy.
 final cardsComputerProvider = Provider<String?>((ref) => ref.watch(sourceProvider) == DataSource.cloud ? null : ref.watch(desktopProvider)?.hubInstanceId);
 
@@ -224,13 +228,38 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
   /// What they wrote for each computer before the phone went to another, or to the cloud's copy: back in it, it is there.
   final _left = <String?, List<IntentChange>>{};
 
+  /// What they are writing, as far as it goes.
+  IntentChange? _typing;
+  String get _name => 'typed:${key.pid}/${key.id}';
+
   @override
   IntentActsState build() {
     ref.watch(mcpClientProvider);
     if (stateOrNull?.written case final written?) _left[_computer] = written;
     _computer = ref.watch(cardsComputerProvider);
     _last = Future.value();
-    return IntentActsState(written: _left[_computer] ?? const []);
+    _typing = null;
+    final kept = ref.watch(_keptCardsProvider)?.read(_name);
+    listenSelf((before, now) {
+      if (!identical(before?.written, now.written)) _leaveOnThePhone();
+    });
+    ref.listen(specStandingProvider(key), weak: true, (_, _) {
+      final left = _notSaid(state.written);
+      if (left.length < state.written.length) state = state.copyWith(written: left);
+    });
+    return IntentActsState(written: _notSaid(_left[_computer] ?? [for (final typed in jsonDecode(kept ?? '[]') as List) IntentChange.typed(typed as Map)]));
+  }
+
+  /// Those that the Spec itself does not say: the answer to one that was written may not have got here.
+  List<IntentChange> _notSaid(List<IntentChange> written) {
+    final now = written.isEmpty ? null : _now?.record;
+    return now == null ? written : [for (final change in written) if (!change.isIn(now)) change];
+  }
+
+  /// The phone may close the app at any moment, also while they write.
+  void _leaveOnThePhone() {
+    final kept = ref.read(_keptCardsProvider), typed = [...state.written, if (_typing?.words != null) _typing!];
+    if (typed.isNotEmpty || kept?.read(_name) != null) kept?.write(_name, jsonEncode(typed));
   }
 
   SpecRecord? get _record => ref.read(specStandingProvider(key)).value?.record;
@@ -241,22 +270,25 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
     _ => null,
   };
 
-  /// They write something of it where [ask] shows them, and it is changed with what comes of that, whatever has become of
-  /// its card by then. [ask] says when there is something written: what they pressed waits for it.
-  Future<McpEnvelope?> write(Future<IntentChange?> Function(void Function(Writing) isWriting) ask) async {
+  /// They write something of it where [ask] shows them, and it is changed with what [changeOf] makes of that, whatever has
+  /// become of its card by then. [ask] says what there is so far: what they pressed waits for it.
+  Future<McpEnvelope?> write<T>(Future<T?> Function(OnWriting<T> onWriting) ask, IntentChange? Function(T typed) changeOf) async {
     final ref = this.ref, computer = _computer;
     var last = Writing.nothing;
-    void isWriting(Writing now) {
+    void onWriting(Writing now, [T? typed]) {
       last = now;
+      if (!_isOf(ref)) return;
+      _typing = typed == null ? null : changeOf(typed);
+      _leaveOnThePhone();
       final writing = now != Writing.nothing;
-      if (!_isOf(ref) || state.writing == writing) return;
+      if (state.writing == writing) return;
       state = state.copyWith(writing: writing);
       for (final agreement in _agreements) {
         writing ? agreement.hold() : agreement.consider();
       }
     }
 
-    final written = await ask(isWriting), isHere = _isOf(ref);
+    final typed = await ask(onWriting), written = typed == null ? null : changeOf(typed), isHere = _isOf(ref);
     Future<McpEnvelope?>? going;
     if (written != null && isHere && last != Writing.left) {
       going = change(written);
@@ -264,7 +296,7 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
       _keep(written, computer);
       if (isHere) _notWritten(written);
     }
-    isWriting(Writing.nothing);
+    onWriting(Writing.nothing);
     return going;
   }
 

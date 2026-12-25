@@ -10,10 +10,13 @@ import 'intent_card_parts.dart';
 import 'spec_ui.dart';
 
 /// Adds a criterion the person writes.
-Future<void> addIntentCriterion(BuildContext context, WidgetRef ref, SpecKey to) => writeOnIntent(context, ref, to, (isWriting) async {
-  final draft = await askSpecCriterion(context, title: context.tr('Add a criterion'), action: context.tr('Add it'), onWriting: isWriting);
-  return draft == null || draft.text.isEmpty ? null : AddCriterion(draft.text, judgement: draft.judgement);
-});
+Future<void> addIntentCriterion(BuildContext context, WidgetRef ref, SpecKey to) => writeOnIntent<CriterionDraft>(
+  context,
+  ref,
+  to,
+  (onWriting) => askSpecCriterion(context, title: context.tr('Add a criterion'), action: context.tr('Add it'), onWriting: onWriting),
+  (draft) => draft.text.isEmpty ? null : AddCriterion(draft.text, judgement: draft.judgement),
+);
 
 /// What will be true at the end: the list that agreeing leaves, one line each,
 /// with what the recommended answers would write in it.
@@ -80,8 +83,11 @@ class IntentCriteria extends ConsumerWidget {
     if (lockedText(context, criterion.text)) return;
     // What it says is in front of them as they write.
     ref.read(seenPartsProvider(to).notifier).see(criterionParts(item));
-    await writeOnIntent(context, ref, to, (isWriting) async {
-      final draft = await askSpecCriterion(
+    await writeOnIntent<CriterionDraft>(
+      context,
+      ref,
+      to,
+      (onWriting) => askSpecCriterion(
         context,
         title: context.trf('Criterion {id}', {'id': criterion.id}),
         text: criterion.text,
@@ -89,12 +95,13 @@ class IntentCriteria extends ConsumerWidget {
         // Written back without the places of the computer, it would lose them.
         shown: holdsRedaction(how) ? null : how,
         action: context.tr('Save'),
-        onWriting: isWriting,
-      );
-      if (draft == null) return null;
-      final text = draft.text == criterion.text ? null : draft.text, judgement = draft.judgement == criterion.judgement ? null : draft.judgement;
-      final shown = draft.shown == null || draft.shown == how ? null : draft.shown;
-      return text == null && judgement == null && shown == null ? null : ChangeCriterion(criterion, text: text, judgement: judgement, shown: shown);
-    });
+        onWriting: onWriting,
+      ),
+      (draft) {
+        final text = draft.text == criterion.text ? null : draft.text, judgement = draft.judgement == criterion.judgement ? null : draft.judgement;
+        final shown = draft.shown == null || draft.shown == how ? null : draft.shown;
+        return text == null && judgement == null && shown == null ? null : ChangeCriterion(criterion, text: text, judgement: judgement, shown: shown);
+      },
+    );
   }
 }

@@ -115,6 +115,20 @@ void main() {
         await pressOn(tester, 'intent-unwritten-again');
         expect(jsonEncode(desk.record), contains(text));
       });
+
+      testWidgets('stays when the phone closes the app as they write it: $what', (tester) async {
+        final reads = KeptReads(), desk = await _open(tester, IntentDesk([intentJson()]), reads: reads);
+        for (final key in opens) {
+          await pressOn(tester, key);
+        }
+        await tester.enterText(_by(field), text);
+        await tester.pump();
+        await tester.pumpWidget(const SizedBox());
+        await _open(tester, desk, reads: reads);
+        expect(_note(tester), 'Something you wrote is not saved');
+        await pressOn(tester, 'intent-unwritten-again');
+        expect(jsonEncode(desk.record), contains(text));
+      });
     }
 
     testWidgets('stays also when Desktop did not take it, until they throw it away', (tester) async {

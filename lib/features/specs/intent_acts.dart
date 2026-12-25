@@ -25,15 +25,15 @@ Future<bool> changeIntent(BuildContext context, WidgetRef ref, SpecKey key, Inte
   return _told(host, await ref.read(intentActsProvider(key).notifier).change(change));
 }
 
-/// Changes one thing of the card with what they write where [ask] shows them. It goes even when its card is not there any more.
-Future<bool> writeOnIntent(BuildContext context, WidgetRef ref, SpecKey key, Future<IntentChange?> Function(ValueSetter<Writing> isWriting) ask) async {
+/// Changes one thing of the card with what [changeOf] makes of what they write where [ask] shows them. It goes even when its card is not there any more.
+Future<bool> writeOnIntent<T>(BuildContext context, WidgetRef ref, SpecKey key, Future<T?> Function(OnWriting<T> onWriting) ask, IntentChange? Function(T typed) changeOf) async {
   final host = ScaffoldMessenger.of(context), acts = ref.read(intentActsProvider(key).notifier);
-  return _told(host, await acts.write((isWriting) async {
-    final change = await ask(isWriting);
-    if (change == null || context.mounted && demoGuard(context, ref)) return null;
+  return _told(host, await acts.write<T>((onWriting) async {
+    final typed = await ask(onWriting);
+    if (typed == null || changeOf(typed) == null || context.mounted && demoGuard(context, ref)) return null;
     HapticFeedback.selectionClick();
-    return change;
-  }));
+    return typed;
+  }, changeOf));
 }
 
 /// Writes again something of theirs that could not be written.
@@ -113,20 +113,28 @@ bool lockedText(BuildContext context, String text) {
 /// Writes one of its texts.
 Future<void> editIntentText(BuildContext context, WidgetRef ref, SpecKey key, {required String field, required String title, required String current, String? hint, int minLines = 2}) async {
   if (lockedText(context, current)) return;
-  await writeOnIntent(context, ref, key, (isWriting) async {
-    final text = await askSpecText(context, title: title, initial: current, hint: hint, action: context.tr('Save'), minLines: minLines, most: field == 'title' ? mostTitle : mostText, onWriting: isWriting);
-    return text == null || text == current ? null : WriteField(field, text);
-  });
+  await writeOnIntent<String>(
+    context,
+    ref,
+    key,
+    (onWriting) => askSpecText(context, title: title, initial: current, hint: hint, action: context.tr('Save'), minLines: minLines, most: field == 'title' ? mostTitle : mostText, onWriting: onWriting),
+    (text) => text == current ? null : WriteField(field, text),
+  );
 }
 
 /// Writes one of its short lists, one line for each thing.
 Future<void> editIntentLines(BuildContext context, WidgetRef ref, SpecKey key, {required String field, required String title, required List<String> current}) async {
   if (lockedText(context, current.join('\n'))) return;
-  await writeOnIntent(context, ref, key, (isWriting) async {
-    final text = await askSpecText(context, title: title, initial: current.join('\n'), hint: context.tr('One per line'), action: context.tr('Save'), minLines: 3, allowEmpty: true, most: mostList, onWriting: isWriting);
-    final lines = {for (final line in (text ?? '').split('\n')) if (line.trim().isNotEmpty) line.trim()}.toList();
-    return text == null || lines.join('\n') == current.join('\n') ? null : WriteField(field, lines);
-  });
+  await writeOnIntent<String>(
+    context,
+    ref,
+    key,
+    (onWriting) => askSpecText(context, title: title, initial: current.join('\n'), hint: context.tr('One per line'), action: context.tr('Save'), minLines: 3, allowEmpty: true, most: mostList, onWriting: onWriting),
+    (text) {
+      final lines = {for (final line in text.split('\n')) if (line.trim().isNotEmpty) line.trim()}.toList();
+      return lines.join('\n') == current.join('\n') ? null : WriteField(field, lines);
+    },
+  );
 }
 
 /// Attaches a photo or a file of the phone to it.

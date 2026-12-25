@@ -417,10 +417,10 @@ void main() {
 
     testWidgets('and are writing over goes only once they have finished', (tester) async {
       final phone = await _Phone.open(tester, IntentDesk([intentJson(over: _reading)])..kept[7] = 'alone'), written = Completer<IntentChange?>();
-      final saved = phone.acts().write((isWriting) {
-        isWriting(Writing.something);
+      final saved = phone.acts().write((onWriting) {
+        onWriting(Writing.something);
         return written.future;
-      });
+      }, (change) => change);
       await phone.settle();
       // What Desktop had would go on without it.
       expect([phone.desk.acts, phone.stands], [[{'op': 'undo', 'waiting': true}], 'waits here: alone']);
@@ -436,10 +436,10 @@ void main() {
     testWidgets('goes on as it was when they write nothing in the end', (tester) async {
       final phone = await _Phone.open(tester, IntentDesk([intentJson(over: _reading)])), written = Completer<IntentChange?>();
       await phone.press('save');
-      final saved = phone.acts().write((isWriting) {
-        isWriting(Writing.something);
+      final saved = phone.acts().write((onWriting) {
+        onWriting(Writing.something);
         return written.future;
-      });
+      }, (change) => change);
       await phone.settle();
       expect(phone.desk.kept, isEmpty);
       written.complete();
@@ -511,6 +511,48 @@ void main() {
       await phone.settle();
       expect([phone.unwritten, phone.told, (phone.desk.record['criteria'] as List).where((c) => c['text'] == 'The kitchen sees it.')], [isEmpty, ['agreed: live, in mission-1'], hasLength(1)]);
     });
+  });
+
+  testWidgets('what they wrote is there when the app opens again, whatever it was, until it is written', (tester) async {
+    final reads = KeptReads(), desk = IntentDesk([intentJson()]);
+    var phone = await _Phone.open(tester, desk, reads: reads);
+    final record = phone.record, all = [
+      const WriteField('outcome', 'A booking can be cancelled until two hours before.'),
+      const WriteField('constraints', ['By email only', 'In both languages']),
+      SettleQuestion(0, record.openQuestions.single, answer: 'Nobody is told'),
+      TurnDecision(record.decisions.first, instead: 'It is moved to another day'),
+      ChangeCriterion(record.criteria.first, text: 'Each one is cancelled on its own page.', shown: 'Open My bookings', judgement: true),
+      const AddCriterion('The kitchen sees it.', judgement: true),
+    ];
+    desk.offline = true;
+    for (final change in all) {
+      await phone.acts().change(change);
+    }
+    desk.offline = false;
+    phone = await _Phone.open(tester, desk, reads: reads);
+    expect([for (final change in phone.unwritten) change.words], [for (final change in all) change.words]);
+    for (final change in phone.unwritten) {
+      await phone.acts().writeAgain(change);
+    }
+    expect([for (final change in all) change.isIn(phone.record)], everyElement(isTrue));
+    phone = await _Phone.open(tester, desk, reads: reads);
+    expect(phone.changing.written, isEmpty);
+  });
+
+  testWidgets('what they wrote and Desktop has is not given back to them once it says something else', (tester) async {
+    final reads = KeptReads(), desk = IntentDesk([intentJson()])..busy = Completer();
+    var phone = await _Phone.open(tester, desk, reads: reads);
+    unawaited(phone.acts().change(const AddCriterion('The kitchen sees it.')));
+    await phone.settle();
+    // The app is closed before its answer comes.
+    phone = await _Phone.open(tester, desk, reads: reads);
+    expect(phone.unwritten, hasLength(1));
+    desk.busy!.complete();
+    await phone.settle();
+    await phone.hears();
+    (desk.record['criteria'] as List).last['text'] = 'The kitchen is told.';
+    await phone.hears();
+    expect([phone.record.activeCriteria.last.text, phone.unwritten], ['The kitchen is told.', isEmpty]);
   });
 
   group('while Desktop does not answer', () {

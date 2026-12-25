@@ -83,9 +83,12 @@ class IntentDecisions extends ConsumerWidget {
 
   Future<void> _instead(BuildContext context, WidgetRef ref, SpecDecision decision) {
     ref.read(seenPartsProvider(to).notifier).see([decisionPart(decision)]);
-    return writeOnIntent(context, ref, to, (isWriting) async {
-      final text = await askSpecText(context, title: decision.text, hint: context.tr('What you want instead'), action: context.tr('Save'), onWriting: isWriting);
-      return text == null || text.isEmpty ? null : TurnDecision(decision, instead: text);
-    });
+    return writeOnIntent<String>(
+      context,
+      ref,
+      to,
+      (onWriting) => askSpecText(context, title: decision.text, hint: context.tr('What you want instead'), action: context.tr('Save'), onWriting: onWriting),
+      (text) => text.isEmpty ? null : TurnDecision(decision, instead: text),
+    );
   }
 }

@@ -11,6 +11,18 @@ typedef TypedWords = ({String about, String text});
 sealed class IntentChange {
   const IntentChange();
 
+  /// One that they typed, as [toJson] left it on the phone.
+  factory IntentChange.typed(Map json) => switch (json) {
+    {'question': final String question} => SettleQuestion(json['at'] as int, SpecQuestion(question: question), answer: json['answer'] as String),
+    {'decision': final String id} => TurnDecision(SpecDecision(id: id, text: json['about'] as String), instead: json['instead'] as String),
+    {'criterion': final String id} => ChangeCriterion(SpecCriterion(id: id, text: json['about'] as String), text: json['text'] as String?, shown: json['shown'] as String?, judgement: json['judgement'] as bool?),
+    {'field': final String field} => WriteField(field, json['value'] as Object),
+    _ => AddCriterion(json['text'] as String, judgement: json['judgement'] as bool),
+  };
+
+  /// What they typed and what it is about. Only what has [words] is ever left on the phone.
+  Map<String, Object?> toJson() => const {};
+
   Future<McpEnvelope> send(SpecRepository repo, String pid, int id);
 
   /// The parts of the card that are the change itself, as [record] stands: before it, or after it.
@@ -44,6 +56,9 @@ class SettleQuestion extends IntentChange {
   final String? answer;
   final bool delegated;
   const SettleQuestion(this.position, this.question, {this.option, this.answer, this.delegated = false});
+
+  @override
+  Map<String, Object?> toJson() => {'question': question.question, 'at': position, 'answer': answer};
 
   @override
   Future<McpEnvelope> send(SpecRepository repo, String pid, int id) => repo.settle(pid, id, position, asked: question.question, option: option, chosen: _chosen, answer: answer, delegated: delegated);
@@ -105,6 +120,9 @@ class TurnDecision extends IntentChange {
   const TurnDecision(this.decision, {this.instead, this.back = false});
 
   @override
+  Map<String, Object?> toJson() => {'decision': decision.id, 'about': decision.text, 'instead': instead};
+
+  @override
   Future<McpEnvelope> send(SpecRepository repo, String pid, int id) => repo.turn(pid, id, decision.id, instead: instead, back: back);
 
   SpecDecision? _stands(SpecRecord record) => record.decisions.where((d) => d.id == decision.id).firstOrNull;
@@ -146,6 +164,9 @@ class ChangeCriterion extends IntentChange {
   const ChangeCriterion(this.criterion, {this.text, this.shown, this.judgement, this.remove = false, this.answers = const []});
 
   @override
+  Map<String, Object?> toJson() => {'criterion': criterion.id, 'about': criterion.text, 'text': text, 'shown': shown, 'judgement': judgement};
+
+  @override
   Future<McpEnvelope> send(SpecRepository repo, String pid, int id) => repo.item(pid, id, criterion: criterion.id, text: text, judgement: judgement, shown: shown, remove: remove, answers: answers);
 
   @override
@@ -174,6 +195,9 @@ class AddCriterion extends IntentChange {
   const AddCriterion(this.text, {this.judgement = false, this.answers = const []});
 
   @override
+  Map<String, Object?> toJson() => {'text': text, 'judgement': judgement};
+
+  @override
   Future<McpEnvelope> send(SpecRepository repo, String pid, int id) => repo.item(pid, id, text: text, judgement: judgement, answers: answers);
 
   @override
@@ -194,6 +218,9 @@ class WriteField extends IntentChange {
   final String field;
   final Object value;
   const WriteField(this.field, this.value);
+
+  @override
+  Map<String, Object?> toJson() => {'field': field, 'value': value};
 
   String get _text => value is List ? (value as List).join('\n') : '$value';
 

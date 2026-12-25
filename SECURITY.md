@@ -29,7 +29,7 @@ Please give us reasonable time to fix it before you publish it, and do not touch
 - Pairing needs a QR code in each direction and a one-time secret, or a code that works once, for three minutes, and a 4-digit number that you confirm on Desktop is the one your phone shows. Desktop gives the device a token, which it checks on every request and you can revoke.
 - Traffic goes through an encrypted WebRTC data channel, directly between the two devices.
 - The mailbox at specrails.dev relays connection details when you pair with a code and when the app reconnects, and deletes them after 60 seconds. When it reconnects, the phone asks Desktop to prove that it is the one it was paired with, and only then sends its token. A Desktop too old to prove it is still accepted, unless it has proved it once.
-- On the web, the token is in the browser's storage for the site, and offline reads are kept unencrypted there. Anyone with your unlocked device can open them.
+- On the web, the token is in the browser's storage for the site, and offline reads are kept unencrypted there. So is what you write to your agents, until it is sent, so that a page that closes does not lose it. Anyone with your unlocked device can open them.
 - The web app at specrails.dev/companion-app runs code from third-party servers: Flutter's engine from Google (gstatic.com) and, to scan a QR code, a reader from unpkg.com. Neither is sent project data.
 - A paired device can do what Desktop's **Settings ▸ MCP** allows. Pair only devices you trust.
 - **If you lose it,** revoke it on every computer it was paired with, in **Settings ▸ Mobile**: each computer has its own list, and it stops being let in at once. What it kept to read offline stays on it.

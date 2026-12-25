@@ -62,7 +62,7 @@ Just looking? The app has a demo with sample data that needs no Desktop. The [gu
 - **Network.** Both devices must be on the same Wi-Fi or the same private network, such as Tailscale.
 - **Permissions.** Every action goes through Desktop's MCP server, so Desktop's **Settings ▸ MCP** decides what the phone may do.
 
-Only pair devices you trust: a paired device can control your Desktop within those permissions. The app keeps recent reads on the device to show them offline; unpairing clears them.
+Only pair devices you trust: a paired device can control your Desktop within those permissions. The app keeps recent reads on the device to show them offline, and what you write until it is sent; unpairing clears both.
 
 ### Through the cloud
 

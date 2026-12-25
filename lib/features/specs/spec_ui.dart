@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_providers.dart' show DataSource, cloudProvider, sourceProvider;
-import '../../data/intent_providers.dart' show Writing;
+import '../../data/intent_providers.dart' show OnWriting, Writing;
 import '../../data/providers.dart' show outOfReachProvider;
 import '../../widgets/adaptive.dart';
 import '../cloud/cloud_words.dart' show cloudFreshness;
@@ -393,14 +393,14 @@ typedef _Tells<T> = void Function(T typed, {required bool isNew});
 
 /// Asks for something in a sheet, and tells [onWriting] how that goes. What they were writing when something else closed
 /// it is given too, to whoever hears that it was so.
-Future<T?> _ask<T>(BuildContext context, ValueChanged<Writing>? onWriting, Widget Function(_Tells<T> onTyped) sheet) {
+Future<T?> _ask<T>(BuildContext context, OnWriting<T>? onWriting, Widget Function(_Tells<T> onTyped) sheet) {
   T? written;
   return showWriteSheet(context, sheet((typed, {required isNew}) {
     written = isNew ? typed : null;
-    onWriting?.call(isNew ? Writing.something : Writing.nothing);
+    onWriting?.call(isNew ? Writing.something : Writing.nothing, written);
   }), taken: () {
     if (written == null || onWriting == null) return null;
-    onWriting(Writing.left);
+    onWriting(Writing.left, written);
     return written;
   });
 }
@@ -449,7 +449,7 @@ class _Field extends StatelessWidget {
 }
 
 /// Asks for one text in a sheet over the keyboard. Null when the person backs out.
-Future<String?> askSpecText(BuildContext context, {required String title, String initial = '', String? hint, required String action, int minLines = 2, bool allowEmpty = false, Most most = mostText, ValueChanged<Writing>? onWriting}) =>
+Future<String?> askSpecText(BuildContext context, {required String title, String initial = '', String? hint, required String action, int minLines = 2, bool allowEmpty = false, Most most = mostText, OnWriting<String>? onWriting}) =>
     _ask(context, onWriting, (onTyped) => _TextSheet(title: title, initial: initial, hint: hint, action: action, minLines: minLines, allowEmpty: allowEmpty, most: most, onTyped: onTyped));
 
 class _TextSheet extends StatefulWidget {
@@ -508,7 +508,7 @@ typedef CriterionDraft = ({String text, bool judgement, String reason, String? s
 /// Asks for a criterion. [withReason]: the Spec is saved, so a change is an
 /// amendment and says why. [textless]: only the reason is asked (retiring one).
 /// [shown]: how it will be shown to be met, to be corrected too.
-Future<CriterionDraft?> askSpecCriterion(BuildContext context, {required String title, String text = '', bool judgement = false, bool withReason = false, bool textless = false, String? shown, required String action, ValueChanged<Writing>? onWriting}) =>
+Future<CriterionDraft?> askSpecCriterion(BuildContext context, {required String title, String text = '', bool judgement = false, bool withReason = false, bool textless = false, String? shown, required String action, OnWriting<CriterionDraft>? onWriting}) =>
     _ask(context, onWriting, (onTyped) => _CriterionSheet(title: title, text: text, judgement: judgement, withReason: withReason, textless: textless, shown: shown, action: action, onTyped: onTyped));
 
 class _CriterionSheet extends StatefulWidget {
