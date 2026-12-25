@@ -143,6 +143,18 @@ void main() {
       expect(tester.any(_by('spec-text-field')), false);
     });
 
+    testWidgets('goes on with a screen reader: nothing over the field becomes another thing, which would take the keyboard away', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _open(tester, IntentDesk([intentJson()]));
+      await pressOn(tester, 'intent-other-0');
+      List<Object> over() => [for (var node = tester.getSemantics(find.byType(EditableText)).parent; node != null; node = node.parent) (node.id, node.getSemanticsData().actions)];
+      final before = over();
+      await tester.enterText(_by('spec-text-field'), 'N');
+      await tester.pump();
+      expect(over(), before);
+      semantics.dispose();
+    });
+
     testWidgets('fits in what Desktop takes, and what is too much is said and not cut', (tester) async {
       final desk = await _open(tester, IntentDesk([intentJson()]));
       await _edit(tester, 'Cancel a booking');

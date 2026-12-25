@@ -363,6 +363,8 @@ class WriteSheet extends StatelessWidget {
     canPop: !written,
     child: GestureDetector(
       behavior: HitTestBehavior.translucent,
+      // For a screen reader this would become another thing with the first letter, and the field in it would lose the keyboard.
+      excludeFromSemantics: true,
       onVerticalDragStart: written ? (_) {} : null,
       child: Padding(
         padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(context).bottom),
