@@ -41,7 +41,7 @@ bool isPlanUndoable(WidgetRef ref, String pid, SpecChain chain) {
 List<SpecStanding?> stepsOf(WidgetRef ref, String pid, SpecChain chain) => [for (final step in chain.members) if (step.state != 'discarded') ref.watch(specStandingProvider((pid: pid, id: step.id))).value];
 
 const _autoCheckText =
-    'Goes through every Intent of the plan, one after another: it takes the recommended answers, settles what the reader marks and saves each one. It stops where only you can answer, and it does not launch the plan.';
+    'Goes through every Intent of the plan, one after another: it takes the recommended answers, settles what the reader marks and saves each one. It leaves you the ones with something only you can answer, and it does not launch the plan.';
 
 /// A plan as the person agrees to it: its steps in the order they are built,
 /// what only they can decide of any of them, and what was decided for them.
@@ -250,7 +250,7 @@ class PlanCardState extends ConsumerState<PlanCard> with InSight {
 
   Future<void> _autoCheck({bool explained = false}) async {
     final pid = widget.projectId, id = widget.chain.id;
-    final yes = explained || await confirmSpecAction(context, title: context.tr('Run Auto Check'), body: context.tr(_autoCheckText), action: context.tr('Run Auto Check'));
+    final yes = explained || await confirmSpecAction(context, title: context.tr('Run Auto Check and save it'), body: context.tr(_autoCheckText), action: context.tr('Run Auto Check and save it'));
     if (yes && mounted) await runSpecAction(context, ref, pid, (repo) => repo.autoCheckChain(pid, id));
   }
 
@@ -261,7 +261,7 @@ class PlanCardState extends ConsumerState<PlanCard> with InSight {
       backgroundColor: context.colors.surface,
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
-          child: ListTile(key: const ValueKey('plan-move-auto-check'), leading: const Icon(Icons.auto_awesome_outlined), title: Text(ctx.tr('Run Auto Check')), subtitle: Text(ctx.tr(_autoCheckText)), onTap: () => Navigator.pop(ctx, true)),
+          child: ListTile(key: const ValueKey('plan-move-auto-check'), leading: const Icon(Icons.auto_awesome_outlined), title: Text(ctx.tr('Run Auto Check and save it')), subtitle: Text(ctx.tr(_autoCheckText)), onTap: () => Navigator.pop(ctx, true)),
         ),
       ),
     );
@@ -298,7 +298,7 @@ class PlanCardState extends ConsumerState<PlanCard> with InSight {
         if (!running && view.stage == 'failed' && failed.isNotEmpty && ref.watch(canSpecProvider('check')))
           CardQuiet(context.tr('Try again'), key: const ValueKey('plan-check'), icon: Icons.refresh, onPressed: () => Future.wait([for (final id in failed) checkIntent(context, ref, (pid: pid, id: id))])),
         if (!running && view.stage == 'unread' && ref.watch(canSpecProvider('auto_check_chain')))
-          CardQuiet(context.tr('Run Auto Check'), key: const ValueKey('plan-auto-check'), icon: Icons.auto_awesome_outlined, onPressed: _autoCheck),
+          CardQuiet(context.tr('Run Auto Check and save it'), key: const ValueKey('plan-auto-check'), icon: Icons.auto_awesome_outlined, onPressed: _autoCheck),
       ],
     );
   }

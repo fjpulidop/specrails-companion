@@ -98,7 +98,7 @@ String agreeRefusalText(BuildContext context, McpEnvelope env) => switch (refusa
 String missionBuildsText(BuildContext context, Object id) => context.trf('This mission is building #{id}: deliver it first, or let this one build alone', {'id': id});
 
 const needsGitText = 'To build it, this project needs a Git repository. Add one in the project’s settings, on the computer';
-const autoCheckIsOnItText = 'Auto Check is on it: it saves it when it ends';
+const autoCheckIsOnItText = 'Auto Check is on it, and saves it when it ends';
 
 /// A text that reached the phone with the computer's paths taken out is not
 /// the whole text: changing it here would write it back without them.

@@ -237,7 +237,7 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
                     fresh: fresh('title'),
                     onEdit: readOnly || looking ? null : () => _edit('title'),
                   ),
-                  if (sinceRead(context, seen, parts['title'], sentence: 'Before it was called: {text}') case final before?) Padding(padding: const EdgeInsets.only(bottom: 6), child: before),
+                  if (sinceRead(context, seen, parts['title'], sentence: 'It used to be called: {text}') case final before?) Padding(padding: const EdgeInsets.only(bottom: 6), child: before),
                 ]),
               ),
             ),
@@ -374,7 +374,7 @@ class _State extends ConsumerWidget {
     final acts = [
       if (running && can('stop_auto_check')) CardQuiet(context.tr('Stop'), key: const ValueKey('intent-stop-auto-check'), icon: Icons.stop_circle_outlined, onPressed: () => actOnIntent(context, ref, to, (repo) => repo.stopAutoCheck(to.pid, to.id))),
       if (!running && view.stage == 'failed' && can('check')) CardQuiet(context.tr('Try again'), key: const ValueKey('intent-check'), icon: Icons.refresh, onPressed: () => checkIntent(context, ref, to)),
-      if (!running && view.stage == 'unread' && can('auto_check')) CardQuiet(context.tr('Run Auto Check'), key: const ValueKey('intent-auto-check'), icon: Icons.auto_awesome_outlined, onPressed: () => runAutoCheck(context, ref, to)),
+      if (!running && view.stage == 'unread' && can('auto_check')) CardQuiet(context.tr('Run Auto Check and save it'), key: const ValueKey('intent-auto-check'), icon: Icons.auto_awesome_outlined, onPressed: () => runAutoCheck(context, ref, to)),
     ];
     final light = !looking && view.small, asked = record.small != null && record.small!.byPerson && !record.small!.on;
     return IntentStateLine(
@@ -395,11 +395,11 @@ class _State extends ConsumerWidget {
 /// Has Auto Check take care of all that is left. It also saves it, so they are
 /// told what it does before, unless what they pressed said it already ([explained]).
 Future<void> runAutoCheck(BuildContext context, WidgetRef ref, SpecKey to, {bool explained = false}) async {
-  final yes = explained || await confirmSpecAction(context, title: context.tr('Run Auto Check'), body: context.tr(autoCheckText), action: context.tr('Run Auto Check'));
+  final yes = explained || await confirmSpecAction(context, title: context.tr('Run Auto Check and save it'), body: context.tr(autoCheckText), action: context.tr('Run Auto Check and save it'));
   if (yes && context.mounted) await actOnIntent(context, ref, to, (repo) => repo.autoCheck(to.pid, to.id));
 }
 
-const autoCheckText = 'It takes the recommended answers, settles what the reader marks and saves it. If something only you can answer is left, it stops and asks you.';
+const autoCheckText = 'It takes the recommended answers, settles what the reader marks and saves the Spec. If something only you can answer is left, it stops and asks you.';
 
 const notSavedText = 'Something you wrote is not saved';
 

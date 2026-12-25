@@ -100,9 +100,9 @@ void main() {
     await pressOn(tester, 'plan-auto-check');
     // It also saves them: they are told before.
     expect(desk.acts, isEmpty);
-    await tester.tap(find.widgetWithText(FilledButton, 'Run Auto Check').last);
+    await tester.tap(find.widgetWithText(FilledButton, 'Run Auto Check and save it').last);
     await goBy(tester);
-    expect([tester.any(find.text('Auto Check · Spec 1 of 2')), _note(tester)], [true, 'Auto Check is on it: it saves it when it ends']);
+    expect([tester.any(find.text('Auto Check · Spec 1 of 2')), _note(tester)], [true, 'Auto Check is on it, and saves it when it ends']);
     await pressOn(tester, 'intent-agree-alone');
     await pressOn(tester, 'plan-stop-auto-check');
     expect(desk.acts, [{'op': 'auto_check_chain', 'chain': 'K1'}, {'op': 'stop_auto_check_chain', 'chain': 'K1'}]);

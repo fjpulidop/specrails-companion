@@ -281,7 +281,7 @@ void main() {
       await _write(tester, 'Whoever booked can cancel it by themselves.');
       await goBy(tester);
       expect(desk.record['outcome'], 'Whoever booked can cancel it by themselves.');
-      expect(find.text('Before it said: Whoever booked a table can cancel it until two hours before.'), findsOneWidget);
+      expect(find.text('It used to say: Whoever booked a table can cancel it until two hours before.'), findsOneWidget);
       expect(_says('Whoever booked can cancel it by themselves.  Changed'), findsOneWidget);
     });
 
@@ -293,7 +293,7 @@ void main() {
       await _write(tester, 'A cancelled table is free again.', field: 'spec-criterion-text', done: 'spec-criterion-done');
       await goBy(tester);
       expect(_criteriaOf(desk), contains('A cancelled table is free again.'));
-      expect(find.text('Before it said: A cancelled table can be booked again within a minute.'), findsOneWidget);
+      expect(find.text('It used to say: A cancelled table can be booked again within a minute.'), findsOneWidget);
     });
   });
 

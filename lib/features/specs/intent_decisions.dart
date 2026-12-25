@@ -45,7 +45,7 @@ class IntentDecisions extends ConsumerWidget {
             key: ValueKey('intent-aside-${placed.position}'),
             text: [question.question, ?answer].join(' '),
             fresh: isLeftToBuilder(question) ? Fresh.no : freshTogether(seen, questionParts(question)),
-            note: answer == null ? context.tr('I decide it as I build') : null,
+            note: answer == null ? context.tr('I will decide it as I build') : null,
             onOpened: () => ref.read(seenPartsProvider(to).notifier).see(questionParts(question)),
             detail: (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               for (final said in [
@@ -63,7 +63,7 @@ class IntentDecisions extends ConsumerWidget {
   Widget _decision(BuildContext context, WidgetRef ref, SpecDecision decision, String? before) {
     final turned = decision.turned, other = decision.otherwise;
     return CardDetail(children: [
-      if (turned != null) CardSaid(context.trf('It was: {text}', {'text': turned})) else if (decision.reason.isNotEmpty) CardSaid('${context.tr('Why')}: ${decision.reason}'),
+      if (turned != null) CardSaid(context.trf('It was: {text}', {'text': turned})) else if (decision.reason.isNotEmpty) CardSaid(context.trf('Why: {text}', {'text': decision.reason})),
       if (turned == null) ?saidBefore(context, before, now: decision.text),
       if (!readOnly) ...[
         if (turned == null && other != null)

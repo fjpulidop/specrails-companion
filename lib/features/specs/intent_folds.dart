@@ -101,7 +101,7 @@ class IntentMarks extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final asked = ref.watch(intentActsProvider(to).select((acts) => acts.asked));
     final marks = [...record.openMarks, for (final mark in record.marks) if (!mark.open) mark];
-    if (marks.isEmpty) return CardSaid(record.autoCheck?.detail ?? context.tr('It read it whole and would change nothing.'));
+    if (marks.isEmpty) return CardSaid(record.autoCheck?.detail ?? context.tr('It read the whole Intent and would change nothing.'));
     return CardDetail(gap: 14, children: [
       for (final mark in marks) mark.open ? _open(context, ref, mark, asked.contains(mark.id)) : _settled(context, mark),
       if (record.autoCheck?.detail case final detail?) CardSaid(detail),

@@ -406,7 +406,7 @@ class AgreeHostState extends ConsumerState<AgreeHost> {
       ..showSnackBar(SnackBar(content: Text(text), action: action, persist: false, duration: const Duration(seconds: 10)));
     if (needs.limit) {
       say(
-        context.tr('A spending limit is used up. Raise it, or wait until it starts again'),
+        context.tr('A spending limit is used up. Raise it, or wait until it resets'),
         action: SnackBarAction(
           label: context.tr('Change the limit'),
           onPressed: () {
@@ -418,7 +418,7 @@ class AgreeHostState extends ConsumerState<AgreeHost> {
       _card?.goTo('repositories');
       say(context.tr('It does not say which repositories its work changes.'));
     } else if (needs.commands) {
-      say(context.tr('It would run commands written on another computer. Look at them and accept them on the computer, and press again'));
+      say(context.tr('It would run commands written on another computer. Look at them and accept them on the computer that will run them, and press again'));
     } else if (needs.place case final place?) {
       final reason = context.trf('Every rail is busy ({running} of {most}). It will start when one is free', {'running': place.running, 'most': place.most});
       if (!_isPlan) return launch(reason: reason);

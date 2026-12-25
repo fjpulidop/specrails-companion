@@ -32,7 +32,7 @@ List<Widget> intentMoveTiles(BuildContext context, Set<String> moves, {required 
     if (moves.contains('constraints')) tile('constraints', Icons.rule, 'Say what has to be respected'),
     if (moves.contains('small')) tile('small', Icons.bolt_outlined, 'Treat it as a small change'),
     if (moves.contains('auto-check'))
-      tile('auto-check', Icons.auto_awesome_outlined, 'Run Auto Check', autoCheckText),
+      tile('auto-check', Icons.auto_awesome_outlined, 'Run Auto Check and save it', autoCheckText),
   ];
 }
 

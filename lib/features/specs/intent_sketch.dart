@@ -42,7 +42,7 @@ class IntentSketch extends ConsumerWidget {
     return Semantics(
       container: true,
       button: true,
-      label: [note, ?mark?.text?.trim(), context.tr('See it large')].join('. '),
+      label: [note, ?mark?.text?.trim(), context.tr('See it larger')].join('. '),
       excludeSemantics: true,
       child: Column(key: const ValueKey('intent-sketch'), crossAxisAlignment: CrossAxisAlignment.start, children: [
         InkWell(

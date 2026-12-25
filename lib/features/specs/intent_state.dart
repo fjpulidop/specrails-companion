@@ -26,7 +26,7 @@ const intentStages = {'incomplete', 'checking', 'failed', 'asks', 'unread', 'rea
     'asks' => (says: countWords(context, waiting ?? (record == null ? view.asks : unansweredQuestions(record).length), 'One question waits for you', '{count} questions wait for you'), also: null),
     'ready' => (says: context.tr('Ready|intent'), also: context.tr('Auto Check has read it')),
     'unread' => record?.read ?? false
-        ? (says: context.tr('It changed since Auto Check read it'), also: context.tr('What changed is read first'))
+        ? (says: context.tr('It has changed since Auto Check read it'), also: context.tr('What changed is read first'))
         : (says: context.tr('Auto Check has not read it yet'), also: context.tr('That is done first')),
     'failed' => (says: context.tr('Auto Check could not read it'), also: context.tr('Nothing you did caused it')),
     // A stage this app does not know says nothing: the card says the rest.

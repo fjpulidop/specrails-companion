@@ -198,7 +198,7 @@ void main() {
 
     testWidgets('that they had enough to decide without is with what will be done, and can still be answered', (tester) async {
       final desk = await _open(tester, IntentDesk([intentJson(over: {'openQuestions': [{...whoAnswers(), 'delegated': true}]})]));
-      expect([tester.any(_says('YOURS TO DECIDE')), tester.any(_says('I decide it as I build'))], [false, true]);
+      expect([tester.any(_says('YOURS TO DECIDE')), tester.any(_says('I will decide it as I build'))], [false, true]);
       await tester.tap(_says('Who answers for a table of eight?'));
       await goBy(tester);
       await tester.tap(find.text('The kitchen'));
@@ -365,7 +365,7 @@ void main() {
       await pressOn(tester, 'intent-agree-live');
       expect([_note(tester), desk.record['state']], ['It has just changed. Read it again before you go on', 'intent']);
       expect(_says('Whoever booked can cancel it up to two hours before.  Changed'), findsOneWidget);
-      expect(find.text('Before it said: Whoever booked a table can cancel it themselves.'), findsOneWidget);
+      expect(find.text('It used to say: Whoever booked a table can cancel it themselves.'), findsOneWidget);
       await pressOn(tester, 'intent-agree-live');
       expect(desk.record['state'], 'building');
     });
@@ -378,7 +378,7 @@ void main() {
       expect([fold.top > 56, fold.bottom < tester.getRect(_by('intent-gesture')).top], [true, true]);
       await tester.tap(find.text('What I leave out  Changed'));
       await goBy(tester);
-      expect([tester.any(find.text('What I leave out')), tester.any(find.text('Before it said: Refunds.'))], [true, true]);
+      expect([tester.any(find.text('What I leave out')), tester.any(find.text('It used to say: Refunds.'))], [true, true]);
     });
 
     testWidgets('that comes back says what each thing said, under it', (tester) async {
@@ -392,11 +392,11 @@ void main() {
       options[1]['recommended'] = true;
       await pressOn(tester, 'intent-agree-live');
       for (final (now, before) in [
-        ('Cancel from the phone  Changed', 'Before it was called: Cancel a booking'),
-        ('Who else is told?  Changed', 'Before it said: The restaurant, by email'),
-        ('Its last criteria are written later: The till is done.  Changed', 'Before it said: The kitchen screen is done.'),
-        ('How you will see it: Cancel two of them.  Changed', 'Before it said: Cancel one on your phone.'),
-        ('REPOSITORIES  Changed', 'Before it said: web'),
+        ('Cancel from the phone  Changed', 'It used to be called: Cancel a booking'),
+        ('Who else is told?  Changed', 'It used to say: The restaurant, by email'),
+        ('Its last criteria are written later: The till is done.  Changed', 'It used to say: The kitchen screen is done.'),
+        ('How you will see it: Cancel two of them.  Changed', 'It used to say: Cancel one on your phone.'),
+        ('REPOSITORIES  Changed', 'It used to say: web'),
       ]) {
         expect(tester.getTopLeft(find.text(before)).dy, greaterThan(tester.getTopLeft(_says(now)).dy), reason: now);
       }
@@ -412,14 +412,14 @@ void main() {
 
       desk.record['criteria'][0]..['shown'] = 'npm run e2e'..['kind'] = 'judgement';
       await opened('My bookings has a button to cancel each one.');
-      for (final said in ['My bookings has a button to cancel each one.', 'How it is shown: npm run e2e', 'Before it said: npm test -- bookings', 'For you to judge', 'Before it said: Can be checked']) {
+      for (final said in ['My bookings has a button to cancel each one.', 'How it is shown: npm run e2e', 'It used to say: npm test -- bookings', 'For you to judge', 'It used to say: Can be checked']) {
         expect(find.text(said), findsOneWidget, reason: said);
       }
       (desk.record['criteria'][0] as Json).remove('shown');
       desk.record['criteria'][1]['shown'] = 'npm test -- free';
       await opened('A cancelled table can be booked again.');
       expect(find.text('How it is shown: npm test -- free  New'), findsOneWidget);
-      expect(find.text('Before it said: How it is shown: npm run e2e'), findsOneWidget);
+      expect(find.text('It used to say: How it is shown: npm run e2e'), findsOneWidget);
     });
 
     testWidgets('that comes back for something a small change keeps in one line opens it, and closed it says so', (tester) async {
@@ -536,9 +536,9 @@ void main() {
       await pressOn(tester, 'intent-auto-check');
       // It also saves it: they are told before.
       expect(desk.acts, isEmpty);
-      await tester.tap(find.text('Run Auto Check').last);
+      await tester.tap(find.text('Run Auto Check and save it').last);
       await goBy(tester);
-      expect([tester.any(_says('Auto Check · pass 1 of 2')), _note(tester)], [true, 'Auto Check is on it: it saves it when it ends']);
+      expect([tester.any(_says('Auto Check · pass 1 of 2')), _note(tester)], [true, 'Auto Check is on it, and saves it when it ends']);
       await pressOn(tester, 'intent-stop-auto-check');
       expect([for (final act in desk.acts) act['op']], ['auto_check', 'stop_auto_check']);
       expect(_offers(tester).first, 'Build it now');
@@ -554,7 +554,7 @@ void main() {
     testWidgets('and whatever else Desktop does not take now says why', (tester) async {
       await _open(tester, IntentDesk([intentJson(over: {'reading': {'state': 'failed'}})])
         ..answers['check'] = [IntentDesk.refusal('auto-checking'), IntentDesk.refusal('being-built'), IntentDesk.refusal('being-built', {'message': 'This mission is building #9.'})]);
-      for (final why in ['Auto Check is on it: it saves it when it ends', 'It is already being built.', 'This mission is building #9: deliver it first, or let this one build alone']) {
+      for (final why in ['Auto Check is on it, and saves it when it ends', 'It is already being built.', 'This mission is building #9: deliver it first, or let this one build alone']) {
         await pressOn(tester, 'intent-check');
         expect(_says(why), findsOneWidget);
       }

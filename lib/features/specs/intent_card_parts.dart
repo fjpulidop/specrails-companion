@@ -195,7 +195,7 @@ class CardSaid extends StatelessWidget {
   Widget build(BuildContext context) => ReadApart(child: Text.rich(TextSpan(text: text, children: [?freshSpan(context, fresh)]), style: TextStyle(fontSize: 14, height: 1.4, color: strong ? context.colors.textPrimary : context.colors.textMuted)));
 }
 
-const _said = 'Before it said: {text}';
+const _said = 'It used to say: {text}';
 
 /// Under something of the card that says something else [now]: what it said. [reads]: how that is read, where it is kept another way.
 Widget? saidBefore(BuildContext context, String? before, {required String now, String Function(String before)? reads, String sentence = _said}) =>
