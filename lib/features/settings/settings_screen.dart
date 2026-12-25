@@ -23,10 +23,15 @@ class SettingsScreen extends ConsumerWidget {
     final fromCloud = ref.watch(sourceProvider) == DataSource.cloud;
     final apple = isApple(context);
     final c = context.colors;
+    // Under its name where both do not fit, as with very large letters.
     Widget info(String k, String v) => AppListTile(
       navigates: false,
-      title: AppText(k),
-      trailing: Text(v, style: TextStyle(color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()])),
+      title: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        children: [AppText(k), Text(v, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()]))],
+      ),
     );
     return Scaffold(
       appBar: AppNavBar(floating: true, title: AppText('Settings')),
@@ -37,20 +42,18 @@ class SettingsScreen extends ConsumerWidget {
             header: context.tr('Appearance'),
             children: [
               const ListTile(title: AppText('Language'), trailing: LanguagePicker()),
-              ListTile(
-                title: const AppText('Theme'),
-                trailing: SizedBox(
-                  width: 230,
-                  child: AppSegmented<ThemeMode>(
-                    key: const ValueKey('theme-mode'),
-                    segments: {
-                      ThemeMode.system: context.tr('System'),
-                      ThemeMode.light: context.tr('Light'),
-                      ThemeMode.dark: context.tr('Dark'),
-                    },
-                    value: ref.watch(themeModeProvider),
-                    onChanged: (v) => ref.read(themeModeProvider.notifier).set(v),
-                  ),
+              AppChoiceTile(
+                title: context.tr('Theme'),
+                width: 230,
+                choice: AppSegmented<ThemeMode>(
+                  key: const ValueKey('theme-mode'),
+                  segments: {
+                    ThemeMode.system: context.tr('System'),
+                    ThemeMode.light: context.tr('Light'),
+                    ThemeMode.dark: context.tr('Dark'),
+                  },
+                  value: ref.watch(themeModeProvider),
+                  onChanged: (v) => ref.read(themeModeProvider.notifier).set(v),
                 ),
               ),
             ],

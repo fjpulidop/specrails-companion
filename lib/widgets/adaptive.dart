@@ -1,3 +1,4 @@
+import 'dart:math' show max;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
@@ -584,36 +585,66 @@ class AppSegmented<T extends Object> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isApple(context)) {
-      return SizedBox(
-        width: double.infinity,
-        child: CupertinoSlidingSegmentedControl<T>(
-          groupValue: value,
-          onValueChanged: (v) {
-            if (v == null || onChanged == null) return;
-            HapticFeedback.selectionClick();
-            onChanged!(v);
-          },
-          children: {
-            for (final e in segments.entries)
-              e.key: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                child: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-              ),
-          },
-        ),
-      );
-    }
-    return SizedBox(
-      width: double.infinity,
-      child: SegmentedButton<T>(
-        showSelectedIcon: false,
-        segments: [for (final e in segments.entries) ButtonSegment(value: e.key, label: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis))],
-        selected: {value},
-        onSelectionChanged: onChanged == null ? null : (v) => onChanged!(v.first),
+    final control = isApple(context)
+        ? CupertinoSlidingSegmentedControl<T>(
+            groupValue: value,
+            onValueChanged: (v) {
+              if (v == null || onChanged == null) return;
+              HapticFeedback.selectionClick();
+              onChanged!(v);
+            },
+            children: {
+              for (final e in segments.entries)
+                e.key: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(e.value, maxLines: 1, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                ),
+            },
+          )
+        : SegmentedButton<T>(
+            showSelectedIcon: false,
+            segments: [for (final e in segments.entries) ButtonSegment(value: e.key, label: Text(e.value, maxLines: 1))],
+            selected: {value},
+            onSelectionChanged: onChanged == null ? null : (v) => onChanged!(v.first),
+          );
+    // As wide as there is. Where its words need more, with very large letters, it is all drawn smaller: none is cut.
+    return LayoutBuilder(
+      builder: (context, room) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: ConstrainedBox(constraints: BoxConstraints(minWidth: room.maxWidth), child: control),
       ),
     );
   }
+}
+
+/// A row with a choice beside its name, or under it where that would break a
+/// word of the name or give it more than two lines.
+class AppChoiceTile extends StatelessWidget {
+  final String title;
+
+  /// What the choice takes beside the name, with letters of the usual size.
+  final double width;
+  final AppSegmented choice;
+  const AppChoiceTile({super.key, required this.title, required this.width, required this.choice});
+
+  static const _margins = EdgeInsetsDirectional.only(start: 16, end: 24), _gap = 16.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, row) {
+      final letters = MediaQuery.textScalerOf(context), taken = width * letters.scale(10) / 10, room = max(0.0, row.maxWidth - _margins.horizontal - _gap - taken);
+      final name = TextPainter(text: TextSpan(text: title, style: Theme.of(context).textTheme.bodyLarge), textScaler: letters, textDirection: Directionality.of(context), maxLines: 2)..layout();
+      // Laid out in less than its longest word, it would no longer say how long that is.
+      final isWhole = name.minIntrinsicWidth <= room, isBeside = isWhole && !(name..layout(maxWidth: room)).didExceedMaxLines;
+      name.dispose();
+      return ListTile(
+        contentPadding: _margins,
+        horizontalTitleGap: _gap,
+        title: isBeside ? Text(title) : Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [Text(title), choice]),
+        trailing: isBeside ? SizedBox(width: taken, child: choice) : null,
+      );
+    },
+  );
 }
 
 /// The "more" glyph: iOS's ellipsis, Material's vertical dots.
