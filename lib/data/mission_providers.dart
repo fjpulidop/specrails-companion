@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'cloud/cloud_providers.dart';
 import 'providers.dart';
@@ -24,6 +26,36 @@ final missionRepositoriesProvider = FutureProvider.autoDispose
         return [];
       }
     });
+
+/// Mission news that only adds to what is on screen (the pill already says
+/// which tool): no list of missions changes with it.
+const minorMissionNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_usage', 'agent_input_receipt'};
+
+/// The projects whose missions moved, for the lists with those of several: they
+/// read them again. Said at most once each second and a half, all together.
+final missionsMovedProvider = NotifierProvider.autoDispose<MissionsMoved, Set<String>>(MissionsMoved.new);
+
+class MissionsMoved extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    var moved = <String>{};
+    Timer? soon;
+    final frames = ref.watch(connectionManagerProvider)?.messages.listen((m) {
+      if (m['type'] != 'mission.updated' || minorMissionNews.contains(m['event'])) return;
+      moved.add('${m['projectId']}');
+      soon ??= Timer(const Duration(milliseconds: 1500), () {
+        soon = null;
+        state = moved;
+        moved = {};
+      });
+    });
+    ref.onDispose(() {
+      soon?.cancel();
+      frames?.cancel();
+    });
+    return const {};
+  }
+}
 
 /// What this Desktop serves the phone (missions, MCP actions…), re-read when
 /// the pairing changes. Null while unpaired.

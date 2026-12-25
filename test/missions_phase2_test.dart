@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/mission_repository.dart';
+import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
 import 'package:specrails_companion/features/missions/all_missions_screen.dart';
 import 'package:specrails_companion/features/missions/mission_actions.dart';
 import 'package:specrails_companion/features/missions/pending_cards.dart';
+
+import 'connection_manager_test.dart' show FakeTransport;
 
 const _caps = MobileCapabilities(
   version: 2,
@@ -24,7 +28,7 @@ const _caps = MobileCapabilities(
 class _FakeMcp extends McpClient {
   _FakeMcp() : super(RpcChannel((_) {}), language: () => 'en');
   final calls = <Map<String, dynamic>>[];
-  bool favorite = false;
+  bool favorite = false, begun = false;
 
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
@@ -53,6 +57,7 @@ class _FakeMcp extends McpClient {
             'items': [
               {'ref': 'mission:m1', 'title': 'Checkout totals', 'project': 'shop', 'status': 'running', 'favorite': true},
               if (!favoritesOnly) {'ref': 'mission:m2', 'title': 'Blog redesign', 'project': 'blog', 'status': 'idle'},
+              if (begun) {'ref': 'mission:m3', 'title': 'A page for the authors', 'project': 'blog', 'status': 'running'},
             ],
           },
         });
@@ -64,8 +69,9 @@ class _FakeMcp extends McpClient {
   }
 }
 
-Widget _app(_FakeMcp mcp, Widget child) => ProviderScope(
+Widget _app(_FakeMcp mcp, Widget child, {ConnectionManager? link}) => ProviderScope(
   overrides: [
+    if (link != null) connectionManagerProvider.overrideWithValue(link),
     mcpClientProvider.overrideWithValue(mcp),
     mobileCapabilitiesProvider.overrideWith((ref) async => _caps),
   ],
@@ -177,6 +183,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(mcp.calls.last, allOf(containsPair('action', 'search'), containsPair('query', 'tax')));
     expect(find.text('Tax rounding'), findsOneWidget);
+  });
+
+  testWidgets('all missions: one that begins on the computer comes into the list', (tester) async {
+    final mcp = _FakeMcp(), computer = FakeTransport(open: true), link = ConnectionManager()..adopt(computer);
+    addTearDown(link.dispose);
+    await tester.pumpWidget(_app(mcp, const AllMissionsScreen(), link: link));
+    await tester.pumpAndSettle();
+    mcp.begun = true;
+    computer.emit({'type': 'mission.updated', 'projectId': 'blog', 'conversationId': 'm3', 'event': 'agent_live'});
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('A page for the authors'), findsOneWidget);
   });
 
   test('a message carries the uploaded attachment ids', () async {

@@ -523,10 +523,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
   }
 
-  /// Mission news that only adds to what is on screen (the pill already says
-  /// which tool): worth a fresh read, but not one each.
-  static const _minorNews = {'agent_tool', 'agent_tool_result', 'agent_context_usage', 'agent_usage', 'agent_input_receipt'};
-
   void _wire() {
     final manager = _manager = ref.read(connectionManagerProvider);
     manager?.watchMission(this, _selected);
@@ -569,8 +565,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         }
         return;
       }
-      if (news.startsWith('agent_') && !_minorNews.contains(news)) _processesStale = _processesStale || news == 'agent_done' || news == 'agent_live';
-      _schedule(after: _minorNews.contains(news) ? const Duration(milliseconds: 2500) : const Duration(milliseconds: 350));
+      final minor = minorMissionNews.contains(news);
+      if (news.startsWith('agent_') && !minor) _processesStale = _processesStale || news == 'agent_done' || news == 'agent_live';
+      // Worth a fresh read, but not one each.
+      _schedule(after: minor ? const Duration(milliseconds: 2500) : const Duration(milliseconds: 350));
     });
     _link = manager?.linkState.listen((state) {
       if (!mounted) return;

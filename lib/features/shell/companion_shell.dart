@@ -122,6 +122,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   void _setSidebar(bool shown, {bool remember = true}) {
     if (_sidebar == shown) return;
     setState(() => _sidebar = shown);
+    if (shown) unawaited(_loadRecents());
     if (remember) unawaited(SharedPreferences.getInstance().then((p) => p.setBool(_sidebarKey, shown)).then((_) {}, onError: (_) {}));
   }
 
@@ -165,9 +166,14 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     _gone = missionsGone.stream.listen(_letGo);
     _source = ref.read(sourceProvider);
     // Also with another screen over this one. Never while this one is being built.
-    _openings = ProviderScope.containerOf(context, listen: false).listen(noticeOpeningProvider, (_, opening) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    _openings = container.listen(noticeOpeningProvider, (_, opening) {
       if (opening != null) WidgetsBinding.instance..addPostFrameCallback((_) => _openBrought())..ensureVisualUpdate();
     }, fireImmediately: true);
+    _moves = container.listen(missionsMovedProvider, (_, moved) {
+      // Out of sight, they are read when it shows.
+      if (_usableWidth >= _splitWidth ? _sidebar : _menu.value > 0) unawaited(_loadRecents(moved));
+    });
   }
 
   StreamSubscription<String>? _gone;
@@ -175,6 +181,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   /// What this home reads from. With another source there is another home.
   late final DataSource _source;
   late final ProviderSubscription<Opening?> _openings;
+  late final ProviderSubscription<Set<String>> _moves;
 
   /// What a notice opens, or the strip that says what waits.
   void _openBrought() {
@@ -243,6 +250,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   void dispose() {
     _gone?.cancel();
     _openings.close();
+    _moves.close();
     _menu.dispose();
     _backDrag.dispose();
     navigationMorph.value = 0;
@@ -254,24 +262,23 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   }
 
   /// Recent missions across projects: working ones first, then by project.
-  Future<void> _loadRecents() async {
+  /// Those of [moved] alone, when it is said and nothing else is being read.
+  Future<void> _loadRecents([Set<String>? moved]) async {
     final repo = ref.read(missionRepositoryProvider);
     if (repo == null) return;
-    final epoch = ++_recentsEpoch;
+    final epoch = ++_recentsEpoch, only = _loadingRecents ? null : moved;
     setState(() => _loadingRecents = true);
     try {
       final projects = await ref.read(projectsProvider.future);
-      final all = <_Recent>[];
-      await Future.wait([
+      List<_Recent> had(Project p) => [for (final r in _recents) if (r.projectId == p.id) r];
+      final all = (await Future.wait([
         for (final p in projects)
-          repo.missions(p.id).then((ms) {
-            for (final m in ms) {
-              all.add(_Recent(m.id, m.title, p.id, p.name, m.running));
-            }
-          }).catchError((_) {}),
-      ]);
-      all.sort((a, b) => (b.running ? 1 : 0) - (a.running ? 1 : 0));
-      if (mounted && epoch == _recentsEpoch) setState(() => _recents = all);
+          if (only?.contains(p.id) ?? true)
+            repo.missions(p.id).then((ms) => [for (final m in ms) _Recent(m.id, m.title, p.id, p.name, m.running)], onError: (_) => had(p))
+          else
+            Future.value(had(p)),
+      ])).expand((missions) => missions);
+      if (mounted && epoch == _recentsEpoch) setState(() => _recents = [...all.where((r) => r.running), ...all.where((r) => !r.running)]);
     } catch (_) {
       /* offline: the menu keeps what it had */
     } finally {
@@ -1338,7 +1345,8 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
         child: Stack(
           children: [
             // No pull-to-refresh here (it reads as a web page): Recents
-            // reload each time the menu opens. Nor any bounce past the top.
+            // reload each time the menu opens, and follow what moves while it
+            // is. Nor any bounce past the top.
             ListView(
                 physics: const ClampingScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 110),
