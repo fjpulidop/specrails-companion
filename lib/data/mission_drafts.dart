@@ -75,6 +75,14 @@ class MissionDrafts {
     _all._changed();
   }
 
+  /// [file] goes with the next message of [mission], also if its screen was
+  /// closed while it went up.
+  void attach(String mission, PendingAttachment file) {
+    if (!_all._owners.containsValue(this)) return;
+    (attachments[mission] ??= []).add(file);
+    _all._changed();
+  }
+
   /// [text] did not leave: it is in its box again, before what was written after it.
   void giveBack(String mission, String text) => keep(mission, [text, if (of(mission).trim().isNotEmpty) of(mission)].join('\n'));
 

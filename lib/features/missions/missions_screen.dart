@@ -905,12 +905,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   bool _attaching = false;
 
   Future<void> _attach() async {
-    final cid = _selected;
+    final cid = _selected, drafts = _drafts;
     if (cid == null) return;
     setState(() => _attaching = true);
     try {
       final attachment = await pickAndAttach(context, ref, cid);
-      if (attachment != null && mounted) setState(() => (_attachments[cid] ??= []).add(attachment));
+      if (attachment != null) drafts.attach(cid, attachment);
     } finally {
       if (mounted) setState(() => _attaching = false);
     }
@@ -1200,11 +1200,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (_selected case final id?) _drafts.keep(id, _draft.text);
   }
 
-  /// The box has what its mission has, also when that changes from a screen that was closed since.
-  void _onDrafts() {
+  /// The box has what its mission has, words and files, also when that changes from a screen that was closed since.
+  void _onDrafts() => setState(() {
     final text = _selected == null ? '' : _allDrafts.of(_selected!);
-    if (text != _draft.text) setState(() => _draft.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length)));
-  }
+    if (text != _draft.text) _draft.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  });
 
   Future<void> _sendChoice(String choice, String questionId) async {
     if (!_canControl) return;

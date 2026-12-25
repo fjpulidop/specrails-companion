@@ -102,7 +102,8 @@ Future<PickedFile?> pickAttachmentFile(BuildContext context) async {
 }
 
 /// Uploads [file] to whatever [target] names through [tool]'s MCP `attach`
-/// (inline bytes). Null when it failed (the reason is shown).
+/// (inline bytes). Null when it failed (the reason is shown), and not because
+/// [context] was closed while it went up.
 Future<PendingAttachment?> uploadAttachment(BuildContext context, WidgetRef ref, PickedFile file, {required String tool, required Map<String, dynamic> target}) async {
   final messenger = ScaffoldMessenger.of(context);
   final client = ref.read(mcpClientProvider);
@@ -112,10 +113,9 @@ Future<PendingAttachment?> uploadAttachment(BuildContext context, WidgetRef ref,
     ...target,
     'options': {'file': file.name, 'base64': base64Encode(file.bytes), 'mimeType': file.type},
   });
-  if (!context.mounted) return null;
   final id = env.data['attachmentId'] ?? env.data['id'] ?? (env.ok ? file.name : null);
   if (!env.ok || id is! String) {
-    messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env)), backgroundColor: context.colors.danger));
+    if (context.mounted) messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env)), backgroundColor: context.colors.danger));
     return null;
   }
   return PendingAttachment(id: id, name: file.name, type: file.type, size: file.bytes.length, preview: file.type.startsWith('image/') ? file.bytes : null);
