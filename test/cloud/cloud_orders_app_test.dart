@@ -676,6 +676,21 @@ void main() {
       expect(cloud.sent, isEmpty);
     });
 
+    testWidgets('asking whether to interrupt its agent goes when it ends by itself', (tester) async {
+      final cloud = _cloud(), question = find.text('Interrupt its agent on Studio?');
+      await _start(tester, cloud);
+      await _mission(tester, 'm-export');
+      await _tap(tester, _key('mission-stop'));
+      there(cloud, works: true, said: [('assistant', 'I look at the list.')]);
+      await _wait(tester, 14);
+      expect(question, findsOneWidget);
+      there(cloud, said: [('assistant', 'It is ready.')]);
+      await _wait(tester, 14);
+      expect(question, findsNothing);
+      expect(find.text('It is ready.'), findsOneWidget);
+      expect(cloud.sent, isEmpty);
+    });
+
     testWidgets('it goes round from the moment a message is sent until its agent has answered', (tester) async {
       final cloud = _cloud();
       there(cloud);

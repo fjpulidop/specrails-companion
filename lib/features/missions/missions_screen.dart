@@ -236,6 +236,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
     if (!_feed.answers) _stopping = false;
     _manager?.followWork(this, _feed.working);
+    if (_asksToInterrupt && _snapshot?.mission.elsewhere?.workingSince == null) {
+      _asksToInterrupt = false;
+      Navigator.of(context, rootNavigator: true).pop(false);
+    }
     _say(read: read);
     return other;
   }
@@ -445,8 +449,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (sent && cid != null) drafts.left(cid, written);
   }
 
+  /// The question of interrupting an agent that works is on the screen. It goes when that agent ends.
+  bool _asksToInterrupt = false;
+
   Future<void> _askToInterrupt(OrderCan can, OrderPlace at) async {
     final cid = _selected;
+    _asksToInterrupt = _snapshot?.mission.elsewhere?.workingSince != null;
     final yes = await confirmSpecAction(
       context,
       title: context.trf('Interrupt its agent on {computer}?', {'computer': orderComputer(context, at.name)}),
@@ -454,6 +462,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       action: context.tr('Interrupt'),
       danger: true,
     );
+    _asksToInterrupt = false;
     if (yes && mounted && _selected == cid) await _askIt(can, at);
   }
 
