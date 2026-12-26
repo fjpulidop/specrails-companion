@@ -181,7 +181,7 @@ void main() {
         ..readsSpecs = true
         ..offers = const [McpOffer(id: 'spec', label: 'Open its Spec', tool: 'specrails_specs', tier: 'read', args: {'action': 'record', 'ref': 'spec:shop/7', 'options': {'op': 'state'}})];
       state = 'building';
-      await _open(tester, desktop, also: [spec, chains, standing]);
+      await _open(tester, desktop, also: [spec, chains, standing, specSummariesProvider.overrideWith((ref, pid) async => const <int, SpecSummary>{})]);
       expect([tester.any(find.byKey(const ValueKey('pill-spec'))), tester.any(find.text('Open its Spec'))], [true, false]);
       await goesOn(tester, null);
       expect([tester.any(find.byKey(const ValueKey('pill-spec'))), tester.any(find.text('Open its Spec'))], [false, true]);

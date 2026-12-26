@@ -205,7 +205,7 @@ void main() {
     expect(rails.working, 1);
     expect(rails.rails.map((r) => (r.id, r.moving)), [(7, true), (8, false), (9, false)]);
     final first = rails.rails.first;
-    expect((first.ref, first.conversationId, first.limitMinutes, first.limitUsd, first.criteria, first.proven, first.last!.code), ('spec:proj/7', 'conv-1', 20, 3, 4, 1, 'continued'));
+    expect((first.ref, first.conversationId, first.limitMinutes, first.criteria, first.proven, first.last!.code), ('spec:proj/7', 'conv-1', 20, 4, 1, 'continued'));
     expect((rails.rails[1].stop!.rule, rails.rails[1].spentUsd, rails.rails[2].prUrl), ('budget', null, 'https://example.test/pr/9'));
   });
 

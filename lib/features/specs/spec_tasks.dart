@@ -34,9 +34,11 @@ class SpecTasks extends ConsumerStatefulWidget {
   /// The Spec went on live in [mission]: the person goes there to build it with the agent.
   final ValueChanged<String>? onLive;
   final bool disabled;
-  final bool docked;
+
+  /// At the foot of its screen; what was left empty is then on its page ([onlyEmpty]).
+  final bool docked, onlyEmpty;
   final ValueChanged<bool>? onBusy;
-  const SpecTasks({super.key, required this.projectId, required this.standing, this.missionId, this.onStarted, this.onLive, this.disabled = false, this.docked = false, this.onBusy});
+  const SpecTasks({super.key, required this.projectId, required this.standing, this.missionId, this.onStarted, this.onLive, this.disabled = false, this.docked = false, this.onlyEmpty = false, this.onBusy});
 
   @override
   ConsumerState<SpecTasks> createState() => _SpecTasksState();
@@ -276,7 +278,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
     final c = context.colors;
     final standing = widget.standing;
     final about = _about, at = about?.at;
-    final tasks = personTasksOf(standing, about);
+    final tasks = widget.docked ? footTasksOf(standing, about) : [for (final task in personTasksOf(standing, about)) if (!widget.onlyEmpty || task.kind == 'fill-in') task];
     if (tasks.isEmpty) return const SizedBox.shrink();
     final asksDelivery = at == null ? null : about!.of('spec.deliver'), asksDiscard = at == null ? null : about!.of('spec.discard'), asksStart = about?.of('spec.start');
     final localDelivery = _busy == 'deliver';

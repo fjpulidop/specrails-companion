@@ -2046,9 +2046,10 @@ class _NeedsYou extends ConsumerWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(inboxTitle(context, item), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.textPrimary)),
+                                // Whole: a phone is narrow for some languages, and the age at its end is not split in two.
                                 Text(
-                                  '${inboxKindLabel(context, item)} · ${item.projectName} · ${inboxAge(context, item.at)}',
-                                  maxLines: 1,
+                                  '${inboxKindLabel(context, item)} · ${item.projectName} · ${inboxAge(context, item.at).replaceAll(' ', '\u00A0')}',
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 12, color: c.textMuted),
                                 ),

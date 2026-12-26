@@ -14,10 +14,10 @@ import 'spec_ui.dart' show SpecButton;
 /// holds is one pill for all its Specs: its first step is the mission's own
 /// Spec, and it is in there. Finished, it stays to say how it ended, until the
 /// mission goes on with something else; then it is beside that, and only while
-/// something of it is not merged. Every other Intent that the mission is defining
-/// has a pill of its own, and with several each says its number. What it goes on
-/// with is in front, unless the plan waits for them. What went to another mission
-/// says only that.
+/// something of it is not merged. Every other Intent that the mission is defining,
+/// and every other Spec it has built until it is merged, has a pill of its own, and
+/// with several each says its number. What it goes on with is in front, unless the
+/// plan waits for them. What went to another mission says only that.
 List<Widget> missionSpecPills(BuildContext context, WidgetRef ref, {required String projectId, required String missionId, required bool working, required ValueChanged<String> onOpenMission}) {
   final own = ref.watch(missionSpecProvider((pid: projectId, mission: missionId))).value, spec = own == null || own.over ? null : own, gone = own?.planGone;
   final plan = planOfMission(ref.watch(specChainsProvider(projectId)).value ?? const [], missionId);
@@ -25,8 +25,9 @@ List<Widget> missionSpecPills(BuildContext context, WidgetRef ref, {required Str
   // A Spec that it had built before the plan is not what it goes on with.
   final goesOn = spec != null && (plan == null || !isStep(spec) && (spec.state == 'intent' || plan.members.any((step) => step.id < spec.id)));
   final showsPlan = plan != null && (!plan.over || !goesOn || plan.unmerged);
-  final others = [for (final one in own?.beside ?? const <SpecSummary>[]) if (!isStep(one)) one];
-  final several = others.length + (goesOn && spec.state == 'intent' ? 1 : 0) > 1;
+  final built = ref.watch(missionBuiltProvider((pid: projectId, mission: missionId)));
+  final others = [for (final one in [...?own?.beside, ...built]) if (!isStep(one)) one];
+  final several = others.length + (goesOn ? 1 : 0) > 1;
   SpecPill pill(SpecSummary one, {required Key key, SpecStanding? standing}) => SpecPill(
     key: key,
     summary: one,
@@ -34,7 +35,7 @@ List<Widget> missionSpecPills(BuildContext context, WidgetRef ref, {required Str
     stands: ref.watch(intentAgreementProvider(toIntent((pid: projectId, id: one.id)))),
     working: working,
     missionId: missionId,
-    isNumbered: several && one.state == 'intent',
+    isNumbered: several,
     onTap: () => openSpecScreen(context, projectId: projectId, specId: one.id, missionId: missionId, onOpenMission: onOpenMission),
   );
   final holds = [
@@ -65,6 +66,7 @@ List<Widget> missionSpecPills(BuildContext context, WidgetRef ref, {required Str
 bool missionRowOpens(WidgetRef ref, {required String projectId, required String missionId, required int specId}) {
   final own = ref.watch(missionSpecProvider((pid: projectId, mission: missionId))).value;
   if (own != null && (own.id == specId && (!own.over || own.planGone != null) || own.beside.any((one) => one.id == specId))) return true;
+  if (ref.watch(missionBuiltProvider((pid: projectId, mission: missionId))).any((one) => one.id == specId)) return true;
   final plan = planOfMission(ref.watch(specChainsProvider(projectId)).value ?? const [], missionId);
   return plan?.members.any((step) => step.id == specId) ?? false;
 }

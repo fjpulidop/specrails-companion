@@ -336,7 +336,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
         ? context.trf('Waits for #{id}', {'id': member.waitsFor!})
         : null;
     final built = member.state != 'intent' && member.state != 'saved' && member.state != 'discarded' && member.criteria > 0;
-    final facts = rail != null ? railFactsText(context, rail) : [if (built) context.trf('{proven}/{total} shown', {'proven': member.proven, 'total': member.criteria}), ?line].join(' · ');
+    String facts(int? worked) => rail != null ? railFactsText(context, rail, worked: worked) : [if (built) context.trf('{proven}/{total} shown', {'proven': member.proven, 'total': member.criteria}), ?line].join(' · ');
     return Pressable(
       key: ValueKey('chain-member-${member.id}'),
       onTap: () => _open(member.id),
@@ -347,10 +347,14 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('#${member.id} · ${member.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: 1.3, color: c.textPrimary)),
-              if (facts.isNotEmpty)
+              if (facts(null).isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Text(facts, key: ValueKey('chain-member-facts-${member.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
+                  child: WorkedTime(
+                    ms: rail?.wholeWorkedMs ?? 0,
+                    isGoing: rail?.isGoing == true && rail?.elsewhere == null,
+                    builder: (context, ms) => Text(facts(ms), key: ValueKey('chain-member-facts-${member.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
+                  ),
                 ),
               if (rail != null)
                 Padding(

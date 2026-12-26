@@ -11,6 +11,7 @@ import '../missions/status_pills.dart' show LiveDot;
 import 'spec_chain.dart';
 import 'spec_panel.dart' show specRefreshEvery;
 import 'spec_state_pill.dart';
+import 'spec_ui.dart' show WorkedTime;
 import 'spec_words.dart';
 
 /// The rails of a project: one row per Spec the agent builds with nobody
@@ -128,7 +129,11 @@ class _RailTile extends StatelessWidget {
             const SizedBox(height: 8),
             if (rail.elsewhere case final where?)
               Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(whereWords(context, where), key: ValueKey('spec-rail-elsewhere-${rail.id}'), style: TextStyle(fontSize: 13, height: 1.35, color: c.info))),
-            Text(railFactsText(context, rail), style: TextStyle(fontSize: 13, color: c.textMuted)),
+            WorkedTime(
+              ms: rail.wholeWorkedMs,
+              isGoing: rail.isGoing && rail.elsewhere == null,
+              builder: (context, ms) => Text(railFactsText(context, rail, worked: ms), style: TextStyle(fontSize: 13, color: c.textMuted)),
+            ),
             const SizedBox(height: 4),
             Text(railLastText(context, rail), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
           ]),

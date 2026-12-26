@@ -267,6 +267,38 @@ class FadesOut extends CustomPainter {
   bool shouldRepaint(FadesOut old) => old.color != color;
 }
 
+/// What goes by over something that stays: while there is more of it below, it fades there. [color]: what is behind.
+class GoesBy extends StatefulWidget {
+  final Color color;
+  final Widget child;
+  const GoesBy({super.key, required this.color, required this.child});
+
+  @override
+  State<GoesBy> createState() => _GoesByState();
+}
+
+class _GoesByState extends State<GoesBy> {
+  bool _hasMore = false;
+
+  bool _reads(ScrollMetrics now) {
+    final hasMore = now.extentAfter > 1;
+    if (hasMore != _hasMore) setState(() => _hasMore = hasMore);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (told) => told.depth == 0 && _reads(told.metrics),
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: (told) => told.depth == 0 && _reads(told.metrics),
+            child: SingleChildScrollView(primary: false, child: widget.child),
+          ),
+        ),
+        if (_hasMore) Positioned(left: 0, right: 0, bottom: 0, height: 20, child: IgnorePointer(child: CustomPaint(painter: FadesOut(widget.color)))),
+      ]);
+}
+
 /// Keeps reading content at a comfortable width on tablets (centred, top-aligned),
 /// and clear of the notch of a phone on its side.
 class ReadableWidth extends StatelessWidget {

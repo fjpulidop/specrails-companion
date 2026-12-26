@@ -34,6 +34,17 @@ final missionSpecProvider = FutureProvider.autoDispose.family<SpecSummary?, ({St
   return repo.ofMission(key.pid, key.mission);
 });
 
+/// What a mission has built besides what it goes on with, or builds alone, and is not finished: Desktop says of a
+/// mission what it builds, else what it is defining, and a delivery to merge would not be there.
+final missionBuiltProvider = Provider.autoDispose.family<List<SpecSummary>, ({String pid, String mission})>((ref, key) {
+  final own = ref.watch(missionSpecProvider(key)).value;
+  if (own == null || own.planGone != null) return const [];
+  return [
+    for (final one in ref.watch(specSummariesProvider(key.pid)).value?.values ?? const <SpecSummary>[])
+      if (one.id != own.id && one.conversationId == key.mission && const {'building', 'stopped', 'delivered'}.contains(one.state)) one,
+  ];
+});
+
 /// Everything the panel shows of one Spec.
 final specStandingProvider = FutureProvider.autoDispose.family<SpecStanding, ({String pid, int id})>((ref, key) async {
   final repo = ref.watch(specRepositoryProvider);

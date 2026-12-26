@@ -5,7 +5,7 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mcp_client.dart';
 import '../../data/cloud/cloud_order_providers.dart';
-import '../../data/cloud/cloud_orders.dart' show personTasksOf;
+import '../../data/cloud/cloud_orders.dart' show footTasksOf;
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
@@ -19,7 +19,6 @@ import 'spec_tasks.dart';
 
 /// How often GitHub is read again while the row is in sight and the delivery
 /// is not in yet.
-const mergeDockHeight = 184.0 + ActionDock.bottomGap;
 const mergeRefreshEvery = Duration(seconds: 30);
 
 /// Why a delivery cannot be merged yet, in the person's words.
@@ -114,10 +113,12 @@ class SpecMergeRow extends ConsumerStatefulWidget {
 
   /// When present, the screen holds this row in its collapsible action dock.
   final DockController? controller;
-  final Widget? tools;
+
+  /// What else the dock offers, beside its button; and with nothing else to press in it.
+  final Widget? tools, toolsAlone;
   final SpecStanding? pending;
   final bool delivering;
-  const SpecMergeRow({super.key, required this.projectId, this.specId, this.chainId, this.refreshKey, this.chainName, this.controller, this.tools, this.pending, this.delivering = false});
+  const SpecMergeRow({super.key, required this.projectId, this.specId, this.chainId, this.refreshKey, this.chainName, this.controller, this.tools, this.toolsAlone, this.pending, this.delivering = false});
 
   @override
   ConsumerState<SpecMergeRow> createState() => _SpecMergeRowState();
@@ -195,6 +196,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         // With no remote it goes in on the computer: "here" is not this phone.
         says: context.trf(view.open.isEmpty ? 'Specrails merges {prs} into {base} on the computer, exactly as it was delivered. Nothing is published.' : 'Specrails merges {prs} into {base} exactly as its checks passed.', {'prs': names, 'base': base}),
         yes: context.tr('Merge|pull request'),
+        also: view.toFillIn.isEmpty ? null : _emptyIn(context, view),
       );
       if (yes != true || !mounted) return;
       final done = await runSpecAction(context, ref, widget.projectId, (repo) => repo.confirm(held));
@@ -212,6 +214,12 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     }
   }
 
+  /// What only they can give and is still empty in what is merged. It holds nothing back.
+  Widget _emptyIn(BuildContext context, MergeView view) => Column(key: const ValueKey('spec-merge-fill-in'), mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(context.tr('Still empty, for you to fill in before it is published:'), style: TextStyle(fontSize: 13, height: 1.35, color: context.colors.textMuted)),
+        for (final empty in view.toFillIn) SpecLine(icon: Icons.edit_outlined, text: empty.text),
+      ]);
+
   Future<void> _resolve(MergeView view) async {
     if (_locked) return;
     setState(() => _busy = true);
@@ -227,7 +235,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   Widget build(BuildContext context) {
     final view = _view;
     final pending = widget.pending;
-    final hasTask = pending != null && personTasksOf(pending, ref.watch(orderAboutProvider(specItem(widget.projectId, pending.record.id))).value).isNotEmpty;
+    final hasTask = pending != null && footTasksOf(pending, ref.watch(orderAboutProvider(specItem(widget.projectId, pending.record.id))).value).isNotEmpty;
     final delivery = hasTask
         ? SpecTasks(
             docked: true,
@@ -242,7 +250,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     if (view?.elsewhere case final where?) {
       final says = SpecLine(key: const ValueKey('spec-merge-elsewhere'), icon: Icons.computer, color: context.colors.info, text: context.trf('It was delivered from {computer}, and it is merged there.', {'computer': where}));
       if (widget.controller == null) return says;
-      return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.computer, tone: context.colors.info, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [says, ?widget.tools]));
+      return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.computer, tone: context.colors.info, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [says, ?widget.toolsAlone]));
     }
     if (view == null || view.settled) {
       if (delivery != null && widget.controller != null) {
@@ -254,8 +262,8 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [delivery, ?widget.tools]),
         );
       }
-      if (widget.tools == null || widget.controller == null) return const SizedBox.shrink();
-      return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.task_alt, tone: context.colors.success, child: widget.tools!);
+      if (widget.toolsAlone == null || widget.controller == null) return const SizedBox.shrink();
+      return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.task_alt, tone: context.colors.success, child: widget.toolsAlone!);
     }
     final c = context.colors;
     final ready = view.ready;
@@ -311,16 +319,8 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         overflow: docked && pending == null && !foreign && view.here.isEmpty ? TextOverflow.ellipsis : null,
         style: TextStyle(fontSize: 13, height: 1.35, color: ready && pending != null ? c.warning : c.textMuted),
       ),
-      // What a Spec has empty is asked of the person right above; what the others of its chain have, only here. It holds nothing back.
-      if (widget.chainId != null && view.toFillIn.isNotEmpty)
-        Padding(
-          key: const ValueKey('spec-merge-fill-in'),
-          padding: const EdgeInsets.only(top: 6),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(context.tr('Still empty, for you to fill in before it is published:'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
-            for (final empty in view.toFillIn) SpecLine(icon: Icons.edit_outlined, text: empty.text),
-          ]),
-        ),
+      // What a Spec has empty is asked of the person on its page; what the others of its chain have, only here.
+      if (widget.chainId != null && view.toFillIn.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: _emptyIn(context, view)),
       if (resolving != null)
         Padding(
           padding: const EdgeInsets.only(top: 2),
@@ -372,18 +372,15 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
       );
     }
     if (docked) {
-      // A stable overlay contains the entire dock. When folded, drags in
-      // the space it frees pass through to the reading surface below.
-      return SizedBox(
+      return ActionDock(
         key: const ValueKey('spec-merge-dock'),
-        height: mergeDockHeight,
-        child: Align(alignment: Alignment.bottomCenter, child: ActionDock(
         controller: widget.controller!,
         summary: headline,
         icon: icon,
         tone: tone,
-        child: Column(key: ValueKey('spec-merge-${view.state}'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [words, const SizedBox(height: 8), ?button, ?widget.tools]),
-      )));
+        foot: button == null ? widget.toolsAlone : Row(children: [Expanded(child: button), ?widget.tools]),
+        child: KeyedSubtree(key: ValueKey('spec-merge-${view.state}'), child: words),
+      );
     }
     return Container(
       key: ValueKey('spec-merge-${view.state}'),

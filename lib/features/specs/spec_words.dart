@@ -6,6 +6,7 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/spec_models.dart';
 import '../../widgets/common.dart' show formatUsd, nearestSecond;
+import '../inbox/inbox_format.dart' show inboxAge;
 import '../missions/mission_event_cards.dart' show cardTime;
 
 /// The singular or the plural wording of a count.
@@ -198,20 +199,33 @@ String minutesWords(double minutes) => workedWords((minutes * 60000).round());
 /// What it has spent, or that the provider does not say.
 String spentWords(BuildContext context, double? usd) => usd == null ? context.tr('Not reported') : formatUsd(context, usd);
 
-/// What a rail has done, on one line: criteria shown, time worked and money
-/// spent, each against its limit when it has one. The rails list and a
-/// chain's rows say it the same way, each once per Spec. What several computers
-/// did is told whole: its limits count only the one that has it.
-String railFactsText(BuildContext context, RailRow rail) {
-  final (:workedMs, :spentUsd) = rail.total ?? (workedMs: rail.workedMs, spentUsd: rail.spentUsd);
-  final time = rail.total != null || rail.limitMinutes == null ? workedWords(workedMs) : context.trf('{used} of {limit}', {'used': workedWords(workedMs), 'limit': minutesWords(rail.limitMinutes!)});
-  final spend = rail.total != null || rail.limitUsd == null ? spentWords(context, spentUsd) : context.trf('{used} of {limit}', {'used': spentWords(context, spentUsd), 'limit': formatUsd(context, rail.limitUsd!)});
-  return [context.trf('{proven}/{total} shown', {'proven': rail.proven, 'total': rail.criteria}), time, spend].join(' · ');
+/// What a rail has done, on one line: criteria shown, time worked, of its limit
+/// while it is built, and money spent when its provider says it. The rails list
+/// and a chain's rows say it the same way, each once per Spec. What several
+/// computers did is told whole: its limit counts only the one that has it.
+/// [worked]: how much by now, while its agent goes on.
+String railFactsText(BuildContext context, RailRow rail, {int? worked}) {
+  final spentUsd = rail.total == null ? rail.spentUsd : rail.total!.spentUsd, used = workedWords(worked ?? rail.wholeWorkedMs);
+  return [
+    context.trf('{proven}/{total} shown', {'proven': rail.proven, 'total': rail.criteria}),
+    rail.total != null || rail.limitMinutes == null || rail.standing == 'delivered' ? used : context.trf('{used} of {limit}', {'used': used, 'limit': minutesWords(rail.limitMinutes!)}),
+    if (spentUsd != null) formatUsd(context, spentUsd),
+  ].join(' · ');
 }
 
-/// The last thing a rail's supervisor did, or why it stopped.
-String railLastText(BuildContext context, RailRow rail) =>
-    rail.stop != null ? stopDetail(context, rail.stop!) : rail.last == null ? context.tr('Not started yet') : logLineText(context, rail.last!) ?? context.tr('Working alone');
+/// The step of its plan that an agent is on.
+String stepWords(BuildContext context, PlanStep step) => context.trf('Step {number} of {of}: {text}', {'number': step.number, 'of': step.of, 'text': step.text});
+
+/// Why a rail stopped, else the step it is on, else the last thing its
+/// supervisor did and how long ago. Paused, what it waits for says more than its
+/// step; and what another computer is doing now nobody sees from here.
+String railLastText(BuildContext context, RailRow rail) {
+  if (rail.stop case final stop?) return stopDetail(context, stop);
+  if (rail.step case final step? when rail.elsewhere == null && !rail.standing.startsWith('paused')) return stepWords(context, step);
+  final last = rail.last;
+  if (last == null) return context.tr('Not started yet');
+  return [logLineText(context, last) ?? context.tr('Working alone'), if (last.at case final at?) inboxAge(context, at)].join(' · ');
+}
 
 /// One line per rule, as it stands, by its name.
 Map<String, String> ruleSummary(BuildContext context, SpecRules rules) {

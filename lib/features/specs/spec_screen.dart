@@ -48,6 +48,15 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
   final dock = DockController();
   final _card = GlobalKey<IntentCardState>();
 
+  /// The dock that is over the list, and how high it has been: the end of the list is read above it.
+  final _overlay = GlobalKey();
+  var _overlayHeight = 0.0;
+
+  void _measure() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final height = _overlay.currentContext?.size?.height ?? 0;
+    if (mounted && height > _overlayHeight) setState(() => _overlayHeight = height);
+  });
+
   @override
   void dispose() {
     dock.dispose();
@@ -94,6 +103,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
             target: target,
             builds: builds,
           );
+    if (overlay) _measure();
     return Scaffold(
       // Its texts are written in sheets of their own: the keyboard moves nothing here.
       resizeToAvoidBottomInset: !foot,
@@ -127,7 +137,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
                   child: ReadableWidth(
                     child: ListView(
                       key: const ValueKey('spec-screen'),
-                      padding: EdgeInsets.only(top: 12, bottom: 32 + (overlay ? mergeDockHeight : 0)),
+                      padding: EdgeInsets.only(top: 12, bottom: 32 + (overlay ? _overlayHeight : 0)),
                       children: [
                         FromTheTop(of: isIntent, child: SpecPanel(projectId: projectId, specId: specId, missionId: missionId, actionsDocked: true, card: _card, onOpenMission: open)),
                         if (card != null && !recorded)
@@ -151,7 +161,22 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
               if (!overlay && !foot) actions,
             ],
           ),
-          if (overlay) Positioned(left: 0, right: 0, bottom: 0, child: actions),
+          if (overlay) ...[
+            // What is read goes under the dock, and does not come out below it.
+            Positioned(left: 0, right: 0, bottom: 0, height: ActionDock.bottomGap + ActionDock.corner, child: IgnorePointer(child: ColoredBox(color: c.background))),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: NotificationListener<SizeChangedLayoutNotification>(
+                onNotification: (_) {
+                  _measure();
+                  return true;
+                },
+                child: SizeChangedLayoutNotifier(key: _overlay, child: actions),
+              ),
+            ),
+          ],
         ],
       )),
     );

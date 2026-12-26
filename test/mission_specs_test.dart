@@ -19,10 +19,12 @@ final _missions = <String>[];
 final _opens = <int, bool>{};
 
 /// The pills of the mission `conv-1`, whose Spec is [own], which is defining the Intents [beside] it too, and whose plan is [chain].
-Future<void> _row(WidgetTester tester, {Json? own, List<Json> beside = const [], Json? chain, Json over = const {}}) async {
+/// [project]: every other Spec of the project.
+Future<void> _row(WidgetTester tester, {Json? own, List<Json> beside = const [], List<Json> project = const [], Json? chain, Json over = const {}}) async {
   _missions.clear();
-  final mcp = FakeSpecMcp((op, _) => switch (op) {
+  final mcp = FakeSpecMcp((op, args) => switch (op) {
     'chains' => {'chains': [?chain]},
+    'summaries' when (args['options'] as Map)['conversation'] == null => {'records': [for (final one in [?own, ...beside, ...project]) summaryJson(one)]},
     'state' => own == null ? {} : standingJson(own, over: over),
     'summaries' => {'records': [if (own != null) {...summaryJson(own), ...?over['summary'] as Json?}, for (final other in beside) summaryJson(other)]},
     _ => {},
@@ -37,7 +39,7 @@ Future<void> _row(WidgetTester tester, {Json? own, List<Json> beside = const [],
       return Wrap(children: missionSpecPills(context, ref, projectId: 'p1', missionId: 'conv-1', working: false, onOpenMission: _missions.add));
     }),
   ));
-  for (var i = 0; i < 5; i++) {
+  for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
@@ -90,9 +92,11 @@ void main() {
     expect(_pills(tester), ['pill-spec', 'pill-spec-11', 'pill-spec-12']);
     expect(_says(tester), [startsWith('Intent #9 · '), startsWith('Intent #11 · '), startsWith('Intent #12 · ')]);
     expect([for (final id in [9, 11, 12, 13]) _opens[id]], [true, true, true, false]);
-    // Only one is being defined: what it says is enough.
+    // What waits for them may be of either.
     await _row(tester, own: _own('saved'), beside: [_own('intent', id: 11)]);
-    expect(_says(tester), ['Spec · Saved', isNot(contains('#'))]);
+    expect(_says(tester), ['Spec #9 · Saved', startsWith('Intent #11 · ')]);
+    await _row(tester, own: _own('intent'));
+    expect(_says(tester), [isNot(contains('#'))]);
     // The steps of its plan are in the plan.
     await _row(tester, own: _own('intent'), beside: [_own('intent', id: 8), _own('intent', id: 11)], chain: _plan([(7, 'building'), (8, 'intent')]));
     expect(_pills(tester), ['pill-spec', 'pill-spec-11', 'pill-plan']);
@@ -100,6 +104,21 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.widget<SpecScreen>(find.byType(SpecScreen)).specId, 11);
+  });
+
+  testWidgets('what it built stays there while it goes on with something else, until it is merged', (tester) async {
+    final others = [_own('delivered', id: 5), _own('closed', id: 6), _own('saved', id: 7), _own('delivered', id: 8, mission: 'conv-2')];
+    await _row(tester, own: _own('intent'), project: others);
+    expect(_pills(tester), ['pill-spec', 'pill-spec-5']);
+    expect(_says(tester), [startsWith('Intent #9 · '), 'Spec #5 · Delivered · 0/2 shown']);
+    expect([for (final id in [5, 6, 7, 8]) _opens[id]], [true, false, false, false]);
+    // Also the ones it built before, while it builds the last one.
+    await _row(tester, own: _own('building'), project: [_own('stopped', id: 5), ...others.skip(1)]);
+    expect(_says(tester), [startsWith('Spec #9 · '), startsWith('Spec #5 · The Spec stopped')]);
+    await tester.tap(_by('pill-spec-5'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<SpecScreen>(find.byType(SpecScreen)).specId, 5);
   });
 
   testWidgets('an Intent that another mission took up asks for nothing here: it says so, and leads there', (tester) async {

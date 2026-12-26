@@ -362,6 +362,9 @@ List<PersonTask> personTasksOf(SpecStanding standing, OrderAbout? about) {
   ];
 }
 
+/// Of those, what is asked at the foot of its screen. What was left empty for them holds nothing back: it is on its page.
+List<PersonTask> footTasksOf(SpecStanding standing, OrderAbout? about) => [for (final task in personTasksOf(standing, about)) if (task.kind != 'fill-in') task];
+
 /// What was asked, newest first. What only looks at a computer is not something the person asked for.
 List<CloudOrder> readOrders(Object? json) => [
   if (json is List)

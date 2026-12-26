@@ -414,6 +414,31 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('a row of the home says whole what waits, of what project and since when, also on a narrow phone', (tester) async {
+    await (FontLoader('Inter')..addFont(rootBundle.load('assets/fonts/inter/Inter-Regular.ttf'))).load();
+    await _size(tester, const Size(320, 700));
+    for (final language in languageNames.keys) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(ProviderScope(
+        overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+        child: MaterialApp(
+          theme: buildAppTheme(platform: TargetPlatform.iOS, web: true),
+          locale: Locale(language),
+          supportedLocales: languageNames.keys.map(Locale.new).toList(),
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: const CompanionShell(),
+        ),
+      ));
+      await _wait(tester);
+      final rows = find.byWidgetPredicate((widget) => switch (widget.key) { ValueKey<String>(:final value) => value.startsWith('needs-you-'), _ => false });
+      expect(rows, findsWidgets);
+      for (final row in rows.evaluate()) {
+        final line = find.descendant(of: find.byWidget(row.widget), matching: find.byType(RichText)).last;
+        expect(tester.renderObject<RenderParagraph>(line).didExceedMaxLines, isFalse, reason: '$language: ${tester.widget<RichText>(line).text.toPlainText()}');
+      }
+    }
+  });
+
   testWidgets('a new mission begins in the project they are in, unless they had one half written for another', (tester) async {
     await _phone(tester);
     final missions = _Missions();

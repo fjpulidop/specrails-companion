@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_order_providers.dart';
-import '../../data/cloud/cloud_orders.dart' show OrderItem, personTasksOf;
+import '../../data/cloud/cloud_orders.dart' show OrderItem, footTasksOf;
 import '../../data/intent_providers.dart' show SpecKey, intentActsProvider, toIntent;
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
@@ -37,7 +37,7 @@ bool isBuiltFromHere(BuildContext context, WidgetRef ref, SpecKey to, SpecStandi
     standing.elsewhere == null &&
     ref.watch(canSpecProvider('start')) &&
     placeInChain(context, ref, to).waits == null &&
-    personTasksOf(standing, ref.watch(orderAboutProvider(specItem(to.pid, to.id))).value).isEmpty;
+    footTasksOf(standing, ref.watch(orderAboutProvider(specItem(to.pid, to.id))).value).isEmpty;
 
 /// Whether what kept it from starting is in the way no more: there is a commit now where there was none.
 bool isSolved(SpecStanding standing) => standing.record.notStarted?.code == 'repository_has_no_commits' && standing.noCommits.isEmpty;
@@ -50,12 +50,12 @@ OnlyThere? onlyThereOf(WidgetRef ref, SpecKey to, SpecStanding standing) => swit
 };
 
 /// Whether it is read through the cloud and what is next is theirs: what can be asked about it, or where it is done, is
-/// where its gesture would be. Not what was delivered with something left to give, which is said there first.
+/// where its gesture would be.
 bool isAskedAtTheFoot(WidgetRef ref, SpecKey to, SpecStanding standing) =>
     ref.watch(onlyReadsProvider) &&
     switch (standing.record.state) {
       'intent' || 'saved' => true,
-      _ => onlyThereOf(ref, to, standing) != null && personTasksOf(standing, ref.watch(orderAboutProvider(specItem(to.pid, to.id))).value).isEmpty,
+      _ => onlyThereOf(ref, to, standing) != null && footTasksOf(standing, ref.watch(orderAboutProvider(specItem(to.pid, to.id))).value).isEmpty,
     };
 
 /// There, to have one of their computers build a saved Spec, how that goes, or where what is next is done.

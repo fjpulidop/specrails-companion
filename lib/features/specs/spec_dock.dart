@@ -104,7 +104,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     final s = ref.watch(specStandingProvider((pid: pid, id: id))).value;
     final record = s?.record;
     final item = specItem(pid, id), told = ordersToTell(ref, item);
-    final task = s == null ? null : personTasksOf(s, ref.watch(orderAboutProvider(item)).value).firstOrNull;
+    final task = s == null ? null : footTasksOf(s, ref.watch(orderAboutProvider(item)).value).firstOrNull;
     final c = context.colors;
     final target = widget.target;
     final caps = ref.watch(mobileCapabilitiesProvider).value;
@@ -118,7 +118,8 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     final running = record?.state == 'building' && task == null;
     // Nothing is asked and nothing goes on: what is left to do says its name.
     final isQuiet = record != null && task == null && !stopped && !running && told.isEmpty && !widget.builds;
-    final actions = [
+    // Its name is there when there is nothing else to press.
+    List<Widget> actionsOf({required bool isNamed}) => [
       // What was agreed to keeps its title: Desktop refuses another one for its card, or puts it back.
       if ((intent ? s!.elsewhere == null && ref.watch(canSpecProvider('edit')) : legacy && update && title.isNotEmpty) && !holdsRedaction(title))
         IconButton(
@@ -127,7 +128,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
           icon: const Icon(Icons.edit_outlined),
           onPressed: busy ? null : () => _act(intent ? 'edit' : 'update', title),
         ),
-      if (attach && isQuiet && !intent)
+      if (attach && isNamed)
         TextButton.icon(
           key: const ValueKey('dock-attach'),
           onPressed: busy ? null : () => _act('attach', title),
@@ -143,6 +144,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         ),
       if (update && legacy && ticket != null) SpecStatusControl(projectId: pid, ticketId: id, status: ticket.status),
     ];
+    final actions = actionsOf(isNamed: isQuiet && !intent);
     final tools = Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: actions);
     if (target != null) {
       return SpecMergeRow(
@@ -155,7 +157,8 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         pending: s != null && s.pendingDelivery ? s : null,
         delivering: s?.delivering ?? false,
         controller: widget.controller,
-        tools: actions.isEmpty ? null : tools,
+        tools: actions.isEmpty ? null : Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: actionsOf(isNamed: false)),
+        toolsAlone: actions.isEmpty ? null : tools,
       );
     }
     if (widget.builds && s != null) return SpecBuildGesture(to: (pid: pid, id: id), standing: s, missionId: widget.missionId, onOpenMission: widget.onStarted, before: [if (told.isNotEmpty) OrderRows(item)], tools: actions);
@@ -163,18 +166,22 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     if (isQuiet && specIsOver(record.state)) return const SizedBox.shrink();
     final stop = record?.stop;
     final reason = stop == null ? '' : stopDetail(context, stop);
-    final last = s?.log.lastOrNull, activity = last == null ? null : logLineText(context, last);
-    final label = s == null ? context.tr(specStatuses[ticket?.status] ?? 'Title') : specPillWords(context, s.summary, s).headline;
+    final last = s?.log.lastOrNull, usage = s?.usage;
+    // The step it is on says more than the last thing its supervisor did, unless it is paused; of another computer nobody sees it from here.
+    final step = s?.elsewhere != null || s?.standing?.startsWith('paused') == true ? null : usage?.step;
+    final activity = step != null ? stepWords(context, step) : last == null ? null : logLineText(context, last);
+    // What was left empty in what was delivered is asked on the page, right above.
+    final label = s == null ? context.tr(specStatuses[ticket?.status] ?? 'Title') : specPillWords(context, s.summary, s, asks: task != null || s.record.state != 'delivered').headline;
     final summary = [
       '#$id',
       label,
       if (stopped && reason.isNotEmpty) reason,
       if (running) ?activity,
     ].join(' · ');
-    final metrics = [
-      if (s?.usage?.wholeWorkedMs case final ms?) workedWords(ms),
-      if (s?.usage?.wholeSpentUsd case final cost?) formatUsd(context, cost),
-    ];
+    String metrics(int worked) => [
+      if (usage?.wholeWorkedMs != null) workedWords(worked),
+      if (usage?.wholeSpentUsd case final cost?) formatUsd(context, cost),
+    ].join(' · ');
     if (actions.isEmpty && task == null && !running && !stopped && told.isEmpty) return const SizedBox.shrink();
     return ActionDock(
       controller: widget.controller,
@@ -210,12 +217,25 @@ class _SpecDockState extends ConsumerState<SpecDock> {
               },
               onLive: widget.onStarted,
             )
-          else if (running) ...[
-            Text(activity ?? title),
-            if (metrics.isNotEmpty) Text(metrics.join(' · '), style: TextStyle(color: c.textMuted)),
-          ] else if (title.isNotEmpty && !isQuiet)
+          else if (running)
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(activity ?? title, maxLines: 3, overflow: TextOverflow.ellipsis),
+                      if (metrics(0).isNotEmpty)
+                        WorkedTime(ms: usage?.wholeWorkedMs ?? 0, isGoing: usage?.isGoing == true && s?.elsewhere == null, builder: (context, ms) => Text(metrics(ms), style: TextStyle(color: c.textMuted))),
+                    ],
+                  ),
+                ),
+                if (actions.isNotEmpty) tools,
+              ],
+            )
+          else if (title.isNotEmpty && !isQuiet)
             Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          if (actions.isNotEmpty) tools,
+          if (actions.isNotEmpty && !running) tools,
         ],
       ),
     );

@@ -389,7 +389,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             ),
           const SizedBox(height: 4),
           if (rowsHere) OrderRows(_item),
-          if (!widget.actionsDocked) SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started, onLive: (mission) => _started(mission, live: true)),
+          SpecTasks(projectId: _pid, standing: standing, missionId: widget.missionId, onlyEmpty: widget.actionsDocked, onStarted: _started, onLive: (mission) => _started(mission, live: true)),
           if (card) ...[
             IntentCard(key: _card, to: _key, standing: standing, aside: more),
             if (!widget.actionsDocked) Padding(padding: const EdgeInsets.only(top: 16), child: IntentGesture(to: _key)),

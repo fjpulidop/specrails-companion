@@ -74,6 +74,9 @@ Map<String, dynamic> state(String phase, {Map<String, dynamic> fields = const {}
   over: extra,
 );
 
+/// Delivered, with something left empty that only the person can give.
+Map<String, dynamic> _withSomethingEmpty() => state('delivered', fields: {'decisions': [{'id': 'D3', 'text': 'The phone of the shop is left empty.', 'reason': '', 'by': 'agent', 'beforePublishing': true}]}, extra: {'standing': 'delivered'});
+
 Future<void> fold(WidgetTester tester, String phase) async {
   final surface = inside(find.byType(AnimatedContainer)).first;
   void expectGap() {
@@ -99,6 +102,13 @@ Future<void> fold(WidgetTester tester, String phase) async {
 }
 
 void main() {
+  testWidgets('what was left empty is asked on the page, and at the foot it says how the Spec stands', (tester) async {
+    await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? _withSomethingEmpty() : {}), actions: {'attach'});
+    expect(key('spec-task-fill-in-D3'), findsOneWidget);
+    expect(inside(key('spec-task-fill-in-D3')), findsNothing);
+    expect(inside(find.text('#7 · Delivered')), findsOneWidget);
+  });
+
   for (final (mode, target, navigate) in [('alone', 'current', false), ('alone', 'other', true), ('live', 'current', true)]) {
     testWidgets('C3 stopped dock resumes $mode in $target', (tester) async {
       final opened = <String>[];
@@ -296,6 +306,24 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    now = state(
+      'building',
+      extra: {
+        'standing': 'working',
+        'usage': {'workedMs': 5000, 'workingSince': '2026-03-03T10:00:00.000Z', 'step': {'number': 1, 'of': 3, 'text': 'Write the test'}},
+        'supervisor': {
+          'log': [
+            {'code': 'started'},
+          ],
+        },
+      },
+    );
+    await tick();
+    expect(inside(find.textContaining('Step 1 of 3: Write the test')), findsWidgets);
+    expect(inside(find.textContaining('first turn')), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(inside(find.text('9 s')), findsOneWidget);
     now = state(
       'building',
       extra: {

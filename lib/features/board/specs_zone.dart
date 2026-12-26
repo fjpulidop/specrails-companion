@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import '../../core/theme.dart';
+import '../../data/intent_providers.dart' show toIntent;
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/spec_models.dart';
@@ -111,6 +112,8 @@ class SpecTicketTile extends ConsumerWidget {
     {
       final summary = ref.watch(specSummariesProvider(projectId)).value?[ticket.id];
       return Card(
+        // Pressed, it lights up as far as its round corners.
+        clipBehavior: Clip.antiAlias,
         child: ListTile(
           title: Text('#${ticket.id} · ${ticket.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: summary?.elsewhere != null
@@ -123,7 +126,12 @@ class SpecTicketTile extends ConsumerWidget {
             OrderSign(specItem(projectId, ticket.id)),
             ChainChip(projectId: projectId, specId: ticket.id),
             const SizedBox(width: 8),
-            SpecStatePill(state: cardSpecState(ticket.status, summary), mode: summary?.mode, stop: summary?.stop),
+            SpecStatePill(
+              state: cardSpecState(ticket.status, summary),
+              mode: summary?.mode,
+              stop: summary?.stop,
+              isStarting: summary?.state == 'saved' && startOnItsWay(ref, toIntent((pid: projectId, id: ticket.id)), summary!.starting) != null,
+            ),
           ]),
           onTap: () => openSpecScreen(context, projectId: projectId, specId: ticket.id, ticket: ticket, onOpenMission: onOpenMission),
         ),

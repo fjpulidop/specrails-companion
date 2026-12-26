@@ -5,6 +5,7 @@ import 'dart:math' show max;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderEditable;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
@@ -41,6 +42,74 @@ class SpecHeading extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The time an agent has worked, [ms] at the moment it was read. While it
+/// [isGoing] it goes on by itself: its seconds in the first minute, then its minutes.
+class WorkedTime extends StatefulWidget {
+  final int ms;
+  final bool isGoing;
+  final Widget Function(BuildContext context, int ms) builder;
+  const WorkedTime({super.key, required this.ms, required this.isGoing, required this.builder});
+
+  @override
+  State<WorkedTime> createState() => _WorkedTimeState();
+}
+
+class _WorkedTimeState extends State<WorkedTime> {
+  Timer? _next;
+
+  /// What it was when it began to count, and when that was.
+  late int _from;
+  late Duration _read;
+
+  /// The clock of the frames, which also counts what the phone slept.
+  static Duration get _clock => SchedulerBinding.instance.currentSystemFrameTimeStamp;
+  int get _now => _from + (widget.isGoing ? max(0, (_clock - _read).inMilliseconds) : 0);
+
+  @override
+  void initState() {
+    super.initState();
+    _begin(widget.ms);
+  }
+
+  @override
+  void didUpdateWidget(WorkedTime old) {
+    super.didUpdateWidget(old);
+    if (old.ms == widget.ms && old.isGoing == widget.isGoing) return;
+    // Two readings do not agree to the second, and while it goes on it does not go back for that.
+    final ahead = old.isGoing && widget.isGoing ? _now - widget.ms : 0;
+    _begin(ahead > 0 && ahead < 3 * Duration.millisecondsPerSecond ? _now : widget.ms);
+  }
+
+  void _begin(int ms) {
+    _from = ms;
+    _read = _clock;
+    _wait();
+  }
+
+  void _wait() {
+    _next?.cancel();
+    _next = null;
+    if (!widget.isGoing) return;
+    final now = _now, each = now < Duration.millisecondsPerMinute ? Duration.millisecondsPerSecond : Duration.millisecondsPerMinute;
+    _next = Timer(Duration(milliseconds: each - now % each), () {
+      setState(() {});
+      // Counted from the frame that shows it.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _wait();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _next?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _now);
 }
 
 /// Whoever hears the screen gets this on its own and in its place, instead of

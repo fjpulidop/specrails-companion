@@ -100,6 +100,14 @@ void main() {
       expect(_says('Whoever wants to cancel has to call.'), findsOneWidget);
     });
 
+    testWidgets('its title beside its menu, whether or not it can be changed from here', (tester) async {
+      for (final may in [null, const {'discard'}]) {
+        await tester.pumpWidget(const SizedBox());
+        await _open(tester, IntentDesk([intentJson()]), may: may);
+        expect(tester.getCenter(_says('Cancel a booking').last).dy, closeTo(tester.getCenter(_by('spec-panel-more')).dy, 4), reason: '$may');
+      }
+    });
+
     testWidgets('only that its agent is looking, while there is nothing else to say', (tester) async {
       await _open(tester, _Looking([_blank]));
       expect(_says('Looking at the project'), findsOneWidget);

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/mission_models.dart' show MobileCapabilities;
+import 'package:specrails_companion/data/mission_providers.dart' show canSpecProvider, mobileCapabilitiesProvider;
 import 'package:specrails_companion/data/spec_providers.dart';
 import 'package:specrails_companion/data/spec_repository.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
@@ -13,6 +15,8 @@ import 'package:specrails_companion/features/specs/spec_merge.dart';
 import 'package:specrails_companion/features/specs/spec_ui.dart' show SpecButton;
 
 import 'package:specrails_companion/widgets/action_dock.dart';
+import 'package:specrails_companion/widgets/common.dart' show FadesOut;
+import 'intent_test_support.dart' show openOn;
 import 'spec_test_support.dart';
 
 const _url = 'https://github.com/acme/app/pull/28';
@@ -430,15 +434,13 @@ void main() {
     final visual = find.descendant(of: dock, matching: find.byType(AnimatedContainer)).first;
     final expanded = tester.getSize(visual).height;
     expect(find.descendant(of: dock, matching: find.byKey(const ValueKey('spec-merge-action'))), findsOneWidget);
-    final before = tester.getTopLeft(dock);
     expect(tester.getBottomLeft(dock).dy, 900);
     expect(tester.getBottomLeft(visual).dy, 894);
     // A band at the foot, not a screen of its own.
     expect(tester.getSize(dock).height, lessThan(200));
     await tester.drag(find.byKey(const ValueKey('spec-screen')), const Offset(0, -600));
     await _settle(tester);
-    expect(tester.getTopLeft(dock), before);
-    expect(tester.getBottomLeft(visual).dy, 894);
+    expect([tester.getBottomLeft(dock).dy, tester.getBottomLeft(visual).dy], [900, 894]);
     expect(tester.getSize(visual).height, lessThan(expanded));
     expect(find.descendant(of: dock, matching: find.text('#28 can be merged into main')), findsOneWidget);
     expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
@@ -458,5 +460,93 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(visual).height, expanded);
     expect(tester.getBottomLeft(find.byType(SpecPanel)).dy, lessThanOrEqualTo(tester.getTopLeft(visual).dy));
+  });
+
+  testWidgets('what was left empty for them is on its page, also where there is something to merge', (tester) async {
+    for (final merges in [true, false]) {
+      final record = recordJson(state: 'delivered', over: {
+        'mode': 'alone',
+        'delivery': {'pullRequests': [if (merges) {'repositoryId': 'app', 'branch': 'feat/7', 'prUrl': _url}]},
+        'decisions': [{'id': 'D3', 'text': 'The phone of the shop is left empty.', 'reason': '', 'by': 'agent', 'beforePublishing': true}],
+      });
+      final mcp = FakeSpecMcp((op, _) => switch (op) {
+        'state' => standingJson(record, over: {'standing': 'delivered'}),
+        'merge_state' => {'merge': {'state': 'ready', 'pullRequests': [_pr('ready')]}},
+        'chains' => {'chains': []},
+        _ => {},
+      });
+      await tester.pumpWidget(const SizedBox());
+      await openOn(tester, mcp, const SpecScreen(projectId: 'p1', specId: 7), size: const Size(390, 844), overrides: [canSpecProvider.overrideWith((ref, op) => true)]);
+      final asks = find.byKey(const ValueKey('spec-task-fill-in-D3'));
+      expect([asks, find.descendant(of: find.byKey(const ValueKey('spec-screen')), matching: asks)], everyElement(findsOneWidget), reason: '$merges');
+      expect(tester.any(find.byKey(const ValueKey('spec-merge-action'))), merges);
+      await tester.tap(find.byKey(const ValueKey('spec-filled-in-D3')));
+      await _settle(tester);
+      expect(mcp.changes, [{'op': 'filled_in', 'decision': 'D3', 'ref': '7'}]);
+    }
+  });
+
+  testWidgets('the yes of a merge names what is still empty for them, over buttons that are whole on every phone', (tester) async {
+    final empty = [for (var i = 1; i <= 6; i++) {'spec': 7, 'id': 'D$i', 'text': 'The phone of shop $i is left empty, in the file where the shops say how to reach them.'}];
+    final mcp = FakeSpecMcp((op, args) => switch (op) {
+      'merge_state' => {'merge': {'state': 'ready', 'pullRequests': [_pr('ready')], 'toFillIn': empty}},
+      'merge' => {'error': {'code': 'confirmation_required', 'message': 'Confirm', 'confirmToken': 'tok-1', 'preview': {'effect': 'Merges it.', 'class': 'irreversible', 'reversible': false}, 'resend': {'tool': 'specrails_specs', 'args': args}}},
+      _ => {},
+    });
+    for (final (chain, size, letters) in [(null, const Size(390, 1400), 1.0), (null, const Size(320, 568), 1.6), ('K1', const Size(844, 390), 1.3)]) {
+      await tester.pumpWidget(const SizedBox());
+      await openOn(tester, mcp, Scaffold(body: SingleChildScrollView(child: SpecMergeRow(projectId: 'p1', specId: chain == null ? 7 : null, chainId: chain))), size: size, letters: letters);
+      final says = find.byKey(const ValueKey('spec-merge-fill-in')), sheet = find.byKey(const ValueKey('mcp-confirm-sheet'));
+      // What a Spec has empty is asked for on its page; what a chain has, in its row.
+      expect(says, chain == null ? findsNothing : findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('spec-merge-action')));
+      await tester.tap(find.byKey(const ValueKey('spec-merge-action')));
+      await _settle(tester);
+      expect(find.descendant(of: sheet, matching: says), findsOneWidget);
+      for (final one in empty) {
+        expect(find.descendant(of: sheet, matching: find.text(one['text']! as String)), findsOneWidget, reason: '$size');
+      }
+      for (final stays in [find.text('This cannot be undone.'), find.byKey(const ValueKey('mcp-confirm-yes')), find.widgetWithText(TextButton, 'Cancel')]) {
+        final seen = tester.getRect(stays);
+        expect(seen.top >= 0 && seen.bottom <= size.height, isTrue, reason: '$size: $seen');
+      }
+      // What does not fit fades where it is cut, until it is read to its end.
+      final fades = find.descendant(of: sheet, matching: find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is FadesOut));
+      expect(fades, size.height > 1000 ? findsNothing : findsOneWidget, reason: '$size');
+      await tester.drag(find.descendant(of: sheet, matching: find.byType(SingleChildScrollView)), const Offset(0, -2000));
+      await _settle(tester);
+      expect(fades, findsNothing, reason: '$size');
+      expect(tester.takeException(), isNull);
+      Navigator.of(tester.element(sheet)).pop(false);
+      await _settle(tester);
+    }
+    // Closing it is no yes.
+    expect([for (final call in mcp.calls) call['confirm']], everyElement(isNull));
+  });
+
+  testWidgets('its button is seen whole on every phone, over the bar of the home and with large letters', (tester) async {
+    final delivered = recordJson(state: 'delivered', over: {'mode': 'alone', 'delivery': {'pullRequests': [{'repositoryId': 'app', 'branch': 'feat/7-points-for-each-purchase', 'prUrl': null, 'local': true}]}});
+    final mcp = FakeSpecMcp((op, _) => switch (op) {
+      'state' => standingJson(delivered, over: {'standing': 'delivered'}),
+      'merge_state' => {'merge': {'state': 'ready', 'pullRequests': [], 'branches': [{'repositoryId': 'app', 'repository': 'shop', 'branch': 'feat/7-points-for-each-purchase', 'base': 'main', 'state': 'ready'}]}},
+      'chains' => {'chains': []},
+      _ => {},
+    });
+    addTearDown(tester.view.resetPadding);
+    for (final (size, bar, letters) in [(const Size(390, 844), 34.0, 1.0), (const Size(320, 568), 0.0, 1.0), (const Size(390, 844), 34.0, 2.0), (const Size(844, 390), 21.0, 1.0)]) {
+      tester.view.padding = FakeViewPadding(bottom: bar);
+      await tester.pumpWidget(const SizedBox());
+      await openOn(tester, mcp, const SpecScreen(projectId: 'p1', specId: 7), language: 'es', size: size, letters: letters, overrides: [
+        canSpecProvider.overrideWith((ref, op) => true),
+        mobileCapabilitiesProvider.overrideWith((ref) async => const MobileCapabilities(mcp: {'specrails_specs': {'attach', 'record'}})),
+      ]);
+      final dock = tester.getRect(find.descendant(of: find.byKey(const ValueKey('spec-merge-dock')), matching: find.byType(AnimatedContainer)).first);
+      final button = tester.getRect(find.byKey(const ValueKey('spec-merge-action'))), summary = tester.getRect(find.byKey(const ValueKey('dock-summary'))), words = tester.getRect(find.byKey(const ValueKey('spec-merge-ready')));
+      expect([words.top >= dock.top, words.top < button.top, button.bottom <= summary.top, summary.bottom <= dock.bottom - bar, dock.bottom == size.height - 6], everyElement(isTrue), reason: '$size $letters: $words, $button and $summary in $dock');
+      expect(button.height, greaterThanOrEqualTo(44));
+      // Beside it, what else there is has only its icon.
+      expect(tester.getCenter(find.byKey(const ValueKey('dock-attach'))).dy, closeTo(button.center.dy, 1));
+      expect(tester.takeException(), isNull);
+    }
   });
 }

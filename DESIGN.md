@@ -228,6 +228,17 @@ the brand only through the graphite palette and the N-a1 mark.
   (`spec_words.dart`, `ruleNames`): why it stopped, why it was not delivered, what
   holds its merge back. A code this app does not know is never shown: it says
   that it stopped, with the reason that somebody wrote.
+- A mission has a pill for each Spec of its own that is not over: the one it
+  defines or builds, those it builds before, until they are merged, and the
+  Intents it goes on with. With more than one, each says its number.
+- The time that an agent works goes on by itself between two readings
+  (`WorkedTime`), and stands still when it rests or another computer has it. What
+  is said of a Spec at work is the step of its plan that it is on, when its agent
+  gave one, before the last thing that its supervisor did.
+- The button of a dock is always seen whole (`ActionDock.foot`): what does not fit
+  goes by above it, and the list under it ends where the dock begins. What was left
+  empty for them to give holds nothing back: it is on the page of its Spec, and
+  not in its dock.
 - What only the computer can do says so, and has no button here: accepting a
   command, a branch without a remote that does not merge cleanly. What another
   computer delivered is merged there, and the row says which one.

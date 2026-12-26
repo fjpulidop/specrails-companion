@@ -7,18 +7,19 @@ import '../missions/status_pills.dart';
 import 'intent_card.dart' show isBeingLookedAt, missingOf;
 import 'intent_gesture.dart' show lapsedInShort;
 import 'intent_state.dart';
+import 'spec_ui.dart' show WorkedTime;
 import 'spec_words.dart';
 
 /// What the pill of a mission's Spec says in a few words: what waits for the
 /// person first, else where the Spec stands, and how far it is. [bare]: only how
 /// it is, that does not say of what. [starts]: saved, and its building is on
-/// its way. [isAway]: another mission builds it, and it is there that anything
-/// of it waits for them.
-({String headline, String? meta, bool bare}) specPillWords(BuildContext context, SpecSummary summary, SpecStanding? standing, {bool starts = false, bool isAway = false}) {
+/// its way. Not [asks]: what waits for them is said in another place, where
+/// another mission builds it, or on its own page. [worked]: how much by now, while its agent goes on.
+({String headline, String? meta, bool bare}) specPillWords(BuildContext context, SpecSummary summary, SpecStanding? standing, {bool starts = false, bool asks = true, int? worked}) {
   // The standing arrives a moment after the summary: until it is the same Spec, only the summary speaks.
   final known = standing != null && standing.record.id == summary.id ? standing : null;
   final tasks = known?.personTasks ?? const <PersonTask>[];
-  final task = isAway ? null : tasks.isNotEmpty ? tasks.first.kind : summary.pendingAmendments > 0 ? 'amendment' : summary.state == 'stopped' ? 'stopped' : summary.state == 'delivered' && summary.toFillIn > 0 ? 'fill-in' : null;
+  final task = !asks ? null : tasks.isNotEmpty ? tasks.first.kind : summary.pendingAmendments > 0 ? 'amendment' : summary.state == 'stopped' ? 'stopped' : summary.state == 'delivered' && summary.toFillIn > 0 ? 'fill-in' : null;
   final String headline;
   var bare = false;
   if (task != null) {
@@ -55,7 +56,7 @@ import 'spec_words.dart';
   } else if (summary.state != 'saved') {
     meta = [
       context.trf('{proven}/{total} shown', {'proven': summary.proven, 'total': summary.criteria}),
-      if (known?.usage?.wholeWorkedMs case final ms? when summary.state == 'building') workedWords(ms),
+      if (known?.usage?.wholeWorkedMs case final ms? when summary.state == 'building') workedWords(worked ?? ms),
     ].join(' · ');
   }
   return (headline: headline, meta: meta, bare: bare);
@@ -86,21 +87,31 @@ class SpecPill extends StatelessWidget {
     final c = context.colors;
     final known = standing != null && standing!.record.id == summary.id ? standing : null;
     final isAway = missionId != null && summary.goesOnIn(missionId!) != null, starts = summary.state == 'saved' && (startingOf(stands) ?? summary.starting) != null;
-    final words = specPillWords(context, summary, known, starts: starts, isAway: isAway);
+    ({String headline, String? meta, bool bare}) wordsAt([int? worked]) => specPillWords(context, summary, known, starts: starts, asks: !isAway, worked: worked);
+    final words = wordsAt(), usage = known?.usage;
     final intent = summary.criteria == 0 ? null : summary.intent, lapsed = intent == null ? null : lapsedOn(stands, known?.kept ?? summary.kept, known?.lapsed ?? summary.lapsed);
     final waits = !isAway && ((known?.personTasks.isNotEmpty ?? false) || summary.needsPerson || intent?.stage == 'asks' || lapsed != null || !starts && known?.record.notStarted != null);
     final tone = starts ? c.info : intent != null ? intentTone(context, intent) : specTone(context, summary.state, standing: known?.standing, waits: waits);
     final live = starts || intent?.stage == 'checking' || summary.intent != null && known != null && isBeingLookedAt(known) || !waits && (summary.state == 'building' || known?.standing == 'watching-ci') && (working || known?.usage?.turnLive == true || known?.delivering == true);
     final what = '${context.tr(summary.state == 'intent' ? 'Intent' : 'Spec')}${isNumbered ? ' #${summary.id}' : ''}', kept = lapsed != null ? lapsedInShort(context, lapsed) : keptWords(context, known?.kept ?? summary.kept);
-    final text = kept ?? (words.meta == null ? words.headline : '${words.headline} · ${words.meta}');
+    String textOf(({String headline, String? meta, bool bare}) words) => kept ?? (words.meta == null ? words.headline : '${words.headline} · ${words.meta}');
     return MissionPill(
-      semantics: '$what: $text',
+      semantics: '$what: ${textOf(words)}',
       tint: tone,
       onTap: onTap,
       children: [
         if (live) LiveDot(color: tone ?? c.info) else Icon(waits ? Icons.pending_actions_outlined : Icons.fact_check_outlined, size: 16, color: tone ?? c.textMuted),
         const SizedBox(width: 6),
-        Flexible(child: Text(isNumbered || kept == null && words.bare ? '$what · $text' : text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary))),
+        Flexible(
+          child: WorkedTime(
+            ms: usage?.wholeWorkedMs ?? 0,
+            isGoing: usage?.isGoing == true && known?.elsewhere == null,
+            builder: (context, ms) {
+              final text = textOf(usage?.wholeWorkedMs == null ? words : wordsAt(ms));
+              return Text(isNumbered || kept == null && words.bare ? '$what · $text' : text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary));
+            },
+          ),
+        ),
       ],
     );
   }

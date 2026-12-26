@@ -825,10 +825,19 @@ typedef SpecTotal = ({int workedMs, double? spentUsd});
 
 SpecTotal? _total(Object? raw) => raw is! Map ? null : (workedMs: _int(raw['workedMs']), spentUsd: _double(raw['spentUsd']));
 
+/// The step of its plan that the agent of a Spec is on, in its own words.
+typedef PlanStep = ({int number, int of, String text});
+
+PlanStep? _step(Object? raw) => raw is! Map || _text(raw['text']) == null ? null : (number: _int(raw['number']), of: _int(raw['of']), text: raw['text'] as String);
+
 /// What a Spec has worked and spent on the computer that has it, which is what its limits count.
 class SpecUsage {
   final int? workedMs;
   final int turns;
+
+  /// Its agent works: the time goes on from what was read.
+  final bool isGoing;
+  final PlanStep? step;
 
   /// Null: the provider does not say what it costs.
   final double? spentUsd;
@@ -836,13 +845,13 @@ class SpecUsage {
 
   /// With what the other computers did. Null: no other has worked on it.
   final SpecTotal? total;
-  const SpecUsage({this.workedMs, this.turns = 0, this.spentUsd, this.turnLive = false, this.total});
+  const SpecUsage({this.workedMs, this.turns = 0, this.isGoing = false, this.step, this.spentUsd, this.turnLive = false, this.total});
 
   /// The figures where only one fits.
   int? get wholeWorkedMs => total?.workedMs ?? workedMs;
   double? get wholeSpentUsd => total == null ? spentUsd : total!.spentUsd;
 
-  static SpecUsage? fromJson(Object? raw) => raw is! Map ? null : SpecUsage(workedMs: raw['workedMs'] is num ? _int(raw['workedMs']) : null, turns: _int(raw['turns']), spentUsd: _double(raw['spentUsd']), turnLive: raw['turnLive'] == true, total: _total(raw['total']));
+  static SpecUsage? fromJson(Object? raw) => raw is! Map ? null : SpecUsage(workedMs: raw['workedMs'] is num ? _int(raw['workedMs']) : null, turns: _int(raw['turns']), isGoing: raw['workingSince'] != null, step: _step(raw['step']), spentUsd: _double(raw['spentUsd']), turnLive: raw['turnLive'] == true, total: _total(raw['total']));
 }
 
 /// One thing the supervisor of a rail did.
@@ -1056,7 +1065,11 @@ class RailRow {
   final String? conversationId;
   final SpecStop? stop;
   final int workedMs;
-  final double? spentUsd, limitMinutes, limitUsd;
+
+  /// See [SpecUsage.isGoing].
+  final bool isGoing;
+  final PlanStep? step;
+  final double? spentUsd, limitMinutes;
 
   /// See [SpecUsage.total].
   final SpecTotal? total;
@@ -1074,9 +1087,10 @@ class RailRow {
     this.conversationId,
     this.stop,
     this.workedMs = 0,
+    this.isGoing = false,
+    this.step,
     this.spentUsd,
     this.limitMinutes,
-    this.limitUsd,
     this.total,
     this.criteria = 0,
     this.proven = 0,
@@ -1095,9 +1109,10 @@ class RailRow {
       conversationId: _text(j['conversationId']),
       stop: SpecStop.fromJson(j['stop']),
       workedMs: _int(j['workedMs']),
+      isGoing: j['workingSince'] != null,
+      step: _step(j['step']),
       spentUsd: _double(j['spentUsd']),
       limitMinutes: _double(limit['minutes']),
-      limitUsd: _double(limit['spendUsd']),
       total: _total(j['total']),
       criteria: _int(criteria['total']),
       proven: _int(criteria['proven']),
@@ -1109,6 +1124,9 @@ class RailRow {
 
   /// Whether it still moves by itself (the list keeps reading it).
   bool get moving => standing != 'stopped' && standing != 'delivered';
+
+  /// What was done in it, by every computer that worked on it.
+  int get wholeWorkedMs => total?.workedMs ?? workedMs;
 }
 
 /// A project's rails and how many may work at once.

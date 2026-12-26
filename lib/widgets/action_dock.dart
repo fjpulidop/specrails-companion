@@ -50,6 +50,7 @@ class DockController extends ValueNotifier<bool> {
 class ActionDock extends StatelessWidget {
   // Leave room for the outside stroke and rounded corners above the viewport edge.
   static const bottomGap = 6.0;
+  static const corner = 14.0;
 
   /// Of a dock with nothing but its summary.
   static const lineHeight = 36.0;
@@ -71,6 +72,9 @@ class ActionDock extends StatelessWidget {
 
   /// Null: the summary is all there is.
   final Widget? child;
+
+  /// Under [child], what is pressed: it is always seen whole, and the rest goes by above it.
+  final Widget? foot;
   final bool embedded;
   const ActionDock({
     super.key,
@@ -82,6 +86,7 @@ class ActionDock extends StatelessWidget {
     this.live,
     this.lead,
     required this.child,
+    this.foot,
     this.embedded = false,
   });
 
@@ -129,7 +134,7 @@ class ActionDock extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: fill,
                   border: Border.all(color: tone.withValues(alpha: .25), strokeAlign: BorderSide.strokeAlignOutside),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(corner),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -194,23 +199,30 @@ class ActionDock extends StatelessWidget {
             },
             child: child == null
                 ? null
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (lead case final lead?) Padding(padding: const EdgeInsets.fromLTRB(12, _over, 12, 0), child: lead),
-                      Flexible(
-                        child: _Content(
-                          most: _most(room),
-                          fill: fill,
-                          // The outline as it comes is lost over the tint.
-                          child: OutlinedButtonTheme(
-                            data: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(side: BorderSide(color: tone.withValues(alpha: .4)))),
-                            child: child!,
+                // The outline as it comes is lost over the tint.
+                : OutlinedButtonTheme(
+                    data: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(side: BorderSide(color: tone.withValues(alpha: .4)))),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (lead case final lead?) Padding(padding: const EdgeInsets.fromLTRB(12, _over, 12, 0), child: lead),
+                        Flexible(
+                          child: ConstrainedBox(
+                            // What is always seen at its foot takes its room from what goes by above it.
+                            constraints: BoxConstraints(maxHeight: foot == null ? double.infinity : _most(room)),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Flexible(child: _Content(most: _most(room), fill: fill, child: child!)),
+                                if (foot case final foot?) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: foot),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
           ),
         ),

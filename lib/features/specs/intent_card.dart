@@ -258,12 +258,20 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
               child: Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  CardText(
-                    record.title,
-                    asks: context.tr(_asks['title']!),
-                    style: TextStyle(fontSize: 15, height: 1.35, fontWeight: FontWeight.w600, color: c.textPrimary),
-                    fresh: fresh('title'),
-                    onEdit: readOnly || looking ? null : () => _edit('title'),
+                  // Beside its menu, also while it cannot be changed: as high as when it can.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      heightFactor: 1,
+                      child: CardText(
+                        record.title,
+                        asks: context.tr(_asks['title']!),
+                        style: TextStyle(fontSize: 15, height: 1.35, fontWeight: FontWeight.w600, color: c.textPrimary),
+                        fresh: fresh('title'),
+                        onEdit: readOnly || looking ? null : () => _edit('title'),
+                      ),
+                    ),
                   ),
                   if (sinceRead(context, seen, parts['title'], sentence: 'It used to be called: {text}') case final before?) Padding(padding: const EdgeInsets.only(bottom: 6), child: before),
                 ]),
