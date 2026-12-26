@@ -2653,9 +2653,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return _isRead && last?.role == 'assistant' && last?.status != 'failed' && !_worksThere(_snapshot!) && (_held != null || nothingToAsk(ref, _missionItem)) ? last!.id : null;
   }
 
-  /// [row], with the time and what can be done with it if it [ends] what was
-  /// said in its turn. [options]: what it lets choose is read with it.
-  Widget _message(FeedRow row, {bool ends = false, bool options = false}) {
+  /// [row]. [options]: what it lets choose is read with it.
+  Widget _message(FeedRow row, {bool options = false}) {
     final message = row.message;
     if (row.work case final work?) return work.calls == 0 ? const SizedBox.shrink() : WorkLine(work: work, now: row.open?.now);
     if (message.end case final end?) return TurnEndLine(end: end, onOpen: _follow.letGo);
@@ -2719,33 +2718,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             load: _imageLoader(_repo!, _selected!),
           ),
         ..._detachedCards(message),
-        // Under the last thing said in a turn: copy it, and when it was said. As
-        // tall as the line of the turn over the message box, whose place it takes.
-        if (ends)
-          Container(
-            height: ActionDock.lineHeight + ActionDock.bottomGap,
-            padding: const EdgeInsets.only(left: 2, top: ActionDock.bottomGap),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (message.content.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-${message.id}'), text: message.content),
-              // A new mission from this turn, as in the chat apps.
-              if (_canBranch)
-                Semantics(
-                  button: true,
-                  label: context.tr('Branch from here'),
-                  excludeSemantics: true,
-                  child: Pressable(
-                    key: ValueKey('branch-${message.id}'),
-                    onTap: () => _branch(message.id),
-                    child: SizedBox(width: 36, height: 32, child: Center(child: Icon(Icons.call_split, size: 17, color: context.colors.textMuted))),
-                  ),
-                ),
-              if (message.at != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
-                ),
-            ]),
-          ),
         if (message.role == 'user')
           _UnderMine(
             children: [
@@ -2780,6 +2752,35 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       ],
     );
   }
+
+  /// Under a turn that is over: copy the last thing [said] in it, and when it
+  /// was. As tall as the line of the turn over the message box, whose place it takes.
+  Widget _underTurn(MissionMessage said) => Container(
+    height: ActionDock.lineHeight + ActionDock.bottomGap,
+    padding: const EdgeInsets.only(left: 2, top: ActionDock.bottomGap),
+    child: Row(
+      children: [
+        if (said.content.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-${said.id}'), text: said.content),
+        // A new mission from this turn, as in the chat apps.
+        if (_canBranch)
+          Semantics(
+            button: true,
+            label: context.tr('Branch from here'),
+            excludeSemantics: true,
+            child: Pressable(
+              key: ValueKey('branch-${said.id}'),
+              onTap: () => _branch(said.id),
+              child: SizedBox(width: 36, height: 32, child: Center(child: Icon(Icons.call_split, size: 17, color: context.colors.textMuted))),
+            ),
+          ),
+        if (said.at case final at?)
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Text(_clock(at), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+          ),
+      ],
+    ),
+  );
 
   /// A card Desktop wrote into the mission on its own, with its decisions.
   /// The id of the last "lost" row of the outage [key]: the one its live card sits on.
@@ -2917,13 +2918,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // The turn that goes on in another computer is known by its rows alone.
     final newest = _snapshot?.mission.elsewhere?.workingSince == null ? null : rows.lastOrNull?.message;
     final there = newest?.role == 'user' || newest?.end != null ? null : newest?.turnId;
-    // The last thing the agent said in each turn that is over, once all of it is out.
-    final ends = <String>{}, told = <String>{}, elements = <String>{};
+    // Under the last row of each turn that is over, the last thing that the agent said in it, once all of it is out.
+    final under = <String, MissionMessage>{}, lastOf = <String, String>{}, told = <String>{}, elements = <String>{};
     for (final row in rows.reversed) {
       elements.add(row.element);
-      final turn = row.message.turnId;
-      if (!row.isSaid || !told.add(turn ?? row.element)) continue;
-      if (row.open == null && !_feed.isLive(turn) && (turn == null || turn != there) && _stage.isOut(row)) ends.add(row.element);
+      final message = row.message, turn = message.turnId, key = turn ?? row.element;
+      if (row.isSaid || row.work != null || message.end != null) lastOf.putIfAbsent(key, () => row.element);
+      if (!row.isSaid || !told.add(key)) continue;
+      if (row.open == null && !_feed.isLive(turn) && (turn == null || turn != there) && _stage.isOut(row)) under[lastOf[key]!] = message;
     }
     sendAfter((after) => after == '');
     for (final row in rows) {
@@ -2931,7 +2933,19 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       sayDay(m.at);
       final previous = before?.message;
       final goesOn = previous != null && previous.role != 'user' && m.role != 'user' && m.turnId != null && previous.turnId == m.turnId;
-      add(row.element, () => _message(row, ends: ends.contains(row.element), options: m.id == asks), gap: goesOn || previous == null ? _withinTurn : _betweenTurns);
+      add(
+        row.element,
+        gap: goesOn || previous == null ? _withinTurn : _betweenTurns,
+        // The message stays the first of the two: it is not made again when its turn ends.
+        () => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _message(row, options: m.id == asks),
+            if (under[row.element] case final said?) _underTurn(said),
+          ],
+        ),
+      );
       before = row;
       // A branch: where the copied history ends and this mission begins.
       final origin = _snapshot?.forkedFrom;

@@ -80,6 +80,7 @@ Map<String, Object?> _end(String status, String code, {String? detail}) => {
   'id': 'end', 'role': 'system', 'content': '', 'created_at': '2026-12-25 01:00:00.000', 'core_turn_id': 'turn-1',
   'card': {'kind': 'turn-end', 'status': status, 'code': code, 'turnId': 'turn-1', 'provider': 'claude', 'detail': ?detail},
 };
+Map<String, Object?> _workOf(String id, {required int read}) => {'id': id, 'role': 'system', 'content': '', 'created_at': '2026-12-25 00:00:03.000', 'core_turn_id': 'turn-1', 'card': {..._done(read: read), 'endedAt': '2026-12-25T00:01:03.000Z'}};
 Map<String, Object?> _live({Map<String, Object?>? piece, String text = ''}) => {
   'isStreaming': true, 'streamingText': text, 'background': null,
   'turn': {'id': 'turn-1', 'origin': 'user', 'startedAt': '2026-12-25T00:00:59.000Z', 'piece': piece},
@@ -376,6 +377,22 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('dock-summary')), matching: find.textContaining('The agent turn failed.')), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Try again').hitTestable(), findsOneWidget);
   });
+
+  for (final (name, rest) in [
+    ('work', [_workOf('w1', read: 2)]),
+    ('a stop', [_end('stopped', 'stopped')]),
+    ('work and a failure', [_workOf('w1', read: 2), _end('failed', 'other', detail: 'The servers are overloaded')]),
+  ]) {
+    testWidgets('what can be done with a turn that ends in $name is under all of it', (tester) async {
+      final desktop = _Desktop()..messages = [_asked, _said('m1', 'First I read the rules.', turn: 'turn-1'), _said('m2', 'Two of them contradict each other.', at: '00:00:02.000', turn: 'turn-1'), ...rest];
+      await open(tester, desktop);
+      final copy = find.byKey(const ValueKey('copy-m2'));
+      expect(find.byType(CopyTurnButton), findsOneWidget);
+      expect(find.byKey(const ValueKey('branch-m2')), findsOneWidget);
+      final last = rest.last['id'] == 'end' ? find.byType(TurnEndLine) : find.byType(WorkLine);
+      expect(tester.getRect(copy).top, greaterThanOrEqualTo(tester.getRect(last).bottom));
+    });
+  }
 
   testWidgets('what Specrails has to say to the agent waits in one quiet line, and is not the person\'s to change', (tester) async {
     final desktop = _Desktop()
