@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -68,9 +69,13 @@ class _Tools extends McpClient {
   _Tools(this.answer) : super(RpcChannel((_) {}), language: () => 'en');
   final Map<String, dynamic> Function(String tool, Map<String, dynamic> args) answer;
   final calls = <Map<String, dynamic>>[];
+
+  /// The answer to what is asked from now on waits for this.
+  Completer<void>? held;
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     calls.add({'tool': tool, ...args});
+    await held?.future;
     return McpEnvelope.fromJson(answer(tool, args), tool: tool);
   }
 }
@@ -360,6 +365,32 @@ void main() {
     expect(find.byKey(const ValueKey('mission-retry')), findsNothing);
     expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('what is decided says that it is being done, and what was lost with the link is told only when it still waits', (tester) async {
+    const lost = {'v': 2, 'ok': false, 'summary': 'Desktop is unreachable. Retry when connected.', 'error': {'code': 'offline'}};
+    for (final wasTaken in [true, false]) {
+      final desktop = _Desktop();
+      desktop.json = {...desktop.json, 'cards': [card('workspace-plan', decisions: ['approve', 'dismiss'], data: plan)]};
+      final tools = _Tools((_, args) {
+        if (wasTaken) desktop.json = {...desktop.json, 'cards': [card('workspace-plan', pending: false, decided: 'accepted', data: plan)]};
+        return lost;
+      });
+      await _open(tester, desktop, tools: tools);
+      tools.held = Completer();
+      Finder move(String label) => find.ancestor(of: find.text(label), matching: find.byWidgetPredicate((widget) => widget is TextButton));
+      await tester.tap(find.text('Approve the plan'));
+      await _rest(tester);
+      expect(find.descendant(of: move('Approve the plan'), matching: find.byType(CircularProgressIndicator)), findsOneWidget);
+      expect(find.descendant(of: move('Dismiss'), matching: find.byType(CircularProgressIndicator)), findsNothing);
+      expect(tester.widget<TextButton>(move('Dismiss')).onPressed, isNull);
+      tools.held!.complete();
+      await _rest(tester);
+      expect(find.byType(SnackBar), wasTaken ? findsNothing : findsOneWidget);
+      expect(find.text('Approve the plan'), wasTaken ? findsNothing : findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('a workspace plan is decided on its card, and what became of it shows there', (tester) async {

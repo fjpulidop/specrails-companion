@@ -334,7 +334,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   MissionCardState? _card(String messageId, String kind, int index) =>
       _cards.where((c) => c.messageId == messageId && c.kind == kind && c.index == index).firstOrNull;
-  String? _deciding;
+
+  /// What the person decided on a card, until it is known what became of it.
+  ({String card, String decision})? _deciding;
 
   Timer? _resyncTimer;
 
@@ -1107,6 +1109,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           _canControl && _deciding == null ? () => _decideCard(card, decision) : null,
           primary: i == 0,
           quiet: decision == 'dismiss',
+          busy: _deciding == (card: card.id, decision: decision),
         ),
     ];
   }
@@ -1127,9 +1130,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Future<void> _decideCard(PendingCard card, String decision) async {
     HapticFeedback.selectionClick();
     setState(() {
-      _deciding = card.id;
+      _deciding = (card: card.id, decision: decision);
       _inline = null;
     });
+    String? failure;
     try {
       final env = await runMcpOffer(
         context,
@@ -1142,9 +1146,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           args: {'action': 'card_decide', 'ref': 'mission:$_selected', 'cardId': card.id, 'decision': decision, 'options': {'waitMs': 0}},
         ),
         quiet: true,
-        onFailure: (message, retry) {
-          _decisionFailure(message);
-        },
+        onFailure: (message, retry) => failure = message,
       );
       if (env?.ok == true && mounted) {
         setState(() {
@@ -1153,6 +1155,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         });
       }
       await _refresh();
+      // Only the answer may have been lost, with the link: the card says whether it was decided.
+      if (failure case final message? when _pending.containsKey(card.id) || _cards.any((one) => one.id == card.id && one.pending)) _decisionFailure(message);
     } finally {
       if (mounted) setState(() => _deciding = null);
     }
@@ -2058,7 +2062,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 children: [
                   for (final offer in continuations)
                     FilledButton(onPressed: _canControl ? () => _runOffer(offer) : null, child: Text(offer.label)),
-                  for (final decision in decisions) TextButton(onPressed: decision.onTap, child: Text(decision.label)),
+                  for (final decision in decisions)
+                    TextButton.icon(
+                      onPressed: decision.onTap,
+                      icon: decision.busy ? const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)) : null,
+                      label: Text(decision.label),
+                    ),
                   for (final option in options)
                     OutlinedButton(onPressed: _canControl ? () => _sendChoice(option, last!.id) : null, child: Text(option)),
                 ],
