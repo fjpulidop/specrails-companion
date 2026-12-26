@@ -10,13 +10,14 @@ import 'package:specrails_companion/data/cloud/cloud_door.dart';
 class FakeCloud implements CloudHost, CloudDoor {
   FakeCloud({String page = 'https://companion.specrails.dev/', this.ready = true, this.carries = false, this.opened = false, this.willSayNews = false, Map<String, dynamic>? state}) : page = Uri.parse(page), now = state ?? {'session': 'out'};
 
-  static final Map<String, dynamic> fixture = _aged(jsonDecode(File('test/cloud/fixture.json').readAsStringSync())) as Map<String, dynamic>;
+  static final Object? _written = jsonDecode(File('test/cloud/fixture.json').readAsStringSync());
+  static Map<String, dynamic> get fixture => _aged(_written, DateTime.now().toUtc()) as Map<String, dynamic>;
 
-  /// `ago:5` in the fixture: five minutes before the test.
-  static Object? _aged(Object? value) => switch (value) {
-    final Map<String, dynamic> map => {for (final MapEntry(:key, :value) in map.entries) key: _aged(value)},
-    final List<dynamic> list => [for (final item in list) _aged(item)],
-    final String text when text.startsWith('ago:') => DateTime.now().toUtc().subtract(Duration(minutes: int.parse(text.substring(4)))).toIso8601String(),
+  /// `ago:5` in the fixture: five minutes before it is read, however long the tests before took.
+  static Object? _aged(Object? value, DateTime now) => switch (value) {
+    final Map<String, dynamic> map => {for (final MapEntry(:key, :value) in map.entries) key: _aged(value, now)},
+    final List<dynamic> list => [for (final item in list) _aged(item, now)],
+    final String text when text.startsWith('ago:') => now.subtract(Duration(minutes: int.parse(text.substring(4)))).toIso8601String(),
     _ => value,
   };
 
