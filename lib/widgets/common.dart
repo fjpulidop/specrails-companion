@@ -297,8 +297,7 @@ Duration nearestSecond(int ms) => Duration(seconds: ms < 0 ? 0 : (ms / 1000).rou
 class LinkHalo extends StatefulWidget {
   final LinkState? state;
 
-  /// The agent is at work: a live halo breathes (its light swells and fades),
-  /// so the pill reads as busy, not just connected.
+  /// The agent is at work, which a screen reader hears here; it is seen by the halo of the message box.
   final bool working;
   final Widget child;
   const LinkHalo({super.key, required this.state, this.working = false, required this.child});
@@ -309,7 +308,6 @@ class LinkHalo extends StatefulWidget {
 class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
   late final AnimationController _spin;
   late final AnimationController _pulse;
-  late final AnimationController _breathe;
 
   bool get _busy => widget.state == LinkState.connecting || widget.state == LinkState.reconnecting;
 
@@ -321,7 +319,6 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
     super.initState();
     _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
     _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
-    _breathe = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
   }
 
   @override
@@ -337,18 +334,6 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
   void didUpdateWidget(covariant LinkHalo old) {
     super.didUpdateWidget(old);
     if (old.state != widget.state) _sync();
-    if (old.working != widget.working) _syncBreath();
-  }
-
-  bool get _breathing => widget.working && widget.state == LinkState.online;
-
-  void _syncBreath() {
-    if (_breathing && !_still!) {
-      if (!_breathe.isAnimating) _breathe.repeat(reverse: true);
-    } else {
-      _breathe.stop();
-      _breathe.value = 0;
-    }
   }
 
   void _sync() {
@@ -359,14 +344,12 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
     }
     // On arrival too: the status dot of the screen before grows into the halo.
     if (widget.state != null && !_still!) _pulse.forward(from: 0);
-    _syncBreath();
   }
 
   @override
   void dispose() {
     _spin.dispose();
     _pulse.dispose();
-    _breathe.dispose();
     super.dispose();
   }
 
@@ -395,14 +378,13 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
         triggerMode: TooltipTriggerMode.manual,
         excludeFromSemantics: true,
         child: AnimatedBuilder(
-          animation: Listenable.merge([_spin, _pulse, _breathe]),
+          animation: Listenable.merge([_spin, _pulse]),
           child: widget.child,
           builder: (context, child) => CustomPaint(
             foregroundPainter: _HaloPainter(
               color: color,
               spin: _busy && !reduce ? _spin.value : null,
               pulse: reduce ? 0 : _pulse.value,
-              breath: _breathing && !reduce ? Curves.easeInOut.transform(_breathe.value) : null,
             ),
             child: child,
           ),
@@ -419,7 +401,7 @@ class _HaloPainter extends CustomPainter {
   final double? spin;
   final double pulse;
 
-  /// 0…1 while the agent works (how swollen the light is); null when still.
+  /// 0…1 while a question is out (how swollen the light is); null when still.
   final double? breath;
 
   /// The outline's corners; null: a capsule.
@@ -441,9 +423,8 @@ class _HaloPainter extends CustomPainter {
       ..shader = shader
       ..maskFilter = blur > 0 ? MaskFilter.blur(BlurStyle.normal, blur) : null;
     if (spin == null && breath != null) {
-      // Working: the light brightens and fades back, like a breath. It stays
-      // within ~6 px of the pill, inside the room the header leaves round it
-      // (the screen's edge, the bar under it), so nothing cuts it.
+      // The light brightens and fades back, like a breath. It stays within
+      // ~6 px of what it goes round, so nothing cuts it.
       final b = breath!;
       canvas.drawRRect(shape, stroke(3 + b, alpha: .12 + .26 * b, blur: 1.8 + .8 * b));
       canvas.drawRRect(shape, stroke(1.2 + .3 * b, alpha: .5 + .25 * b));
@@ -473,8 +454,8 @@ class _HaloPainter extends CustomPainter {
 }
 
 /// A halo round any shape, in one colour: it fades in, breathes while
-/// [breathing] (the same breath as the link's halo while the agent works),
-/// holds still when it stops, and fades out when [visible] turns false.
+/// [breathing], holds still when it stops, and fades out when [visible] turns
+/// false.
 class BreathingHalo extends StatefulWidget {
   final Color color;
   final bool visible, breathing;

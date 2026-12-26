@@ -38,7 +38,7 @@ class MissionHeaderPill extends ConsumerStatefulWidget {
   /// Already there (a screen shown again): no birth from the link's dot.
   final bool born;
 
-  /// The agent is at work: the green halo breathes.
+  /// The agent is at work (see [LinkHalo.working]).
   final bool working;
 
   /// What is on the screen may be old, and its words say so: the halo does not call it live.

@@ -149,7 +149,7 @@ the brand only through the graphite palette and the N-a1 mark.
   by themselves.
 - Queued messages: the person's bubble at 55 % with a clock and "Queued for
   the next turn"; a tap opens Edit / Steer now / Remove.
-- Running apps: a slim live bar under the nav bar (breathing dot, count,
+- Running apps: a slim live bar under the nav bar (a dot, count,
   address) and a centred system line in the chat; both open the apps sheet.
 - Holding a word selects it, also over several bubbles; the button under an
   answer copies the last thing said.
@@ -233,13 +233,13 @@ the brand only through the graphite palette and the N-a1 mark.
 
 ## Motion
 
-- In a conversation only words move: a message, a line of work or a card appears
-  where it stays. The dot of the line over the message box breathes.
+- At rest nothing is painted. While an agent works only the halo of the message
+  box and what is being written move: a message, a line of work or a card appears
+  where it stays, and a blue dot is what works now.
 - The side menu follows the finger and settles with ease-out cubic (300 ms).
 - Tab icons spring when selected; round buttons sink to 88 % under the finger.
   With a keyboard, Tab reaches them too and they get a 2 pt ring of `primary`;
   in a conversation, End goes to its end.
-- The live dot breathes while an app runs.
 - Reduce Motion: no slides, springs or scaling; everything simply appears, words
   as they arrive. Lights stand still, and with nothing to draw nothing is drawn.
 

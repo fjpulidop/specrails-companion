@@ -901,7 +901,7 @@ void main() {
     expect(composer.enabled, isFalse);
     expect(find.text('read'), findsNothing);
     final list = find.byKey(const ValueKey('mission-conversation'));
-    // The running app's live dot keeps breathing: pump time, never settle.
+    // The halo of an agent at work goes on: pump time, never settle.
     await tester.pump(const Duration(milliseconds: 500));
     await tester.drag(list, const Offset(0, 2000));
     await tester.pump(const Duration(milliseconds: 500));

@@ -29,7 +29,8 @@ import 'mission_feed_test.dart' show recordedTurns, Recorded;
 /// A Desktop with one mission, that says what each test puts in it.
 class _Desktop extends MissionRepository {
   _Desktop() : super(RpcChannel((_) {}));
-  List<Object?> messages = const [_asked], pending = const [];
+  List<Object?> messages = const [_asked], pending = const [], subagents = const [];
+  List<MissionProcess> apps = const [];
   Map<String, Object?> live = const {'isStreaming': false, 'turn': null};
   List<McpOffer> offers = const [];
   int reads = 0;
@@ -44,18 +45,18 @@ class _Desktop extends MissionRepository {
   @override
   Future<MobileCapabilities> capabilities() async => isAway
       ? throw MissionRequestException(0, 'offline')
-      : const MobileCapabilities(version: 3, missions: true, control: true, mcp: {
+      : MobileCapabilities(version: 3, missions: true, control: true, processes: apps.isNotEmpty, mcp: const {
           'specrails_missions': {'get', 'branch', 'retry'},
         });
   @override
   Future<List<Mission>> missions(String pid) async => const [Mission(id: 'mission-1', title: 'Cancellations')];
   @override
-  Future<List<MissionProcess>> processes(String pid, String cid) async => const [];
+  Future<List<MissionProcess>> processes(String pid, String cid) async => apps;
   @override
   Future<MissionSnapshot> snapshot(String pid, String cid, {MissionSnapshot? known}) async {
     reads++;
     if (unread-- > 0) throw MissionRequestException(408, 'timeout');
-    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'pendingMessages': pending, 'live': live}, offers: offers);
+    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'pendingMessages': pending, 'subagents': subagents, 'live': live}, offers: offers);
     if (answers case final wait?) await wait.future;
     return said;
   }
@@ -729,6 +730,32 @@ void main() {
     expect(find.text('Two of them contradict each other.', findRichText: true), findsOneWidget);
     expect(find.text('Writing…'), findsOneWidget);
     await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('while it works and says nothing only the halo of the message box moves, and at rest nothing does', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live()
+      ..subagents = [{'id': 'x', 'description': 'Check the prices', 'phase': 'running'}]
+      ..apps = const [MissionProcess(id: 'r1', pid: 1, status: 'running', command: 'npm run dev')];
+    final (transport, _) = await open(tester, desktop);
+    transport.emit(_works('w1'));
+    await _rest(tester, 1500);
+    expect(find.byKey(const ValueKey('pill-agents')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mission-activity')), findsOneWidget);
+    expect(find.byType(WorkLine), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-halo')), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 1);
+
+    desktop
+      ..live = _atRest
+      ..subagents = const []
+      ..messages = [..._long, _workOf('w1', read: 1), _said('2x', 'Nothing contradicts them.', at: '00:01:04.000', turn: 'turn-1')];
+    transport.emit(_news('agent_done'));
+    await _rest(tester, 4000);
+    expect(find.byKey(const ValueKey('composer-halo')), findsNothing);
+    expect(find.byKey(const ValueKey('mission-activity')), findsOneWidget, reason: 'its app goes on');
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 

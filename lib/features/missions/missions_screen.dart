@@ -3375,7 +3375,7 @@ class _ActivityBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7) + Breakpoints.sides(context),
           child: Row(
             children: [
-              const _Pulse(),
+              Container(width: 8, height: 8, decoration: BoxDecoration(color: c.info, shape: BoxShape.circle)),
               const SizedBox(width: 8),
               Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.info)),
               if (url != null) ...[
@@ -3390,40 +3390,6 @@ class _ActivityBar extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A breathing dot: something is live (still under Reduce Motion).
-class _Pulse extends StatefulWidget {
-  const _Pulse();
-  @override
-  State<_Pulse> createState() => _PulseState();
-}
-
-class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.of(context).disableAnimations) {
-      _c.stop();
-      _c.value = 1;
-    } else if (!_c.isAnimating) {
-      _c.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: Tween(begin: .35, end: 1.0).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
-    child: Container(width: 8, height: 8, decoration: BoxDecoration(color: context.colors.info, shape: BoxShape.circle)),
-  );
 }
 
 /// What a turn is about that Desktop sent the agent on its own (an interface key).
