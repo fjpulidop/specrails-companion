@@ -60,7 +60,7 @@ void main() {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Builder(
           builder: (context) {
-            spent = context.trf('{spent} spent of {limit}.', {
+            spent = context.trf('{spent} of {limit} spent', {
               'spent': r'$4',
               'limit': r'$20',
             });
@@ -70,7 +70,7 @@ void main() {
         ),
       ),
     );
-    expect(spent, r'$20 のうち $4 を使用。');
+    expect(spent, r'$4 / $20 を使用');
     expect(age, translations['ja']!['{n} min ago']!.replaceAll('{n}', '3'));
   });
 
@@ -85,8 +85,8 @@ void main() {
             body: Column(
               children: [
                 AppText('Spend limits'),
-                AppText('Paused: spend limit reached'),
-                AppText('Waiting: a spend limit of the project or the app is used up.'),
+                AppText('Paused: spending limit'),
+                AppText('Waiting for a spending limit to reset or be raised.'),
               ],
             ),
           ),
@@ -94,8 +94,8 @@ void main() {
       );
       for (final key in const [
         'Spend limits',
-        'Paused: spend limit reached',
-        'Waiting: a spend limit of the project or the app is used up.',
+        'Paused: spending limit',
+        'Waiting for a spending limit to reset or be raised.',
       ]) {
         expect(find.text(translations[language]![key]!), findsOneWidget);
       }
