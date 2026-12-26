@@ -62,6 +62,7 @@ class SpecsZone extends ConsumerWidget {
           labelColor: context.colors.primary,
           unselectedLabelColor: context.colors.textMuted,
           indicatorColor: context.colors.primary,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 8),
           tabs: [
             Tab(child: _TabLabel(label: 'Open|specs', count: pick(all, false).length)),
             Tab(child: _TabLabel(label: 'Closed|specs', count: pick(all, true).length)),
@@ -84,7 +85,7 @@ class _TabLabel extends StatelessWidget {
   const _TabLabel({required this.label, required this.count});
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        AppText(label),
+        Flexible(child: AppText(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
         const SizedBox(width: 6),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
