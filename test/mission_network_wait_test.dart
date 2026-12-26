@@ -156,7 +156,7 @@ void main() {
     // The first loss is a line now; the live card comes after the turn that failed again.
     expect(find.text('Connection to Claude lost'), findsNWidgets(2));
     final card = tester.getTopLeft(find.text('Waiting ended. Retry when the network is back.')).dy;
-    expect(card, greaterThan(tester.getTopLeft(find.text('Automatic turn · Resumes after the outage')).dy));
+    expect(card, greaterThan(tester.getTopLeft(find.text('Specrails · Resumes after the outage')).dy));
   });
 
   testWidgets('once nothing waits, the history says how the wait went and names the turn it continued with', (tester) async {
@@ -171,13 +171,13 @@ void main() {
         {'id': 'u3', 'role': 'user', 'content': 'Build this Spec alone…', 'automatic': 'rail'},
       ]));
     await _open(tester, desktop, _Tools());
-    expect(find.text("Automatic turn · The rail's supervisor"), findsOneWidget);
-    expect(find.text('Automatic turn · Back to Intent'), findsNothing);
+    expect(find.text("Specrails · The rail's supervisor"), findsOneWidget);
+    expect(find.text('Specrails · Back to Intent'), findsNothing);
     expect(find.text('Connection to Claude lost'), findsOneWidget);
     expect(find.text('Connection back · continued'), findsOneWidget);
     expect(find.text('Continued on its own (1 of 6 today)'), findsOneWidget);
     expect(find.text('Delivered waiting messages'), findsOneWidget);
-    expect(find.text('Automatic turn · Resumes after the outage'), findsOneWidget);
+    expect(find.text('Specrails · Resumes after the outage'), findsOneWidget);
     expect(find.text('Continue now'), findsNothing);
   });
 

@@ -3439,10 +3439,10 @@ String automaticTurnLabel(String? automatic) => switch (automatic) {
   'agreement' => 'Specrails · About what you agreed to',
   'workspace' => 'Specrails · The workspace is ready',
   'session' => 'Specrails · Goes on in a fresh session',
-  'network' => 'Automatic turn · Resumes after the outage',
-  'continued' => 'Automatic turn · Continued on its own',
-  'rail' => "Automatic turn · The rail's supervisor",
-  _ => 'Automatic turn',
+  'network' => 'Specrails · Resumes after the outage',
+  'continued' => 'Specrails · Continued on its own',
+  'rail' => "Specrails · The rail's supervisor",
+  _ => 'Specrails wrote to the agent',
 };
 
 /// A turn Desktop sent the agent on its own: a centred line like the Intent
