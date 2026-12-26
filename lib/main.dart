@@ -19,6 +19,7 @@ import 'data/cloud/cloud_senders.dart';
 import 'data/cloud/notice_opening.dart';
 import 'data/mission_drafts.dart';
 import 'data/mission_outbox.dart';
+import 'data/newer_page.dart';
 import 'data/prefs_cache.dart';
 import 'data/spec_notifications.dart';
 import 'data/providers.dart';
@@ -80,6 +81,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
   late final _moves = _Moves(() {
     ref.read(noticeOpeningProvider.notifier).movedOn();
     ref.read(newsStripProvider.notifier).movedOn();
+    ref.read(newerPageProvider.notifier).movedOn();
   });
   Future<void> _syncPreferences() async {
     try {
@@ -110,6 +112,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
         _syncPreferences();
         ref.read(reconnectControllerProvider)?.resume();
         ref.read(newsStripProvider.notifier).back();
+        ref.read(newerPageProvider.notifier).look();
       },
       onHide: () {
         ref.read(reconnectControllerProvider)?.suspend();

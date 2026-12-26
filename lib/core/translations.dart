@@ -1476,6 +1476,7 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · About what you agreed to": "Automatic turn · About what you agreed to",
     "Automatic turn · The workspace is ready": "Automatic turn · The workspace is ready",
     "Automatic turn · Goes on in a fresh session": "Automatic turn · Goes on in a fresh session",
+    "There is a new version of Companion.": "There is a new version of Companion.",
   },
   "es": {
     "Amendment asked": "Enmienda pedida",
@@ -2953,6 +2954,7 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · About what you agreed to": "Turno automático · Sobre lo que aceptaste",
     "Automatic turn · The workspace is ready": "Turno automático · El espacio de trabajo está listo",
     "Automatic turn · Goes on in a fresh session": "Turno automático · Sigue en una sesión nueva",
+    "There is a new version of Companion.": "Hay una versión nueva de Companion.",
   },
   "fr": {
     "Amendment asked": "Amendement demandé",
@@ -4430,6 +4432,7 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · About what you agreed to": "Tour automatique · À propos de votre accord",
     "Automatic turn · The workspace is ready": "Tour automatique · L’espace de travail est prêt",
     "Automatic turn · Goes on in a fresh session": "Tour automatique · Suite dans une nouvelle session",
+    "There is a new version of Companion.": "Une nouvelle version de Companion est disponible.",
   },
   "de": {
     "Amendment asked": "Änderung erbeten",
@@ -5908,6 +5911,7 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · About what you agreed to": "Automatischer Zug · Zu deiner Zustimmung",
     "Automatic turn · The workspace is ready": "Automatischer Zug · Der Arbeitsbereich ist bereit",
     "Automatic turn · Goes on in a fresh session": "Automatischer Zug · Weiter in einer neuen Sitzung",
+    "There is a new version of Companion.": "Es gibt eine neue Version von Companion.",
   },
   "pt": {
     "Amendment asked": "Emenda pedida",
@@ -7385,6 +7389,7 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · About what you agreed to": "Turno automático · Sobre o seu acordo",
     "Automatic turn · The workspace is ready": "Turno automático · O espaço de trabalho está pronto",
     "Automatic turn · Goes on in a fresh session": "Turno automático · Continua numa nova sessão",
+    "There is a new version of Companion.": "Há uma nova versão do Companion.",
   },
   "it": {
     "Amendment asked": "Emendamento richiesto",
@@ -8862,6 +8867,7 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · About what you agreed to": "Turno automatico · A proposito del tuo sì",
     "Automatic turn · The workspace is ready": "Turno automatico · Lo spazio di lavoro è pronto",
     "Automatic turn · Goes on in a fresh session": "Turno automatico · Prosegue in una nuova sessione",
+    "There is a new version of Companion.": "È disponibile una nuova versione di Companion.",
   },
   "zh": {
     "Amendment asked": "请求修订",
@@ -10329,6 +10335,7 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · About what you agreed to": "自动轮次 · 关于你同意的内容",
     "Automatic turn · The workspace is ready": "自动轮次 · 工作区已就绪",
     "Automatic turn · Goes on in a fresh session": "自动轮次 · 在新会话中继续",
+    "There is a new version of Companion.": "Companion 有新版本。",
   },
   "ja": {
     "Amendment asked": "修正の依頼",
@@ -11798,5 +11805,6 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · About what you agreed to": "自動ターン · 承認した内容について",
     "Automatic turn · The workspace is ready": "自動ターン · ワークスペースの準備完了",
     "Automatic turn · Goes on in a fresh session": "自動ターン · 新しいセッションで続行",
+    "There is a new version of Companion.": "Companion の新しいバージョンがあります。",
   },
 };
