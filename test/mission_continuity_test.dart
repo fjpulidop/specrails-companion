@@ -17,6 +17,7 @@ import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'package:specrails_companion/features/missions/agent_activity.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/status_pills.dart';
+import 'package:specrails_companion/widgets/action_dock.dart';
 import 'connection_manager_test.dart' show FakeTransport;
 import 'support/test_clock.dart';
 
@@ -187,6 +188,52 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   });
+
+  for (final (size, near, far) in const [(Size(390, 844), 180.0, 320.0), (Size(844, 390), 60.0, 160.0)]) {
+    testWidgets('${size.width.toInt()} × ${size.height.toInt()}: what is asked makes room for what is read far from the end, and is back there', (tester) async {
+      final desktop = _Desktop();
+      desktop.json['messages'] = [
+        for (var i = 0; i < 40; i++) {'id': 'u$i', 'role': 'user', 'content': 'What the shop sells, part $i'},
+        {'id': 'a1', 'role': 'assistant', 'content': 'Where is it?\n```options\n["North","South"]\n```'},
+      ];
+      await _open(tester, desktop);
+      tester.view.physicalSize = size;
+      await _rest(tester);
+      final north = find.widgetWithText(OutlinedButton, 'North'), summary = find.byKey(const ValueKey('dock-summary')), asked = find.text('Where is it?');
+      // Through what is seen of the conversation, slowly: it stays where the finger leaves it.
+      Future<void> read(double by) async {
+        await tester.timedDragFrom(Offset(size.width / 2, size.height * .2), Offset(0, by), const Duration(seconds: 1));
+        await _rest(tester);
+      }
+
+      bool isOpen() => north.hitTestable().evaluate().isNotEmpty;
+      expect(isOpen(), isTrue);
+      await read(near);
+      expect(isOpen(), isTrue, reason: 'a little way up');
+      await read(far - near);
+      expect(isOpen(), isFalse, reason: 'far from the end');
+      expect(summary.hitTestable(), findsOneWidget);
+      await read(-far);
+      expect(isOpen(), isTrue, reason: 'back at the end');
+      expect(tester.getRect(asked).bottom, lessThanOrEqualTo(tester.getRect(find.byType(ActionDock)).top));
+      await read(far);
+      expect(isOpen(), isFalse);
+      await tester.tap(find.byKey(const ValueKey('jump-to-latest')));
+      await _rest(tester);
+      expect(isOpen(), isTrue, reason: 'taken to the end');
+      // Folded with a press, it is so until they open it.
+      await tester.tap(summary);
+      await _rest(tester);
+      await read(far);
+      await read(-far * 1.5);
+      expect(isOpen(), isFalse);
+      await tester.tap(summary);
+      await _rest(tester);
+      expect(isOpen(), isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('a timeout keeps the quick reply id only for the same question', (tester) async {
     final desktop = _Desktop()..sendError = MissionRequestException(504, 'timeout');

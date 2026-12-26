@@ -610,8 +610,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
   }
 
-  /// The controls over the message box fold when the conversation is dragged,
-  /// and open for the next thing they ask.
+  /// What is asked over the message box folds while the conversation is read
+  /// far from its end, and opens there and for the next thing they ask.
   void _unfold() {
     _dock.value = false;
     _activity.value = const [];
@@ -1833,13 +1833,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     );
   }
 
+  void _toEnd() {
+    _follow.toEnd();
+    _dock.backAtEnd();
+  }
+
   Widget _conversation(List<ConversationItem> items, EdgeInsets covered) => Stack(
     children: [
       Positioned.fill(
         child: NotificationListener<ScrollNotification>(
-          onNotification: (notification) => !_working && _dock.onScroll(notification),
+          onNotification: (notification) => !_working && _dock.onConversation(notification, isAtEnd: _follow.following.value),
           child: CallbackShortcuts(
-            bindings: {const SingleActivator(LogicalKeyboardKey.end): _follow.toEnd},
+            bindings: {const SingleActivator(LogicalKeyboardKey.end): _toEnd},
             child: ConversationSelection(
               controller: _askAside,
               child: ConversationView(
@@ -1863,7 +1868,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             news: _newSince,
             onPressed: () {
               HapticFeedback.selectionClick();
-              _follow.toEnd();
+              _toEnd();
             },
           ),
         ),

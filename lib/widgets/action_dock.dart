@@ -9,6 +9,15 @@ import '../core/theme.dart';
 class DockController extends ValueNotifier<bool> {
   DockController() : super(false);
 
+  /// It is folded for what is being read, and not because they pressed it.
+  bool _isForReading = false;
+
+  @override
+  set value(bool folded) {
+    _isForReading = false;
+    super.value = folded;
+  }
+
   bool onScroll(ScrollNotification event) {
     if (event.depth == 0 &&
         event is ScrollUpdateNotification &&
@@ -18,6 +27,22 @@ class DockController extends ValueNotifier<bool> {
       value = true;
     }
     return false;
+  }
+
+  /// The same in a conversation, which is read up and down and answered at its
+  /// end: a good way from there what it asks makes room, and there it is back.
+  bool onConversation(ScrollNotification event, {required bool isAtEnd}) {
+    if (event.depth != 0 || event.metrics.axis != Axis.vertical) return false;
+    if (event is ScrollEndNotification && isAtEnd) backAtEnd();
+    if (event is ScrollUpdateNotification && event.dragDetails != null && !value && event.metrics.extentAfter > event.metrics.viewportDimension * .3) {
+      value = true;
+      _isForReading = true;
+    }
+    return false;
+  }
+
+  void backAtEnd() {
+    if (_isForReading) value = false;
   }
 }
 

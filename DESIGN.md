@@ -125,6 +125,11 @@ the brand only through the graphite palette and the N-a1 mark.
   of them moves the conversation. It says "Sending…", and not that anybody
   thinks, when a message takes over two seconds to arrive; and with the
   connection lost the light round the header's buttons is not green.
+- **What is asked over the message box** (the answers of a question, a decision,
+  how a turn that was cut goes on) shows whole rows of buttons, and half of the
+  next one when there are more. It folds while the conversation is read far from
+  its end, which gives it the room, and is open again there. Folded with a press
+  it stays so until the next thing asked (`ActionDock`, `DockController`).
 - What is written and not sent stays with its mission, also when a notice takes
   the person to the cloud's copy of it and when the phone closes the page
   (`Drafts`). So does the first message of a mission that has not begun, with
