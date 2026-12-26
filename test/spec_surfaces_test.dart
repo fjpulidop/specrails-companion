@@ -192,8 +192,8 @@ void main() {
         });
     await tester.pumpWidget(specApp(mcp, SpecRailsList(projectId: 'p1', onOpen: (_) {})));
     await _settle(tester);
-    expect(find.text('Paused: spend limit reached'), findsOneWidget);
-    expect(find.text('Waiting: a spend limit of the project or the app is used up.'), findsOneWidget);
+    expect(find.text('Paused: spending limit'), findsOneWidget);
+    expect(find.text('Waiting for a spending limit to reset or be raised.'), findsOneWidget);
     late BuildContext context;
     await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Builder(builder: (c) {
       context = c;

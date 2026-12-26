@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:specrails_companion/data/mission_drafts.dart';
+import 'package:specrails_companion/data/prefs_cache.dart';
 import 'package:specrails_companion/data/spec_models.dart';
 import 'package:specrails_companion/data/spec_providers.dart';
+import 'package:specrails_companion/features/specs/spec_merge.dart' show SpecMergeRow;
 import 'package:specrails_companion/features/specs/spec_panel.dart';
 import 'package:specrails_companion/features/specs/spec_ui.dart';
 import 'package:specrails_companion/features/specs/spec_words.dart';
@@ -66,7 +70,7 @@ void main() {
     await _settle(tester);
     expect(find.text('Left to the agent: it will decide and record why.'), findsOneWidget);
     expect(find.byKey(const ValueKey('spec-intent-ready')), findsOneWidget);
-    expect(find.text('Nothing is missing. Saving it first shows it to a fresh reader, who has not seen this conversation.'), findsOneWidget);
+    expect(find.text('Nothing is missing. Saving it first shows it to Auto Check, which has not seen this conversation.'), findsOneWidget);
     // Before Save as Spec the reader has not read it: the check is not offered yet.
     expect(find.byKey(const ValueKey('spec-intent-check')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('spec-intent-save')));
@@ -175,7 +179,7 @@ void main() {
     }), over: {'unread': true}));
     expect(find.text('"Fast" cannot be observed.'), findsOneWidget);
     expect(find.text('Suggested: 10,000 customers export in under 5 seconds.'), findsOneWidget);
-    expect(find.text('What a fresh reader marked'.toUpperCase()), findsOneWidget);
+    expect(find.text('What Auto Check marked'.toUpperCase()), findsOneWidget);
     expect(find.text('3 marks of the reader are neither settled nor dismissed.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('spec-mark-use-M1')));
     await _settle(tester);
@@ -206,11 +210,11 @@ void main() {
     desk.now = standingJson(_intent(over: {'criteria': [criterionJson('C1', 'A.')], 'readerSeen': {'body': 'x'}}), over: {'unread': true});
     await tester.tap(find.byKey(const ValueKey('spec-intent-check')));
     await _settle(tester);
-    expect(find.text('Nothing is missing. Saving it first shows a fresh reader what changed since it was read.'), findsOneWidget);
+    expect(find.text('Nothing is missing. Saving it first shows Auto Check what changed since it was read.'), findsOneWidget);
     desk.now = standingJson(_intent(over: {'criteria': [criterionJson('C1', 'A.')], 'readerSeen': {'body': 'x'}}), over: {'unread': false});
     await tester.tap(find.byKey(const ValueKey('spec-intent-check')));
     await _settle(tester);
-    expect(find.text('Nothing is missing and a fresh reader has read it.'), findsOneWidget);
+    expect(find.text('Nothing is missing and Auto Check has read it.'), findsOneWidget);
   });
 
   testWidgets('the check with a fresh reader appears once Save as Spec has had it read', (tester) async {
@@ -446,8 +450,7 @@ void main() {
       'the agent · repair outside the Spec',
       'Retired C4: “Old.”',
       '50 min of 1 h',
-      'Limit: 1 h of work and \$4.00.',
-      'Limit: changed for this Spec',
+      'Limit: 1 h of work and \$4.00.  changed for this Spec',
       'Most of the limit is used: it told the agent to get to a delivery.',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
@@ -466,7 +469,11 @@ void main() {
       'started', 'continued', 'warned-budget', 'warned-no-progress', 'woken-ci', 'woken-conflict', 'stopped', 'finished', //
       'ended-budget', 'ended-failure', 'ended-mission', 'waiting-quota', 'waiting-network', 'waiting-limit', 'waiting-ci', 'waiting-queue',
     ];
-    expect([for (final code in codes) if (!logLineText(context, RailLogLine(code: code)).endsWith('.')) code], isEmpty);
+    expect([for (final code in codes) if (logLineText(context, RailLogLine(code: code))?.endsWith('.') != true) code], isEmpty);
+    // It ends without a check when nobody can say that they passed: nobody reads that they did.
+    expect(logLineText(context, const RailLogLine(code: 'finished', unchecked: true)), isNot(logLineText(context, const RailLogLine(code: 'finished'))));
+    // One of a newer Desktop has no words here, and its code is not shown.
+    expect(logLineText(context, const RailLogLine(code: 'waiting-moon')), isNull);
   });
 
   testWidgets('what waits for the person is a card with its decision on it', (tester) async {
@@ -591,7 +598,7 @@ void main() {
     }
   });
 
-  testWidgets('a delivered Spec links its pull request, and can be closed or taken back', (tester) async {
+  testWidgets('a delivered Spec links its pull request, which closes it when it goes in, and can be taken back', (tester) async {
     final delivered = recordJson(state: 'delivered', over: {
       'mode': 'alone',
       'conversationId': 'conv-1',
@@ -602,7 +609,8 @@ void main() {
     final desk = await _panel(tester, standingJson(delivered, over: {'candidateHash': 'now', 'standing': 'delivered', 'usage': {'workedMs': 120000, 'spentUsd': null, 'turns': 3, 'turnLive': false}}), missionId: 'conv-1');
     expect(find.text('Delivered'), findsOneWidget);
     expect(find.text('Pull request'), findsOneWidget);
-    expect(find.text('This repository has no remote: the work is committed on the branch feat/7-api.'), findsOneWidget);
+    // The row that merges it names it.
+    expect(find.textContaining('the work is committed on the branch'), findsNothing);
     expect(find.text('Some changes were made after the last review.'), findsOneWidget);
     expect(find.text('Approved.'), findsOneWidget);
     expect(find.text('Open the export and look at the columns.'), findsOneWidget);
@@ -612,10 +620,7 @@ void main() {
     await _settle(tester);
     expect(find.byKey(const ValueKey('spec-more-rules')), findsNothing);
     expect(find.byKey(const ValueKey('spec-more-open')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('spec-more-close')));
-    await _settle(tester);
-    await tester.tap(find.byKey(const ValueKey('spec-panel-more')));
-    await _settle(tester);
+    expect(find.byKey(const ValueKey('spec-more-close')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('spec-more-take-back')));
     await _settle(tester);
     expect(find.text('Take the delivery back?'), findsOneWidget);
@@ -625,7 +630,29 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('spec-text-done')));
     await _settle(tester);
-    expect(desk.mcp.changes, [{'op': 'close', 'ref': '7'}, {'op': 'take_back', 'reason': 'It went to the wrong branch.', 'ref': '7'}]);
+    expect(desk.mcp.changes, [{'op': 'take_back', 'reason': 'It went to the wrong branch.', 'ref': '7'}]);
+  });
+
+  testWidgets('one whose work stayed on the computer says where, until there is a row to merge it, and is closed by hand', (tester) async {
+    final delivered = recordJson(state: 'delivered', over: {'mode': 'alone', 'delivery': {'pullRequests': [{'repositoryId': 'app', 'branch': 'feat/7', 'local': true}]}});
+    const said = 'This repository has no remote: the work is committed on the branch feat/7.';
+    final desk = await _panel(tester, standingJson(delivered));
+    expect([find.text(said).evaluate().length, find.byType(SpecMergeRow).evaluate().length], [0, 1]);
+    await tester.tap(find.byKey(const ValueKey('spec-panel-more')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('spec-more-close')));
+    await _settle(tester);
+    expect(desk.mcp.changes, [{'op': 'close', 'ref': '7'}]);
+    // In a chain still at work there is nothing to merge yet.
+    desk
+      ..now = standingJson({...delivered, 'delivery': {'pullRequests': [for (final repository in ['app', 'docs']) {'repositoryId': repository, 'branch': 'feat/7', 'local': true}, {'repositoryId': 'web', 'branch': 'feat/7', 'prUrl': 'https://example.test/pr/1'}]}}, over: {
+        'repositories': [{'id': 'app', 'name': 'app'}, {'id': 'docs', 'name': 'The guide'}, {'id': 'web', 'name': 'web'}],
+      })
+      ..onChange = (op, _) => op == 'chains' ? {'chains': [{'id': 'K1', 'name': 'Reports', 'state': 'running', 'standing': 'working', 'total': 2, 'done': 1, 'members': [{'id': 7, 'title': 'One', 'state': 'delivered'}, {'id': 8, 'title': 'Two', 'state': 'building'}]}]} : {};
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(specApp(desk.mcp, const SpecPanel(projectId: 'p1', specId: 7)));
+    await _settle(tester);
+    expect([find.text('No remote in app, The guide: the work is committed on the branch feat/7.').evaluate().length, find.byType(SpecMergeRow).evaluate().length], [1, 0]);
   });
 
   testWidgets('a saved Spec is amended with its reason, its rules change, and a discarded one is restored', (tester) async {
@@ -791,6 +818,59 @@ void main() {
         expect([find.byKey(const ValueKey('spec-text-field')), find.byType(SpecPanel), find.text('Specrails is closing.')], [findsNothing, findsOneWidget, isDone ? findsNothing : findsOneWidget]);
       });
     }
+
+    testWidgets('whoever does not wait for a launch leaves it going, and hears that it did not go', (tester) async {
+      final desk = await _panel(tester, standingJson(recordJson(over: {'conversationId': 'conv-1'})));
+      for (final closes in ['Close', null]) {
+        await tester.tap(find.byKey(const ValueKey('spec-build-alone')));
+        await _settle(tester);
+        desk.onChange = (_, _) => {'error': {'code': 'conflict', 'message': 'Specrails is closing.'}};
+        final answer = desk.mcp.busy = Completer();
+        await tester.tap(find.byKey(const ValueKey('spec-launch-confirm')));
+        await _settle(tester);
+        closes == null ? await tester.tapAt(const Offset(200, 10)) : await tester.tap(find.text(closes));
+        await _settle(tester);
+        expect([find.byKey(const ValueKey('spec-launch-sheet')), find.text('Specrails is closing.')], [findsNothing, findsNothing]);
+        answer.complete();
+        await _settle(tester);
+        expect(find.text('Specrails is closing.'), findsOneWidget);
+        ScaffoldMessenger.of(tester.element(find.byType(SpecPanel))).removeCurrentSnackBar();
+        await _settle(tester);
+      }
+    });
+
+    testWidgets('why a delivery is taken back is there when the phone closes the app, until they leave it or it is done', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final drafts = await PrefsCache.create(), desk = _Desk(standingJson(recordJson(state: 'delivered', over: {'delivery': {'pullRequests': []}})));
+      Future<String> why() async {
+        tester.view.physicalSize = const Size(430, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(specApp(desk.mcp, const SpecPanel(projectId: 'p1', specId: 7), overrides: [draftStoreProvider.overrideWithValue(drafts), missionsOwnerProvider.overrideWithValue('desk-1')]));
+        await _settle(tester);
+        for (final key in ['spec-panel-more', 'spec-more-take-back', 'spec-confirm']) {
+          await tester.tap(find.byKey(ValueKey(key)));
+          await _settle(tester);
+        }
+        return tester.widget<TextField>(find.byKey(const ValueKey('spec-text-field'))).controller!.text;
+      }
+
+      expect(await why(), '');
+      await tester.enterText(find.byKey(const ValueKey('spec-text-field')), 'It went to the wrong branch.');
+      await tester.pump();
+      expect(await why(), 'It went to the wrong branch.');
+      // Leaving it is said: the next time it begins empty.
+      await tester.tap(find.text('Cancel'));
+      await _settle(tester);
+      expect(await why(), '');
+      await tester.enterText(find.byKey(const ValueKey('spec-text-field')), 'It is not what I asked for.');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('spec-text-done')));
+      await _settle(tester);
+      expect(desk.mcp.changes.last, containsPair('reason', 'It is not what I asked for.'));
+      expect(await why(), '');
+    });
 
     testWidgets('it is not told as done when what asked for it has gone', (tester) async {
       final desk = await _panel(tester, standingJson(_intent()));

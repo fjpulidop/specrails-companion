@@ -15,13 +15,15 @@ import 'intent_criteria.dart';
 import 'intent_decisions.dart';
 import 'intent_folds.dart';
 import 'intent_gesture.dart';
+import 'intent_later.dart';
 import 'intent_questions.dart';
 import 'intent_sight.dart';
 import 'intent_sketch.dart';
 import 'intent_state.dart';
-import 'spec_actions.dart';
+import 'spec_build_gesture.dart' show placeInChain;
 import 'spec_repositories.dart';
 import 'spec_ui.dart';
+import 'spec_words.dart' show countWords;
 
 /// Whether an Intent is shown as the card that one yes agrees to. With a
 /// Desktop that does not know of it, it is edited part by part, as always.
@@ -61,6 +63,12 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
   final _questions = QuestionPlaces();
   Timer? _timer;
 
+  /// What each way of building it means, while that has to be said.
+  List<AgreeWay> _ways = const [];
+
+  /// The last yes that did not go ahead of which they were shown why, by when that was.
+  String? _lapsed;
+
   SpecRecord get _record => widget.standing.record;
   IntentView get _view => widget.standing.summary.intent ?? const IntentView(stage: '');
   bool get _readOnly => widget.standing.elsewhere != null || !ref.read(canSpecProvider('item'));
@@ -70,7 +78,8 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
     super.initState();
     // Desktop says that it changed only to whoever has the project open.
     _timer = Timer.periodic(keptPressEvery, (_) {
-      if (_view.stage == 'checking' || (_record.autoCheck?.running ?? false) || isBeingLookedAt(widget.standing)) ref.invalidate(specStandingProvider(widget.to));
+      // Nor does it say that somebody has made the first commit where it will be built.
+      if (_view.stage == 'checking' || (_record.autoCheck?.running ?? false) || isBeingLookedAt(widget.standing) || widget.standing.noCommits.isNotEmpty) ref.invalidate(specStandingProvider(widget.to));
     });
     _begin();
   }
@@ -90,9 +99,21 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
   /// The first time there is something to read, all of it is simply what it says.
   void _begin() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted || intentIsBlank(_record)) return;
-    ref.read(seenPartsProvider(widget.to).notifier).begin(_record, below: {for (final text in _below) carefulPart(text).key});
+    ref.read(seenPartsProvider(widget.to).notifier).begin(_record, below: {for (final text in _below) carefulPart(text).key}, had: widget.standing.had);
     look();
+    _showLapsed();
   });
+
+  /// What stopped a yes of theirs that waited in Desktop is put in front of them, once.
+  void _showLapsed() {
+    final to = toIntent(widget.to), lapsed = lapsedOn(ref.read(intentAgreementProvider(to)), widget.standing.kept, widget.standing.lapsed);
+    if (lapsed == null || lapsed.at == _lapsed || _readOnly) return;
+    _lapsed = lapsed.at;
+    if (lapsed.why == 'marks' && _record.openMarks.isNotEmpty) goToMarks();
+    if (lapsed.why == 'changed') {
+      if (firstNews(cardSays(_record), ref.read(hadInFrontProvider(to)) ?? const {}) case final at?) goToNews(at);
+    }
+  }
 
   /// What to be careful with that has no room over the buttons, or there are none.
   List<String> get _below {
@@ -144,7 +165,9 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
   @override
   void goToNews(String? at) {
     told(toIntent(widget.to), cardSays(_record));
-    _goToPart(at);
+    final seen = ref.read(seenPartsProvider(widget.to));
+    // Told before, it is still marked.
+    _goToPart(at ?? cardParts(_record).where((part) => freshOf(seen, part) != Fresh.no).firstOrNull?.key);
   }
 
   @override
@@ -182,8 +205,10 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
       current: switch (field) {
         'title' => _record.title,
         'problem' => _record.problem,
-        _ => _record.outcome,
+        // What they agree to, with what the recommended answers make of it.
+        _ => asAgreed(_record).outcome,
       },
+      written: field == 'outcome' ? _record.outcome : null,
       hint: context.tr(_asks[field]!),
       minLines: field == 'title' ? 1 : 2,
     );
@@ -205,6 +230,9 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
       final part => freshOf(seen, part),
     };
     final (:theirs, :aside) = _questions.of(record);
+    final agreed = asAgreed(record);
+    final agrees = !readOnly && !looking && widget.standing.summary.intent != null && ref.watch(canSpecProvider('agree'));
+    _ways = agrees && placeInChain(context, ref, widget.to).waits == null ? firstWays(context, ref, widget.to.pid) : const [];
     final going = ref.watch(intentActsProvider(widget.to).select((acts) => acts.changes));
     final first = view.stage == 'checking' ? null : unansweredQuestions(record).where((placed) => !going.answers(placed.question)).firstOrNull;
     final rest = _theRest(readOnly, aside), folds = _folds(readOnly);
@@ -245,12 +273,13 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
           ?widget.aside,
         ]),
         _State(to: widget.to, standing: widget.standing, view: view, looking: looking, readOnly: readOnly),
+        if (!looking) _Base(widget.standing),
         if (!looking) ...[
           const SizedBox(height: 14),
           KeyedSubtree(
             key: placeOf(outcomePart),
             child: CardText(
-              record.outcome,
+              agreed.outcome,
               asks: context.tr(_asks['outcome']!),
               style: outcomeStyle(context),
               fresh: fresh(outcomePart),
@@ -258,6 +287,7 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
             ),
           ),
           ?sinceRead(context, seen, parts[outcomePart]),
+          ?_drawing(),
           if (record.problem.trim().isEmpty) KeyedSubtree(key: placeOf('problem'), child: CardText('', asks: context.tr(_asks['problem']!), style: const TextStyle(), onEdit: readOnly ? null : () => _edit('problem'))),
           IntentUnwritten(key: _unwritten, to: widget.to, record: record),
           if (theirs.isNotEmpty) ...[
@@ -266,60 +296,77 @@ class IntentCardState extends ConsumerState<IntentCard> with InSight {
               Padding(
                 key: ValueKey('intent-question-${placed.position}'),
                 padding: EdgeInsets.only(top: index == 0 ? 4 : 22),
-                child: KeyedSubtree(key: placeOf(questionPart(placed.question).key), child: IntentQuestion(to: widget.to, placed: placed, first: first?.position == placed.position, readOnly: readOnly)),
+                child: KeyedSubtree(key: placeOf(questionPart(placed.question).key), child: IntentQuestion(
+                  to: widget.to,
+                  placed: placed,
+                  first: first?.position == placed.position,
+                  readOnly: readOnly,
+                  comes: ComesOfIt(to: widget.to, record: record, question: placed.question, readOnly: readOnly, placeOf: placeOf),
+                )),
               ),
           ],
           KeyedSubtree(
             key: placeOf('criteria'),
             child: view.small
-                ? Padding(padding: const EdgeInsets.only(top: 14), child: _criteria(readOnly))
-                : readOnly && asAgreed(record).isEmpty
+                ? Padding(padding: const EdgeInsets.only(top: 14), child: _criteria(theirs, readOnly))
+                // With all of them under the answers that write them, one is still added here.
+                : IntentCriteria.of(record, theirs).isNotEmpty || agreed.criteria.isEmpty && !readOnly
+                ? section('When it is done', _criteria(theirs, readOnly))
+                : readOnly
                 ? const SizedBox.shrink()
-                : section('When it is done', _criteria(readOnly)),
+                : Padding(padding: const EdgeInsets.only(top: 8), child: _criteria(theirs, readOnly)),
           ),
-          if (record.completes case final later?)
+          if (record.completes case final waited?)
             Padding(
               key: placeOf(completesPart),
               padding: const EdgeInsets.only(top: 8),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                CardSaid(context.trf('Its last criteria are written later: {text}', {'text': later}), fresh: fresh(completesPart)),
+                CardSaid(context.trf('Its last criteria are written later: {text}', {'text': waited}), fresh: fresh(completesPart)),
                 ?sinceRead(context, seen, parts[completesPart]),
               ]),
             ),
+          IntentLater(key: placeOf(laterPart), to: widget.to, standing: widget.standing, readOnly: readOnly),
           if (!view.small)
-            ...[...rest, ?_drawing(), repositories, ...folds]
+            ...[...rest, repositories, ...folds]
           else ...[
-            ?_drawing(),
             repositories,
             if (rest.isNotEmpty || folds.isNotEmpty)
-              CardLine(key: _rest, text: context.tr('Details'), quiet: true, fresh: freshest(seen, _inside), freshInside: true, detail: (_) => Column(key: const ValueKey('intent-details'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [...rest, ...folds])),
+              CardLine(
+                key: _rest,
+                text: [context.tr('Details'), if (decidedForThem(record, aside) case final mine when mine > 0) countWords(context, mine, '{count} decision of mine', '{count} decisions of mine')].join(' · '),
+                quiet: true,
+                fresh: freshest(seen, _inside),
+                freshInside: true,
+                detail: (_) => Column(key: const ValueKey('intent-details'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [...rest, ...folds]),
+              ),
           ],
           if (_below.isNotEmpty) const SizedBox(height: 12),
           for (final text in _below) KeyedSubtree(key: placeOf(carefulPart(text).key), child: CarefulLine(text, fresh: fresh(carefulPart(text).key))),
+          if (_ways.isNotEmpty && !waysFit(context, carefulOf(record), _ways)) Padding(padding: const EdgeInsets.only(top: 16), child: AgreeWays(_ways)),
           if (hasLittleRoom(context)) IntentGesture(to: widget.to, onCard: true),
         ],
       ],
     );
   }
 
-  Widget _criteria(bool readOnly) => IntentCriteria(to: widget.to, record: _record, plain: _view.small, readOnly: readOnly, placeOf: placeOf);
+  Widget _criteria(List<PlacedQuestion> answered, bool readOnly) => IntentCriteria(to: widget.to, record: _record, answered: answered, plain: _view.small, readOnly: readOnly, placeOf: placeOf);
 
-  /// How it will look. It is drawn to agree on that: it is never folded.
+  /// How it will look, right under what it does. It is drawn to agree on that: it is never folded.
   Widget? _drawing() {
     final sketch = _record.sketch;
-    return sketch == null ? null : Padding(key: placeOf(sketchPart), padding: const EdgeInsets.only(top: 16), child: IntentSketch(to: widget.to, sketch: sketch, fresh: freshOf(ref.watch(seenPartsProvider(widget.to)), (key: sketchPart, text: sketch.hash))));
+    return sketch == null ? null : Padding(key: placeOf(sketchPart), padding: const EdgeInsets.only(top: 12, bottom: 4), child: IntentSketch(to: widget.to, sketch: sketch, fresh: freshOf(ref.watch(seenPartsProvider(widget.to)), (key: sketchPart, text: sketch.hash))));
   }
 
   /// What was decided for them and how they will see it. A small change keeps it in one line, with the folds.
   List<Widget> _theRest(bool readOnly, List<PlacedQuestion> aside) {
-    final record = _record, seeing = record.seeing;
-    final seen = ref.watch(seenPartsProvider(widget.to)), seeingNow = (key: seeingPart, text: seeing ?? '');
+    final record = _record, agreed = asAgreed(record), decisions = agreed.decisions, seeing = agreed.seeing;
+    final seen = ref.watch(seenPartsProvider(widget.to)), seeingNow = (key: seeingPart, text: seeing.trim());
     return [
-      if (aside.isNotEmpty || definingDecisions(record).isNotEmpty) ...[
+      if (aside.isNotEmpty || decisions.isNotEmpty) ...[
         SpecHeading(context.tr('What I will do if you say nothing')),
         IntentDecisions(to: widget.to, record: record, aside: aside, readOnly: readOnly, placeOf: placeOf),
       ],
-      if (seeing != null)
+      if (seeingNow.text.isNotEmpty)
         Padding(
           key: placeOf(seeingPart),
           padding: const EdgeInsets.only(top: 16),
@@ -368,13 +415,11 @@ class _State extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final record = standing.record, running = record.autoCheck?.running ?? false;
-    final words = intentStageWords(context, view, record: record, gaps: missingOf(standing), looking: looking);
+    final words = intentStageWords(context, view, record: record, gaps: missingOf(standing), kept: standing.kept, looking: looking);
     bool can(String op) => !readOnly && !looking && ref.watch(canSpecProvider(op));
-    final detail = view.stage == 'failed' ? record.reading?.detail ?? record.autoCheck?.detail : null;
     final acts = [
       if (running && can('stop_auto_check')) CardQuiet(context.tr('Stop'), key: const ValueKey('intent-stop-auto-check'), icon: Icons.stop_circle_outlined, onPressed: () => actOnIntent(context, ref, to, (repo) => repo.stopAutoCheck(to.pid, to.id))),
       if (!running && view.stage == 'failed' && can('check')) CardQuiet(context.tr('Try again'), key: const ValueKey('intent-check'), icon: Icons.refresh, onPressed: () => checkIntent(context, ref, to)),
-      if (!running && view.stage == 'unread' && can('auto_check')) CardQuiet(context.tr('Run Auto Check and save it'), key: const ValueKey('intent-auto-check'), icon: Icons.auto_awesome_outlined, onPressed: () => runAutoCheck(context, ref, to)),
     ];
     final light = !looking && view.small, asked = record.small != null && record.small!.byPerson && !record.small!.on;
     return IntentStateLine(
@@ -382,7 +427,6 @@ class _State extends ConsumerWidget {
       view: view,
       words: words,
       live: looking || running,
-      detail: detail,
       acts: [
         ...acts,
         if (light) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12), child: CardSaid(context.tr('Small change'))),
@@ -392,19 +436,40 @@ class _State extends ConsumerWidget {
   }
 }
 
-/// Has Auto Check take care of all that is left. It also saves it, so they are
-/// told what it does before, unless what they pressed said it already ([explained]).
-Future<void> runAutoCheck(BuildContext context, WidgetRef ref, SpecKey to, {bool explained = false}) async {
-  final yes = explained || await confirmSpecAction(context, title: context.tr('Run Auto Check and save it'), body: context.tr(autoCheckText), action: context.tr('Run Auto Check and save it'));
-  if (yes && context.mounted) await actOnIntent(context, ref, to, (repo) => repo.autoCheck(to.pid, to.id));
+/// Their own folder on the computer and what a build starts from are not the same: said before they take one for the other.
+class _Base extends StatelessWidget {
+  final SpecStanding standing;
+  const _Base(this.standing);
+
+  @override
+  Widget build(BuildContext context) {
+    final base = standing.record.found?.base ?? const [];
+    if (base.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      key: const ValueKey('intent-base'),
+      padding: const EdgeInsets.only(left: 24, top: 2),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final folder in base)
+          for (final (count, one, other) in [
+            (folder.behind, 'Your folder on the computer is {count} commit behind {ref}. This is defined, and will be built, on what {ref} has now.', 'Your folder on the computer is {count} commits behind {ref}. This is defined, and will be built, on what {ref} has now.'),
+            (folder.ahead, 'Your folder on the computer has {count} commit that is not in {ref}: a build starts without it.', 'Your folder on the computer has {count} commits that are not in {ref}: a build starts without them.'),
+          ])
+            // Which one it is, where the project has several.
+            if (count > 0) CardSaid([if (standing.repositories.length > 1) standing.repositoryName(folder.repositoryId), countWords(context, count, one, other, {'ref': folder.ref})].join(' · ')),
+      ]),
+    );
+  }
 }
+
+/// Has Auto Check take care of all that is left. It also saves it: who asks for it has read that.
+Future<void> runAutoCheck(BuildContext context, WidgetRef ref, SpecKey to) => actOnIntent(context, ref, to, (repo) => repo.autoCheck(to.pid, to.id));
 
 const autoCheckText = 'It takes the recommended answers, settles what the reader marks and saves the Spec. If something only you can answer is left, it stops and asks you.';
 
 const notSavedText = 'Something you wrote is not saved';
 
-/// What they wrote and is not in the Intent, because it could not be written or because what it was about has gone. It
-/// stays until it is written, they send it to the agent, or throw it away.
+/// What they wrote and is not in the Intent, because it could not be written, because the app closed as they wrote it or
+/// because what it was about has gone. It stays until it is written, they send it to the agent, or throw it away.
 class IntentUnwritten extends ConsumerWidget {
   final SpecKey to;
   final SpecRecord record;
@@ -420,16 +485,17 @@ class IntentUnwritten extends ConsumerWidget {
       for (final hasPlace in const [true, false])
         if ([for (final change in all) if (change.hasPlaceIn(record) == hasPlace) change] case final left when left.isNotEmpty) ...[
           SpecHeading(context.tr(hasPlace ? notSavedText : isIntent ? 'You wrote this, and what it was about has gone' : 'You wrote this, and it is not part of the Spec')),
-          for (final change in left)
+          for (final (change, about) in [for (final change in left) (change, _about(context, change))])
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (_about(context, change) case final about when about.isNotEmpty) CardSaid(about),
+                CardSaid(about),
                 CardSaid(change.words!.text, strong: true),
                 const SizedBox(height: 6),
                 CardActions(children: [
+                  if (hasPlace && change.isWhole) SpecButton(context.tr('Try again'), key: const ValueKey('intent-unwritten-again'), onPressed: () => writeAgain(context, ref, to, change)),
                   if (hasPlace)
-                    SpecButton(context.tr('Try again'), key: const ValueKey('intent-unwritten-again'), onPressed: () => writeAgain(context, ref, to, change))
+                    SpecButton(context.tr('Go on writing'), key: const ValueKey('intent-unwritten-go-on'), onPressed: () => goOnWriting(context, ref, to, change, title: about))
                   else if (isIntent && record.conversationId != null)
                     SpecButton(context.tr('Send it to the agent'), key: const ValueKey('intent-unwritten-send'), onPressed: () => askTheAgent(context, ref, to, unwritten: change)),
                   CardQuiet(context.tr('Throw it away'), key: const ValueKey('intent-unwritten-drop'), onPressed: () => ref.read(intentActsProvider(to).notifier).drop(change)),

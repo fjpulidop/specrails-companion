@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
+import '../../data/intent_card.dart' show untouchedQuestions;
 import '../../data/intent_change.dart';
 import '../../data/intent_providers.dart' show SpecKey;
 import '../../data/mission_providers.dart';
@@ -18,8 +19,7 @@ Set<String> intentMoves(WidgetRef ref, SpecStanding standing) {
     if (can('edit') && record.outOfScope.isEmpty) 'out-of-scope',
     if (can('edit') && record.constraints.isEmpty) 'constraints',
     if (view != null && !view.small && !(record.small?.byPerson ?? false)) 'small',
-    // One that says itself what to do about it needs no other way to it.
-    if (can('auto_check') && !running && view != null && const {'ready', 'asks', 'failed'}.contains(view.stage) && (record.openMarks.isNotEmpty || record.openQuestions.any((question) => !question.settled) || view.stage == 'failed')) 'auto-check',
+    if (can('auto_check') && !running && (view?.stage == 'unread' || const {'ready', 'asks'}.contains(view?.stage) && (record.openMarks.isNotEmpty || untouchedQuestions(record).isNotEmpty))) 'auto-check',
   };
 }
 
@@ -41,6 +41,6 @@ Future<void> doIntentMove(BuildContext context, WidgetRef ref, SpecKey to, SpecR
   'out-of-scope' => editIntentLines(context, ref, to, field: 'outOfScope', title: context.tr('What I leave out'), current: record.outOfScope),
   'constraints' => editIntentLines(context, ref, to, field: 'constraints', title: context.tr('What has to be respected'), current: record.constraints),
   'small' => changeIntent(context, ref, to, const GoLight(true)),
-  'auto-check' => runAutoCheck(context, ref, to, explained: true),
+  'auto-check' => runAutoCheck(context, ref, to),
   _ => Future<void>.value(),
 };

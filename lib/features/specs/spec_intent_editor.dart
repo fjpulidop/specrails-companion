@@ -301,7 +301,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           for (final (index, question) in record.openQuestions.indexed) _question(index, question),
         ],
         if (loose.isNotEmpty) ...[
-          SpecHeading(context.tr('What a fresh reader marked')),
+          SpecHeading(context.tr('What Auto Check marked')),
           for (final mark in loose) _mark(mark),
         ],
         const SizedBox(height: 8),
@@ -316,10 +316,10 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
         ] else
           Text(
             context.tr(!record.read
-                ? 'Nothing is missing. Saving it first shows it to a fresh reader, who has not seen this conversation.'
+                ? 'Nothing is missing. Saving it first shows it to Auto Check, which has not seen this conversation.'
                 : widget.standing.unread
-                ? 'Nothing is missing. Saving it first shows a fresh reader what changed since it was read.'
-                : 'Nothing is missing and a fresh reader has read it.'),
+                ? 'Nothing is missing. Saving it first shows Auto Check what changed since it was read.'
+                : 'Nothing is missing and Auto Check has read it.'),
             key: const ValueKey('spec-intent-ready'),
             style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted),
           ),
@@ -328,7 +328,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           if (record.read) ...[
             Expanded(
               child: SpecButton(
-                context.tr(_busy == 'check' ? 'Reading…' : 'Check with a fresh reader'),
+                context.tr(_busy == 'check' ? 'Reading…' : 'Run Auto Check'),
                 key: const ValueKey('spec-intent-check'),
                 busy: _busy == 'check',
                 onPressed: _busy == null && criteria.isNotEmpty ? () => _run('check', () => runSpecAction(context, ref, _pid, (repo) => repo.check(_pid, _id))) : null,
@@ -338,7 +338,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           ],
           Expanded(
             child: SpecButton(
-              context.tr(_busy == 'save' ? 'Saving…' : 'Save as Spec'),
+              context.tr(_busy == 'save' ? 'Saving…' : 'Save as a Spec'),
               key: const ValueKey('spec-intent-save'),
               filled: true,
               busy: _busy == 'save',

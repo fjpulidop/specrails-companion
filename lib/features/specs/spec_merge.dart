@@ -36,8 +36,22 @@ String mergeReasonText(BuildContext context, String? reason, String base) => swi
   _ => context.tr('GitHub could not be asked. It is read again in a moment.'),
 };
 
-/// What a delivered Spec merges: its own pull requests, or, for a Spec of a
-/// chain whose every Spec finished, the one its chain shares.
+/// What holds back a branch that stayed on the computer, because its repository has no remote. A few files by name, and how many more there are.
+String mergeHeldText(BuildContext context, MergeBranch held) {
+  final files = [held.files.take(3).join(', '), if (held.files.length > 3) '+${held.files.length - 3}'].join(' ');
+  return switch (held.state) {
+    'conflict' => context.trf('It conflicts with {base} in {files}.', {'base': held.base, 'files': files}),
+    'undelivered' => context.tr('The branch has commits made after the delivery. Ask its agent to deliver them too.'),
+    'uncommitted' => context.trf('You have uncommitted changes in files it changes too: {files}. Commit them or put them aside first.', {'files': files}),
+    'busy' => context.tr('A merge or a rebase is halfway in that repository. Finish it first.'),
+    'gone' => context.tr('One of the two branches is not there any more. If the work is already in, close the Spec from its menu.'),
+    _ => context.tr('Git could not say whether it goes in without conflicts.'),
+  };
+}
+
+/// What a delivered Spec merges: its own pull requests, or its branch where
+/// there is no remote; for a Spec of a chain whose every Spec finished, what
+/// its chain shares.
 class MergeTarget {
   final int? specId;
   final String? chainId;
@@ -49,16 +63,20 @@ class MergeTarget {
 }
 
 /// What [standing]'s Spec merges now, or null when it has nothing to merge
-/// (not delivered, no pull request, or a chain still at work).
-MergeTarget? mergeTargetOf(SpecStanding standing, Iterable<SpecChain> chains) {
+/// here (not delivered, a chain still at work, or another computer has it: it
+/// is merged there).
+MergeTarget? mergeTargetOf(SpecStanding standing, Iterable<SpecChain> chains) => standing.elsewhere == null ? leftToMerge(standing, chains) : null;
+
+/// The same, whichever computer has it.
+MergeTarget? leftToMerge(SpecStanding standing, Iterable<SpecChain> chains) {
   final record = standing.record, delivery = record.delivery;
   if (record.state != 'delivered') return null;
   final chain = chainOfSpec(chains, record.id);
   if (chain == null) {
-    if (delivery == null || delivery.pullRequests.isEmpty) return null;
+    if (delivery == null || delivery.pullRequests.isEmpty && delivery.localBranches.isEmpty) return null;
     return MergeTarget(specId: record.id, refreshKey: '${standing.standing}:${delivery.deliveredAt}:${delivery.pullRequests.join()}');
   }
-  if (chain.standing != 'done' || chain.prUrl == null) return null;
+  if (!chain.unmerged) return null;
   return MergeTarget(chainId: chain.id, chainName: chain.name, refreshKey: chain.members.map((m) => m.state).join());
 }
 
@@ -75,12 +93,14 @@ String resolvingLabel(BuildContext context, String? reason) => switch (reason) {
 };
 
 /// Merging what a Spec ([specId]) or a chain ([chainId]) delivered: whether
-/// GitHub lets it in now, and a button for the person. Desktop merges it
+/// GitHub lets it in now (or Git, for a branch that stayed on the computer
+/// because there is no remote), and a button for the person. Desktop merges it
 /// itself, exactly as its checks passed, after the person's yes; the agent
 /// never does. What its agent can put right (a conflict, failing checks, a
 /// branch behind) the button asks it to, in its own mission; the row then
 /// says it is at it until the pull request moves on. Nothing shows while
-/// there is nothing to merge here.
+/// there is nothing to merge here; of what another computer delivered it says
+/// that it is merged there.
 class SpecMergeRow extends ConsumerStatefulWidget {
   final String projectId;
   final int? specId;
@@ -89,7 +109,7 @@ class SpecMergeRow extends ConsumerStatefulWidget {
   /// Read again when this changes (the Spec or the chain moved).
   final Object? refreshKey;
 
-  /// Shown on a Spec of a chain: what is merged is the chain's pull request, for all its Specs.
+  /// Shown on a Spec of a chain: what is merged is the chain's pull request, or its branch, for all its Specs.
   final String? chainName;
 
   /// When present, the screen holds this row in its collapsible action dock.
@@ -165,10 +185,17 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
       final held = first.confirmation;
       if (!first.needsConfirmation || held == null) {
         // Desktop always asks for the person's yes first; anything else is a refusal to tell.
-        if (!first.ok) messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, first)), duration: const Duration(seconds: 8)));
+        if (!first.ok) messenger.showSnackBar(SnackBar(content: Text(specRefusalText(context, first) ?? mcpFailureText(context, first)), duration: const Duration(seconds: 8)));
         return;
       }
-      final yes = await showMcpConfirmSheet(context, context.trf('Merge {prs} into {base}?', {'prs': names, 'base': base}), held);
+      final yes = await showMcpConfirmSheet(
+        context,
+        context.trf('Merge {prs} into {base}?', {'prs': names, 'base': base}),
+        held,
+        // With no remote it goes in on the computer: "here" is not this phone.
+        says: context.trf(view.open.isEmpty ? 'Specrails merges {prs} into {base} on the computer, exactly as it was delivered. Nothing is published.' : 'Specrails merges {prs} into {base} exactly as its checks passed.', {'prs': names, 'base': base}),
+        yes: context.tr('Merge|pull request'),
+      );
       if (yes != true || !mounted) return;
       final done = await runSpecAction(context, ref, widget.projectId, (repo) => repo.confirm(held));
       if (done == null || !mounted) return;
@@ -212,6 +239,11 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
             },
           )
         : null;
+    if (view?.elsewhere case final where?) {
+      final says = SpecLine(key: const ValueKey('spec-merge-elsewhere'), icon: Icons.computer, color: context.colors.info, text: context.trf('It was delivered from {computer}, and it is merged there.', {'computer': where}));
+      if (widget.controller == null) return says;
+      return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.computer, tone: context.colors.info, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [says, ?widget.tools]));
+    }
     if (view == null || view.settled) {
       if (delivery != null && widget.controller != null) {
         return ActionDock(
@@ -233,7 +265,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     final foreign = view.reason == 'foreign';
     final waiting = view.reason == 'checks-pending' || view.reason == 'checking';
     final resolving = view.resolving;
-    final docked = widget.controller != null;
+    final docked = widget.controller != null, held = view.held;
     final tone = ready ? c.primary : c.textMuted;
     // As tall as its lines: at the foot of the screen the room above is not its own.
     final headline = ready
@@ -248,7 +280,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         Padding(
           padding: const EdgeInsets.only(bottom: 2),
           child: Text(
-            context.trf('With its chain “{name}”: one pull request for all its Specs.', {'name': name}),
+            context.trf(view.open.isEmpty ? 'With its chain “{name}”: one branch for all its Specs.' : 'With its chain “{name}”: one pull request for all its Specs.', {'name': name}),
             key: const ValueKey('spec-merge-chain'),
             maxLines: docked ? 1 : null,
             overflow: docked ? TextOverflow.ellipsis : null,
@@ -264,15 +296,31 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         ready && pending != null
             ? context.tr('Merging now leaves out pending changes.')
             : ready
-            ? context.tr('Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.')
+            ? [
+                if (view.open.isNotEmpty) context.tr('Its checks pass and GitHub lets it in. Specrails merges it exactly as they passed; a draft is marked ready first.'),
+                if (view.here.isNotEmpty) context.tr('This repository has no remote, so it goes in on the computer. What you have not committed there stays as it is.'),
+              ].join('\n')
             : closed
             ? context.tr('Its work did not go in. In a few minutes its Specs stop: then launch them again (a new pull request) or discard them.')
+            : held != null
+            ? '${view.here.length > 1 ? '${held.repository}: ' : ''}${mergeHeldText(context, held)}'
             : mergeReasonText(context, view.reason, view.base),
         key: const ValueKey('spec-merge-detail'),
-        maxLines: docked && pending == null && !foreign ? 2 : null,
-        overflow: docked && pending == null && !foreign ? TextOverflow.ellipsis : null,
+        // What only the person can put right is read whole.
+        maxLines: docked && pending == null && !foreign && view.here.isEmpty ? 2 : null,
+        overflow: docked && pending == null && !foreign && view.here.isEmpty ? TextOverflow.ellipsis : null,
         style: TextStyle(fontSize: 13, height: 1.35, color: ready && pending != null ? c.warning : c.textMuted),
       ),
+      // What a Spec has empty is asked of the person right above; what the others of its chain have, only here. It holds nothing back.
+      if (widget.chainId != null && view.toFillIn.isNotEmpty)
+        Padding(
+          key: const ValueKey('spec-merge-fill-in'),
+          padding: const EdgeInsets.only(top: 6),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(context.tr('Still empty, for you to fill in before it is published:'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+            for (final empty in view.toFillIn) SpecLine(icon: Icons.edit_outlined, text: empty.text),
+          ]),
+        ),
       if (resolving != null)
         Padding(
           padding: const EdgeInsets.only(top: 2),
@@ -306,7 +354,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     if (docked && pending != null) {
       return ActionDock(
         controller: widget.controller!,
-        summary: "${context.tr('Pending changes')} · PR ${view.names}",
+        summary: "${context.tr('Pending changes')} · ${view.open.isEmpty ? '' : 'PR '}${view.names}",
         icon: Icons.upload_outlined,
         tone: c.warning,
         child: Column(

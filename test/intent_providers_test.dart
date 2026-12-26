@@ -224,7 +224,8 @@ void main() {
       await phone.press('live');
       phone.desk.reads(7, marks: [markJson('M1')]);
       await phone.later();
-      expect([phone.told, phone.stands, phone.states], [['needs them: marks'], 'marks', ['intent']]);
+      // Desktop says it with the Intent from now on.
+      expect([phone.told, phone.stands, phone.standing(7).lapsed?.why, phone.states], [['needs them: marks'], null, 'marks', ['intent']]);
       await phone.later();
       expect(phone.told, hasLength(1), reason: 'it is said once');
       await phone.press('live');

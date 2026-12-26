@@ -7,6 +7,7 @@ import '../../core/localization.dart';
 import '../../data/intent_card.dart';
 import '../../data/intent_providers.dart';
 import 'intent_card_parts.dart';
+import 'spec_ui.dart' show hasLittleRoom;
 
 // What the person has had in front of a card. What went by under their finger, or is further down than what they see,
 // they have not.
@@ -89,6 +90,9 @@ mixin InSight<T extends ConsumerStatefulWidget> on ConsumerState<T> implements A
   }
 
   @override
+  void goToLater() {}
+
+  @override
   void goToUnseen() {
     if (unread.where((one) => one.isNewsBelow).firstOrNull?.at case final at?) showPlace(at);
   }
@@ -103,18 +107,30 @@ mixin InSight<T extends ConsumerStatefulWidget> on ConsumerState<T> implements A
 /// Letters of the gesture at the foot of a card are never larger than this: it shares the screen with the card.
 const mostGestureLetters = 1.5;
 
-/// Whether all there is to be [careful] with fits over the buttons with half of the screen left to read the card. When it
-/// does not, it is the last thing on the card, right above them.
-bool carefulFits(BuildContext context, Iterable<String> careful) {
+/// Whether all there is to be [careful] with fits over the buttons, and what the [ways] of building it mean with it, with
+/// half of the screen left to read the card. What does not is the last thing on the card, right above them.
+bool carefulFits(BuildContext context, Iterable<String> careful, {List<AgreeWay> ways = const []}) {
   final screen = MediaQuery.sizeOf(context), letters = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: mostGestureLetters);
   final width = min<double>(784, screen.width) - MediaQuery.paddingOf(context).horizontal - 46;
   final style = Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14, height: 1.35);
   // The buttons and a line over them take the rest: in one row where they fit in one.
   var room = screen.height / 2 - (width < 600 ? 160 : 105) * letters.scale(1);
-  for (final text in careful) {
-    final words = TextPainter(text: TextSpan(text: context.trf('Careful: {text}', {'text': text}), style: style), textDirection: Directionality.of(context), textScaler: letters)..layout(maxWidth: width - 32);
-    room -= words.height + 10;
+  double heightOf(TextSpan span, double width) {
+    final words = TextPainter(text: span, textDirection: Directionality.of(context), textScaler: letters)..layout(maxWidth: width);
+    final height = words.height;
     words.dispose();
+    return height;
+  }
+
+  for (final text in careful) {
+    room -= heightOf(TextSpan(text: context.trf('Careful: {text}', {'text': text}), style: style), width - 32) + 10;
+  }
+  for (final way in ways) {
+    room -= heightOf(AgreeWays.span(context, way), width) + 4;
   }
   return room >= 0;
 }
+
+/// The same of what the [ways] mean, which give up their place first.
+bool waysFit(BuildContext context, Iterable<String> careful, List<AgreeWay> ways) => ways.isNotEmpty && !hasLittleRoom(context) && carefulFits(context, careful, ways: ways);
+

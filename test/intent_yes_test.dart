@@ -129,6 +129,33 @@ void main() {
         await pressOn(tester, 'intent-unwritten-again');
         expect(jsonEncode(desk.record), contains(text));
       });
+
+      testWidgets('is gone on with from where they left it, and is on the phone once: $what', (tester) async {
+        final reads = KeptReads(), desk = await _open(tester, IntentDesk([intentJson()]), reads: reads);
+        for (final key in opens) {
+          await pressOn(tester, key);
+        }
+        await tester.enterText(_by(field), text);
+        await tester.pump();
+        await tester.pumpWidget(const SizedBox());
+        await _open(tester, desk, reads: reads);
+        await pressOn(tester, 'intent-unwritten-go-on');
+        expect(tester.widget<TextField>(_by(field)).controller!.text, text);
+        // Leaving it leaves it as it was.
+        await tester.tap(find.text('Cancel'));
+        await goBy(tester);
+        expect([_says(text).evaluate().length, desk.acts], [1, isEmpty]);
+        // Closed again as they write, there is one: the longer.
+        await pressOn(tester, 'intent-unwritten-go-on');
+        await tester.enterText(_by(field), '$text, and then we see.');
+        await tester.pump();
+        await tester.pumpWidget(const SizedBox());
+        await _open(tester, desk, reads: reads);
+        expect([_says(text).evaluate().length, find.text('$text, and then we see.').evaluate().length], [1, 1]);
+        await pressOn(tester, 'intent-unwritten-go-on');
+        await _write(tester, '$text. That is all.', field: field, done: done);
+        expect([desk.acts.length, jsonEncode(desk.record).contains('$text. That is all.'), tester.any(_by('intent-unwritten-go-on')), _note(tester)], [1, true, false, null]);
+      });
     }
 
     testWidgets('stays also when Desktop did not take it, until they throw it away', (tester) async {
@@ -138,7 +165,7 @@ void main() {
       await _write(tester, 'Whoever booked can cancel until two hours before.');
       expect(_says('until two hours before'), findsOneWidget);
       await pressOn(tester, 'intent-unwritten-drop');
-      expect([tester.any(_says('until two hours before')), _note(tester)], [false, 'With the recommended answer to one question']);
+      expect([tester.any(_says('until two hours before')), _note(tester)], [false, null]);
     });
 
     testWidgets('is not thrown away by a touch outside its sheet, or a drag', (tester) async {
@@ -259,17 +286,23 @@ void main() {
       expect([written(desk).length, (desk.record['criteria'] as List).last['text']], [3, 'A cancelled table is free at once.']);
     });
 
-    testWidgets('and does not say why yet is there to be read when the phone closes the app', (tester) async {
+    testWidgets('and does not say why yet when the phone closes the app is ended from there, and nothing is built without it', (tester) async {
       final reads = KeptReads(), desk = await open(tester, reads: reads);
       await pressOn(tester, 'spec-add-criterion');
       await tester.enterText(_by('spec-criterion-text'), 'It says how soon the table is free.');
       await tester.pump();
       await tester.pumpWidget(const SizedBox());
       await _open(tester, desk, reads: reads);
+      // It cannot go as it is.
       expect([_says('It says how soon the table is free.').evaluate().length, tester.any(_by('intent-unwritten-again'))], [1, false]);
-      // It cannot go as it is, so nothing waits for it.
       await pressOn(tester, 'spec-build-live');
-      expect(acts(desk), ['start']);
+      expect(acts(desk), isEmpty);
+      await pressOn(tester, 'intent-unwritten-go-on');
+      expect(tester.widget<TextField>(_by('spec-criterion-text')).controller!.text, 'It says how soon the table is free.');
+      await say(tester, text: null);
+      expect([written(desk), tester.any(_by('intent-unwritten-go-on'))], [[('C3', 'It says how soon the table is free.', 'The kitchen asked for it.')], false]);
+      await pressOn(tester, 'spec-build-live');
+      expect(acts(desk).last, 'start');
     });
   });
 

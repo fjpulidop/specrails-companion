@@ -180,6 +180,8 @@ void main() {
     expect(find.text('Stopped: Limit'), findsOneWidget);
     await show(chainJson(state: 'held', standing: 'held', heldReason: 'Spec #11 could not be started: no checkout.'));
     expect(find.text('Specrails held it: Spec #11 could not be started: no checkout.'), findsOneWidget);
+    await show({...chainJson(state: 'held', standing: 'held', heldReason: 'Spec #11 could not be started: as it came.'), 'heldStart': {'spec': 11, 'reason': 'As it came.', 'code': 'repository_has_no_commits'}});
+    expect(find.text('Specrails held it: #11 could not start. This project’s repository has no commits yet. Make the first one, and build it again.'), findsOneWidget);
     expect(find.byKey(const ValueKey('chain-launch-again-K1')), findsOneWidget);
     // Held by the person: what holding does. A discarded Spec is quiet: no figure, and not the stop it once had.
     await show(chainJson(state: 'held', standing: 'held', current: 12, members: [memberJson(11, 'discarded', stop: {'rule': 'budget', 'reason': 'r'}), memberJson(12, 'building', mode: 'alone', proven: 1)]));
@@ -221,6 +223,7 @@ void main() {
     await tester.pump();
     expect(tester.widget<SpecButton>(find.byKey(const ValueKey('chain-launch-confirm'))).onPressed, isNull);
     await tester.enterText(find.byKey(const ValueKey('spec-rule-minutes')), '20');
+    await tester.ensureVisible(find.byKey(const ValueKey('spec-rule-spend-none')));
     await tester.tap(find.byKey(const ValueKey('spec-rule-spend-none')));
     await tester.pump();
     await tester.enterText(find.byKey(const ValueKey('spec-rule-spend')), '3');
@@ -289,7 +292,7 @@ void main() {
     expect(await words(chainJson(members: [memberJson(1, 'saved')])), 'Plan of 1 Spec · Saved');
     final read = {'intent': {'stage': 'checking'}};
     expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read}), 'Plan of 1 Spec · Auto Check is reading it with fresh eyes');
-    expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read, 'kept': {'then': 'alone'}}), 'Build the plan · As soon as it is read');
+    expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read, 'kept': {'then': 'alone'}}), 'Leave it to build alone · As soon as it is read');
     expect(await words(chainJson(state: 'running', standing: 'working', done: 1)), 'Milestone 1 · Working · 1/3 finished');
     expect(await words(chainJson(state: 'running', standing: 'stopped', done: 1, current: 12)), 'Milestone 1 · A Spec stopped · 1/3 finished');
   });

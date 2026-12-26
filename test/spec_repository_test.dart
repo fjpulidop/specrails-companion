@@ -7,7 +7,7 @@ void main() {
     final record = recordJson(state: 'building', over: {'mode': 'alone', 'conversationId': 'conv-1'});
     final mcp = FakeSpecMcp((op, args) => switch (op) {
       'summaries' => {
-        'records': (args['options'] as Map)['conversation'] == 'none' ? [] : [{...summaryJson(record), 'ref': 'spec:proj/7'}],
+        'records': (args['options'] as Map)['conversation'] == 'none' ? [] : [{...summaryJson(record), 'ref': 'spec:proj/7'}, if ((args['options'] as Map)['conversation'] == 'conv-1') summaryJson(recordJson(id: 9, state: 'intent'))],
       },
       'rails' => {
         'rails': [{'id': 7, 'title': 'Export customers', 'standing': 'working', 'workedMs': 1000, 'limit': {'minutes': 240, 'spendUsd': null}, 'criteria': {'total': 2, 'proven': 0}}],
@@ -19,7 +19,9 @@ void main() {
     final summaries = await repo.summaries('p1');
     expect(summaries.keys, [7]);
     expect((summaries[7]!.state, summaries[7]!.ref), ('building', 'spec:proj/7'));
-    expect((await repo.ofMission('p1', 'conv-1'))!.id, 7);
+    final ofMission = (await repo.ofMission('p1', 'conv-1'))!;
+    expect(ofMission.id, 7);
+    expect([for (final other in ofMission.beside) other.id], [9]);
     expect(await repo.ofMission('p1', 'none'), isNull);
     final standing = await repo.standing('p1', 7);
     expect((standing.record.id, standing.standing), (7, 'working'));

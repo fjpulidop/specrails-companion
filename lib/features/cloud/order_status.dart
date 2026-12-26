@@ -305,26 +305,34 @@ bool nothingToAsk(WidgetRef ref, OrderItem item) {
   return !about.known || about.can.isEmpty && !ref.watch(ordersAskedProvider).isUnderWay(about);
 }
 
+/// What there is to do with something, and no computer is ever asked for: only the person does it, there or with a phone
+/// connected directly to it.
+enum OnlyThere {
+  /// It waits for their yes, or for their answers.
+  agree('order-note-unagreed', Icons.visibility_outlined, 'Here you can only read it. To answer it, save it or build it, use a computer or connect this phone directly to it.'),
+
+  /// It was delivered, and is still to be merged.
+  merge('order-note-merge', Icons.computer, 'To merge it, use the computer that delivered it or connect this phone directly to it.');
+
+  final String key, text;
+  final IconData icon;
+  const OnlyThere(this.key, this.icon, this.text);
+}
+
 /// Where nothing can be asked about [item], why: in place of its buttons.
 class OrderNote extends ConsumerWidget {
   final OrderItem item;
 
-  /// It waits for the person's yes, or for their answers: no computer is ever asked for that.
-  final bool unagreed;
-  const OrderNote(this.item, {super.key, this.unagreed = false});
+  /// What is left to do with it, when it is one of these.
+  final OnlyThere? only;
+  const OrderNote(this.item, {super.key, this.only});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!nothingToAsk(ref, item)) return const SizedBox.shrink();
     final about = ref.watch(orderAboutProvider(item)).value;
     if (about == null) return const CloudReadingNote();
-    if (unagreed) {
-      return const CloudNote(
-        key: ValueKey('order-note-unagreed'),
-        icon: Icons.visibility_outlined,
-        text: 'Here you can only read it. To answer it, save it or build it, use a computer or connect this phone directly to it.',
-      );
-    }
+    if (only case final only?) return CloudNote(key: ValueKey(only.key), icon: only.icon, text: only.text);
     if (!about.known) {
       return CloudNote(
         key: const ValueKey('order-note-unread'),

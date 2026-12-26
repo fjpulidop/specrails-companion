@@ -81,7 +81,9 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
 /// Desktop's preview of a held call: what it will do, what it costs, whether
 /// it can be undone. Returns true on the person's yes.
 /// [changed]: it changed since the person last said yes.
-Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirmation confirmation, {bool changed = false}) {
+///
+/// [says] and [yes]: what it does and the button that does it, where this app has its own words for them.
+Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirmation confirmation, {bool changed = false, String? says, String? yes}) {
   return showModalBottomSheet<bool>(
     context: context,
     backgroundColor: context.colors.surface,
@@ -101,7 +103,7 @@ Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirm
                 AppText('This changed on Desktop. Review it again.', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.warning)),
                 const SizedBox(height: 8),
               ],
-              Text(confirmation.effect, style: const TextStyle(fontSize: 15, height: 1.4)),
+              Text(says ?? confirmation.effect, style: const TextStyle(fontSize: 15, height: 1.4)),
               if (confirmation.forecastUsd != null) ...[
                 const SizedBox(height: 10),
                 Text(ctx.trf('Estimated cost: {cost}', {'cost': formatUsd(ctx, confirmation.forecastUsd!)}), style: TextStyle(color: c.textMuted)),
@@ -119,7 +121,7 @@ Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirm
                 key: const ValueKey('mcp-confirm-yes'),
                 style: confirmation.irreversible ? FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: c.onDanger) : null,
                 onPressed: () => Navigator.pop(ctx, true),
-                child: AppText('Yes, go ahead'),
+                child: Text(yes ?? ctx.tr('Yes, go ahead')),
               ),
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: AppText('Cancel')),
             ],

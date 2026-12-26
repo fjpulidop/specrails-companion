@@ -34,12 +34,12 @@ class SpecRepository {
     return {for (final row in _rows(env.data['records'])) (row['id'] as num?)?.toInt() ?? 0: SpecSummary.fromJson(row)};
   }
 
-  /// The Spec a mission is defining, has saved or is building; null when it has none.
+  /// The Spec a mission is defining, has saved or is building, with the other Intents that it is defining; null when it has none.
   Future<SpecSummary?> ofMission(String pid, String missionId) async {
     final env = await _mcp.read(tool, _args(pid, op: 'summaries', options: {'conversation': missionId}));
     _ensureOk(env, 'spec');
     final rows = _rows(env.data['records']);
-    return rows.isEmpty ? null : SpecSummary.fromJson(rows.first);
+    return rows.isEmpty ? null : SpecSummary.fromJson({...rows.first, 'beside': rows.skip(1).toList()});
   }
 
   /// Everything the panel shows of one Spec.
@@ -130,6 +130,10 @@ class SpecRepository {
 
   /// Leaves to the agent that defines the Intent something the reader marked, or something the person wrote.
   Future<McpEnvelope> askAgent(String pid, int id, {String? mark, String? text}) => _change(pid, id, 'ask_agent', options: {'mark': ?mark, 'text': ?text});
+
+  /// Has the agent of its mission define what comes after it too, as the next
+  /// steps of a plan. Desktop says it there in their words, and answers at once.
+  Future<McpEnvelope> defineLater(String pid, int id) => _change(pid, id, 'define_later');
 
   /// The person's one yes to an Intent: the recommended answers they did not
   /// touch are taken, its criteria accepted, and it is saved; then it is built
@@ -253,8 +257,17 @@ class SpecRepository {
   /// what holds the merge back: a conflict, failing checks, a branch behind.
   Future<McpEnvelope> resolve(String pid, {int? id, String? chainId}) => _change(pid, id, 'resolve', options: {'chain': ?chainId});
 
+  /// The first commit of a repository that has none, empty: a build starts from one.
+  Future<McpEnvelope> firstCommit(String pid, String repository) => _mcp.call('specrails_integrations', {'action': 'git_initial_commit', 'project': pid, 'repository': repository});
+
+  /// What a decision left empty for the person is in its place now; or it is not after all.
+  Future<McpEnvelope> filledIn(String pid, int id, String decision, {bool filledIn = true}) => _change(pid, id, 'filled_in', options: {'decision': decision, if (!filledIn) 'filledIn': false});
+
   /// Sends the person's yes to a call Desktop held for it.
   Future<McpEnvelope> confirm(McpConfirmation confirmation) => _mcp.confirm(confirmation);
+
+  /// The person stops its build: its agent is interrupted, and what it did stays.
+  Future<McpEnvelope> stop(String pid, int id) => _change(pid, id, 'stop');
 
   Future<McpEnvelope> discard(String pid, int id) => _change(pid, id, 'discard');
   Future<McpEnvelope> restore(String pid, int id) => _change(pid, id, 'restore');

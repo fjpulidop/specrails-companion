@@ -8,7 +8,7 @@ import 'spec_test_support.dart';
 
 SpecRecord _intent([Json over = const {}]) => SpecRecord.fromJson(intentJson(over: over));
 SpecRecord _asking(Json question) => _intent({'openQuestions': [question]});
-List<String> _criteria(SpecRecord record) => [for (final c in asAgreed(record)) c.criterion.text];
+List<String> _criteria(SpecRecord record) => [for (final c in asAgreed(record).criteria) c.criterion.text];
 
 void main() {
   group('what Desktop says of an Intent', () {
@@ -51,8 +51,9 @@ void main() {
 
     test('a yes that Desktop holds, one that does not wait and a Desktop that does not hold them are three things', () {
       HeldYes? kept(Json over) => SpecStanding.fromJson(standingJson(intentJson(), over: over)).kept;
-      expect(kept({'kept': {'then': 'live'}}), (then: 'live'));
-      expect(kept({'kept': null}), (then: null));
+      expect(kept({'kept': {'then': 'live'}}), (then: 'live', asks: false, why: null, again: null));
+      expect(kept({'kept': {'then': 'live', 'asks': true, 'why': 'quota', 'again': '2030-01-01T10:05:00Z'}}), (then: 'live', asks: true, why: 'quota', again: DateTime.utc(2030, 1, 1, 10, 5).toLocal()));
+      expect(kept({'kept': null}), (then: null, asks: false, why: null, again: null));
       expect(kept({}), isNull);
     });
 
@@ -71,7 +72,6 @@ void main() {
       final question = _intent().openQuestions.single;
       expect((chosenOption(question), standingAnswer(question), isSettledByThem(question)), (0, 'The restaurant, by email', false));
       expect(unansweredQuestions(_intent()), isEmpty);
-      expect(withRecommended(_intent()), 1);
     });
 
     test('holds everything back when nobody recommends an answer, until there is one', () {
@@ -105,7 +105,7 @@ void main() {
 
   group('the criteria as agreeing leaves them', () {
     test('count in what the recommended answer writes, and say which question it is from', () {
-      final last = asAgreed(_intent()).last;
+      final last = asAgreed(_intent()).criteria.last;
       expect((last.criterion.text, last.recommended), ('The restaurant gets an email.', 'Who else is told?'));
       expect(_criteria(_asking({...whoIsTold(), 'answer': 'Nobody', 'settledBy': 'person'})), ['My bookings has a button to cancel each one.', 'A cancelled table can be booked again.']);
     });
@@ -114,7 +114,7 @@ void main() {
       final record = _asking({
         'question': 'How soon?',
         'options': [{'text': 'At once', 'recommended': true, 'criteria': [{'id': 'C1', 'text': 'It is free at once.', 'shown': 'npm test -- free'}]}],
-      }), first = asAgreed(record).first;
+      }), first = asAgreed(record).criteria.first;
       expect(_criteria(record), ['It is free at once.', 'A cancelled table can be booked again.']);
       expect((first.criterion.id, first.criterion.before, first.criterion.shown, first.recommended), ('C1', 'My bookings has a button to cancel each one.', 'npm test -- free', 'How soon?'));
     });
@@ -175,9 +175,54 @@ void main() {
         'openQuestions': [whoIsTold(), {...whoAnswers(), 'answer': 'The manager', 'settledBy': 'person'}],
         'criteria': [{...criterionJson('C1', 'My bookings has a button to cancel each one.', accepted: false, by: 'agent'), 'shown': 'npm run e2e'}, criterionJson('C2', 'A cancelled table can be booked again.', accepted: false, by: 'agent')],
       });
-      final seen = read(before), answered = questionParts(after.openQuestions.last), first = criterionParts(asAgreed(after).first);
+      final seen = read(before), answered = questionParts(after.openQuestions.last), first = criterionParts(asAgreed(after).criteria.first);
       expect([freshTogether(seen, answered), freshTogether(seen, first)], [Fresh.changed, Fresh.changed]);
       expect({for (final part in cardParts(after)) if (freshOf(seen, part) != Fresh.no) saidAt(part.key)}, {answered.first.key, first.first.key});
+    });
+  });
+
+  group('an answer that changes more than its criteria', () {
+    // It is also seen on the cards of the kitchen: the button of C1 is not needed, and the outcome says so.
+    Json howSeen({Json over = const {}}) => {
+      'question': 'Where is it cancelled?',
+      'options': [
+        {'text': 'In the email', 'recommended': true, 'drop': ['C1', 'D1', 'D2'], 'outcome': 'Whoever booked a table cancels it from the email.', 'seeing': 'A link in the email.', 'criteria': [{'text': 'The email has a link to cancel.'}]},
+        {'text': 'In My bookings'},
+      ],
+      ...over,
+    };
+    const asked = {'id': 'D2', 'text': 'It is said in two languages.', 'reason': '', 'by': 'person', 'defining': true};
+    Json card({Json over = const {}}) => {'seeing': 'A button in My bookings.', 'openQuestions': [howSeen(over: over)], 'decisions': [...intentJson()['decisions'] as List, asked]};
+
+    test('takes out what is not needed with it, and says otherwise what it comes to and how it will be seen', () {
+      final record = _intent(card()), agreed = asAgreed(record);
+      expect(_criteria(record), ['A cancelled table can be booked again.', 'The email has a link to cancel.']);
+      expect((agreed.outcome, agreed.seeing), ('Whoever booked a table cancels it from the email.', 'A link in the email.'));
+      // What they asked for themselves stays.
+      expect([for (final d in agreed.decisions) d.id], ['D2']);
+      expect(takenOut(record, record.openQuestions.single), ['My bookings has a button to cancel each one.', 'The two hours count in the time of the restaurant.']);
+      expect(cardSays(record)[outcomePart], 'Whoever booked a table cancels it from the email.');
+      final other = _intent(card(over: {'answer': 'In My bookings', 'settledBy': 'person'}));
+      expect([_criteria(other).length, asAgreed(other).outcome, takenOut(other, other.openQuestions.single)], [2, 'Whoever booked a table can cancel it themselves.', isEmpty]);
+    });
+
+    test('is read once it is written: the same words, and what went with it', () {
+      final before = _intent(card()), desk = IntentDesk([intentJson(over: card())]);
+      desk.settle(0, option: 0);
+      final after = SpecRecord.fromJson(desk.record), took = after.openQuestions.single.took;
+      expect([after.outcome, after.seeing, takenOut(after, after.openQuestions.single)], [asAgreed(before).outcome, asAgreed(before).seeing, takenOut(before, before.openQuestions.single)]);
+      expect([took.outcome, [for (final c in took.criteria) c.id], [for (final d in took.decisions) d.id]], [(was: 'Whoever booked a table can cancel it themselves.', now: 'Whoever booked a table cancels it from the email.'), ['C1'], ['D1']]);
+      final seen = cardSays(before), change = SettleQuestion(0, before.openQuestions.single, option: 0);
+      expect(news(before, after), isEmpty, reason: 'they had read all of it');
+      expect(saysTheSame(withTheirs(seen, change, before, after), cardSays(after)), isTrue);
+    });
+
+    test('is theirs with all that it changes, and with nothing that somebody else wrote meanwhile', () {
+      final before = _intent(card()), change = SettleQuestion(0, before.openQuestions.single, option: 1), desk = IntentDesk([intentJson(over: card())])..settle(0, option: 1);
+      bool stands(Json now) => saysTheSame(withTheirs(cardSays(before), change, before, SpecRecord.fromJson(now)), cardSays(SpecRecord.fromJson(now)));
+      expect(stands(desk.record), isTrue);
+      expect(stands({...desk.record, 'outcome': 'Nobody cancels anything.'}), isFalse);
+      expect(stands({...desk.record, 'seeing': 'A page of its own.'}), isFalse);
     });
   });
 
@@ -193,7 +238,7 @@ void main() {
         ('what it leaves out', {'outOfScope': ['Refunds.']}),
         ('what has to be respected', {'constraints': ['The emails stay as they are.']}),
         ('how it will be seen', {'seeing': 'A button in My bookings.'}),
-        ('what is left for later', {'completes': 'The kitchen screen is done.'}),
+        ('what it completes', {'completes': 'The kitchen screen is done.'}),
         ('where it is built', {'repositoryIds': ['web']}),
         ('its drawing', {'sketch': {'hash': 'other'}}),
         ('what to be careful with', {'careful': ['The law says ten days.']}),
@@ -205,6 +250,15 @@ void main() {
         expect(same(_intent(), _intent(over)), isFalse, reason: what);
         expect(news(_intent(), _intent(over)), isNotEmpty, reason: 'what stops their yes is marked: $what');
       }
+    });
+
+    test('is not what comes after it: a yes takes none of those lines, and one that is a step of a plan by now is no news', () {
+      final had = _intent({'later': ['Refunds, once there are payments.', 'A waiting list.']});
+      for (final (later, isNews) in [(['A waiting list.'], false), (<String>[], false), (['A waiting list.', 'A report for the manager.'], true)]) {
+        final now = _intent({'later': later});
+        expect([same(had, now), news(had, now).isNotEmpty], [true, isNews], reason: '$later');
+      }
+      expect(saysTheSame(planSays([had]), planSays([_intent()])), isTrue);
     });
 
     test('of a plan, its order and that of each of its steps', () {

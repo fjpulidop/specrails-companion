@@ -45,7 +45,7 @@ class SpecIntentReading extends StatelessWidget {
             ),
         ],
         if (record.openMarks.isNotEmpty) ...[
-          SpecHeading(context.tr('What a fresh reader marked')),
+          SpecHeading(context.tr('What Auto Check marked')),
           for (final mark in record.openMarks) SpecLine(icon: Icons.sticky_note_2_outlined, color: c.warning, text: mark.text),
         ],
         SpecRepositoriesSection(pid: projectId, standing: standing),

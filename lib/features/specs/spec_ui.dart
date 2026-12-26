@@ -15,6 +15,9 @@ import '../../data/providers.dart' show outOfReachProvider;
 import '../../widgets/adaptive.dart';
 import '../cloud/cloud_words.dart' show cloudFreshness;
 
+/// How far from the sides of the screen what a Spec or a plan says begins.
+const specMargin = 20.0;
+
 class SpecHeading extends StatelessWidget {
   final String text;
 
@@ -63,8 +66,11 @@ class SpecLine extends StatelessWidget {
   final Widget? trailing;
   final Widget? below;
   final bool mono;
+
+  /// It does not stand any more: something else took its place.
+  final bool struck;
   final VoidCallback? onTap;
-  const SpecLine({super.key, required this.icon, this.color, required this.text, this.mark, this.under = const [], this.trailing, this.below, this.mono = false, this.onTap});
+  const SpecLine({super.key, required this.icon, this.color, required this.text, this.mark, this.under = const [], this.trailing, this.below, this.mono = false, this.struck = false, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +86,9 @@ class SpecLine extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text.rich(TextSpan(text: text, children: [?mark]), style: mono ? TextStyle(fontSize: 13, height: 1.35, color: c.textPrimary, fontFamily: monoFont, fontFamilyFallback: monoFallback) : TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary)),
+                Text.rich(TextSpan(text: text, children: [?mark]), style: mono
+                    ? TextStyle(fontSize: 13, height: 1.35, color: c.textPrimary, fontFamily: monoFont, fontFamilyFallback: monoFallback)
+                    : TextStyle(fontSize: 14, height: 1.35, color: struck ? c.textMuted : c.textPrimary, decoration: struck ? TextDecoration.lineThrough : null)),
                 for (final u in under) Padding(padding: const EdgeInsets.only(top: 2), child: Text(u, style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted))),
                 ?below,
               ],
@@ -595,28 +603,27 @@ class _TextSheetState extends State<_TextSheet> {
 typedef CriterionDraft = ({String text, bool judgement, String reason, String? shown});
 
 /// Asks for a criterion. [withReason]: the Spec is saved, so a change is an
-/// amendment and says why. [textless]: only the reason is asked (retiring one).
+/// amendment and says why, from the [reason] they had written. [textless]: only that is asked (retiring one).
 /// [shown]: how it will be shown to be met, to be corrected too.
-Future<CriterionDraft?> askSpecCriterion(BuildContext context, {required String title, String text = '', bool judgement = false, bool withReason = false, bool textless = false, String? shown, required String action, OnWriting<CriterionDraft>? onWriting, Send<CriterionDraft>? send}) =>
-    _ask(context, onWriting, (onTyped) => _CriterionSheet(title: title, text: text, judgement: judgement, withReason: withReason, textless: textless, shown: shown, action: action, onTyped: onTyped, send: send));
+Future<CriterionDraft?> askSpecCriterion(BuildContext context, {required String title, String text = '', bool judgement = false, String reason = '', bool withReason = false, bool textless = false, String? shown, required String action, OnWriting<CriterionDraft>? onWriting, Send<CriterionDraft>? send}) =>
+    _ask(context, onWriting, (onTyped) => _CriterionSheet(title: title, text: text, judgement: judgement, reason: reason, withReason: withReason, textless: textless, shown: shown, action: action, onTyped: onTyped, send: send));
 
 class _CriterionSheet extends StatefulWidget {
-  final String title, text, action;
+  final String title, text, reason, action;
   final bool judgement, withReason, textless;
   final String? shown;
   final _Tells<CriterionDraft> onTyped;
   final Send<CriterionDraft>? send;
-  const _CriterionSheet({required this.title, required this.text, required this.judgement, required this.withReason, required this.textless, this.shown, required this.action, required this.onTyped, this.send});
+  const _CriterionSheet({required this.title, required this.text, required this.judgement, required this.reason, required this.withReason, required this.textless, this.shown, required this.action, required this.onTyped, this.send});
 
   @override
   State<_CriterionSheet> createState() => _CriterionSheetState();
 }
 
 class _CriterionSheetState extends State<_CriterionSheet> {
-  late final _wording = TextEditingController(text: widget.text), _how = TextEditingController(text: widget.shown);
-  final _reason = TextEditingController();
+  late final _wording = TextEditingController(text: widget.text), _how = TextEditingController(text: widget.shown), _reason = TextEditingController(text: widget.reason);
   late bool _forPerson = widget.judgement;
-  bool get _written => _wording.text != widget.text || _how.text != (widget.shown ?? '') || _reason.text.isNotEmpty || _forPerson != widget.judgement;
+  bool get _written => _wording.text != widget.text || _how.text != (widget.shown ?? '') || _reason.text != widget.reason || _forPerson != widget.judgement;
   CriterionDraft get _typed => (text: _wording.text.trim(), judgement: _forPerson, reason: _reason.text.trim(), shown: widget.shown == null ? null : _how.text.trim());
   bool get _ready =>
       (widget.textless || _wording.text.trim().isNotEmpty && _fits(_wording, mostCriterion) && _fits(_how, mostShown)) && (!widget.withReason || _reason.text.trim().isNotEmpty && _fits(_reason, mostReason));

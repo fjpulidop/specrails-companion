@@ -18,9 +18,15 @@ class IntentQuestion extends ConsumerWidget {
   /// Nothing goes on until this one is answered.
   final bool first;
 
+  /// Which step of a plan asks it, where the questions of several are listed together.
+  final String? step;
+
   /// It is only read here.
   final bool readOnly;
-  const IntentQuestion({super.key, required this.to, required this.placed, this.first = false, this.readOnly = false});
+
+  /// What the answer that stands makes of the Intent (see `ComesOfIt`), under the answers.
+  final Widget? comes;
+  const IntentQuestion({super.key, required this.to, required this.placed, this.first = false, this.step, this.readOnly = false, this.comes});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,7 +37,7 @@ class IntentQuestion extends ConsumerWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (first && !readOnly) Text(context.tr('Answer this first'), style: TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w600, color: c.primary)),
           Text.rich(
-            TextSpan(text: question.question, children: [?freshSpan(context, freshTogether(seen, questionParts(question)))]),
+            TextSpan(text: question.question, children: [?stepSpan(context, step), ?freshSpan(context, freshTogether(seen, questionParts(question)))]),
             style: TextStyle(fontSize: 16, height: 1.35, fontWeight: FontWeight.w600, color: c.textPrimary),
           ),
         ]),
@@ -39,6 +45,7 @@ class IntentQuestion extends ConsumerWidget {
       for (final said in [if (question.changes case final changes?) CardSaid(changes), ?sinceRead(context, seen, answerPart(question))]) Padding(padding: const EdgeInsets.only(top: 3), child: said),
       const SizedBox(height: 8),
       IntentAnswers(to: to, placed: placed, readOnly: readOnly),
+      ?comes,
     ]);
   }
 }

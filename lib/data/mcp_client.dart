@@ -123,6 +123,9 @@ class McpEnvelope {
   final String? cursor;
   final int? total;
 
+  /// What it is about besides what was asked for, by what each one is (`mission`: where something goes on).
+  final Map<String, String> refs;
+
   /// What the answer lacks and why, in English and for no screen: the cloud says it.
   final List<String> warnings;
 
@@ -151,6 +154,7 @@ class McpEnvelope {
     this.confirmation,
     this.cursor,
     this.total,
+    this.refs = const {},
     this.warnings = const [],
     this.gatewayStatus,
     this.remembered = false,
@@ -220,6 +224,7 @@ class McpEnvelope {
       confirmation: confirmation,
       cursor: page['cursor'] is String ? page['cursor'] as String : null,
       total: page['total'] is num ? (page['total'] as num).toInt() : null,
+      refs: {if (raw['refs'] case final Map<dynamic, dynamic> refs) for (final MapEntry(:key, :value) in refs.entries) if (value is String) '$key': value},
       warnings: [if (raw['warnings'] case final List<dynamic> said) ...said.whereType<String>()],
       remembered: remembered,
     );

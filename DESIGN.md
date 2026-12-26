@@ -57,7 +57,11 @@ the brand only through the graphite palette and the N-a1 mark.
   a sentence takes its place and says what to do on the computer. The options of
   what an agent asks are still read under it, as words and not as buttons.
 - What can be asked of a computer sits where the same thing is with a paired
-  one, with the same pieces, and says under it which computer it goes to.
+  one, with the same pieces, and says under it which computer it goes to. So the
+  launch of a saved Spec is at the foot of its screen; there too an Intent or a
+  plan says that it is only read, in place of the gesture that would agree to it,
+  and what was delivered, where it is merged.
+  Of several computers the person chooses one; the only one that can is chosen.
 - The limits of a Spec count what the computer that has it did. What all of them
   did is said beside it, or alone where only one figure fits.
 - What was asked is told there too, from leaving to how it ended, in place of
@@ -156,7 +160,10 @@ the brand only through the graphite palette and the N-a1 mark.
 - Composer: round attach button, a 20-radius filled field, and one 36 pt round
   button that sends — or, while the agent works and nothing is typed, stops it
   (danger fill). While working with text typed, a segmented control picks
-  Queue next turn / Steer current work.
+  After this turn / Add to current work. Until they choose, it is the one that
+  Desktop would do there.
+- What its agent asked is not offered again once it was answered in the card of
+  its Intent (`isAnsweredSince`).
 
 ## The card of an Intent
 
@@ -166,7 +173,16 @@ the brand only through the graphite palette and the N-a1 mark.
 - The gesture that agrees to it is at the foot of the screen, always in reach
   (`AgreeBar`): build it, or only save it. What is in the way is said over it
   and leads there. Pressed while it is still being read, it waits, says so and
-  goes on by itself; pressed again, it does not.
+  goes on by itself; pressed again, it does not. When it could not be read yet,
+  it says why and when that is tried again.
+- A yes that waited in Desktop and did not go ahead is said over the gesture
+  until the card changes, with why, and leads to what it was (`lapsedText`).
+- Whoever has never built anything sees what each way to build is, a line each,
+  over the buttons (`isFirstBuildProvider`). Never again after that.
+- Of a plan, the card is its next step's. Each of the others opens its own.
+- What they asked for and is not in it is under what it does, with **Define this
+  too** while its agent can be asked (`IntentLater`). It is no part of a yes: a
+  line of it that goes, because it is a step by now, is no news.
 - What to be careful with is whole over the gesture, up to half of the screen.
   When it is longer it ends the card, a line over the buttons leads there, and
   no yes goes before all of it has been in sight.
@@ -177,7 +193,9 @@ the brand only through the graphite palette and the N-a1 mark.
   send it again or drop it (`IntentUnwritten`), also when the phone goes to
   another computer and back, or closes the app. A sheet with something written
   in it does not close by a touch outside it or a drag (`WriteSheet`), and what
-  was in one that a notice closes, or the phone, is on its card too.
+  was in one that a notice closes, or the phone, is on its card too: when it was
+  half written, **Go on writing** opens the same sheet where it was
+  (`goOnWriting`), and nothing is built until it is finished or left.
 - A finger that taps twice presses once, also on what has just come under it
   (`OnePress`).
 - Whatever is new or was reworded since they last had it in front says `New` or
@@ -198,6 +216,24 @@ the brand only through the graphite palette and the N-a1 mark.
 - The sketch is a page an agent wrote. In the browser it is in a frame that runs
   nothing and reaches nothing (`sketch_frame_web.dart`); the phone's own app has
   no such frame and shows only its note.
+
+## Specs, chains and what waits
+
+- What happened to a Spec is in the words of the app, in its language
+  (`spec_words.dart`, `ruleNames`): why it stopped, why it was not delivered, what
+  holds its merge back. A code this app does not know is never shown: it says
+  that it stopped, with the reason that somebody wrote.
+- What only the computer can do says so, and has no button here: accepting a
+  command, a branch without a remote that does not merge cleanly. What another
+  computer delivered is merged there, and the row says which one.
+- A sheet that launches something can be left while it does: it goes on, and if
+  it did not go that is said at the foot of the screen.
+- A chain is not launched while something they wrote is not in one of its Specs
+  yet. A line under it says which Spec, and opens it.
+- A row of Needs you says once what waits and why, with the words of the screen
+  it opens. What can be decided with one press is on the row; a card that has to
+  be read first only opens. The strip says nothing over the list that has it, nor
+  over the Spec, plan or mission it speaks of.
 
 ## Run log
 
