@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:specrails_companion/core/pair_code.dart';
+import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/code_pairing_service.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'package:specrails_companion/features/pairing/pairing_screen.dart';
@@ -264,4 +266,21 @@ void main() {
       expect(codePairingMessage(StateError('x')), contains('x'));
     });
   });
+
+  testWidgets('on its side the page has none of its words under the notch, nor where the system draws', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(844, 390)
+      ..padding = const FakeViewPadding(left: 47, right: 47, bottom: 21);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(theme: buildAppTheme(), home: const PairingScreen())));
+    await tester.pumpAndSettle();
+    final words = find.descendant(of: find.byType(PairingScreen), matching: find.byType(RichText));
+    expect(words, findsAtLeastNWidgets(4));
+    for (final one in words.evaluate()) {
+      final place = tester.getRect(find.byWidget(one.widget));
+      expect((place.left >= 47, place.right <= 844 - 47, place.bottom <= 390 - 21), (true, true, true), reason: (one.widget as RichText).text.toPlainText());
+    }
+    // It has no camera to scan with.
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }

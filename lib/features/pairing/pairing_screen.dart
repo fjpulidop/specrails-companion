@@ -272,12 +272,15 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppNavBar(floating: true, title: const AppText('Pair with Specrails Desktop')),
-      body: switch (_phase) {
-        _Phase.scan => _buildScan(),
-        _Phase.answer => _buildAnswer(),
-        _Phase.code => _buildCode(),
-        _Phase.connecting => _buildConnecting(),
-      },
+      body: SafeArea(
+        top: false,
+        child: switch (_phase) {
+          _Phase.scan => _buildScan(),
+          _Phase.answer => _buildAnswer(),
+          _Phase.code => _buildCode(),
+          _Phase.connecting => _buildConnecting(),
+        },
+      ),
     );
   }
 
