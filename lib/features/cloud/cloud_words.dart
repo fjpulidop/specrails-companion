@@ -41,7 +41,8 @@ String cloudFreshness(BuildContext context, CloudState state) {
   if (state.offline) {
     return at == null ? context.tr('No connection') : context.trf('No connection · copy from {when}', {'when': inboxAge(context, at)});
   }
-  return at == null ? context.tr('Up to date') : context.trf('Up to date · {when}', {'when': inboxAge(context, at)});
+  // What was kept here shows at once: until the cloud answers, nobody knows whether it is the latest.
+  return at == null ? context.tr('Looking for anything new…') : context.trf('Up to date · {when}', {'when': inboxAge(context, at)});
 }
 
 /// Which computer has the mission, and whether its agent works there. [asks]: something can be asked of it from here.

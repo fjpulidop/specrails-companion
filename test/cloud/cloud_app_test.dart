@@ -111,6 +111,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('what was kept here shows at once, and is only said to be up to date when the cloud has answered', (tester) async {
+    final cloud = FakeCloud(opened: true, state: FakeCloud.inside({'reading': 'nothing', 'syncedAt': null}));
+    await _start(tester, cloud);
+    expect(_key('cloud-step-opening'), findsOneWidget);
+    cloud.say(FakeCloud.inside({'syncedAt': null}));
+    // While it leaves the screen, the step does not say something else.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(_key('cloud-step-preparing'), findsNothing);
+    await _wait(tester);
+    expect(_key('cloud-home'), findsOneWidget);
+    expect(find.textContaining('Looking for anything new…'), findsWidgets);
+    expect(find.textContaining('Up to date'), findsNothing);
+    cloud.say(FakeCloud.inside({'syncedAt': DateTime.now().toUtc().toIso8601String()}));
+    await _wait(tester);
+    expect(find.textContaining('Up to date'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a look at the cloud that brings nothing new draws nothing again', (tester) async {
     final cloud = FakeCloud(carries: true, opened: true, state: FakeCloud.inside({'news': FakeCloud.news()}));
     final container = await _start(tester, cloud);

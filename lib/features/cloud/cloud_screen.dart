@@ -219,8 +219,8 @@ class CloudScreen extends ConsumerWidget {
     if (state.reading == 'first') {
       return _Step(id: 'first', title: 'Getting your projects', body: 'The first time takes a little longer.', children: [const _Working(), ...out]);
     }
-    // The cloud has not said yet what there is: not the same as a computer that has to prepare it.
-    if (state.reading == 'nothing') {
+    // The cloud has not said yet what there is, or all of it is here and this screen is on its way out: no computer has to prepare anything.
+    if (state.reading == 'nothing' || state.reading == 'ready') {
       return _Step(id: 'opening', title: 'Getting your projects', body: 'One moment.', children: [const _Working(), ...out]);
     }
     final compare = state.toCompare;
