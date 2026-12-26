@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/build_info.dart';
+import 'core/cursor.dart';
 import 'core/localization.dart';
 import 'core/network_events.dart';
 import 'core/site_preferences.dart';
@@ -75,7 +76,7 @@ class CompanionApp extends ConsumerStatefulWidget {
 
 class _CompanionAppState extends ConsumerState<CompanionApp> {
   late final AppLifecycleListener _lifecycle;
-  StreamSubscription<void>? _preferences, _network, _noNetwork;
+  StreamSubscription<void>? _preferences, _network, _noNetwork, _cursor;
   late final _moves = _Moves(() {
     ref.read(noticeOpeningProvider.notifier).movedOn();
     ref.read(newsStripProvider.notifier).movedOn();
@@ -100,6 +101,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
       ref.read(cloudProvider.notifier).refresh();
     });
     _noNetwork = networkGone().listen((_) => ref.read(reconnectControllerProvider)?.networkGone());
+    _cursor = cursorTaken().listen((_) => leaveTextBox());
     // Pause retries while hidden; verify the live channel on foreground return.
     _lifecycle = AppLifecycleListener(
       // On resume (e.g. back from background), silently re-establish the live
@@ -122,6 +124,7 @@ class _CompanionAppState extends ConsumerState<CompanionApp> {
     _preferences?.cancel();
     _network?.cancel();
     _noNetwork?.cancel();
+    _cursor?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
