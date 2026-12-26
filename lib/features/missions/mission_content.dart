@@ -5,7 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../widgets/edge_navigation.dart' show SwipeToNavigation;
-import 'package:flutter/rendering.dart' show SelectionStatus;
+import 'package:flutter/rendering.dart' show RenderParagraph, Selectable, SelectedContent, SelectionStatus;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -414,7 +414,7 @@ class MissionMarkdown extends StatelessWidget {
           horizontal: 12,
           vertical: 8,
         ),
-        tableCellsPadding: const EdgeInsets.all(8),
+        tableCellsPadding: const EdgeInsets.all(_ColumnWidth.around),
         tableBorder: TableBorder.all(color: colors.textMuted.withValues(alpha: .2)),
         tableColumnWidth: _ColumnWidth(MediaQuery.textScalerOf(context).scale(200)),
       ),
@@ -440,15 +440,41 @@ class MissionMarkdown extends StatelessWidget {
 }
 
 /// A column of a table as wide as its words, up to [most]: beyond that they go
-/// on in another line. A table that is wider than its bubble scrolls sideways.
+/// on in another line, and a longer word is never cut. A table that is wider
+/// than its bubble scrolls sideways.
 class _ColumnWidth extends IntrinsicColumnWidth {
   final double most;
   const _ColumnWidth(this.most);
 
+  /// What there is around the words of a cell.
+  static const around = 8.0;
+
+  /// A path, or a name with hyphens: a line would be broken inside it.
+  static final _name = RegExp(r'[!-ɏ]*[/-][!-ɏ]+');
+
+  /// Room for the longest of them.
+  static double _widthOfNames(RenderObject cell) {
+    var width = 0.0;
+    if (cell is! RenderParagraph) {
+      cell.visitChildren((child) => width = math.max(width, _widthOfNames(child)));
+      return width;
+    }
+    final names = _name.allMatches(cell.text.toPlainText()).toList();
+    if (names.isEmpty) return 0;
+    final line = TextPainter(text: cell.text, textDirection: cell.textDirection, textScaler: cell.textScaler, locale: cell.locale, strutStyle: cell.strutStyle)..layout();
+    for (final name in names) {
+      final boxes = line.getBoxesForSelection(TextSelection(baseOffset: name.start, extentOffset: name.end));
+      if (boxes.isNotEmpty) width = math.max(width, boxes.last.right - boxes.first.left);
+    }
+    line.dispose();
+    return width.ceilToDouble() + 2 * around;
+  }
+
   @override
   double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) => maxIntrinsicWidth(cells, containerWidth);
   @override
-  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) => math.min(super.maxIntrinsicWidth(cells, containerWidth), most);
+  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) =>
+      [super.minIntrinsicWidth(cells, containerWidth), math.min(super.maxIntrinsicWidth(cells, containerWidth), most), for (final cell in cells) _widthOfNames(cell)].reduce(math.max);
 
   // What is written is read again when its style is another.
   @override
@@ -564,10 +590,13 @@ class MissionCodeBlock extends StatelessWidget {
             padding: const EdgeInsets.only(left: 14, right: 4, top: 2),
             child: Row(
               children: [
+                // It is not copied with the code.
                 Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.textMuted),
+                  child: SelectionContainer.disabled(
+                    child: Text(
+                      label,
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.textMuted),
+                    ),
                   ),
                 ),
                 Visibility(visible: !isOpen, maintainSize: true, maintainAnimation: true, maintainState: true, child: CopyTurnButton(text: code)),
@@ -691,6 +720,89 @@ class _AskAsideScope extends InheritedWidget {
   bool updateShouldNotify(_AskAsideScope old) => old.controller != controller;
 }
 
+/// What is selected, as it is read: each point of a list and each row of a
+/// table in its line, and an empty one between two paragraphs, or messages.
+class _Passage extends StaticSelectionContainerDelegate {
+  static final _bullet = RegExp(r'^(?:•|\d+\.)$');
+
+  /// Each thing joins what it is in after a frame, one inside another: the
+  /// last ones would wait for a frame that nobody asks for, and a long press
+  /// would find nothing to select.
+  @override
+  void add(Selectable selectable) {
+    super.add(selectable);
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Each text, in its order, also those of what scrolls by itself.
+  static Iterable<Selectable> _textsOf(Iterable<Selectable> selectables) sync* {
+    for (final one in selectables) {
+      if (one case State<SelectionContainer>(widget: SelectionContainer(delegate: MultiSelectableSelectionContainerDelegate(selectables: final inside)))) {
+        yield* _textsOf(inside);
+      } else {
+        yield one;
+      }
+    }
+  }
+
+  @override
+  SelectedContent? getSelectedContent() {
+    // The texts that are one beside the other: the cells of a row, or a point and what it says.
+    final lines = <List<String>>[];
+    var bottom = double.negativeInfinity;
+    for (final one in _textsOf(selectables)) {
+      final words = one.getSelectedContent()?.plainText ?? '';
+      if (words.isEmpty) continue;
+      final place = MatrixUtils.transformRect(one.getTransformTo(null), one.boundingBoxes.reduce((all, box) => all.expandToInclude(box)));
+      place.top < bottom - 1 ? lines.last.add(words) : lines.add([words]);
+      bottom = place.bottom;
+    }
+    if (lines.isEmpty) return null;
+    final passage = StringBuffer();
+    var before = const <String>[];
+    for (final line in lines) {
+      final isPoint = _bullet.hasMatch(line.first), isRow = line.length > 1 && !isPoint;
+      if (before.isNotEmpty) passage.write(isPoint || (isRow && before.length > 1 && !_bullet.hasMatch(before.first)) ? '\n' : '\n\n');
+      passage.write(line.join(isRow ? '\t' : ' '));
+      before = line;
+    }
+    return SelectedContent(plainText: '$passage');
+  }
+}
+
+/// A region where text is selected, with Ask aside.
+class _SelectablePassage extends StatefulWidget {
+  final ValueChanged<String> onSelected;
+  final SelectableRegionContextMenuBuilder menu;
+  final Widget child;
+  const _SelectablePassage({required this.onSelected, required this.menu, required this.child});
+  @override
+  State<_SelectablePassage> createState() => _SelectablePassageState();
+}
+
+class _SelectablePassageState extends State<_SelectablePassage> {
+  final _passage = _Passage();
+
+  @override
+  void dispose() {
+    _passage.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SelectionArea(
+    onSelectionChanged: (content) => widget.onSelected(content?.plainText ?? ''),
+    contextMenuBuilder: widget.menu,
+    child: SelectionContainer(delegate: _passage, child: widget.child),
+  );
+}
+
 /// Makes [child] (a conversation) one selectable region with Ask aside.
 class ConversationSelection extends StatefulWidget {
   final AskAsideController controller;
@@ -712,12 +824,12 @@ class _ConversationSelectionState extends State<ConversationSelection> {
   @override
   Widget build(BuildContext context) => _AskAsideScope(
     controller: widget.controller,
-    child: SelectionArea(
-      onSelectionChanged: (content) {
-        _selected = content?.plainText ?? '';
+    child: _SelectablePassage(
+      onSelected: (words) {
+        _selected = words;
         textSelectionActive.value = _selected.isNotEmpty;
       },
-      contextMenuBuilder: (menuContext, region) =>
+      menu: (menuContext, region) =>
           _askMenu(context, region, _selected, widget.controller.onAsk == null || !widget.controller.available() ? null : widget.controller.ask),
       // Under the selection area: a swipe over the conversation still goes
       // Back (or opens the menu) while nothing is selected.
@@ -798,13 +910,13 @@ class _SelectableBubbleState extends State<SelectableBubble> {
       );
     }
     final ask = widget.onAskAside;
-    return SelectionArea(
-      onSelectionChanged: (content) {
-        _selected = content?.plainText ?? '';
+    return _SelectablePassage(
+      onSelected: (words) {
+        _selected = words;
         textSelectionActive.value = _selected.isNotEmpty;
         widget.onSelected?.call(_selected.isNotEmpty);
       },
-      contextMenuBuilder: (menuContext, region) => _askMenu(
+      menu: (menuContext, region) => _askMenu(
         context,
         region,
         _selected,

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/features/missions/mission_content.dart';
@@ -89,6 +90,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(asked, ['a']);
     expect(find.byType(InteractiveViewer), findsOneWidget);
+  });
+
+  testWidgets('a table never cuts a word: it moves sideways, and the page does not', (tester) async {
+    const path = 'src/bookings/cancel-with-refund.ts';
+    await showOnPhone(tester, const MissionContent(text: '| File | What |\n|---|---|\n| $path | It gives the money back, whole or in part, when they say so in time. |\n'));
+    final cell = tester.getSize(find.text(path, findRichText: true));
+    expect(cell.height, tester.getSize(find.text('File', findRichText: true)).height, reason: 'in one line');
+    final sideways = tester.state<ScrollableState>(find.descendant(of: find.byType(MissionMarkdown), matching: find.byType(Scrollable)));
+    expect(sideways.position.maxScrollExtent, greaterThan(0));
+    expect(tester.getSize(find.byType(MissionContent)).width, 390);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('what is copied of a conversation is as it is read: each thing in its line', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    tester.view
+      ..physicalSize = const Size(390, 2000)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    String? asked;
+    final controller = AskAsideController((quote, phase) async => asked = quote);
+    addTearDown(controller.dispose);
+    await showOnPhone(
+      tester,
+      ConversationSelection(
+        controller: controller,
+        child: ListView(
+          children: const [
+            MissionContent(text: 'Which rules contradict each other?', user: true),
+            SizedBox(height: 12),
+            MissionContent(text: 'I read three pages.\n\n1. The rules.\n2. The prices.\n\n- Holidays, which close a day that is open, and nobody says why.\n\n| Page | Hours |\n|---|---|\n| Rules | 24 |\n| Prices | none |\n\nAnd nothing else.\n\n```sh\nnpm test\n```\n'),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final region = tester.state<SelectableRegionState>(find.byType(SelectableRegion));
+    region.selectAll();
+    await tester.pumpAndSettle();
+    region.selectAll(SelectionChangedCause.toolbar);
+    await tester.pumpAndSettle();
+    region.contextMenuButtonItems.firstWhere((item) => item.type == ContextMenuButtonType.copy).onPressed!();
+    await tester.pump();
+    const passage = 'Which rules contradict each other?\n\n'
+        'I read three pages.\n1. The rules.\n2. The prices.\n• Holidays, which close a day that is open, and nobody says why.\n\n'
+        'Page\tHours\nRules\t24\nPrices\tnone\n\nAnd nothing else.\n\nnpm test';
+    expect(copied, passage);
+    region.selectAll();
+    await tester.pumpAndSettle();
+    region.selectAll(SelectionChangedCause.toolbar);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ask aside'));
+    await tester.pump();
+    expect(asked, passage);
   });
 
   testWidgets('of a long message only the block that is being written is made and painted again', (tester) async {

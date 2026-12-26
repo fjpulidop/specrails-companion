@@ -236,6 +236,8 @@ void main() {
         ),
       ),
     ));
+    // What can be selected of it is known a frame after it is drawn.
+    await tester.pumpAndSettle();
     final region = tester.state<SelectableRegionState>(find.byType(SelectableRegion));
     region.selectAll(SelectionChangedCause.toolbar);
     await tester.pumpAndSettle();
