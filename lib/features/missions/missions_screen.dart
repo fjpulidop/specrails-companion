@@ -2240,6 +2240,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   final _dock = DockController();
 
+  /// Whose agent gets what is written, when its computer's name fits in the
+  /// box. When it does not, what says where the mission is has the name.
+  String _hint(BuildContext context, OrderPlace at, TextStyle style, double room) {
+    final whole = context.trf('Message for its agent on {computer}', {'computer': orderComputer(context, at.name)});
+    final line = TextPainter(
+      text: TextSpan(text: whole, style: Theme.of(context).textTheme.bodyLarge?.merge(style)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final fits = line.width <= room;
+    line.dispose();
+    return fits ? whole : context.tr('Message the mission…');
+  }
+
   /// The message bar, as in any messaging app: attach on the left, a rounded
   /// field, and one round button that sends — or, while the agent works and
   /// nothing is typed, stops it.
@@ -2259,6 +2274,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
 
     final canAttach = _capabilities?.canMcp('specrails_missions', 'attach') ?? false;
+    final written = TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0);
     // Part of the conversation, as in the chat apps: the chat's own
     // background, no box or hairline around the bar.
     return ColoredBox(
@@ -2351,7 +2367,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       child: Container(
                         constraints: BoxConstraints(minHeight: _composerLineOf(context)),
                         alignment: Alignment.centerLeft,
-                        child: TextField(
+                        child: LayoutBuilder(builder: (context, room) => TextField(
                         key: const ValueKey('mission-composer'),
                         controller: _draft,
                         focusNode: _writing,
@@ -2360,9 +2376,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                         // Nothing is cut: too long is said, and does not go.
                         maxLines: 6,
                         textCapitalization: TextCapitalization.sentences,
-                        style: TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0),
+                        style: written,
                         decoration: InputDecoration(
-                          hintText: asksToWrite == null ? context.tr('Message the mission…') : context.trf('Message for its agent on {computer}', {'computer': orderComputer(context, asksToWrite.at.name)}),
+                          hintText: asksToWrite == null ? context.tr('Message the mission…') : _hint(context, asksToWrite.at, written, room.maxWidth - 12),
                           hintMaxLines: _onlyReads ? 1 : null,
                           counterText: '',
                           isDense: true,
@@ -2375,7 +2391,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                           disabledBorder: InputBorder.none,
                         ),
                         onChanged: (_) => setState(() {}),
-                      ),
+                      )),
                       ),
                     ),
                   ),

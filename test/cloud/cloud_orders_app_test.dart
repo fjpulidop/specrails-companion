@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,6 +89,9 @@ Future<void> _yes(WidgetTester tester) => _tap(tester, find.descendant(of: find.
 bool _on(WidgetTester tester, String key) => tester.widget<SpecButton>(_key(key)).onPressed != null;
 
 void main() {
+  // What fits is measured with letters as wide as a phone's, and not with the square ones of the tests.
+  setUpAll(() => (FontLoader('Roboto')..addFont(rootBundle.load('assets/fonts/inter/Inter-Regular.ttf'))).load());
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('a Spec another computer builds', () {
@@ -1137,6 +1142,12 @@ void main() {
         await _wait(tester);
         await _mission(tester, 'm-prices');
         expect(_key('order-answer-0'), findsOneWidget);
+        // What the box says is whole, also where the name of the computer has no room.
+        Navigator.of(tester.element(find.byType(MissionsScreen))).pop();
+        await _wait(tester);
+        await _mission(tester, 'm-export');
+        final hint = find.descendant(of: _key('mission-composer'), matching: find.byWidgetPredicate((widget) => widget is Text && widget.data == tester.widget<TextField>(_key('mission-composer')).decoration!.hintText));
+        expect(tester.renderObject<RenderParagraph>(find.descendant(of: hint, matching: find.byType(RichText))).didExceedMaxLines, isFalse);
         expect(tester.takeException(), isNull);
       });
     }
