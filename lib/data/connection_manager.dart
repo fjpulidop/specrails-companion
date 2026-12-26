@@ -30,6 +30,7 @@ class ConnectionManager {
     (frame) => _transport?.send(frame),
     cache: _cache,
     connected: () => isOnline,
+    onWaiting: _tellWork,
   );
   RpcChannel get rpc => _rpc;
 
@@ -101,13 +102,18 @@ class ConnectionManager {
   /// An agent is at work (or no longer) on [screen]: while it is, a link that
   /// goes silent is noticed sooner.
   void followWork(Object screen, bool isAtWork) {
-    final before = followsWork;
     isAtWork ? _atWork.add(screen) : _atWork.remove(screen);
-    if (followsWork != before && !_work.isClosed) _work.add(followsWork);
+    _tellWork();
   }
 
-  bool get followsWork => _atWork.isNotEmpty;
+  /// So is it while something that the person did waits for its answer.
+  bool get followsWork => _atWork.isNotEmpty || _rpc.hasPendingMutations;
+  bool _follows = false;
   Stream<bool> get work => _work.stream;
+
+  void _tellWork() {
+    if (followsWork != _follows && !_work.isClosed) _work.add(_follows = followsWork);
+  }
 
   void _setInterrupted(bool value) {
     if (_disposed || _interrupted == value) return;

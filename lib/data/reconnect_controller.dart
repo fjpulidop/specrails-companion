@@ -30,9 +30,10 @@ class ReconnectController {
   final Duration probeTimeout, wakeTimeout;
   final Future<bool> Function()? checkHealth;
 
-  /// While an agent is at work on the screen its silence is looked at every
-  /// second: after [askAfter] Desktop is asked for a sign of life, and after
-  /// [silentAfter] without one the link is taken for lost.
+  /// While an agent is at work on the screen, or something waits for its
+  /// answer, silence is looked at every second: after [askAfter] Desktop is
+  /// asked for a sign of life, and after [silentAfter] without one the link is
+  /// taken for lost.
   static const askAfter = 4, silentAfter = 7;
   StreamSubscription<LinkState>? _subscription;
   StreamSubscription<bool>? _interruptions, _work;
@@ -162,8 +163,9 @@ class ReconnectController {
     _retry?.cancel();
     _retry = null;
     // A write in flight waits for its answer: replacing the link would lose
-    // it. Not on waking: a link that slept with the phone answers nobody.
-    if (session.isOnline && (!verify || (!waking && session.rpc.hasPendingMutations))) {
+    // it. Not on waking, when the link slept with the phone, nor when it is
+    // silent: neither answers anybody.
+    if (session.isOnline && (!verify || (!waking && !isSilent && session.rpc.hasPendingMutations))) {
       return;
     }
     final epoch = _epoch;
@@ -188,11 +190,7 @@ class ReconnectController {
         await transport?.dispose();
         return;
       }
-      // The old link came back while the new one was being made: keep it.
-      if (replacing && session.isOnline && !session.interrupted && _heardSince(started)) {
-        await transport?.dispose();
-        return;
-      }
+      // Also when the old link was heard again meanwhile: Desktop closed it as it greeted this one.
       if (transport != null) {
         session.adopt(transport);
         _failures = 0;

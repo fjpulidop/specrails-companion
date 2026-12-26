@@ -58,11 +58,20 @@ class RpcChannel {
   final void Function(Map<String, dynamic> frame) _send;
   final RpcReadCache? _cache;
   final bool Function()? _connected;
-  // ignore: prefer_initializing_formals — keep the public named params `cache`/`connected`.
-  RpcChannel(this._send, {RpcReadCache? cache, bool Function()? connected}) : _cache = cache, _connected = connected;
+
+  /// Told when [hasPendingMutations] is another.
+  final void Function()? _onWaiting;
+  // ignore: prefer_initializing_formals — keep the public named params `cache`/`connected`/`onWaiting`.
+  RpcChannel(this._send, {RpcReadCache? cache, bool Function()? connected, void Function()? onWaiting}) : _cache = cache, _connected = connected, _onWaiting = onWaiting;
 
   final Set<String> _pendingMutations = {};
   bool get hasPendingMutations => _pendingMutations.isNotEmpty;
+
+  void _waitFor(String id, {bool isOver = false}) {
+    final before = hasPendingMutations;
+    isOver ? _pendingMutations.remove(id) : _pendingMutations.add(id);
+    if (hasPendingMutations != before) _onWaiting?.call();
+  }
 
   // For every channel: the cloud's sessions share one peer, which may still
   // answer what the session before asked for.
@@ -100,7 +109,7 @@ class RpcChannel {
     // [mutation]: a read sent as POST (an MCP read) is not one. [isTakenOnce]:
     // whoever sent it can send it again, so no link is kept to wait for it.
     if (mutation ?? (method != 'GET' && method != 'HEAD')) {
-      if (!isTakenOnce) _pendingMutations.add(id);
+      if (!isTakenOnce) _waitFor(id);
     } else {
       _reads[id] = frame;
     }
@@ -108,13 +117,13 @@ class RpcChannel {
       _send(frame);
     } catch (_) {
       _pending.remove(id);
-      _pendingMutations.remove(id);
+      _waitFor(id, isOver: true);
       _reads.remove(id);
       return Future.value(RpcResult(0, {'error': 'disconnected'}));
     }
     return c.future.timeout(timeout, onTimeout: () {
       _pending.remove(id);
-      _pendingMutations.remove(id);
+      _waitFor(id, isOver: true);
       _reads.remove(id);
       return RpcResult(408, {'error': 'timeout'});
     });
@@ -124,7 +133,7 @@ class RpcChannel {
   void complete(Map<String, dynamic> frame) {
     final id = frame['id'] as String?;
     if (id == null) return;
-    _pendingMutations.remove(id);
+    _waitFor(id, isOver: true);
     _reads.remove(id);
     final c = _pending.remove(id);
     if (c == null || c.isCompleted) return;
@@ -138,7 +147,9 @@ class RpcChannel {
       if (!c.isCompleted) c.complete(RpcResult(0, {'error': 'disconnected'}));
     }
     _pending.clear();
-    _pendingMutations.clear();
+    for (final id in [..._pendingMutations]) {
+      _waitFor(id, isOver: true);
+    }
     _reads.clear();
   }
 
@@ -149,7 +160,7 @@ class RpcChannel {
     for (final id in [..._pending.keys]) {
       if (_reads.containsKey(id)) continue;
       final c = _pending.remove(id)!;
-      _pendingMutations.remove(id);
+      _waitFor(id, isOver: true);
       if (!c.isCompleted) c.complete(RpcResult(0, {'error': 'disconnected'}));
     }
     for (final frame in [..._reads.values]) {
