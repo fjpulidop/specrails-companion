@@ -2968,7 +2968,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         gap: goesOn || previous == null ? _withinTurn : _betweenTurns,
         () => MessageFiles(
           scope: '${widget.projectId}/$_selected',
-          files: m.attachments,
+          files: row.open == null ? m.attachments : null,
           load: _loadsPictures,
           // The message stays the first of the two: it is not made again when its turn ends.
           child: Column(

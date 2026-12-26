@@ -16,7 +16,9 @@ typedef MissionImageLoader = Future<Uint8List> Function(String attachmentId);
 class MessageFiles extends InheritedWidget {
   /// Whose they are, to know them again: the project and the mission.
   final String scope;
-  final List<MissionAttachment> files;
+
+  /// Null while they are not known: its text is still being written.
+  final List<MissionAttachment>? files;
 
   /// Null where they cannot be asked for.
   final MissionImageLoader? load;
@@ -25,7 +27,7 @@ class MessageFiles extends InheritedWidget {
   static MessageFiles? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<MessageFiles>();
 
   /// The one that the text says by this [path].
-  MissionAttachment? writtenAs(String path) => files.where((one) => one.writtenAs == path).firstOrNull;
+  MissionAttachment? writtenAs(String path) => files?.where((one) => one.writtenAs == path).firstOrNull;
 
   @override
   bool updateShouldNotify(MessageFiles old) => old.scope != scope || old.files != files || (old.load == null) != (load == null);
@@ -41,7 +43,7 @@ class MissionImages extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final MessageFiles(:scope, :files, :load) = MessageFiles.of(context)!;
-    final under = [for (final one in files) if (one.writtenAs == null) one];
+    final under = [for (final one in files ?? const <MissionAttachment>[]) if (one.writtenAs == null) one];
     if (under.isEmpty || load == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -64,8 +66,8 @@ class MissionImages extends StatelessWidget {
 }
 
 /// A picture that the text of a message shows, by its name and its size: it
-/// opens whole, and nothing is asked for until then. [words]: what the text
-/// says of it.
+/// opens whole, and nothing is asked for until then. One that cannot be opened
+/// here says why. [words]: what the text says of it.
 class WrittenPicture extends StatelessWidget {
   final String path, words;
   const WrittenPicture({super.key, required this.path, required this.words});
@@ -78,14 +80,20 @@ class WrittenPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final files = MessageFiles.of(context), file = files?.writtenAs(path), load = files?.load, name = nameOf(path, words);
-    return FileName(
+    final all = MessageFiles.of(context), file = all?.writtenAs(path), load = all?.load, name = nameOf(path, words);
+    final opens = file != null && file.isImage && load != null, isMissing = file == null && (all == null || all.files != null);
+    final picture = FileName(
       name: name,
       size: file?.size ?? 0,
-      icon: isApple(context) ? CupertinoIcons.photo : Icons.image_outlined,
-      onOpen: file == null || !file.isImage || load == null
-          ? null
-          : () => _openWhole(context, name: name, bytes: () => _SeenPictures.get('${files!.scope}/${file.id}', () => load(file.id))),
+      icon: isMissing ? Icons.hide_image_outlined : (isApple(context) ? CupertinoIcons.photo : Icons.image_outlined),
+      onOpen: opens ? () => _openWhole(context, name: name, bytes: () => _SeenPictures.get('${all!.scope}/${file.id}', () => load(file.id))) : null,
+    );
+    if (opens || (file == null && !isMissing)) return picture;
+    final why = isMissing ? context.trf('{name}: this picture is not here', {'name': name}) : context.tr('Open it on Desktop');
+    return Semantics(
+      label: isMissing ? why : '$name. $why',
+      excludeSemantics: true,
+      child: Tooltip(message: why, triggerMode: TooltipTriggerMode.tap, child: picture),
     );
   }
 }

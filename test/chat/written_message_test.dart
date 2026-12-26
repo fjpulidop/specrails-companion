@@ -85,11 +85,21 @@ void main() {
       expect(styleOf(tester, words).decoration, TextDecoration.underline, reason: words);
     }
     expect(styleOf(tester, 'Drawn').decoration, isNot(TextDecoration.underline));
+    expect(find.bySemanticsLabel('other.png: this picture is not here'), findsOneWidget);
+    await tester.tap(find.text('other.png'));
+    await tester.pumpAndSettle();
+    expect(find.text('other.png: this picture is not here'), findsOneWidget);
     expect(asked, isEmpty);
     await tester.tap(find.text('Sign in · sign in.png'));
     await tester.pumpAndSettle();
     expect(asked, ['a']);
     expect(find.byType(InteractiveViewer), findsOneWidget);
+
+    // While it is written nobody knows yet which files it has.
+    await showOnPhone(tester, const MessageFiles(scope: 'shop/mission-1', files: null, load: null, child: MissionContent(text: '![](docs/other.png)', live: true)));
+    await tester.tap(find.text('other.png'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('is not here'), findsNothing);
   });
 
   testWidgets('a table never cuts a word: it moves sideways, and the page does not', (tester) async {

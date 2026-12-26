@@ -1479,6 +1479,7 @@ const translations = <String, Map<String, String>>{
     "There is a new version of Companion.": "There is a new version of Companion.",
     "There is no camera here. Use \"Pair with a code\" below.": "There is no camera here. Use \"Pair with a code\" below.",
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.",
+    "{name}: this picture is not here": "{name}: this picture is not here",
   },
   "es": {
     "Amendment asked": "Enmienda pedida",
@@ -2959,6 +2960,7 @@ const translations = <String, Map<String, String>>{
     "There is a new version of Companion.": "Hay una versión nueva de Companion.",
     "There is no camera here. Use \"Pair with a code\" below.": "Aquí no hay ninguna cámara. Usa «Emparejar con un código» abajo.",
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "La cámara no se ha abierto. Puede que otra app la esté usando: ciérrala y toca Reintentar, o usa «Emparejar con un código» abajo.",
+    "{name}: this picture is not here": "{name}: esta imagen no está aquí",
   },
   "fr": {
     "Amendment asked": "Amendement demandé",
@@ -4439,6 +4441,7 @@ const translations = <String, Map<String, String>>{
     "There is a new version of Companion.": "Une nouvelle version de Companion est disponible.",
     "There is no camera here. Use \"Pair with a code\" below.": "Il n’y a pas de caméra ici. Utilisez « Appairer avec un code » ci-dessous.",
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "La caméra ne s’est pas ouverte. Une autre app l’utilise peut-être : fermez-la et touchez Réessayer, ou utilisez « Appairer avec un code » ci-dessous.",
+    "{name}: this picture is not here": "{name} : cette image n’est pas ici",
   },
   "de": {
     "Amendment asked": "Änderung erbeten",
@@ -5920,6 +5923,7 @@ const translations = <String, Map<String, String>>{
     "There is a new version of Companion.": "Es gibt eine neue Version von Companion.",
     "There is no camera here. Use \"Pair with a code\" below.": "Hier gibt es keine Kamera. Nutze unten „Mit einem Code koppeln“.",
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "Die Kamera ließ sich nicht öffnen. Vielleicht nutzt sie gerade eine andere App: Schließe sie und tippe auf „Erneut versuchen“ – oder nutze unten „Mit einem Code koppeln“.",
+    "{name}: this picture is not here": "{name}: Dieses Bild ist hier nicht vorhanden",
   },
   "pt": {
     "Amendment asked": "Emenda pedida",
@@ -7400,6 +7404,7 @@ const translations = <String, Map<String, String>>{
     "There is a new version of Companion.": "Há uma nova versão do Companion.",
     "There is no camera here. Use \"Pair with a code\" below.": "Não há nenhuma câmara aqui. Use «Emparelhar com um código» abaixo.",
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "A câmara não abriu. Outra app pode estar a usá-la: feche-a e toque em Tentar novamente, ou use «Emparelhar com um código» abaixo.",
+    "{name}: this picture is not here": "{name}: esta imagem não está aqui",
   },
   "it": {
     "Amendment asked": "Emendamento richiesto",
@@ -8880,6 +8885,7 @@ const translations = <String, Map<String, String>>{
     "There is a new version of Companion.": "È disponibile una nuova versione di Companion.",
     "There is no camera here. Use \"Pair with a code\" below.": "Qui non c’è nessuna fotocamera. Usa «Associa con un codice» qui sotto.",
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "La fotocamera non si è aperta. Forse la sta usando un’altra app: chiudila e tocca Riprova, oppure usa «Associa con un codice» qui sotto.",
+    "{name}: this picture is not here": "{name}: questa immagine non è qui",
   },
   "zh": {
     "Amendment asked": "请求修订",
@@ -10350,6 +10356,7 @@ const translations = <String, Map<String, String>>{
     "There is a new version of Companion.": "Companion 有新版本。",
     "There is no camera here. Use \"Pair with a code\" below.": "此设备没有相机。请使用下方的“用代码配对”。",
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "相机没有打开。可能有其他应用正在使用它：请关闭该应用并点按“重试”，或使用下方的“用代码配对”。",
+    "{name}: this picture is not here": "{name}：这张图片不在这里",
   },
   "ja": {
     "Amendment asked": "修正の依頼",
@@ -11822,5 +11829,6 @@ const translations = <String, Map<String, String>>{
     "There is a new version of Companion.": "Companion の新しいバージョンがあります。",
     "There is no camera here. Use \"Pair with a code\" below.": "ここにはカメラがありません。下の「コードでペアリング」を使ってください。",
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "カメラを開けませんでした。別のアプリが使っている可能性があります。そのアプリを閉じて「再試行」をタップするか、下の「コードでペアリング」を使ってください。",
+    "{name}: this picture is not here": "{name}：この画像はここにありません",
   },
 };
