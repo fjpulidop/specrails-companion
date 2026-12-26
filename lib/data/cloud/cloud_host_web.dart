@@ -26,6 +26,7 @@ extension type _Door(JSObject _) implements JSObject {
   external JSPromise<JSString> beginSignIn();
   external JSPromise<JSString> finishSignIn(String fragment);
   external JSPromise<JSString> confirm(String computerId, String letters);
+  external JSPromise<JSString?> letters(String computerId);
   external JSPromise<JSAny?> refresh();
   external void send(String frame);
   external JSPromise<JSAny?> signOut();
@@ -54,6 +55,10 @@ class _WebDoor implements CloudDoor {
   Future<String> finishSignIn(String answer) async => (await _door.finishSignIn(answer).toDart).toDart;
   @override
   Future<String> confirm(String computerId, String letters) async => (await _door.confirm(computerId, letters).toDart).toDart;
+  @override
+  bool get spellsAgain => _door['letters'].isA<JSFunction>();
+  @override
+  Future<String?> letters(String computerId) async => spellsAgain ? (await _door.letters(computerId).toDart)?.toDart : null;
   @override
   Future<void> refresh() => _door.refresh().toDart;
   @override

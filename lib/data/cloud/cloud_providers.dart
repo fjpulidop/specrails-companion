@@ -266,6 +266,19 @@ class CloudController extends Notifier<CloudView> {
     }
   }
 
+  /// See [CloudDoor.spellsAgain].
+  bool get spellsAgain => _door?.spellsAgain ?? false;
+
+  /// [computer] with its letters, to read them again. Null: they cannot be known here.
+  Future<CloudComputer?> spelled(CloudComputer computer) async {
+    try {
+      final letters = await _door?.letters(computer.id);
+      return letters == null ? null : CloudComputer(id: computer.id, name: computer.name, platform: computer.platform, lastSeen: computer.lastSeen, compared: computer.compared, letters: letters);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// True once the projects can be read. False if nobody is in, or as soon as nobody is.
   Future<bool> untilReadable() {
     final now = state.state;

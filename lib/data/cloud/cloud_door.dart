@@ -34,6 +34,13 @@ abstract class CloudDoor {
 
   /// `done`, `letters_differ` or `not_found`.
   Future<String> confirm(String computerId, String letters);
+
+  /// It can say again the letters that were compared here. A script from before it could does not.
+  bool get spellsAgain;
+
+  /// The letters of that computer and this phone: once compared here, on the computer they may still have to be.
+  /// Null: it is not in the account.
+  Future<String?> letters(String computerId);
   Future<void> refresh();
   void send(String frame);
 

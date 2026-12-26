@@ -454,6 +454,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the letters of a computer that was compared can be read again, for when it is still to compare them', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside())
+      ..again = {'c1': '4TRC-9KJM-2XWP-6HDB'}
+      ..spelling = Completer();
+    await _start(tester, cloud);
+    Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    await tester.scrollUntilVisible(_key('settings-cloud-computer-c1'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('Letters checked'), findsOneWidget);
+    await tester.tap(_key('settings-cloud-computer-c1'));
+    await _wait(tester);
+    // They take a while, and that is seen.
+    expect(_key('cloud-computer-spelling'), findsOneWidget);
+    expect(_key('cloud-computer-done'), findsNothing);
+    cloud.spelling!.complete();
+    await _wait(tester);
+    expect(find.bySemanticsLabel(RegExp('Letters: 4, T, R, C, 9, K, J, M, 2, X, W, P, 6, H, D, B')), findsOneWidget);
+    await tester.tap(_key('cloud-not-same'));
+    await _wait(tester);
+    expect(_key('cloud-differ'), findsOneWidget);
+    await tester.tap(_key('cloud-look-again'));
+    await _wait(tester);
+    await tester.tap(_key('cloud-same'));
+    await _wait(tester);
+    expect(cloud.calls.last, 'confirm c1 4TRC-9KJM-2XWP-6HDB');
+    expect(_key('cloud-computer-done'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a script from before the letters could be read again leaves that computer as it was', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    await _start(tester, cloud);
+    Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    await tester.scrollUntilVisible(_key('settings-cloud-computer-c1'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(_key('settings-cloud-computer-c1'));
+    await _wait(tester);
+    expect(find.byType(CloudComputerScreen), findsNothing);
+    expect(cloud.calls.where((call) => call.startsWith('letters')), isEmpty);
+  });
+
   testWidgets('signing out is out on screen before the cloud knows, and that it could not be told is said wherever one is', (tester) async {
     final cloud = FakeCloud(state: FakeCloud.inside())..telling = Completer()..told = 'not_told';
     await _start(tester, cloud);
