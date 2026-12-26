@@ -27,7 +27,7 @@ class _Repository extends MissionRepository {
     repositories: true,
     processes: true,
   );
-  final sends = <({String text, String id, String mode})>[];
+  final sends = <({String text, String id, String? mode})>[];
   final delayed = <String, Completer<MissionSnapshot>>{};
   bool longTranscript = false;
   final gone = <String>{};
@@ -96,9 +96,11 @@ class _Repository extends MissionRepository {
 
   String activeProvider = 'claude';
   String streamingText = '';
+  List<McpOffer> offers = const [];
   MissionSnapshot value(String cid) => MissionSnapshot(
     mission: Mission(id: cid, title: 'Mission ${cid.toUpperCase()}', provider: activeProvider),
     running: true,
+    offers: offers,
     streamingText: streamingText,
     messages: [
       if (longTranscript)
@@ -131,7 +133,7 @@ class _Repository extends MissionRepository {
     String cid,
     String text,
     String queueId, {
-    String mode = 'queue',
+    String? mode,
     List<String> attachmentIds = const [],
     String? questionId,
   }) async {
@@ -355,7 +357,7 @@ void main() {
       await settle(tester);
       expect(repository.sends, hasLength(2));
       expect(repository.sends[0].id, repository.sends[1].id);
-      expect(repository.sends.last.mode, 'queue');
+      expect(repository.sends.last.mode, isNull, reason: 'until they choose, Desktop decides how it arrives');
       expect(
         tester
             .widget<TextField>(find.byKey(const ValueKey('mission-composer')))
@@ -366,6 +368,27 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('what is written while the agent works arrives as Desktop would take it, until they choose', (tester) async {
+    await size(tester, const Size(390, 844));
+    final repository = _Repository()..offers = const [McpOffer(id: 'send', label: 'Message', tool: 'specrails_missions', args: {'action': 'send', 'ref': 'mission:a', 'options': {'deliveryMode': 'steer'}})];
+    await tester.pumpWidget(app(repository));
+    await settle(tester);
+    await tester.tap(find.text('Mission A'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'Use the blue one');
+    await tester.pump();
+    expect(tester.widget<SegmentedButton<String>>(find.byKey(const ValueKey('follow-up-mode'))).selected, {'steer'});
+    await tester.tap(find.byTooltip('Send message'));
+    await settle(tester);
+    expect(repository.sends.last.mode, isNull);
+    await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'And then the tests');
+    await tester.pump();
+    await tester.tap(find.text('After this turn'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Queue message'));
+    await settle(tester);
+    expect(repository.sends.last.mode, 'queue');
+  });
   testWidgets(
     'tablet ignores a late snapshot after switching missions and retains conversation if logs fail',
     (tester) async {

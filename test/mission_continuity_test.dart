@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -10,6 +11,8 @@ import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/mission_repository.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
+import 'package:specrails_companion/data/spec_models.dart';
+import 'package:specrails_companion/data/spec_providers.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'package:specrails_companion/features/missions/agent_activity.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
@@ -29,7 +32,7 @@ class _Desktop extends MissionRepository {
     'live': {'isStreaming': false},
     'cards': <Map<String, dynamic>>[],
   };
-  bool allowNetwork = false;
+  bool allowNetwork = false, readsSpecs = false;
   List<McpOffer> offers = const [];
   int reads = 0;
   Duration? slow;
@@ -42,6 +45,7 @@ class _Desktop extends MissionRepository {
   @override
   Future<MobileCapabilities> capabilities() async => MobileCapabilities(version: 3, missions: true, control: true, processes: true, mcp: {
     'specrails_missions': {'get', 'card_decide', 'subagents_stop', if (allowNetwork) 'network_wait'},
+    if (readsSpecs) 'specrails_specs': {'record'},
   });
   @override
   Future<List<Mission>> missions(String pid) async => const [Mission(id: 'm', title: 'Checkout')];
@@ -56,7 +60,7 @@ class _Desktop extends MissionRepository {
   }
 
   @override
-  Future<void> send(String pid, String cid, String text, String queueId, {String mode = 'queue', List<String> attachmentIds = const [], String? questionId}) async {
+  Future<void> send(String pid, String cid, String text, String queueId, {String? mode, List<String> attachmentIds = const [], String? questionId}) async {
     sends.add(queueId);
     answered.add(questionId);
     if (sendError != null) throw sendError!;
@@ -134,6 +138,48 @@ void main() {
     expect(find.text('South'), findsNothing);
     expect(tester.widget<TextField>(field).controller!.text, 'My draft');
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('its Spec', () {
+    late String? state;
+    // The one of the mission; none once it is over.
+    final spec = missionSpecProvider.overrideWith((ref, key) async => state == null ? null : SpecSummary.fromJson({'id': 7, 'state': state, 'title': 'Taxes', 'conversationId': 'm'}));
+    Future<void> goesOn(WidgetTester tester, String? to) async {
+      state = to;
+      ProviderScope.containerOf(tester.element(find.byType(MissionsScreen))).invalidate(missionSpecProvider);
+      await _rest(tester);
+    }
+
+    testWidgets('given out and closed from its own screen, what its agent asked about that is asked no more', (tester) async {
+      Map<String, dynamic> asks(bool pending) => {'id': 'a1:options:0', 'kind': 'options', 'messageId': 'a1', 'pending': pending, 'data': {'options': ['Yes, deliver it', 'Not yet']}};
+      final desktop = _Desktop();
+      desktop.json = {
+        ...desktop.json,
+        'messages': [{'id': 'a1', 'role': 'assistant', 'content': 'Shall I deliver it?\n```options\n["Yes, deliver it","Not yet"]\n```'}],
+        'cards': [asks(true)],
+      };
+      state = 'building';
+      await _open(tester, desktop, also: [spec]);
+      expect(find.widgetWithText(OutlinedButton, 'Yes, deliver it'), findsOneWidget);
+      // Nothing is said in the mission of what they do on another screen.
+      desktop.json = {...desktop.json, 'cards': [asks(false)]};
+      await goesOn(tester, null);
+      expect(find.widgetWithText(OutlinedButton, 'Yes, deliver it'), findsNothing);
+      expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('has one way to it: the row that says how it is, or the offer of Desktop once it is not there', (tester) async {
+      final chains = specChainsProvider.overrideWith((ref, pid) async => const <SpecChain>[]), standing = specStandingProvider.overrideWith((ref, key) => Completer<SpecStanding>().future), desktop = _Desktop()
+        ..readsSpecs = true
+        ..offers = const [McpOffer(id: 'spec', label: 'Open its Spec', tool: 'specrails_specs', tier: 'read', args: {'action': 'record', 'ref': 'spec:shop/7', 'options': {'op': 'state'}})];
+      state = 'building';
+      await _open(tester, desktop, also: [spec, chains, standing]);
+      expect([tester.any(find.byKey(const ValueKey('pill-spec'))), tester.any(find.text('Open its Spec'))], [true, false]);
+      await goesOn(tester, null);
+      expect([tester.any(find.byKey(const ValueKey('pill-spec'))), tester.any(find.text('Open its Spec'))], [false, true]);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 
   testWidgets('a timeout keeps the quick reply id only for the same question', (tester) async {

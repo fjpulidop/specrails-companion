@@ -756,6 +756,9 @@ class MissionSubagent {
   }
 
   bool get running => phase == 'running';
+
+  /// A command of the agent's own shell, left running: Desktop tells it among the agents.
+  bool get isCommand => type == 'shell';
 }
 
 /// A call that runs: its tool (the provider's own name) and since when, by the

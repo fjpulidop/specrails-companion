@@ -213,7 +213,7 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
         child: AppSegmented<MissionFilter>(
           key: const ValueKey('missions-filter'),
           segments: {
-            MissionFilter.all: context.tr('All'),
+            MissionFilter.all: context.tr('All|missions'),
             MissionFilter.favorites: context.tr('Favorites'),
             MissionFilter.archived: context.tr('Archived'),
           },

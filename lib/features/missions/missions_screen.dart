@@ -52,6 +52,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../data/connection_manager.dart';
+import '../../data/inbox_models.dart' show openedSpecId;
 import '../../data/mission_drafts.dart';
 import '../../data/mission_outbox.dart';
 import '../../data/mission_models.dart';
@@ -60,8 +61,7 @@ import '../../data/mission_repository.dart';
 import '../../data/providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
-import '../specs/spec_chain.dart';
-import '../specs/spec_pill.dart';
+import '../specs/mission_specs.dart';
 import '../specs/spec_screen.dart';
 
 /// The last conversation each mission showed, and the last capabilities: a
@@ -343,7 +343,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   String? _readingFor;
   bool _readAgain = false;
   String? _forwardMission;
-  final _attempts = <String, ({String id, String text, String files, String mode, String? questionId})>{};
+  final _attempts = <String, ({String id, String text, String files, String? mode, String? questionId})>{};
   bool _loading = true, _acting = false;
 
   /// What was sent from here and is on its way, and what is written and was not.
@@ -352,7 +352,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   int _epoch = 0, _snapshotVersion = 0;
   Timer? _refreshTimer;
   StreamSubscription? _messages, _link, _silence;
-  String _mode = 'queue';
+
+  /// How they want what they write while the agent works to reach it; until they choose, as Desktop does it there.
+  String? _mode;
   MissionRepository? get _repo => ref.read(missionRepositoryProvider);
   bool get _online =>
       ref.read(connectionManagerProvider)?.isOnline ?? _repo != null;
@@ -1402,6 +1404,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         _newMission();
       });
     }
+    // Its Spec was given out, or closed, from another screen: what its agent had asked may be answered, and nothing in the mission says so.
+    if (_selected case final mission?) {
+      ref.listen(missionSpecProvider((pid: widget.projectId, mission: mission)).select((spec) => spec.value?.state), (before, _) {
+        if (before != null) _schedule();
+      });
+    }
     ref.listen(desktopProvider, (previous, next) {
       if (previous?.hubInstanceId != next?.hubInstanceId ||
           previous?.deviceId != next?.deviceId ||
@@ -1853,7 +1861,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               missionId: _selected!,
               revision: Object.hash(snapshot.messages.length, snapshot.messages.lastOrNull?.id, snapshot.running),
               // A Desktop that says them with the conversation is not asked again.
-              offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && o.id != 'retry' && o.id != 'continue_here' && !o.id.startsWith('limit.') && !o.id.startsWith('network.')) o] : null,
+              offers: snapshot.whole ? [for (final o in snapshot.offers) if (!_decidedOnCards(o) && o.id != 'retry' && o.id != 'continue_here' && !o.id.startsWith('limit.') && !o.id.startsWith('network.') && !_isInRow(o)) o] : null,
               enabled: _canControl,
               onDecided: _refresh,
               onOpenSpec: _openSpec,
@@ -1878,6 +1886,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       )),
     );
   }
+
+  /// It opens the Spec that the row under it already opens, by its name and with how it is.
+  bool _isInRow(McpOffer offer) => switch (openedSpecId(offer)) {
+    final id? => missionRowOpens(ref, projectId: widget.projectId, missionId: _selected!, specId: id),
+    _ => false,
+  };
 
   /// In the place of the message box while [there] has the mission: what it
   /// takes to write in it, and the way to that. What was written waits for its box.
@@ -1964,13 +1978,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     ];
   }
 
-  /// The plan the open mission holds (several Specs in order), while it is not finished.
-  SpecChain? get _missionPlan {
-    final mission = _selected;
-    if (mission == null) return null;
-    final plan = planOfMission(ref.watch(specChainsProvider(widget.projectId)).value ?? const [], mission);
-    return plan == null || plan.over ? null : plan;
-  }
+  /// Whether what [last] asks still waits for a reply. Desktop says with the conversation when they answered it another
+  /// way (on the card, or by giving the work out); what the Spec says by now counts too, which may have come before.
+  bool _asksReply(MissionSnapshot snapshot, MissionMessage last, SpecStanding? standing) =>
+      !(snapshot.whole && snapshot.card(last.id, 'options')?.pending == false) && !isAnsweredSince(standing, last.at);
 
   /// The Spec of the open mission, as Desktop last said it; null when it has none.
   SpecSummary? get _missionSpec => _selected == null ? null : ref.watch(missionSpecProvider((pid: widget.projectId, mission: _selected!))).value;
@@ -1982,8 +1993,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final last = _lastSpoken;
     // Until the last word of the turn is out. What it asks comes after it.
     final working = _working || _stage.moving;
-    final options = !_isRead && last?.role == 'assistant' && !working && last?.status != 'failed' && !_outgoing.any((m) => m.choice)
-        ? parseMissionOptions(last!.content).options
+    final spec = _missionSpec, standing = spec == null ? null : ref.watch(specStandingProvider((pid: widget.projectId, id: spec.id))).value;
+    final options = !_isRead && last?.role == 'assistant' && !working && last?.status != 'failed' && !_outgoing.any((m) => m.choice) && _asksReply(snapshot, last!, standing)
+        ? parseMissionOptions(last.content).options
         : const <String>[];
     final plan = _cards.where((card) => card.pending && decidableCardKinds.contains(card.kind) && card.decisions.isNotEmpty).firstOrNull;
     final older = _pending.values.firstOrNull;
@@ -2010,8 +2022,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // How it ended is told in the conversation: the bar is for what can be pressed, or for whoever is not there.
     final told = end != null && retry == null && (_follow.following.value || !_endUnseen);
     final error = failed != null || stopped && !told, pills = _statusPills(snapshot);
-    final spec = _missionSpec;
-    final cost = snapshot.usage?.costUsd ?? (spec == null ? null : ref.watch(specStandingProvider((pid: widget.projectId, id: spec.id))).value?.usage?.wholeSpentUsd);
+    final cost = snapshot.usage?.costUsd ?? standing?.usage?.wholeSpentUsd;
     Widget? dock;
     if (error) {
       // How it ended: the conversation has its line, with what the provider said. An older Desktop left it as its last message.
@@ -2138,20 +2149,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onActivity: _showActivity,
       onAgents: _showAgents,
       onPlan: _showPlan,
-      lead: [
-        // A mission that holds a plan shows the plan: its first step is the mission's own Spec, and it is in there.
-        if (_missionPlan case final plan?)
-          PlanPill(key: const ValueKey('pill-plan'), chain: plan, onTap: () => openChainScreen(context, projectId: widget.projectId, chainId: plan.id, onOpenMission: _open))
-        // The Spec this mission is defining or building, and where it stands.
-        else if (_missionSpec case final spec? when !spec.over)
-          SpecPill(
-            key: const ValueKey('pill-spec'),
-            summary: spec,
-            standing: ref.watch(specStandingProvider((pid: widget.projectId, id: spec.id))).value,
-            working: _working,
-            onTap: () => openSpecScreen(context, projectId: widget.projectId, specId: spec.id, missionId: _selected, onOpenMission: _open),
-          ),
-      ],
+      lead: [if (_selected case final mission?) ...missionSpecPills(context, ref, projectId: widget.projectId, missionId: mission, working: _working, onOpenMission: _open)],
     );
   }
 
@@ -2173,7 +2171,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   );
 
   Future<void> _showAgents() => _liveSheet(
-    title: context.tr('Agents'),
+    title: _snapshot?.subagents.every((a) => a.isCommand) ?? false ? agentsLabel(context, _snapshot!.subagents) : context.tr('Agents'),
     builder: (snapshot) => SubagentList(agents: snapshot.subagents, onStop: _canStopAgents ? _stopAgents : null),
   );
 
@@ -2219,6 +2217,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final asksToWrite = _onlyReads ? _asks('mission.send') : null, asksToStop = _onlyReads ? _asks('mission.stop') : null;
     final stopping = _onlyReads ? asksToStop != null && (!hasText || asksToWrite == null) : _feed.answers && !hasText;
     final length = _draft.text.trim().length, max = _onlyReads ? orderTextMax : messageTextMax, tooLong = length > max;
+    final followUp = _mode ?? (snapshot.offers.any((offer) => offer.id == 'send' && offer.args['options'] is Map && (offer.args['options'] as Map)['deliveryMode'] == 'steer') ? 'steer' : 'queue');
     final canSend = !tooLong && (_onlyReads ? asksToWrite != null && asksToWrite.open : _canSend);
     void submit() {
       if (!canSend || !hasText) return;
@@ -2254,7 +2253,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     child: apple
                         ? CupertinoSlidingSegmentedControl<String>(
                             key: const ValueKey('follow-up-mode'),
-                            groupValue: _mode,
+                            groupValue: followUp,
                             onValueChanged: (v) => _canControl && v != null ? setState(() => _mode = v) : null,
                             children: {
                               'queue': Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: AppText('After this turn', style: const TextStyle(fontSize: 13))),
@@ -2268,7 +2267,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                               ButtonSegment(value: 'queue', label: AppText('After this turn')),
                               ButtonSegment(value: 'steer', label: AppText('Add to current work')),
                             ],
-                            selected: {_mode},
+                            selected: {followUp},
                             onSelectionChanged: _canControl ? (v) => setState(() => _mode = v.first) : null,
                           ),
                   ),
@@ -2376,7 +2375,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                           )
                         : _SendButton(
                             key: const ValueKey('mission-send'),
-                            tooltip: _feed.answers && _mode == 'queue' ? context.tr('Queue message') : context.tr('Send message'),
+                            tooltip: _feed.answers && followUp == 'queue' ? context.tr('Queue message') : context.tr('Send message'),
                             color: c.primary,
                             iconColor: c.onPrimary,
                             icon: apple ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded,
@@ -2746,11 +2745,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 const SizedBox(width: 4),
               ],
               Tooltip(
-              message:
-                  message.status == 'interrupted' ||
-                      message.status == 'cancelled'
-                  ? context.tr('Message ${message.status}')
-                  : context.tr('Message ${message.receipt}'),
+              message: context.tr(switch (message) {
+                MissionMessage(status: 'interrupted') => 'Message interrupted',
+                MissionMessage(status: 'cancelled') => 'Message cancelled',
+                MissionMessage(receipt: 'read') => 'Message read',
+                MissionMessage(receipt: 'received') => 'Message received',
+                _ => 'Message sent',
+              }),
               child: Icon(
                 message.status == 'cancelled' || message.status == 'interrupted'
                     ? Icons.error_outline
