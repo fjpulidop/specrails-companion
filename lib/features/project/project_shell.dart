@@ -109,6 +109,8 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
       widget.onSection?.call(value);
     }
     final tablet = Breakpoints.isTablet(context);
+    // With nothing to list there is no panel: neither its button nor its swipe.
+    final options = tablet || ref.watch(projectOptionsProvider).isNotEmpty;
     final workspace = widget.listOnly
         ? MissionsScreen(
             key: _mainMissions,
@@ -182,13 +184,13 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
               quotaScope: (project: widget.projectId, active: null),
               usage: null,
               context: null,
-              more: () => Scaffold.of(ctx).openEndDrawer(),
+              more: options ? () => Scaffold.of(ctx).openEndDrawer() : null,
               moreLabel: 'Project options',
             ),
           ),
         ],
       ),
-      endDrawer: RightPanelDrawer(
+      endDrawer: !options ? null : RightPanelDrawer(
         projectId: widget.projectId,
         projectName: widget.projectName,
         isTablet: tablet,

@@ -23,7 +23,8 @@ int browserTouchPoints() => web.window.navigator.maxTouchPoints;
 bool browserCameraAllowedImpl() => web.window.isSecureContext;
 
 void openUrl(String url) {
-  web.window.open(url, '_blank');
+  // What it opens cannot reach this page, nor learn its address.
+  web.window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 web.HTMLElement? _safeAreaProbe;

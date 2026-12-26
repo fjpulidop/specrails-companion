@@ -40,7 +40,10 @@ class NotificationService {
   bool _ready = false;
   int _id = 0;
 
-  Future<void> init() async {
+  /// Not on the [web], where it would take the worker of the page as its own, and
+  /// what tells the person there comes with the page closed too. Without it nothing is ever shown.
+  Future<void> init({bool web = kIsWeb}) async {
+    if (web) return;
     try {
       const android = AndroidInitializationSettings('@mipmap/ic_launcher');
       const darwin = DarwinInitializationSettings(
@@ -58,7 +61,7 @@ class NotificationService {
         },
       );
       _ready = true;
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      if (defaultTargetPlatform == TargetPlatform.android) {
         await _plugin
             .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
             ?.requestNotificationsPermission();

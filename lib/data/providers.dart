@@ -2,9 +2,11 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/desktop_connection.dart';
 import '../core/platform.dart';
+import 'cloud/cloud_providers.dart';
 import 'connection_manager.dart';
 import 'demo_repository.dart';
 import 'desktop_repository.dart';
+import 'mission_drafts.dart';
 import 'mission_providers.dart' show mcpClientProvider;
 import 'models.dart';
 import 'rpc_channel.dart';
@@ -36,6 +38,8 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
   Future<void> loadFromStore() async {
     state = await _store.load();
     if (state == null) await ref.read(desktopSessionProvider).rpc.clearCache();
+    // One may have been unpaired from another page of the app.
+    ref.read(draftsProvider).keepOnly({cloudMissions, for (final one in await _store.loadAll()) one.hubInstanceId});
   }
 
   /// Complete a pairing: adopt the live WebRTC transport into the app session,
@@ -46,6 +50,8 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
     ref.read(desktopSessionProvider).adopt(transport);
     await _store.save(conn);
     state = conn;
+    // It was just connected to be used: it comes before the cloud's copy.
+    ref.read(sourceChoiceProvider.notifier).choose(null);
   }
 
   Future<void> setConnection(DesktopConnection conn) async {
@@ -63,8 +69,8 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
     if (current != null) await _store.remove(current.hubInstanceId);
     await _store.clear();
     state = null;
+    if (current != null) ref.read(draftsProvider).forget(current.hubInstanceId);
     final others = await _store.loadAll();
-    ref.invalidate(pairedDesktopsProvider);
     if (others.isNotEmpty) await switchTo(others.first);
   }
 
@@ -73,7 +79,6 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
   Future<void> switchTo(DesktopConnection conn) async {
     if (state?.hubInstanceId == conn.hubInstanceId) return;
     await setConnection(conn);
-    ref.invalidate(pairedDesktopsProvider);
     await tryReconnect();
   }
 
@@ -81,13 +86,18 @@ class DesktopNotifier extends Notifier<DesktopConnection?> {
   Future<void> forget(DesktopConnection conn) async {
     if (state?.hubInstanceId == conn.hubInstanceId) return unpair();
     await _store.remove(conn.hubInstanceId);
-    ref.invalidate(pairedDesktopsProvider);
+    ref.read(draftsProvider).forget(conn.hubInstanceId);
+    // The active one is still the same, so the list that follows it has to be
+    // told: through the container, as a provider may not do it to its own.
+    ref.container.invalidate(pairedDesktopsProvider);
   }
 
   Future<void> _clearForIdentity(DesktopConnection conn) async {
     if (state?.hubInstanceId != conn.hubInstanceId ||
         state?.deviceId != conn.deviceId ||
         state?.token != conn.token) {
+      // Before there is a link to the other one: what waits for this one is not for it.
+      ref.read(draftsProvider).end();
       ref.read(reconnectControllerProvider)?.suspend();
       ref.read(desktopSessionProvider).reset();
       await ref.read(desktopSessionProvider).rpc.clearCache();
@@ -116,6 +126,9 @@ final pairedDesktopsProvider = FutureProvider<List<DesktopConnection>>((ref) asy
     ...all.where((c) => c.hubInstanceId != active?.hubInstanceId),
   ];
 });
+
+/// Whether this app can be paired and unpaired here. On a web page beside a Desktop it comes with that one, for good.
+final pairingOfferedProvider = Provider<bool>((ref) => true);
 
 /// Rebuilt when pairing identity changes; disposal cancels the old handshake.
 final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
@@ -158,7 +171,7 @@ final reconnectControllerProvider = Provider.autoDispose<ReconnectController?>((
   return controller;
 });
 
-/// App-level live link. A single [ConnectionManager] that survives the
+/// The live link to the paired Desktop. A single [ConnectionManager] that survives the
 /// pairing→home transition (the handshake hands it a transport via adopt()).
 /// Disposed only when the app shuts down.
 /// Read-through RPC cache (browser storage on web). Overridden in `main()` once
@@ -167,24 +180,23 @@ final rpcCacheProvider = Provider<RpcReadCache?>((ref) => null);
 
 final desktopSessionProvider = Provider<ConnectionManager>((ref) {
   final mgr = ConnectionManager(cache: ref.watch(rpcCacheProvider));
+  // A computer that puts this phone out takes along what was written to it.
+  final link = mgr.linkState.where((state) => state == LinkState.revoked).listen((_) => ref.read(draftsProvider).forget(ref.read(desktopProvider)?.hubInstanceId ?? ''));
+  ref.onDispose(link.cancel);
   ref.onDispose(mgr.dispose);
   return mgr;
 });
 
 final repoProvider = Provider<DesktopRepository?>((ref) {
   if (ref.watch(demoModeProvider)) return DemoRepository();
-  final conn = ref.watch(desktopProvider);
-  if (conn == null) return null;
-  return DesktopRepository(ref.watch(desktopSessionProvider).rpc, mcp: ref.watch(mcpClientProvider));
+  final session = watchSession(ref);
+  if (session == null) return null;
+  return DesktopRepository(session.rpc, mcp: ref.watch(mcpClientProvider));
 });
 
-/// The live manager, or null when not paired (screens skip live wiring and the
-/// LinkPill hides). Returns the app session once a desktop is paired.
-final connectionManagerProvider = Provider<ConnectionManager?>((ref) {
-  final conn = ref.watch(desktopProvider);
-  if (conn == null) return null;
-  return ref.watch(desktopSessionProvider);
-});
+/// The live manager of the source in use (the paired Desktop or the cloud), or
+/// null when there is none (screens skip live wiring and the LinkPill hides).
+final connectionManagerProvider = Provider<ConnectionManager?>(watchSession);
 
 /// The live link state as a provider so screens can `ref.listen` for the
 /// reconnect edge and re-fetch data that errored while the link was down (after
@@ -241,6 +253,15 @@ final steadyLinkProvider = StreamProvider<LinkState>((ref) {
   return steadyLink(mgr.linkState, mgr.currentLink);
 });
 
+/// The link is up, and nobody answers on it.
+final silentLinkProvider = StreamProvider<bool>((ref) => ref.watch(connectionManagerProvider)?.silences ?? const Stream<bool>.empty());
+
+/// Nobody answers, and what is on the screen is what was last received.
+final outOfReachProvider = Provider<bool>((ref) {
+  final mgr = ref.watch(connectionManagerProvider);
+  return mgr != null && (ref.watch(steadyLinkProvider).asData?.value ?? mgr.currentLink) != LinkState.online;
+});
+
 /// The project the user is currently viewing.
 class ActiveProjectNotifier extends Notifier<String?> {
   @override
@@ -278,10 +299,8 @@ final projectsProvider = FutureProvider<List<Project>>((ref) async {
     final messages = mgr.messages.listen((m) {
       if (projectListFrames.contains(m['type'])) ref.invalidateSelf();
     });
-    var last = mgr.currentLink;
     final link = mgr.linkState.listen((s) {
-      if (s == LinkState.online && last != LinkState.online) ref.invalidateSelf();
-      last = s;
+      if (s == LinkState.online) ref.invalidateSelf();
     });
     ref.onDispose(() {
       messages.cancel();
@@ -291,10 +310,21 @@ final projectsProvider = FutureProvider<List<Project>>((ref) async {
   return repo.listProjects();
 });
 
+/// What is read of a project stays when its screen goes, and whoever reads it
+/// again as it changes (`ProjectLive`) goes with it. So it hears that by itself:
+/// it is read again at once, or, with nobody looking, when it is next shown.
+void rereadOn(Ref ref, String pid, bool Function(String type) changes) {
+  final frames = ref.watch(connectionManagerProvider)?.messages.listen((m) {
+    if (m['projectId'] == pid && changes('${m['type']}')) ref.invalidateSelf();
+  });
+  ref.onDispose(() => frames?.cancel());
+}
+
 final ticketsProvider = FutureProvider.family<List<Ticket>, String>((
   ref,
   pid,
 ) async {
+  rereadOn(ref, pid, (type) => type.startsWith('ticket_'));
   final repo = ref.watch(repoProvider);
   if (repo == null) return const [];
   return repo.tickets(pid);

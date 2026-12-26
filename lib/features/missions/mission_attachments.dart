@@ -3,28 +3,15 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:image_picker/image_picker.dart' hide PickedFile;
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mission_drafts.dart' show PendingAttachment, PickedFile;
 import '../../data/mission_providers.dart';
 import '../../widgets/decision_flow.dart';
 
 /// Desktop's inline attachment limit (MCP `attach` with `options.base64`).
 const maxAttachmentBytes = 5 * 1024 * 1024;
-
-/// A file already uploaded to the mission, waiting to go with the next message.
-class PendingAttachment {
-  final String id;
-  final String name;
-  final String type;
-  final int size;
-
-  /// Bytes of an image, for the chip's thumbnail.
-  final Uint8List? preview;
-  const PendingAttachment({required this.id, required this.name, required this.type, required this.size, this.preview});
-
-  bool get isImage => type.startsWith('image/');
-}
 
 enum AttachmentSource { camera, photos, file }
 
@@ -51,18 +38,6 @@ List<AttachmentSource> attachmentSources() => [
 /// reason is shown).
 Future<PendingAttachment?> pickAndAttach(BuildContext context, WidgetRef ref, String missionId) =>
     pickAndAttachTo(context, ref, tool: 'specrails_missions', target: {'ref': 'mission:$missionId'});
-
-/// A photo or file picked on the phone, not uploaded yet (New mission keeps
-/// it until the mission exists).
-class PickedFile {
-  final String name;
-  final String type;
-  final Uint8List bytes;
-  const PickedFile({required this.name, required this.type, required this.bytes});
-
-  /// As a chip of [PendingAttachmentsBar] (its id is a local stand-in).
-  PendingAttachment get chip => PendingAttachment(id: 'local:$name', name: name, type: type, size: bytes.length, preview: type.startsWith('image/') ? bytes : null);
-}
 
 /// Picks a photo or file (photos scaled down, ≤ 5 MB). Null when the person
 /// backed out or it cannot be sent (the reason is shown).
@@ -115,7 +90,8 @@ Future<PickedFile?> pickAttachmentFile(BuildContext context) async {
 }
 
 /// Uploads [file] to whatever [target] names through [tool]'s MCP `attach`
-/// (inline bytes). Null when it failed (the reason is shown).
+/// (inline bytes). Null when it failed (the reason is shown), and not because
+/// [context] was closed while it went up.
 Future<PendingAttachment?> uploadAttachment(BuildContext context, WidgetRef ref, PickedFile file, {required String tool, required Map<String, dynamic> target}) async {
   final messenger = ScaffoldMessenger.of(context);
   final client = ref.read(mcpClientProvider);
@@ -125,10 +101,9 @@ Future<PendingAttachment?> uploadAttachment(BuildContext context, WidgetRef ref,
     ...target,
     'options': {'file': file.name, 'base64': base64Encode(file.bytes), 'mimeType': file.type},
   });
-  if (!context.mounted) return null;
   final id = env.data['attachmentId'] ?? env.data['id'] ?? (env.ok ? file.name : null);
   if (!env.ok || id is! String) {
-    messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env)), backgroundColor: context.colors.danger));
+    if (context.mounted) messenger.showSnackBar(SnackBar(content: Text(mcpFailureText(context, env)), backgroundColor: context.colors.danger));
     return null;
   }
   return PendingAttachment(id: id, name: file.name, type: file.type, size: file.bytes.length, preview: file.type.startsWith('image/') ? file.bytes : null);

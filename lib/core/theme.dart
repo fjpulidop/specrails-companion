@@ -93,7 +93,7 @@ bool isApple(BuildContext context) {
   return p == TargetPlatform.iOS || p == TargetPlatform.macOS;
 }
 
-ThemeData buildAppTheme({Brightness brightness = Brightness.dark, TargetPlatform? platform}) {
+ThemeData buildAppTheme({Brightness brightness = Brightness.dark, TargetPlatform? platform, bool web = kIsWeb}) {
   final c = AppPalette(brightness == Brightness.light);
   final apple = platform == TargetPlatform.iOS || platform == TargetPlatform.macOS;
   final scheme =
@@ -124,7 +124,7 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.dark, TargetPlatform
     platform: platform,
     // Apple devices: San Francisco natively; the web app (which cannot use
     // it) sets Inter, its closest open face. Android keeps Roboto.
-    fontFamily: apple && kIsWeb ? 'Inter' : null,
+    fontFamily: apple && web ? 'Inter' : null,
     // iOS: no Material ink ripple; taps highlight like UIKit cells.
     splashFactory: apple ? NoSplash.splashFactory : null,
   );
@@ -152,8 +152,9 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.dark, TargetPlatform
           : null,
     ),
     // Every Material app bar's back button is the iOS chevron on Apple devices.
-    actionIconTheme: apple
-        ? ActionIconThemeData(backButtonIconBuilder: (_) => const Icon(CupertinoIcons.back, size: 26))
+    // Flutter's own has a second name, which Android asks for and a browser would say after the first.
+    actionIconTheme: apple || web
+        ? ActionIconThemeData(backButtonIconBuilder: (_) => apple ? const Icon(CupertinoIcons.back, size: 26) : const Icon(Icons.arrow_back))
         : null,
     cupertinoOverrideTheme: CupertinoThemeData(
       brightness: brightness,
@@ -162,7 +163,7 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.dark, TargetPlatform
       barBackgroundColor: c.background.withValues(alpha: .86),
       scaffoldBackgroundColor: c.background,
       // Cupertino controls (action sheets, segmented controls) in the same face.
-      textTheme: apple && kIsWeb ? _interCupertinoText(c) : null,
+      textTheme: apple && web ? _interCupertinoText(c) : null,
     ),
     textTheme: base.textTheme.apply(
       bodyColor: c.textPrimary,

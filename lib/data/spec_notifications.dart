@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/localization.dart';
 import '../core/translations.dart';
+import 'cloud/cloud_providers.dart';
 import 'outcome_notifications.dart' show outcomeSinkProvider;
 import 'providers.dart';
 import 'spec_models.dart';
@@ -18,16 +19,8 @@ import 'spec_providers.dart';
   final body = projectName.isEmpty ? subject : '$projectName · $subject';
   final stop = summary.stop;
   if (summary.state == 'stopped' && previous.state != 'stopped' && stop != null) {
-    final rule = tr(switch (stop.rule) {
-      'budget' => 'Limit',
-      'machine' => 'The machine',
-      'keepTheBar' => 'Keep the bar',
-      'personOnly' => 'What only a person has',
-      'noProgress' => 'No progress',
-      'specrailsFailure' => 'Failure of Specrails',
-      _ => 'your own decision',
-    });
-    return (title: '⚠️ ${tr('Stopped by: {rule}').replaceAll('{rule}', rule)}', body: body);
+    final rule = ruleNames[stop.rule];
+    return (title: '⚠️ ${rule == null ? tr('Stopped|spec') : tr('Stopped by: {rule}').replaceAll('{rule}', tr(rule))}', body: body);
   }
   // Delivered by a rail: with the person present they are the one who said "deliver".
   if (summary.state == 'delivered' && previous.state != 'delivered' && summary.alone) return (title: '✅ ${tr('Delivered|spec')}', body: body);
@@ -40,7 +33,8 @@ import 'spec_providers.dart';
 /// topic, which the app follows for every project.
 final specNewsAnnouncerProvider = Provider<void>((ref) {
   final mgr = ref.watch(connectionManagerProvider);
-  if (mgr == null) return;
+  // A notification stays in the phone's own list, out of the app's reach: nothing of the cloud goes there.
+  if (mgr == null || ref.watch(sourceProvider) == DataSource.cloud) return;
   // How each Spec last stood, by project and id: a change is news only against it.
   final known = <String, SpecSummary>{};
   String tr(String key) => translations[ref.read(languageProvider)]?[key] ?? key;

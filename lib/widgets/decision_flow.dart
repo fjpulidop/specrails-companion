@@ -23,7 +23,8 @@ String mcpFailureText(BuildContext context, McpEnvelope env) {
     final budget = env.error['budget'] is Map ? env.error['budget'] as Map : const {};
     return [mcpPersonText(env.errorMessage ?? env.summary), if (budget['action'] is String) budget['action'] as String].where((t) => t.trim().isNotEmpty).join(' ');
   }
-  final text = mcpPersonText(env.summary.isNotEmpty ? env.summary : (env.errorMessage ?? ''));
+  // The summary of what fails is its message, cut to one line.
+  final text = mcpPersonText(env.errorMessage?.trim().isNotEmpty ?? false ? env.errorMessage! : env.summary);
   return friendlyError(context, text.isEmpty ? (env.errorCode ?? '') : text).message;
 }
 
@@ -81,9 +82,14 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
 /// Desktop's preview of a held call: what it will do, what it costs, whether
 /// it can be undone. Returns true on the person's yes.
 /// [changed]: it changed since the person last said yes.
-Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirmation confirmation, {bool changed = false}) {
+///
+/// [says] and [yes]: what it does and the button that does it, where this app has its own words for them.
+/// [also]: what else they should know before it. What does not fit goes by above the buttons, and above that it cannot be undone.
+Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirmation confirmation, {bool changed = false, String? says, String? yes, Widget? also}) {
   return showModalBottomSheet<bool>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: context.colors.surface,
     builder: (ctx) {
       final c = ctx.colors;
@@ -95,17 +101,28 @@ Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirm
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 10),
-              if (changed) ...[
-                AppText('This changed on Desktop. Review it again.', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.warning)),
-                const SizedBox(height: 8),
-              ],
-              Text(confirmation.effect, style: const TextStyle(fontSize: 15, height: 1.4)),
-              if (confirmation.forecastUsd != null) ...[
-                const SizedBox(height: 10),
-                Text(ctx.trf('Estimated cost: {cost}', {'cost': formatUsd(ctx, confirmation.forecastUsd!)}), style: TextStyle(color: c.textMuted)),
-              ],
+              Flexible(
+                child: GoesBy(
+                  color: c.surface,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 10),
+                      if (changed) ...[
+                        AppText('This changed on Desktop. Review it again.', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.warning)),
+                        const SizedBox(height: 8),
+                      ],
+                      Text(says ?? confirmation.effect, style: const TextStyle(fontSize: 15, height: 1.4)),
+                      if (also != null) ...[const SizedBox(height: 10), also],
+                      if (confirmation.forecastUsd != null) ...[
+                        const SizedBox(height: 10),
+                        Text(ctx.trf('Estimated cost: {cost}', {'cost': formatUsd(ctx, confirmation.forecastUsd!)}), style: TextStyle(color: c.textMuted)),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
               if (confirmation.irreversible) ...[
                 const SizedBox(height: 12),
                 Row(children: [
@@ -119,7 +136,7 @@ Future<bool?> showMcpConfirmSheet(BuildContext context, String title, McpConfirm
                 key: const ValueKey('mcp-confirm-yes'),
                 style: confirmation.irreversible ? FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: c.onDanger) : null,
                 onPressed: () => Navigator.pop(ctx, true),
-                child: AppText('Yes, go ahead'),
+                child: Text(yes ?? ctx.tr('Yes, go ahead')),
               ),
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: AppText('Cancel')),
             ],

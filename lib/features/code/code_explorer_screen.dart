@@ -13,8 +13,8 @@ import '../../widgets/adaptive.dart';
 
 /// A `/v1` read the explorer still makes (capabilities, the repositories).
 Future<Map<String, dynamic>> codeRequest(WidgetRef ref, String path) async {
-  final session = ref.read(desktopSessionProvider);
-  if (!session.isOnline) throw const CodeFailure('Desktop is offline');
+  final session = ref.read(connectionManagerProvider);
+  if (session == null || !session.isOnline) throw const CodeFailure('Desktop is offline');
   final response = await session.rpc.request(
     'GET',
     path,
@@ -28,8 +28,8 @@ Future<Map<String, dynamic>> codeRequest(WidgetRef ref, String path) async {
 /// code_tree / code_find / code_read). Never from the offline cache: the
 /// explorer reads the files as they are now.
 Future<McpEnvelope> codeCall(WidgetRef ref, Map<String, dynamic> args, {String tool = 'specrails_integrations'}) async {
-  final session = ref.read(desktopSessionProvider);
-  if (!session.isOnline) throw const CodeFailure('Desktop is offline');
+  final session = ref.read(connectionManagerProvider);
+  if (session == null || !session.isOnline) throw const CodeFailure('Desktop is offline');
   final env = await McpClient(session.rpc, language: () => ref.read(languageProvider)).call(tool, args);
   if (!env.ok) {
     // Desktop's own route answered (a denied, changed or binary file): its status says which.

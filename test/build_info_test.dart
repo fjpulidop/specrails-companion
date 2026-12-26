@@ -16,6 +16,14 @@ void main() {
     );
   });
 
+  test('and the app at the address of the cloud', () {
+    expect(
+      BuildInfo.labelFor(channel: 'cloud', version: '1.2.0', commit: '1a2b3c4'),
+      '1.2.0',
+    );
+    expect(BuildInfo.isCloud, isFalse);
+  });
+
   test('staging shows its channel and commit', () {
     expect(
       BuildInfo.labelFor(channel: 'staging', version: '1.2.0', commit: '1a2b3c4'),

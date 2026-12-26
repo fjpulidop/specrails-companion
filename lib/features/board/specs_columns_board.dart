@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mission_providers.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/spec_models.dart';
@@ -86,7 +87,7 @@ class SpecsColumnsBoard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tickets = ref.watch(ticketsProvider(projectId)).maybeWhen(data: (l) => l, orElse: () => const <Ticket>[]);
-    if (ref.watch(specRepositoryProvider) != null) return _bySpec(context, ref, tickets, ref.watch(specSummariesProvider(projectId)).value ?? const {});
+    if (ref.watch(specRepositoryProvider) != null || !ref.watch(offersProvider((tool: 'specrails_specs', action: 'update')))) return _bySpec(context, ref, tickets, ref.watch(specSummariesProvider(projectId)).value ?? const {});
     final c = context.colors;
     return RefreshIndicator(
       onRefresh: () async => ref.invalidate(ticketsProvider(projectId)),

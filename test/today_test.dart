@@ -82,7 +82,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Checkout totals'), findsOneWidget);
     expect(find.textContaining('Stopped by its limit.'), findsOneWidget);
-    expect(find.textContaining('Paused: spend limit reached'), findsOneWidget, reason: 'a rail waits while a limit is used up');
+    expect(find.textContaining('Paused: spending limit'), findsOneWidget, reason: 'a rail waits while a limit is used up');
     expect(find.text('5-hour window'), findsOneWidget);
     expect(find.text('82%'), findsOneWidget);
     expect(find.text('\$20.00'), findsOneWidget);

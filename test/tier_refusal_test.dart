@@ -7,7 +7,7 @@ void main() {
   test('a tier refusal reads as the Settings ▸ MCP hint, other failures keep their error', () {
     final tier = RpcResult(403, {'error': 'tier_disabled', 'tier': 'ai-spawn'});
     expect(tier.tierDisabled, isTrue);
-    expect(tier.errorText, 'AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)');
+    expect(tier.errorText, 'AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI spawn)');
     expect(RpcResult(403, {'error': 'tier_disabled', 'tier': 'write'}).errorText, contains('▸ Write'));
     expect(RpcResult(403, {'error': 'tier_disabled', 'tier': 'destructive'}).errorText, contains('▸ Destructive'));
     expect(RpcResult(403, {'error': 'tier_disabled'}).errorText, tierDisabledMessage);

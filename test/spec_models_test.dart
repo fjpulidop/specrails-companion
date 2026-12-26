@@ -57,9 +57,9 @@ void main() {
     expect(record.pendingAmendments.single.id, 'A2');
     expect(record.proofOf('C1')!.command, 'npm test -- export');
     expect((record.findings.single.blocking, record.findings.single.file, record.findings.single.line), (true, 'src/export.ts', 12));
-    expect((record.stop!.rule, record.stop!.written), ('budget', false));
+    expect((record.stop!.rule, record.stop!.code), ('budget', null));
     expect(record.delivery!.pullRequests, ['https://example.test/pr/1']);
-    expect(record.delivery!.localBranches, ['feat/b']);
+    expect([for (final stayed in record.delivery!.localBranches) stayed.branch], ['feat/b']);
     expect(record.delivery!.withOpenFindings, isTrue);
     // A text Desktop sent with a path of the computer taken out is not the whole text.
     expect(holdsRedaction('It writes [path] and nothing else.'), isTrue);
@@ -88,6 +88,53 @@ void main() {
     // A card from before Specs had criteria reads as an Intent, unless it is already done or cancelled.
     expect([cardSpecState('todo', null), cardSpecState('in_progress', null), cardSpecState('done', null), cardSpecState('cancelled', null), cardSpecState('todo', summary)], ['intent', 'intent', 'closed', 'discarded', 'stopped']);
     expect(['stopped', 'building', 'delivered', 'saved', 'intent', 'closed'].map(specStateRank), [0, 0, 1, 2, 3, 4]);
+  });
+
+  test('a yes that Desktop holds, one that it let go of and what it is starting are read, of a Spec and of a plan', () {
+    const kept = {'then': 'alone', 'why': 'quota', 'again': '2030-01-01T10:05:00Z'}, lapsed = {'then': 'live', 'at': '2030-01-01T10:00:00Z', 'why': 'refused', 'code': 'to-decide', 'reason': 'As the agent is told.'};
+    final record = recordJson(state: 'intent');
+    SpecSummary summary(Map<String, dynamic> over) => SpecSummary.fromJson({...summaryJson(record), ...over});
+    SpecChain chain(Map<String, dynamic> over) => SpecChain.fromJson({'id': 'K1', 'name': 'Reports', 'state': 'draft', 'members': [], ...over});
+    for (final (held, let, starts) in [
+      (summary({'kept': kept}).kept, summary({'lapsed': lapsed}).lapsed, summary({'starting': 'alone'}).starting),
+      (chain({'kept': kept}).kept, chain({'lapsed': lapsed}).lapsed, chain({'starting': 'alone'}).starting),
+    ]) {
+      expect((held?.then, held?.why, held?.again?.toUtc(), held?.asks), ('alone', 'quota', DateTime.utc(2030, 1, 1, 10, 5), false));
+      expect((let?.then, let?.why, let?.refusal.code, starts), ('live', 'refused', 'to-decide', 'alone'));
+    }
+    expect([summary({}).kept, summary({}).lapsed, summary({}).starting, chain({}).kept, chain({}).lapsed, chain({}).starting], everyElement(isNull));
+  });
+
+  test('what comes after an Intent, a plan that another mission took up and a chain that could not start are read when Desktop says them whole', () {
+    SpecSummary summary(Map<String, dynamic> over) => SpecSummary.fromJson({'id': 7, 'state': 'intent', ...over});
+    expect(summary({'rest': {'state': 'failed', 'why': 'quota'}}).rest, (state: 'failed', why: 'quota'));
+    expect(summary({'rest': {'state': 'writing'}}).rest, (state: 'writing', why: null));
+    // One that this app does not know offers nothing.
+    expect([summary({'rest': {'state': 'dreamt'}}).rest, summary({}).rest], [null, null]);
+    expect(summary({'plan': {'id': 'K1', 'name': 'Reports', 'conversationId': 'c2'}}).planGone, (id: 'K1', name: 'Reports', missionId: 'c2'));
+    expect(summary({'plan': {'id': 'K1', 'name': 'Reports'}}).planGone, isNull);
+    HeldStart? held(Object? start) => SpecChain.fromJson({'id': 'K1', 'state': 'held', 'heldReason': 'Spec #4 could not be started.', 'heldStart': ?start}).heldStart;
+    final start = held({'spec': 4, 'reason': 'As it came.', 'code': 'built-elsewhere', 'details': ['Tower']})!;
+    expect([start.spec, start.why.reason, start.why.code, ...start.why.about], [4, 'As it came.', 'built-elsewhere', 'Tower']);
+    expect([held(null), held({'spec': 4}), held({'reason': 'As it came.'})], [null, null, null]);
+  });
+
+  test('a plan is over once all of it is delivered, and not merged while something of it is not', () {
+    SpecChain plan(List<String> states, {String state = 'running', String standing = 'working', int? asks}) => SpecChain.fromJson({
+      'id': 'K1', 'name': 'Reports', 'state': state, 'standing': standing, //
+      'members': [for (final (index, now) in states.indexed) {'id': index + 1, 'title': 'Step', 'state': now, if (index == states.length - 1) 'asks': ?asks}],
+    });
+    expect([
+      for (final chain in [
+        plan(['delivered', 'building']),
+        plan(['closed', 'delivered'], standing: 'done'),
+        plan(['closed', 'closed'], state: 'done', standing: 'done'),
+        plan(['closed', 'discarded'], state: 'done', standing: 'done'),
+      ])
+        (chain.over, chain.unmerged),
+    ], [(false, false), (true, true), (true, false), (true, false)]);
+    // A step whose turn came and asks them something waits for them.
+    expect([plan(['delivered', 'building']).needsPerson, plan(['delivered', 'intent'], standing: 'asks', asks: 1).needsPerson, plan(['delivered', 'stopped'], standing: 'stopped').needsPerson], [false, true, true]);
   });
 
   test('the standing of a Spec says how each criterion stands and what waits for the person', () {
@@ -158,16 +205,17 @@ void main() {
     expect(rails.working, 1);
     expect(rails.rails.map((r) => (r.id, r.moving)), [(7, true), (8, false), (9, false)]);
     final first = rails.rails.first;
-    expect((first.ref, first.conversationId, first.limitMinutes, first.limitUsd, first.criteria, first.proven, first.last!.code), ('spec:proj/7', 'conv-1', 20, 3, 4, 1, 'continued'));
+    expect((first.ref, first.conversationId, first.limitMinutes, first.criteria, first.proven, first.last!.code), ('spec:proj/7', 'conv-1', 20, 4, 1, 'continued'));
     expect((rails.rails[1].stop!.rule, rails.rails[1].spentUsd, rails.rails[2].prUrl), ('budget', null, 'https://example.test/pr/9'));
   });
 
   test('reading a Spec is a read; changing it is not, and long work gets its time', () {
     Map<String, dynamic> call([String? op]) => {'action': 'record', 'project': 'p1', 'ref': '7', if (op != null) 'options': {'op': op}};
-    expect([call(), call('state'), call('rails'), call('summaries')].map(isMcpRead), everyElement(isTrue));
+    expect([call(), call('state'), call('sketch'), call('rails'), call('summaries')].map(isMcpRead), everyElement(isTrue));
     expect([call('edit'), call('item'), call('accept'), call('save'), call('start'), call('deliver'), call('rule'), call('discard')].map(isMcpRead), everyElement(isFalse));
     expect(actionTimeout(call('save')), const Duration(minutes: 6));
     expect(actionTimeout(call('check')), const Duration(minutes: 6));
+    expect(actionTimeout(call('agree')), const Duration(minutes: 6));
     expect(actionTimeout(call('deliver')), const Duration(minutes: 3));
     expect(actionTimeout(call('accept')), const Duration(seconds: 90));
     expect(actionTimeout(call()), const Duration(seconds: 90));

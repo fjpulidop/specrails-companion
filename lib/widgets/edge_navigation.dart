@@ -121,16 +121,16 @@ class SwipeToNavigation extends StatelessWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: textSelectionActive,
       child: child,
-      builder: (context, selecting, child) => selecting
-          ? child!
-          : GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragStart: relay.onStart,
-              onHorizontalDragUpdate: relay.onUpdate,
-              onHorizontalDragEnd: relay.onEnd,
-              onHorizontalDragCancel: relay.onCancel,
-              child: child,
-            ),
+      // The same widgets whether something is selected or not: taking one away
+      // while the finger that selects is down would undo what it selected.
+      builder: (context, selecting, child) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragStart: selecting ? null : relay.onStart,
+        onHorizontalDragUpdate: selecting ? null : relay.onUpdate,
+        onHorizontalDragEnd: selecting ? null : relay.onEnd,
+        onHorizontalDragCancel: selecting ? null : relay.onCancel,
+        child: child,
+      ),
     );
   }
 }

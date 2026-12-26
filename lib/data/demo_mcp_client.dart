@@ -1,9 +1,11 @@
+import 'demo_intents.dart';
 import 'mcp_client.dart';
 import 'rpc_channel.dart';
 
 /// The demo's "Needs you" inbox, as `specrails_inbox(list, view: detail)`
-/// answers it: a Spec its rail stopped at its limit, and a mission that lost
-/// its provider's network. [now]: when the demo is shown.
+/// answers it: a Spec its rail stopped at its limit, an Intent that asks
+/// something, and a mission that lost its provider's network. [now]: when the
+/// demo is shown.
 List<Map<String, Object?>> demoInboxItems(DateTime now) {
   McpOfferJson offer(String id, String label, String tool, Map<String, Object?> args, {String tier = 'write', List<String>? needs, String? effect}) => {
     'id': id,
@@ -37,6 +39,23 @@ List<Map<String, Object?>> demoInboxItems(DateTime now) {
           offer('discard', 'Discard the Spec', 'specrails_specs', record('discard')),
           offer('open', 'Open the Spec', 'specrails_specs', {'action': 'record', 'ref': 'spec:demo/19'}, tier: 'read'),
         ],
+      },
+    },
+    {
+      'ref': 'inbox:demo-project:intent:16',
+      'kind': 'intent',
+      'project': 'demo',
+      'projectId': 'demo-project',
+      'projectName': 'acme-storefront',
+      'title': 'Add Apple Pay to the checkout flow',
+      'detail': 'Which address does the order go to?',
+      'at': now.subtract(const Duration(minutes: 40)).toUtc().toIso8601String(),
+      'subject': 'spec:demo/16',
+      'state': {
+        'status': 'needs_you',
+        'version': 'demo-16',
+        'hold': {'kind': 'question', 'reason': 'One question only you can answer holds it back.'},
+        'offers': <McpOfferJson>[],
       },
     },
     {
@@ -85,59 +104,9 @@ class DemoMcpClient extends McpClient {
     'telemetry': {'values': {'agentAuditRetentionDays': 30}},
   };
 
-  static const _demoRules = {
-    'machine': {'strict': true, 'allow': []},
-    'keepTheBar': true,
-    'budget': {'minutes': 240, 'spendUsd': null},
-    'personOnly': {'provided': []},
-    'noProgress': {'warnAt': 3, 'stopAt': 6},
-    'specrailsFailure': {'retries': 1},
-  };
-
   /// The sample project's Specs as Desktop answers them (`options.op: "state"`).
   static const List<Map<String, Object?>> _specs = [
-    {
-      'ref': 'spec:demo/14',
-      'record': {
-        'id': 14,
-        'state': 'intent',
-        'title': 'Rate-limit the password reset endpoint',
-        'problem': 'Nothing stops someone from asking for password resets over and over.',
-        'outcome': 'The password reset endpoint turns away an address that asks too often.',
-        'conversationId': 'demo-review',
-        'criteria': [
-          {'id': 'C1', 'text': 'A sixth request within 15 minutes from one address answers 429 with a Retry-After header.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
-          {'id': 'C2', 'text': 'Limited attempts are logged.', 'kind': 'checkable', 'accepted': false, 'proposedBy': 'agent'},
-          {'id': 'C3', 'text': 'The message a limited person reads is clear and kind.', 'kind': 'judgement', 'accepted': true, 'proposedBy': 'person'},
-        ],
-        'constraints': ['No new dependency.'],
-        'outOfScope': ['The login endpoint.'],
-        'openQuestions': [
-          {'question': 'Does the limit count per address or per account?'},
-        ],
-        'marks': [
-          {'id': 'M1', 'about': 'criterion', 'criterionId': 'C2', 'text': '"Logged" does not say where one would look to see it.', 'suggestion': 'Each limited attempt adds a line with its address to the security log.', 'state': 'open'},
-        ],
-        'readerSeen': {'body': 'demo', 'criteria': {}},
-      },
-      'summary': {
-        'id': 14,
-        'ref': 'spec:demo/14',
-        'state': 'intent',
-        'conversationId': 'demo-review',
-        'title': 'Rate-limit the password reset endpoint',
-        'criteria': {'total': 3, 'accepted': 2, 'proven': 0, 'judgement': 1},
-        'decisions': 0,
-        'amendments': {'applied': 0, 'pending': 0},
-        'marks': 1,
-        'findings': {'open': 0, 'blocking': 0},
-      },
-      'rules': _demoRules,
-      'gaps': [],
-      'supervisor': {'log': []},
-      'delivering': false,
-      'unread': true,
-    },
+    ...demoIntents,
     {
       'ref': 'spec:demo/15',
       'record': {
@@ -178,7 +147,7 @@ class DemoMcpClient extends McpClient {
         'marks': 0,
         'findings': {'open': 0, 'blocking': 0},
       },
-      'rules': _demoRules,
+      'rules': demoRules,
       'candidateHash': 'demo-hash',
       'gaps': [
         {'kind': 'proof', 'text': 'C3 has no proof yet.', 'refs': ['C3']},
@@ -293,7 +262,7 @@ class DemoMcpClient extends McpClient {
         'marks': 0,
         'findings': {'open': 0, 'blocking': 0},
       },
-      'rules': _demoRules,
+      'rules': demoRules,
       'gaps': [],
       'supervisor': {'log': []},
       'delivering': false,
@@ -436,6 +405,7 @@ class DemoMcpClient extends McpClient {
         },
         'rails' => {'rails': _demoRails, 'capacity': 2},
         'chains' => {'chains': _demoChains},
+        'sketch' => const {'html': demoSketch},
         'state' || null => _specs.where((spec) => '${(spec['record'] as Map)['id']}' == '${args['ref']}'.split('/').last).firstOrNull,
         _ => null,
       };
@@ -445,7 +415,7 @@ class DemoMcpClient extends McpClient {
     // The inbox: its rows, and one opened (why it waits and every move).
     if (tool == 'specrails_inbox' && (action == 'list' || action == 'open')) {
       final items = demoInboxItems(DateTime.now());
-      if (action == 'list') return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': '2 things wait for you.', 'data': {'items': items, 'total': items.length}});
+      if (action == 'list') return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': '3 things wait for you.', 'data': {'items': items, 'total': items.length}});
       final item = items.where((i) => i['ref'] == args['ref']).firstOrNull;
       if (item == null) return McpEnvelope.failure('not_found', 'That no longer waits for you.');
       final state = item['state'] as Map;
@@ -456,10 +426,10 @@ class DemoMcpClient extends McpClient {
       return McpEnvelope.fromJson({
         'v': 2,
         'ok': true,
-        'summary': '1 Spec being built, 2 need you. Spent \$4.18 today.',
+        'summary': '1 Spec being built, 3 need you. Spent \$4.18 today.',
         'data': {
           'mood': 'needs_you',
-          'counts': {'needsYou': 2, 'building': 1, 'delivered': 0, 'projects': 1, 'missionsRunning': 1},
+          'counts': {'needsYou': 3, 'building': 1, 'delivered': 0, 'projects': 1, 'missionsRunning': 1},
           'needsYou': [
             for (final i in demoInboxItems(DateTime.now()))
               {'ref': i['ref'], 'kind': i['kind'], 'project': 'demo', 'title': i['title'], 'why': ((i['state'] as Map)['hold'] as Map)['reason']},

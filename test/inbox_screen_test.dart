@@ -1,20 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/translations.dart';
 import 'package:specrails_companion/data/inbox_models.dart';
 import 'package:specrails_companion/data/inbox_providers.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/mission_models.dart';
+import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/inbox/inbox_screen.dart';
+import 'package:specrails_companion/features/specs/spec_chain.dart';
+import 'package:specrails_companion/features/specs/spec_screen.dart';
 
 import 'inbox_test_support.dart';
 
-Future<ProviderContainer> pumpInbox(WidgetTester tester, FakeInboxRepo repo, {String language = 'en', Size? size, FakeInboxMcp? mcp, MobileCapabilities caps = phoneCaps, InboxScreen home = const InboxScreen()}) async {
+Future<ProviderContainer> pumpInbox(WidgetTester tester, FakeInboxRepo repo, {String language = 'en', Size? size, FakeInboxMcp? mcp, MobileCapabilities caps = phoneCaps, InboxScreen home = const InboxScreen(), List<Override> overrides = const []}) async {
   SharedPreferences.setMockInitialValues({});
-  await tester.pumpWidget(inboxApp(repo: repo, home: home, language: language, size: size, mcp: mcp ?? FakeInboxMcp(), caps: caps));
+  await tester.pumpWidget(inboxApp(repo: repo, home: home, language: language, size: size, mcp: mcp ?? FakeInboxMcp(), caps: caps, overrides: overrides));
   await tester.pump();
   await tester.pump();
   final container = ProviderScope.containerOf(tester.element(find.byType(InboxScreen)));
@@ -76,9 +81,9 @@ void main() {
     expect(find.byKey(const ValueKey('inbox-group-p2')), findsOneWidget);
     expect(find.textContaining('Spec stopped', findRichText: true), findsOneWidget);
     expect(find.textContaining('Connection lost', findRichText: true), findsOneWidget);
-    expect(find.textContaining('Limit reached', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Work paused', findRichText: true), findsOneWidget);
     expect(find.textContaining('3 h ago', findRichText: true), findsOneWidget);
-    expect(find.text('Codex could not be reached.'), findsOneWidget, reason: 'Desktop says why it waits');
+    expect(find.text('Waiting ended. Retry when the network is back.'), findsOneWidget, reason: 'what to do, in the words of its mission');
     // Desktop recommends no move for a stopped Spec: no one-tap button, its options instead.
     expect(find.byKey(const ValueKey('inbox-primary-p1:stopped:12')), findsNothing);
     expect(find.byKey(const ValueKey('inbox-options-p1:stopped:12')), findsOneWidget);
@@ -191,6 +196,64 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('inbox-open-p1:mission:m1')));
     await tester.pumpAndSettle();
     expect(opened, 'p1/Project One/m1');
+  });
+
+  testWidgets('an Intent that waits says what for and opens its card: nobody agrees to it from the list', (tester) async {
+    final yes = [offerOf('agree.live', 'Build it with me', 'specrails_specs', {'action': 'record', 'ref': 'spec:one/7', 'options': {'op': 'agree', 'then': 'live'}}, tier: 'ai-spawn')];
+    final repo = FakeInboxRepo()
+      ..items = [
+        inboxItem('p1:intent:7', kind: InboxKind.intent, title: 'Cancel a booking', detail: 'Who else is told?', why: 'One question only you can answer holds it back.', subject: 'spec:one/7', offers: yes, recommended: 'agree.live'),
+        // What Desktop says of it is what the row says already, in fewer words.
+        inboxItem('p1:intent:K1', kind: InboxKind.intent, title: 'Points', why: 'The plan is ready and waits for your yes.', subject: 'chain:one/K1', offers: yes, recommended: 'agree.live'),
+      ];
+    for (final (id, says, shows) in [('p1:intent:7', 'Who else is told?', (Widget widget) => widget is SpecScreen && widget.specId == 7), ('p1:intent:K1', 'A plan waits for your word', (Widget widget) => widget is ChainScreen && widget.chainId == 'K1')]) {
+      final mcp = FakeInboxMcp();
+      await pumpInbox(tester, repo, mcp: mcp);
+      expect(find.textContaining(says, findRichText: true), findsOneWidget);
+      expect(find.textContaining('waits for your yes'), findsNothing);
+      for (final key in ['inbox-primary-$id', 'inbox-options-$id']) {
+        expect(find.byKey(ValueKey(key)), findsNothing);
+      }
+      await tester.tap(find.byKey(ValueKey('inbox-open-$id')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byWidgetPredicate(shows), findsOneWidget);
+      expect(mcp.ran, isEmpty);
+      // What its card was reading gives up.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 31));
+    }
+  });
+
+  testWidgets('what was saved and could not start says why, and is built from there', (tester) async {
+    final build = offerOf('build.alone', 'Build it alone', 'specrails_specs', {'action': 'record', 'ref': 'spec:one/7', 'options': {'op': 'start', 'mode': 'alone'}}, tier: 'ai-spawn');
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:start:7', kind: InboxKind.start, title: 'Cancel a booking', why: 'It is saved, but it could not start: every rail is busy.', subject: 'spec:one/7', offers: [build], recommended: 'build.alone')];
+    final mcp = FakeInboxMcp();
+    await pumpInbox(tester, repo, mcp: mcp);
+    expect([find.textContaining('It could not start'), find.text('It is saved, but it could not start: every rail is busy.')], [findsOneWidget, findsOneWidget]);
+    await tester.tap(find.byKey(const ValueKey('inbox-primary-p1:start:7')));
+    await tester.pump();
+    await tester.pump();
+    expect(mcp.ran, hasLength(1));
+  });
+
+  testWidgets('what a computer that left was building says so whole, and is continued on the one the phone is linked to', (tester) async {
+    const why = 'Studio had the whole chain K1 and is not in the account any more: it can only be read until another computer continues it.';
+    final goOn = {'action': 'profiles', 'ref': 'chain:one/K1', 'options': {'op': 'take_over'}};
+    final offers = [offerOf('take_over', 'Continue on this computer', 'specrails_projects', goOn)];
+    final mcp = FakeInboxMcp()..opened['inbox:p1:abandoned:K1'] = McpEnvelope(ok: true, summary: why, offers: offers);
+    final repo = FakeInboxRepo()..items = [inboxItem('p1:abandoned:K1', kind: InboxKind.abandoned, title: 'Points', why: why, subject: 'chain:one/K1', offers: offers, recommended: 'take_over')];
+    await pumpInbox(tester, repo, mcp: mcp, overrides: [desktopProvider.overrideWith(_Laptop.new)], caps: const MobileCapabilities(version: 3, missions: true, control: true, mcp: {'specrails_inbox': {'list', 'open'}, 'specrails_projects': {'profiles'}}));
+    expect(find.textContaining('Nobody is building it any more'), findsOneWidget);
+    expect(tester.widget<Text>(find.text(why)).maxLines, isNull);
+    expect(find.text('Continue on Laptop'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('inbox-open-p1:abandoned:K1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue on this computer'), findsNothing, reason: 'read on the phone, that would be the phone');
+    await tester.tap(find.text('Continue on Laptop').last);
+    await tester.pumpAndSettle();
+    expect(mcp.ran.single.$1, 'specrails_projects');
+    expect(mcp.ran.single.$2, goOn);
   });
 
   testWidgets('See options opens the item and runs the move picked there', (tester) async {
@@ -314,4 +377,9 @@ void main() {
     expect(find.byKey(const ValueKey('inbox-row-p1:mission:m2')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+}
+
+class _Laptop extends DesktopNotifier {
+  @override
+  DesktopConnection? build() => const DesktopConnection(token: 't', hubName: 'Laptop', hubInstanceId: 'h1', deviceId: 'd1');
 }

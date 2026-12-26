@@ -11,10 +11,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/mission_models.dart';
 
+import '../../core/breakpoints.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../core/notice_address.dart';
+import '../../data/cloud/cloud_providers.dart';
+import '../../data/cloud/notice_opening.dart';
 import '../../data/connection_manager.dart';
 import '../../data/inbox_providers.dart';
+import '../../data/mission_drafts.dart';
+import '../../data/mission_outbox.dart';
 import '../../data/mission_providers.dart';
 import '../../data/mission_repository.dart';
 import '../../data/models.dart';
@@ -26,7 +32,12 @@ import '../../widgets/splash_mark.dart';
 import '../inbox/inbox_format.dart';
 import '../today/continuity_banner.dart';
 import '../inbox/inbox_screen.dart';
+import '../inbox/what_waits_in_view.dart';
+import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
+import '../cloud/cloud_notice.dart';
+import '../cloud/news_strip.dart';
+import '../cloud/waiting_strip.dart';
 import '../code/code_explorer_screen.dart';
 import '../missions/all_missions_screen.dart';
 import '../search/global_search.dart';
@@ -63,7 +74,10 @@ class _View {
 class _Recent {
   final String id, title, projectId, projectName;
   final bool running;
-  const _Recent(this.id, this.title, this.projectId, this.projectName, this.running);
+
+  /// When something last happened in it, if it is known.
+  final DateTime? at;
+  const _Recent(this.id, this.title, this.projectId, this.projectName, this.running, {this.at});
 }
 
 /// The app after pairing, shaped like a chat app: the conversation fills the
@@ -114,6 +128,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   void _setSidebar(bool shown, {bool remember = true}) {
     if (_sidebar == shown) return;
     setState(() => _sidebar = shown);
+    if (shown) unawaited(_loadRecents());
     if (remember) unawaited(SharedPreferences.getInstance().then((p) => p.setBool(_sidebarKey, shown)).then((_) {}, onError: (_) {}));
   }
 
@@ -142,6 +157,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   void initState() {
     super.initState();
     _menu = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+    // The strip would be over the first places of the menu, and what waits is one of them.
+    _menu.addStatusListener((status) {
+      if (status != AnimationStatus.dismissed) ref.read(newsStripProvider.notifier).movedOn();
+    });
     _backDrag = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 220));
     _morph = AnimationController(lowerBound: -1, upperBound: 1, value: 0, vsync: this, duration: const Duration(milliseconds: 260));
     _morph.addListener(() => navigationMorph.value = _morph.value);
@@ -151,9 +170,53 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       if (shown != null && mounted) setState(() => _sidebar = shown);
     }, onError: (_) {}));
     _gone = missionsGone.stream.listen(_letGo);
+    _source = ref.read(sourceProvider);
+    // Also with another screen over this one. Never while this one is being built.
+    final container = ProviderScope.containerOf(context, listen: false);
+    _openings = container.listen(noticeOpeningProvider, (_, opening) {
+      if (opening != null) WidgetsBinding.instance..addPostFrameCallback((_) => _openBrought())..ensureVisualUpdate();
+    }, fireImmediately: true);
+    _moves = container.listen(missionsMovedProvider, (_, moved) {
+      // Out of sight, they are read when it shows.
+      if (_usableWidth >= _splitWidth ? _sidebar : _menu.value > 0) unawaited(_loadRecents(moved));
+    });
   }
 
   StreamSubscription<String>? _gone;
+
+  /// What this home reads from. With another source there is another home.
+  late final DataSource _source;
+  late final ProviderSubscription<Opening?> _openings;
+  late final ProviderSubscription<Set<String>> _moves;
+
+  /// What a notice opens, or the strip that says what waits.
+  void _openBrought() {
+    if (!mounted) return;
+    final opening = ref.read(noticeOpeningProvider);
+    if (opening == null || opening.source != _source || opening.at.place == NoticePlace.notices) return;
+    final (:at, :projectName, :gone, source: _) = opening;
+    ref.read(noticeOpeningProvider.notifier).landed();
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    void onOpenMission(String id) => _openMission(at.project, projectName, id);
+    switch (at.place) {
+      case NoticePlace.mission:
+        onOpenMission(at.id);
+      case NoticePlace.spec:
+        _closeMenu();
+        openSpecScreen(context, projectId: at.project, specId: int.parse(at.id), onOpenMission: onOpenMission);
+      case NoticePlace.chain:
+        _closeMenu();
+        openChainScreen(context, projectId: at.project, chainId: at.id, onOpenMission: onOpenMission);
+      case NoticePlace.inbox:
+        _openInbox(at.id.isEmpty ? null : at.id);
+      case NoticePlace.notices:
+    }
+    if (gone) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: AppText('It is no longer there')));
+    }
+  }
 
   /// A mission archived or trashed leaves the navigation: Back and Forward
   /// no longer lead to it (it would open as an unknown conversation), its
@@ -192,6 +255,8 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   @override
   void dispose() {
     _gone?.cancel();
+    _openings.close();
+    _moves.close();
     _menu.dispose();
     _backDrag.dispose();
     navigationMorph.value = 0;
@@ -202,24 +267,30 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     super.dispose();
   }
 
-  /// Recent missions across projects: working ones first, then by project.
-  Future<void> _loadRecents() async {
+  /// Recent missions across projects: the ones at work, and then the last ones that something happened in.
+  /// Those of [moved] alone, when it is said and nothing else is being read.
+  Future<void> _loadRecents([Set<String>? moved]) async {
     final repo = ref.read(missionRepositoryProvider);
     if (repo == null) return;
-    final epoch = ++_recentsEpoch;
+    final epoch = ++_recentsEpoch, only = _loadingRecents ? null : moved;
     setState(() => _loadingRecents = true);
     try {
       final projects = await ref.read(projectsProvider.future);
-      final all = <_Recent>[];
-      await Future.wait([
+      List<_Recent> had(Project p) => [for (final r in _recents) if (r.projectId == p.id) r];
+      final all = (await Future.wait([
         for (final p in projects)
-          repo.missions(p.id).then((ms) {
-            for (final m in ms) {
-              all.add(_Recent(m.id, m.title, p.id, p.name, m.running));
-            }
-          }).catchError((_) {}),
-      ]);
-      all.sort((a, b) => (b.running ? 1 : 0) - (a.running ? 1 : 0));
+          if (only?.contains(p.id) ?? true)
+            repo.missions(p.id).then((ms) => [for (final m in ms) _Recent(m.id, m.title, p.id, p.name, m.running, at: parseDesktopTime(m.updatedAt))], onError: (_) => had(p))
+          else
+            Future.value(had(p)),
+      ])).expand((missions) => missions).toList();
+      // Without a date they go last, as their project has them.
+      final came = {for (final (i, r) in all.indexed) r: i}, never = DateTime(0);
+      all.sort((a, b) {
+        if (a.running != b.running) return a.running ? -1 : 1;
+        final later = (b.at ?? never).compareTo(a.at ?? never);
+        return later != 0 ? later : came[a]! - came[b]!;
+      });
       if (mounted && epoch == _recentsEpoch) setState(() => _recents = all);
     } catch (_) {
       /* offline: the menu keeps what it had */
@@ -259,9 +330,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   final _stageShot = GlobalKey();
   static const _keptSnapshots = 6;
 
-  /// Screens with the project's section icons at the bottom (a mission on a
-  /// phone, a project).
-  static bool _hasSections(_View v) => v.kind == _Kind.mission || v.kind == _Kind.project;
+  /// Screens with the project's section icons at the bottom: a project, and a
+  /// mission on a phone. With the phone on its side the mission has that height,
+  /// and the project is in the menu.
+  bool _hasSections(_View v) => v.kind == _Kind.project || v.kind == _Kind.mission && !Breakpoints.isLow(context);
 
   String _shotKey(_View v) => '${v.kind.name}|${v.projectId}|${v.missionId}';
 
@@ -295,6 +367,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   static bool _kept(_View v) => v.kind != _Kind.compose;
 
   void _show(_View view) {
+    _movedOn();
     if (view != _view) _capture();
     if (view != _view) {
       if (_kept(_view)) _history.add(_view);
@@ -437,12 +510,19 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     }
   }
 
+  /// What a notice was still looking for does not come over where the person goes, nor does the strip go with them.
+  void _movedOn() {
+    ref.read(noticeOpeningProvider.notifier).movedOn();
+    ref.read(newsStripProvider.notifier).movedOn();
+  }
+
   /// To the screen seen before; with none, the menu opens instead.
   void _back() {
     if (_history.isEmpty) {
       _openMenu();
       return;
     }
+    _movedOn();
     HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
     _capture();
@@ -458,6 +538,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
   /// Back to the screen Back just left.
   void _goForward() {
     if (_forward.isEmpty) return;
+    _movedOn();
     HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
     _capture();
@@ -485,13 +566,16 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       _show(_View(_Kind.mission, projectId: projectId, projectName: projectName, missionId: missionId));
 
   Widget _menuButton({bool wide = false}) {
-    // What waits on the person shows on the way in, wherever they are.
-    final waiting = ref.watch(inboxCountProvider);
+    // What waits on the person shows on the way in, wherever they are. With the menu beside it, its own Inbox row already says it.
+    final waiting = wide && _sidebar ? 0 : ref.watch(inboxCountProvider), counted = waiting > 99 ? '99+' : '$waiting';
     final apple = isApple(context);
+    final name = context.tr(!wide ? 'Menu' : _sidebar ? 'Hide sidebar' : 'Show sidebar');
+    final says = waiting == 0 ? null : [name, context.tr('Needs you'), counted].join(', ');
     final button = wide
         ? _RoundButton(
             key: const ValueKey('toggle-sidebar'),
-            tooltip: context.tr(_sidebar ? 'Hide sidebar' : 'Show sidebar'),
+            tooltip: name,
+            says: says,
             onTap: () {
               HapticFeedback.selectionClick();
               _setSidebar(!_sidebar);
@@ -500,24 +584,29 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
           )
         : _RoundButton(
       key: const ValueKey('open-menu'),
-      tooltip: context.tr('Menu'),
+      tooltip: name,
+      says: says,
       onTap: _openMenu,
       icon: apple ? CupertinoIcons.line_horizontal_3 : Icons.menu,
       // During a swipe back the menu's lines fold into Back with the finger.
       morph: _morph,
       chevron: apple,
     );
+    // As big, and in the middle of the bar, with a number on it as without.
+    final place = SizedBox.square(dimension: 48, child: button);
     return Padding(
       padding: const EdgeInsets.only(left: 8),
-      // With the menu beside it, its own Inbox row already says what waits.
-      child: waiting == 0 || (wide && _sidebar)
-          ? button
-          : Badge(
-              key: const ValueKey('menu-badge'),
-              label: Text(waiting > 99 ? '99+' : '$waiting'),
-              offset: const Offset(-2, 2),
-              child: button,
-            ),
+      child: Center(
+        widthFactor: 1,
+        child: waiting == 0
+            ? place
+            : Badge(
+                key: const ValueKey('menu-badge'),
+                label: ExcludeSemantics(child: Text(counted)),
+                offset: const Offset(-2, 2),
+                child: place,
+              ),
+      ),
     );
   }
 
@@ -570,7 +659,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     final v = _view;
     switch (v.kind) {
       case _Kind.mission:
-        final chat = ProjectLive(
+        final chat = SaysWhatWaits.own(NoticeAddress(NoticePlace.mission, project: v.projectId!, id: v.missionId!), child: ProjectLive(
           key: ValueKey('live-${v.projectId}'),
           projectId: v.projectId!,
           child: MissionsScreen(
@@ -585,7 +674,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
             // A branch opens as its own screen, in the history like any mission.
             onOpenMission: (id) => _openMission(v.projectId!, v.projectName!, id),
           ),
-        );
+        ));
         // A wide tablet keeps the project's missions beside the chat, as
         // Mail keeps a mailbox beside the message.
         if (wide) return _beside(v, chat);
@@ -596,10 +685,12 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
           extendBody: true,
           backgroundColor: Colors.transparent,
           body: chat,
-          bottomNavigationBar: ProjectSectionsBar(
-            selected: 0,
-            onSelect: (i) => _show(_View(_Kind.project, projectId: v.projectId, projectName: v.projectName, section: i)),
-          ),
+          bottomNavigationBar: !_hasSections(v)
+              ? null
+              : ProjectSectionsBar(
+                  selected: 0,
+                  onSelect: (i) => _show(_View(_Kind.project, projectId: v.projectId, projectName: v.projectName, section: i)),
+                ),
         );
       case _Kind.project:
         if (wide && v.section == 0) {
@@ -638,7 +729,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
         );
       case _Kind.inbox:
         return Scaffold(
-          appBar: AppNavBar(floating: true, title: AppText('Inbox'), leading: menu, actions: const [LinkPill()]),
+          appBar: AppNavBar(floating: true, title: AppText('Needs you'), leading: menu, actions: const [LinkPill()]),
           body: InboxScreen(onOpenMission: _openMission),
         );
       case _Kind.all:
@@ -648,8 +739,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
         );
       case _Kind.compose:
         return _ComposeView(
+          from: v.projectId,
           leading: menu,
           onOpenInbox: _openInbox,
+          onMenu: wide && _sidebar ? null : (wide ? () => _setSidebar(true) : _openMenu),
           onStarted: (pid, name, cid) {
             _openMission(pid, name, cid);
             unawaited(_loadRecents());
@@ -704,7 +797,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     onOrganize: _organize,
     onAll: () => _show(const _View(_Kind.all)),
     onInbox: () => _openInbox(),
-    onCompose: () => _show(const _View(_Kind.compose)),
+    onCompose: () => _show(_View(_Kind.compose, projectId: _view.projectId, projectName: _view.projectName)),
     onSettings: () {
       _closeMenu();
       pushScreen(context, (_) => const SettingsScreen());
@@ -781,7 +874,8 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
               AnimatedBuilder(
                 animation: _menu,
                 builder: (context, child) => Offstage(offstage: _menu.value == 0, child: child),
-                child: RepaintBoundary(child: SizedBox(width: menuWidth, child: _panel(wide: false))),
+                // Its first places are where the strip would be.
+                child: SaysWhatWaits(isQuiet: true, child: RepaintBoundary(child: SizedBox(width: menuWidth, child: _panel(wide: false)))),
               ),
               // Only a translation and a fade change per frame: the chat is
               // its own layer (no repaint), its corners and edge shadow are
@@ -800,17 +894,27 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(moved ? 28 : 0),
-                        child: Stack(
-                          children: [
-                            child!,
-                            if (moved)
-                              Positioned.fill(
-                                child: GestureDetector(
-                                  onTap: _closeMenu,
-                                  child: ColoredBox(color: Colors.black.withValues(alpha: .28 * t)),
+                        child: Semantics(
+                          container: true,
+                          child: Stack(
+                            children: [
+                              child!,
+                              if (moved)
+                                Positioned.fill(
+                                  // Nothing of the screen can be pressed meanwhile: who hears it is told only this.
+                                  child: BlockSemantics(
+                                    child: Semantics(
+                                      button: true,
+                                      label: context.tr('Close the menu'),
+                                      child: GestureDetector(
+                                        onTap: _closeMenu,
+                                        child: ColoredBox(color: Colors.black.withValues(alpha: .28 * t)),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -911,16 +1015,21 @@ class _RoundButton extends StatelessWidget {
   /// The menu button only: drawn as lines that fold into Back with [morph].
   final Animation<double>? morph;
   final bool chevron;
-  const _RoundButton({super.key, required this.icon, required this.tooltip, this.onTap, this.filled = false, this.size = 44, this.morph, this.chevron = true});
+
+  /// What a reader is told instead of [tooltip].
+  final String? says;
+  const _RoundButton({super.key, required this.icon, required this.tooltip, this.onTap, this.filled = false, this.size = 44, this.morph, this.chevron = true, this.says});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     return Tooltip(
       message: tooltip,
+      // Its label says it: a browser would say both.
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
-        label: tooltip,
+        label: says ?? tooltip,
         child: Pressable(
           onTap: onTap,
           child: Container(
@@ -1055,11 +1164,11 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
         border: Border.all(color: c.border, width: 0.5),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 12, offset: const Offset(0, 4))],
       ),
-      padding: const EdgeInsets.only(left: 16, right: 6),
+      padding: const EdgeInsets.only(left: 14, right: 6),
       child: Row(
         children: [
           Icon(apple ? CupertinoIcons.search : Icons.search, size: 19, color: c.textMuted),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Expanded(
             child: TextField(
               key: const ValueKey('menu-search-field'),
@@ -1067,12 +1176,18 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
               focusNode: _queryFocus,
               onChanged: _onQuery,
               textInputAction: TextInputAction.search,
-              style: TextStyle(fontSize: 17, color: c.textPrimary),
+              style: TextStyle(fontSize: 17, color: c.textPrimary, letterSpacing: apple ? -0.4 : 0),
               decoration: InputDecoration(
                 isCollapsed: true,
+                // The pill around it is the field's shape.
+                filled: false,
                 border: InputBorder.none,
-                hintText: context.tr('Search'),
-                hintStyle: TextStyle(color: c.textMuted, fontSize: 17),
+                // Smaller before it is cut: one word, on a small phone with large letters.
+                hint: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AppText('Search', style: TextStyle(color: c.textMuted, fontSize: 17)),
+                ),
               ),
             ),
           ),
@@ -1196,8 +1311,9 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
     final demo = ref.watch(demoModeProvider);
     final desktop = ref.watch(desktopProvider);
     final inbox = ref.watch(inboxCountProvider);
+    final cloud = ref.watch(sourceProvider) == DataSource.cloud, onlyReads = ref.watch(onlyReadsProvider);
     // The Demo pill beside it says it is a demo.
-    final title = demo ? 'Specrails' : (desktop?.hubName ?? 'Specrails');
+    final title = demo ? 'Specrails' : cloud ? context.tr('Cloud') : (desktop?.hubName ?? 'Specrails');
 
     Widget header(String text, {Widget? trailing, VoidCallback? onTap}) => InkWell(
       onTap: onTap,
@@ -1255,7 +1371,8 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
     );
 
     final chevron = Icon(apple ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 17, color: c.textMuted.withValues(alpha: .7));
-    final recents = widget.recents.take(8).toList();
+    final recents = widget.recents.take(8).toList(), manager = onlyReads ? null : ref.watch(connectionManagerProvider);
+    final isAway = manager != null && (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink) != LinkState.online;
     // The project on show, wide: its places listed under it.
     final v = widget.view;
     bool open(Project p) => widget.wide && (v.kind == _Kind.project || v.kind == _Kind.mission) && v.projectId == p.id;
@@ -1273,7 +1390,8 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
         child: Stack(
           children: [
             // No pull-to-refresh here (it reads as a web page): Recents
-            // reload each time the menu opens. Nor any bounce past the top.
+            // reload each time the menu opens, and follow what moves while it
+            // is. Nor any bounce past the top.
             ListView(
                 physics: const ClampingScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 110),
@@ -1283,17 +1401,22 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: apple ? -0.6 : 0, color: c.textPrimary),
+                          // The light beside it says its name and how recent it is, for whoever does not see them.
+                          child: ExcludeSemantics(
+                            excluding: cloud,
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: apple ? -0.6 : 0, color: c.textPrimary),
+                            ),
                           ),
                         ),
                         const LinkPill(),
                       ],
                     ),
                   ),
+                  if (cloud) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: ExcludeSemantics(child: CloudFreshness())),
                   if (_searching) ..._searchResults(context, row, header)
                   else ...[
                   // What waits on the person comes first.
@@ -1305,7 +1428,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       selected: widget.view.kind == _Kind.inbox,
                       onTap: widget.onInbox,
                       trailing: inbox > 0 ? Badge(label: Text(inbox > 99 ? '99+' : '$inbox')) : chevron,
-                      child: AppText(inbox > 0 ? 'Needs you' : 'Inbox'),
+                      child: const AppText('Needs you', maxLines: 4),
                     ),
                   ),
                   header(
@@ -1324,7 +1447,17 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                     child: _projectsOpen
                         ? Column(
                             children: [
-                              for (final p in projects) ...[
+                              for (final group in projectsByProfile(projects)) ...[
+                                if (group.profile case final profile?)
+                                  Padding(
+                                    key: ValueKey('menu-profile-$profile'),
+                                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
+                                    child: Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: Text(profile, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textMuted)),
+                                    ),
+                                  ),
+                                for (final p in group.projects) ...[
                                 row(
                                   key: ValueKey('menu-project-${p.id}'),
                                   leading: Icon(apple
@@ -1347,6 +1480,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                                         child: Text(context.tr(place.$2)),
                                       ),
                                     ),
+                                ],
                               ],
                             ],
                           )
@@ -1358,7 +1492,14 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
                       child: widget.loading
                           ? const Align(alignment: Alignment.centerLeft, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
-                          : AppText('No missions yet. Start one with the pencil.', style: TextStyle(color: c.textMuted)),
+                          : AppText(
+                              isAway
+                                  ? 'Connection lost. Trying again…'
+                                  : onlyReads
+                                  ? 'No missions yet.'
+                                  : 'No missions yet. Start one with the pencil.',
+                              style: TextStyle(color: c.textMuted),
+                            ),
                     ),
                   for (final r in recents)
                     row(
@@ -1367,7 +1508,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       onTap: () => widget.onMission(r),
                       // As in a project's mission list: a long press opens the
                       // mission's actions (rename, favorite, archive, trash).
-                      onLongPress: () => widget.onOrganize(r),
+                      onLongPress: onlyReads ? null : () => widget.onOrganize(r),
                       trailing: r.running
                           ? Container(width: 9, height: 9, margin: const EdgeInsets.only(left: 8), decoration: BoxDecoration(color: c.info, shape: BoxShape.circle))
                           : null,
@@ -1383,6 +1524,14 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                   ],
                 ],
               ),
+            // The list goes out of sight before them: it is not read between them.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 88 + MediaQuery.viewInsetsOf(context).bottom,
+              child: CustomPaint(painter: FadesOut(c.backgroundDeep)),
+            ),
             // Settings, Search and New mission on one line: their
             // centres on the new-mission composer's beside the menu. With the
             // keyboard up (searching) the line rides on it.
@@ -1401,15 +1550,17 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(child: _searchField(context)),
-                  const SizedBox(width: 10),
-                  _RoundButton(
-                    key: const ValueKey('menu-new-mission'),
-                    tooltip: context.tr('New mission'),
-                    icon: apple ? CupertinoIcons.square_pencil : Icons.edit_square,
-                    onTap: widget.onCompose,
-                    filled: true,
-                    size: 56,
-                  ),
+                  if (!onlyReads) ...[
+                    const SizedBox(width: 10),
+                    _RoundButton(
+                      key: const ValueKey('menu-new-mission'),
+                      tooltip: context.tr('New mission'),
+                      icon: apple ? CupertinoIcons.square_pencil : Icons.edit_square,
+                      onTap: widget.onCompose,
+                      filled: true,
+                      size: 56,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1432,20 +1583,62 @@ class _ComposeView extends ConsumerStatefulWidget {
 
   /// The project it starts in (a project with no missions yet, wide).
   final String? projectId;
+
+  /// The project they were in: the first one that is offered, unless what they had half written says another.
+  final String? from;
   final void Function(String projectId, String projectName, String missionId) onStarted;
   final void Function([String? focus]) onOpenInbox;
-  const _ComposeView({super.key, required this.leading, required this.onStarted, required this.onOpenInbox, this.projectId});
+
+  /// Shows the menu; null when it is already beside.
+  final VoidCallback? onMenu;
+  const _ComposeView({super.key, required this.leading, required this.onStarted, required this.onOpenInbox, this.projectId, this.from, this.onMenu});
   @override
   ConsumerState<_ComposeView> createState() => _ComposeViewState();
 }
 
 class _ComposeViewState extends ConsumerState<_ComposeView> {
   final _draft = TextEditingController();
-  late String? _projectId = widget.projectId;
-  bool _sending = false;
+  String? _projectId;
 
   /// The engine the new mission starts on (null: the project's first provider, its default model).
   ModelChoice? _choice;
+
+  /// What is written for the new mission outlives this screen, and the page.
+  late final Drafts _allDrafts;
+  late MissionDrafts _drafts;
+
+  /// Photos and files picked before the mission exists: they upload to it
+  /// once it is created, and go with the first message.
+  List<PickedFile> get _picked => _drafts.picked;
+  bool get _sending => _drafts.isStarting;
+
+  @override
+  void initState() {
+    super.initState();
+    _allDrafts = ref.read(draftsProvider)..addListener(_onDrafts);
+    ref.listenManual(missionOutboxProvider, (before, outbox) {
+      _drafts = outbox.drafts;
+      // The same computer, through another link.
+      if (identical(before?.drafts, _drafts)) return;
+      final fresh = _drafts.fresh;
+      _projectId = widget.projectId ?? fresh?.project ?? widget.from;
+      _choice = fresh?.provider == null ? null : ModelChoice(fresh!.provider!, model: fresh.model, effort: fresh.effort);
+      _draft.text = fresh?.text ?? '';
+    }, fireImmediately: true);
+    _draft.addListener(() {
+      if (_draft.text != (_drafts.fresh?.text ?? '')) _keep();
+    });
+  }
+
+  /// With the project that is on the screen: by the time it is read again, another may be the first one.
+  void _keep() => _drafts.fresh = _draft.text.isEmpty
+      ? null
+      : (text: _draft.text, project: _project(ref.read(projectsProvider).asData?.value ?? const [])?.id ?? _projectId, provider: _choice?.provider, model: _choice?.model, effort: _choice?.effort);
+
+  void _onDrafts() => setState(() {
+    final text = _drafts.fresh?.text ?? '';
+    if (text != _draft.text) _draft.text = text;
+  });
 
   ModelChoice _engine(Project project) =>
       _choice ?? ModelChoice(project.providers.firstOrNull ?? 'claude');
@@ -1459,11 +1652,14 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
       providers: project.providers.isEmpty ? const ['claude', 'codex'] : project.providers,
       current: _engine(project),
     );
-    if (picked != null && mounted) setState(() => _choice = picked);
+    if (picked == null || !mounted) return;
+    setState(() => _choice = picked);
+    _keep();
   }
 
   @override
   void dispose() {
+    _allDrafts.removeListener(_onDrafts);
     _draft.dispose();
     super.dispose();
   }
@@ -1517,12 +1713,9 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
         if (picked != _projectId) _choice = null;
         _projectId = picked;
       });
+      _keep();
     }
   }
-
-  /// Photos and files picked before the mission exists: they upload to it
-  /// once it is created, and go with the first message.
-  final List<PickedFile> _picked = [];
 
   Future<void> _pick() async {
     final file = await pickAttachmentFile(context);
@@ -1530,13 +1723,13 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
   }
 
   Future<void> _start(Project project) async {
-    final typed = _draft.text.trim();
+    final written = _draft.text, typed = written.trim(), drafts = _drafts;
     final repo = ref.read(missionRepositoryProvider);
     if ((typed.isEmpty && _picked.isEmpty) || repo == null || _sending) return;
     // A message with only attachments names them (Desktop needs some text).
     final text = typed.isNotEmpty ? typed : _picked.map((f) => '📎 ${f.name}').join('\n');
     HapticFeedback.lightImpact();
-    setState(() => _sending = true);
+    drafts.isStarting = true;
     try {
       final engine = _engine(project);
       final id = await repo.create(project.id, provider: engine.provider, model: engine.model, effort: engine.effort);
@@ -1548,15 +1741,19 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
       }
       final queueId = List.generate(16, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
       await repo.send(project.id, id, text, queueId, attachmentIds: ids);
-      _draft.clear();
-      _picked.clear();
-      widget.onStarted(project.id, project.name, id);
+      final now = drafts.fresh?.text ?? '';
+      drafts
+        ..fresh = null
+        ..picked.clear();
+      // What was written while it was being made goes on in its box.
+      if (now.startsWith(written)) drafts.keep(id, now.substring(written.length).trimLeft());
+      if (mounted) widget.onStarted(project.id, project.name, id);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is MissionRequestException ? context.tr(e.message) : '$e')));
       }
     } finally {
-      if (mounted) setState(() => _sending = false);
+      drafts.isStarting = false;
     }
   }
 
@@ -1568,21 +1765,39 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     final project = _project(projects);
     final canSend = project != null && (_draft.text.trim().isNotEmpty || _picked.isNotEmpty) && !_sending;
     final canAttach = project != null && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_missions', 'attach') ?? false);
+    final bar = SizedBox(
+      height: 56,
+      child: SwipeFixed(child: Row(children: [widget.leading, const Spacer(), const LinkPill()])),
+    );
+    final head = [
+      // Before "what shall we work on": what already waits on you.
+      const CloudOffer(),
+      const ContinuityBanner(),
+      _NeedsYou(onOpen: widget.onOpenInbox),
+    ];
+    // Nothing can be started through the cloud: no box to write in.
+    if (ref.watch(onlyReadsProvider)) {
+      return Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              bar,
+              Expanded(child: _HomeScroll(head: head, child: CloudHome(onMenu: widget.onMenu))),
+            ],
+          ),
+        ),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            SizedBox(
-              height: 56,
-              child: SwipeFixed(child: Row(children: [widget.leading, const Spacer(), const LinkPill()])),
-            ),
-            // Before "what shall we work on": what already waits on you.
-            const ContinuityBanner(),
-            _NeedsYou(onOpen: widget.onOpenInbox),
+            bar,
             Expanded(
-              child: Center(
-                child: SingleChildScrollView(
+              child: _HomeScroll(
+                head: head,
+                child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -1681,17 +1896,27 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
                     ),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4, left: 6),
-                      child: Pressable(
-                        onTap: canSend ? () => _start(project) : null,
-                        child: AnimatedContainer(
-                          key: const ValueKey('compose-send'),
-                          duration: const Duration(milliseconds: 160),
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(color: canSend ? c.primary : c.surface, shape: BoxShape.circle),
-                          child: _sending
-                              ? Padding(padding: const EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
-                              : Icon(apple ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded, size: 20, color: canSend ? c.onPrimary : c.textMuted),
+                      child: Tooltip(
+                        message: context.tr('Send message'),
+                        // Its label says it: a browser would say both.
+                        excludeFromSemantics: true,
+                        child: Semantics(
+                          button: true,
+                          enabled: canSend,
+                          label: context.tr('Send message'),
+                          child: Pressable(
+                            onTap: canSend ? () => _start(project) : null,
+                            child: AnimatedContainer(
+                              key: const ValueKey('compose-send'),
+                              duration: const Duration(milliseconds: 160),
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(color: canSend ? c.primary : c.surface, shape: BoxShape.circle),
+                              child: _sending
+                                  ? Padding(padding: const EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
+                                  : Icon(apple ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded, size: 20, color: canSend ? c.onPrimary : c.textMuted),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -1748,8 +1973,35 @@ class _ComposeChip extends StatelessWidget {
 }
 
 
+/// The home screen under its bar: [head] first, and [child] in the middle of
+/// the room that is left. With none left it all scrolls together: lying down,
+/// or with large letters, what waits may fill the screen by itself.
+class _HomeScroll extends StatelessWidget {
+  final List<Widget> head;
+  final Widget child;
+  const _HomeScroll({required this.head, required this.child});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) => SingleChildScrollView(
+      key: const ValueKey('home-scroll'),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: room.maxHeight),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [Column(children: head), child, const SizedBox.shrink()],
+        ),
+      ),
+    ),
+  );
+}
+
 /// "Needs you": the decisions waiting on the person, first thing on the
 /// home screen — up to three, oldest wait shown, the rest one tap away.
+///
+/// A row opens the list at it, which has the buttons that decide. What is
+/// decided with all of it in front has none there, nor has the list of the
+/// cloud: a row opens what it is about.
 class _NeedsYou extends ConsumerWidget {
   final void Function([String? focus]) onOpen;
   const _NeedsYou({required this.onOpen});
@@ -1759,78 +2011,82 @@ class _NeedsYou extends ConsumerWidget {
     final items = ref.watch(visibleInboxProvider);
     if (items.isEmpty) return const SizedBox.shrink();
     final c = context.colors;
-    final apple = isApple(context);
+    final apple = isApple(context), fromCloud = ref.watch(sourceProvider) == DataSource.cloud;
     final shown = items.take(3).toList();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Material(
-        key: const ValueKey('needs-you'),
-        color: c.surface,
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InkWell(
-              onTap: () => onOpen(),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
-                child: Row(
-                  children: [
-                    Container(width: 8, height: 8, decoration: BoxDecoration(color: c.warning, shape: BoxShape.circle)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        context.trf('{n} need you', {'n': items.length}),
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary),
-                      ),
-                    ),
-                    if (items.length > shown.length)
-                      AppText('See all', style: TextStyle(fontSize: 14, color: c.textMuted)),
-                    Icon(apple ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 15, color: c.textMuted),
-                  ],
-                ),
-              ),
-            ),
-            for (final item in shown)
+    return BelowStrip(child: SaysWhatWaits(
+      counts: (one) => one.waits,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Material(
+          key: const ValueKey('needs-you'),
+          color: c.surface,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               InkWell(
-                key: ValueKey('needs-you-${item.id}'),
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onOpen(item.id);
-                },
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: Row(
-                      children: [
-                        Icon(inboxKindIcon(item.kind), size: 18, color: inboxKindColor(context, item.kind)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.textPrimary)),
-                              Text(
-                                '${inboxKindLabel(context, item.kind)} · ${item.projectName} · ${inboxAge(context, item.at)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, color: c.textMuted),
-                              ),
-                            ],
-                          ),
+                onTap: () => onOpen(),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
+                  child: Row(
+                    children: [
+                      Container(width: 8, height: 8, decoration: BoxDecoration(color: c.warning, shape: BoxShape.circle)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          context.trf('{n} need you', {'n': items.length}),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary),
                         ),
-                      ],
-                    ),
+                      ),
+                      if (items.length > shown.length)
+                        AppText('See all', style: TextStyle(fontSize: 14, color: c.textMuted)),
+                      Icon(apple ? CupertinoIcons.chevron_forward : Icons.chevron_right, size: 15, color: c.textMuted),
+                    ],
                   ),
                 ),
               ),
-            const SizedBox(height: 6),
-          ],
+              for (final item in shown)
+                SaysWhatWaits.row(item, child: InkWell(
+                  key: ValueKey('needs-you-${item.id}'),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    fromCloud || isDoneOnItsScreen(item) ? ref.read(noticeOpeningProvider.notifier).openRow(item) : onOpen(item.id);
+                  },
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: Row(
+                        children: [
+                          Icon(inboxKindIcon(item.kind), size: 18, color: inboxKindColor(context, item.kind)),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(inboxTitle(context, item), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.textPrimary)),
+                                // Whole: a phone is narrow for some languages, and the age at its end is not split in two.
+                                Text(
+                                  '${inboxKindLabel(context, item)} · ${item.projectName} · ${inboxAge(context, item.at).replaceAll(' ', '\u00A0')}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, color: c.textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )),
+              const SizedBox(height: 6),
+            ],
+          ),
         ),
       ),
-    );
+    ));
   }
 }
 

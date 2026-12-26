@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/localization.dart';
 import '../core/notifications.dart';
 import '../core/translations.dart';
 import 'connection_manager.dart';
 import 'desktop_repository.dart';
+import 'cloud/cloud_providers.dart';
+import 'cloud/cloud_waiting.dart';
 import 'inbox_models.dart';
 import 'providers.dart';
 
@@ -31,9 +35,12 @@ class InboxState {
 const _nudgeDebounce = Duration(milliseconds: 400);
 const _pollEvery = Duration(seconds: 60);
 
+/// The cloud never says `inbox.changed`: it says what changed, and any of these may put something in the inbox or take it out.
+const _cloudNews = {...projectListFrames, 'spec_record_updated', 'spec_chain_updated', 'mission.updated', 'cloud.order'};
+
 /// Loads Desktop's inbox (`specrails_inbox(list)`) and keeps it fresh: on first read, when the link comes
-/// (back) online, on every `inbox.changed` nudge (debounced) and every minute
-/// as a safety net. It also tells the system about rows that appeared since the
+/// (back) online, on every `inbox.changed` nudge (debounced; through the cloud,
+/// on what it says that changed) and every minute as a safety net. It also tells the system about rows that appeared since the
 /// previous read, so a tap on that notification lands on the row.
 class InboxController extends Notifier<InboxState> {
   Timer? _debounce;
@@ -53,12 +60,10 @@ class InboxController extends Notifier<InboxState> {
     StreamSubscription<LinkState>? link;
     if (mgr != null) {
       messages = mgr.messages.listen((m) {
-        if (m['type'] == 'inbox.changed') _nudge();
+        if (m['type'] == 'inbox.changed' || _cloudNews.contains(m['type']) && ref.read(sourceProvider) == DataSource.cloud) _nudge();
       });
-      var last = mgr.currentLink;
       link = mgr.linkState.listen((s) {
-        if (s == LinkState.online && last != LinkState.online) refresh();
-        last = s;
+        if (s == LinkState.online) refresh();
       });
       // The inbox spans projects: keep the nudge subscribed for every one of them.
       ref.listen(projectsProvider, (_, next) {
@@ -86,6 +91,7 @@ class InboxController extends Notifier<InboxState> {
     if (repo == null) return;
     final epoch = _epoch;
     state = state.copyWith(loading: true);
+    final waiting = ref.read(cloudWaitingProvider.notifier).refresh();
     try {
       final snapshot = await repo.inbox();
       if (epoch != _epoch) return;
@@ -95,6 +101,8 @@ class InboxController extends Notifier<InboxState> {
       if (epoch != _epoch) return;
       state = state.copyWith(loading: false, failed: true);
     }
+    await waiting;
+    if (epoch == _epoch) ref.read(inboxSnoozeProvider.notifier).match(state.snapshot.withFound(ref.read(cloudFoundProvider)).items);
   }
 
   /// First read seeds the "already seen" set silently; later reads notify about new rows.
@@ -102,11 +110,14 @@ class InboxController extends Notifier<InboxState> {
     final ids = snapshot.items.map((i) => i.id).toSet();
     final seen = _seen;
     _seen = ids;
-    if (seen == null || ref.read(demoModeProvider)) return;
-    final fresh = snapshot.items.where((i) => !seen.contains(i.id) && !ref.read(inboxSnoozeProvider).containsKey(snoozeKey(i))).toList();
+    // A notification stays in the phone's own list, out of the app's reach: nothing of the cloud goes there.
+    if (seen == null || ref.read(demoModeProvider) || ref.read(sourceProvider) == DataSource.cloud) return;
+    final fresh = snapshot.items.where((i) => !seen.contains(i.id) && !snoozeKeys(i).any(ref.read(inboxSnoozeProvider).containsKey)).toList();
     final announce = ref.read(inboxAnnouncerProvider);
+    // An Intent waits each time its agent is done with it, also with its card in front: while the app is open, the count says so.
+    final isInFront = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     for (final item in fresh.take(3)) {
-      announce(item);
+      if (!isInFront || item.kind != InboxKind.intent) announce(item);
     }
   }
 }
@@ -117,12 +128,24 @@ final inboxAnnouncerProvider = Provider<void Function(InboxItem item)>(
   (ref) => (item) => NotificationService.instance.inboxItem(itemId: item.id, title: item.projectName, body: inboxAnnouncementBody(item, ref.read(languageProvider))),
 );
 
-/// What a new row's notification says: its title, and for a lost connection that it was
-/// lost (the mission's title alone would not tell why it needs the person).
+/// What a new row's notification says: its title, and first what happened to it where the title
+/// alone would not tell why it needs the person: a connection that was lost, a Spec that nobody
+/// builds any more, a plan that ended, a yes that did not go ahead. For an Intent, what it asks
+/// or that it is ready; for what could not start, why.
 String inboxAnnouncementBody(InboxItem item, String language) {
-  if (item.kind != InboxKind.mission) return item.title;
-  final words = translations[language] ?? const <String, String>{};
-  return '${words['Connection lost'] ?? 'Connection lost'} · ${item.title}';
+  String says(String words) => translations[language]?[words] ?? words;
+  final title = item.title.isEmpty ? says('Untitled mission') : item.title;
+  final happened = switch (item.kind) {
+    InboxKind.mission => 'Connection lost',
+    InboxKind.abandoned => 'Nobody is building it any more',
+    InboxKind.finished => 'Plan finished',
+    InboxKind.intent when item.lapsed != null => 'Your yes did not go ahead',
+    _ => null,
+  };
+  if (happened != null) return '${says(happened)} · $title';
+  if (item.kind == InboxKind.intent) return [title, ?(item.detail ?? item.why)].join(' · ');
+  if (item.kind == InboxKind.start) return [title, ?item.why].join(' · ');
+  return title;
 }
 
 final inboxProvider = NotifierProvider<InboxController, InboxState>(InboxController.new);
@@ -197,18 +220,32 @@ class InboxSnoozeController extends Notifier<Map<String, int>> {
 
   /// Undo of [snooze] / [done]: the row comes back here and on Desktop.
   Future<bool> unsnooze(InboxItem item) {
-    if (state.containsKey(snoozeKey(item))) {
-      state = {...state}..remove(snoozeKey(item));
+    // By any version: it may have been found by another one since.
+    if (state.keys.any((key) => key.startsWith('${item.id}|'))) {
+      state = {...state}..removeWhere((key, _) => key.startsWith('${item.id}|'));
       _save();
       _schedule();
     }
     return _remote((repo) => repo.restoreInboxItem(item.id));
   }
 
-  void _hide(InboxItem item, int untilMs) {
-    state = {...state, snoozeKey(item): untilMs};
+  void _hide(InboxItem item, int untilMs) => _put({for (final key in snoozeKeys(item)) key: untilMs});
+
+  void _put(Map<String, int> more) {
+    state = {...state, ...more};
     _save();
     _schedule();
+  }
+
+  /// What is hidden by one of the versions of its state is so by the others too:
+  /// next time it may be found by any of them alone.
+  void match(Iterable<InboxItem> items) {
+    final now = DateTime.now().millisecondsSinceEpoch, more = <String, int>{};
+    for (final item in items) {
+      final keys = snoozeKeys(item), until = keys.map((key) => state[key] ?? 0).reduce(max);
+      if (until > now) more.addAll({for (final key in keys) if (state[key] != until) key: until});
+    }
+    if (more.isNotEmpty) _put(more);
   }
 
   Future<bool> _remote(Future<bool> Function(DesktopRepository repo) call) async {
@@ -226,12 +263,27 @@ class InboxSnoozeController extends Notifier<Map<String, int>> {
 
 final inboxSnoozeProvider = NotifierProvider<InboxSnoozeController, Map<String, int>>(InboxSnoozeController.new);
 
+/// The inbox as it is shown: what Desktop lists and, through the cloud, what the app found waiting beside it.
+final wholeInboxProvider = Provider<InboxState>((ref) {
+  final listed = ref.watch(inboxProvider);
+  if (ref.watch(sourceProvider) != DataSource.cloud) return listed;
+  final waiting = ref.watch(cloudWaitingProvider), snapshot = listed.snapshot.withFound(ref.watch(cloudFoundProvider));
+  return listed.copyWith(snapshot: snapshot, failed: listed.failed || waiting.failed, loadedOnce: listed.loadedOnce && (waiting.loadedOnce || snapshot.items.isNotEmpty));
+});
+
 /// What currently needs the person: every row that is not snoozed.
 final visibleInboxProvider = Provider<List<InboxItem>>((ref) {
-  final all = ref.watch(inboxProvider).snapshot.items;
+  final all = ref.watch(wholeInboxProvider).snapshot.items;
   final snoozed = ref.watch(inboxSnoozeProvider);
+  final looks = ref.watch(sourceProvider) == DataSource.cloud && ref.watch(cloudWaitingProvider.select((waiting) => !waiting.loadedOnce && !waiting.failed));
   final now = DateTime.now().millisecondsSinceEpoch;
-  return [for (final i in all) if ((snoozed[snoozeKey(i)] ?? 0) <= now) i];
+  bool isAway(InboxItem item) {
+    if (snoozeKeys(item).any((key) => (snoozed[key] ?? 0) > now)) return true;
+    // Put away by a version that only the app gives it, and the app is about to look at it: it does not come and go meanwhile.
+    return looks && item.kind == InboxKind.delivery && item.elsewhere && snoozed.entries.any((one) => one.value > now && one.key.startsWith('${item.id}|'));
+  }
+
+  return [for (final item in all) if (!isAway(item)) item];
 });
 
 /// Badge number on the Inbox destination.
