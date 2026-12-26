@@ -363,7 +363,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             SpecIntentEditor(projectId: _pid, standing: standing)
           else
             ..._built(standing),
-          if (onlyReads && !specIsOver(record.state)) Padding(padding: const EdgeInsets.only(top: 12), child: OrderNote(_item)),
+          if (onlyReads && !specIsOver(record.state)) Padding(padding: const EdgeInsets.only(top: 12), child: OrderNote(_item, unagreed: record.state == 'intent')),
         ],
       ),
     );

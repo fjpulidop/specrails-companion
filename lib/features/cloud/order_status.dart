@@ -308,13 +308,23 @@ bool nothingToAsk(WidgetRef ref, OrderItem item) {
 /// Where nothing can be asked about [item], why: in place of its buttons.
 class OrderNote extends ConsumerWidget {
   final OrderItem item;
-  const OrderNote(this.item, {super.key});
+
+  /// It waits for the person's yes, or for their answers: no computer is ever asked for that.
+  final bool unagreed;
+  const OrderNote(this.item, {super.key, this.unagreed = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!nothingToAsk(ref, item)) return const SizedBox.shrink();
     final about = ref.watch(orderAboutProvider(item)).value;
     if (about == null) return const CloudReadingNote();
+    if (unagreed) {
+      return const CloudNote(
+        key: ValueKey('order-note-unagreed'),
+        icon: Icons.visibility_outlined,
+        text: 'Here you can only read it. To answer it, save it or build it, use a computer or connect this phone directly to it.',
+      );
+    }
     if (!about.known) {
       return CloudNote(
         key: const ValueKey('order-note-unread'),

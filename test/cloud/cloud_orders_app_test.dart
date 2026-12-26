@@ -260,7 +260,8 @@ void main() {
     testWidgets('nothing offered is no button, and says why', (tester) async {
       final cloud = _cloud();
       await _start(tester, cloud);
-      for (final (id, note) in [(5, 'order-note-not_compared'), (6, 'order-note')]) {
+      cloud.abouts['spec/7']!['at'] = cloud.abouts['spec/5']!['at'];
+      for (final (id, note) in [(5, 'order-note-unagreed'), (6, 'order-note'), (7, 'order-note-not_compared')]) {
         await _spec(tester, id);
         expect(_key(note), findsOneWidget, reason: '$id');
         for (final key in ['order-start', 'order-stop', 'order-discard', 'spec-panel-more', 'dock-edit']) {
@@ -269,6 +270,18 @@ void main() {
         Navigator.of(tester.element(find.byType(SpecScreen))).pop();
         await _wait(tester);
       }
+    });
+
+    testWidgets('a plan that nobody has agreed to says where that is done', (tester) async {
+      final cloud = _cloud()..abouts['chain/K1']!['can'] = <Object>[];
+      cloud.answer = (frame) {
+        final told = jsonEncode(cloud.usual(frame).json);
+        return told.contains('"standing":"ready"') ? (status: 200, json: jsonDecode(told.replaceAll('"standing":"ready"', '"standing":"plan"').replaceFirst('"state":"saved"', '"state":"intent"'))) : null;
+      };
+      await _start(tester, cloud);
+      await _chain(tester);
+      expect(_key('order-note-unagreed'), findsOneWidget);
+      expect(_key('order-note'), findsNothing);
     });
 
     testWidgets('a kind of a later version draws nothing', (tester) async {
@@ -296,8 +309,9 @@ void main() {
 
     testWidgets('letters that were not compared here are offered to be, right there', (tester) async {
       final cloud = _cloud();
+      cloud.abouts['spec/6']!['at'] = cloud.abouts['spec/5']!['at'];
       await _start(tester, cloud);
-      await _spec(tester, 5);
+      await _spec(tester, 6);
       expect(find.textContaining('Laptop: Its letters have not been compared on this phone yet.'), findsOneWidget);
       await _tap(tester, _key('order-compare-c2'));
       expect(find.byType(CloudComputerScreen), findsOneWidget);

@@ -452,7 +452,7 @@ class _ChainScreenState extends ConsumerState<ChainScreen> {
                       of: plan,
                       child: plan ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: PlanCard(key: _card, projectId: projectId, chain: chain, onOpenMission: open)) : SpecChainCard(projectId: projectId, chain: chain, onOpenMission: open),
                     ),
-                    if (!chain.over && ref.watch(cloudOrdersProvider) != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: OrderNote(chainItem(projectId, chain.id))),
+                    if (!chain.over && ref.watch(cloudOrdersProvider) != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: OrderNote(chainItem(projectId, chain.id), unagreed: !chain.launched && chain.unsaved > 0)),
                   ] else
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 60),
