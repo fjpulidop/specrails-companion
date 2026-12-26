@@ -145,8 +145,21 @@ class SpendingSummary {
       deltaPct: _toDouble(previous['deltaPct']),
       byCategory: [for (final e in rows(m['byCategory'])) SurfaceSpend(surface: '${e['category'] ?? '—'}', count: 0, costUsd: _toDouble(e['usd']) ?? 0)],
       byModel: [for (final e in rows(m['byModel'])) SurfaceSpend(surface: '${e['model'] ?? '—'}', count: _toInt(e['runs']) ?? 0, costUsd: _toDouble(e['usd']) ?? 0)],
-      daily: [for (final e in rows(m['timeline'])) DailyPoint(date: '${e['date'] ?? ''}', costUsd: _toDouble(e['usd']) ?? 0)],
+      daily: _everyDay(
+        [for (final e in rows(m['timeline'])) DailyPoint(date: '${e['date'] ?? ''}', costUsd: _toDouble(e['usd']) ?? 0)],
+        switch (m['period']) {{'name': final String name} => int.tryParse(name.replaceAll('d', '')) ?? 0, _ => 0},
+      ),
     );
+  }
+
+  /// With the days in which nothing was spent: the cloud tells only the others.
+  static List<DailyPoint> _everyDay(List<DailyPoint> told, int days) {
+    if (told.isEmpty || told.length >= days) return told;
+    final today = DateTime.now(), spent = {
+      for (var i = days; i >= 0; i--) DateTime(today.year, today.month, today.day - i).toIso8601String().substring(0, 10): 0.0,
+      for (final one in told) one.date: one.costUsd,
+    };
+    return [for (final day in spent.keys.toList()..sort()) DailyPoint(date: day, costUsd: spent[day]!)];
   }
 }
 

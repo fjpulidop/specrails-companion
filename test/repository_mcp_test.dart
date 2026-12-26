@@ -104,6 +104,24 @@ void main() {
     expect((s.daily.single.date, s.daily.single.costUsd), ('2026-12-01', 5.0));
   });
 
+  test('spend: every day of the period, also when only the ones with something come', () async {
+    final now = DateTime.now();
+    String ago(int days) => DateTime(now.year, now.month, now.day - days).toIso8601String().substring(0, 10);
+    Future<List<(String, double)>> told(String period, List<(String, double)> days) async {
+      final mcp = FakeMcp((tool, args) => {
+            'data': {'usd': 1, 'period': {'name': period}, 'timeline': [for (final (date, usd) in days) {'date': date, 'usd': usd}]},
+          });
+      return [for (final day in (await repoWith(mcp).spending('p1', period: '7d')).daily) (day.date, day.costUsd)];
+    }
+
+    expect(await told('7d', [(ago(5), 2), (ago(1), 3)]), [(ago(7), 0), (ago(6), 0), (ago(5), 2), (ago(4), 0), (ago(3), 0), (ago(2), 0), (ago(1), 3), (ago(0), 0)]);
+    // All of them there, of a period without a number of days, or nothing at all: as it came.
+    final all = [for (var i = 6; i >= 0; i--) (ago(i), i.toDouble())];
+    expect(await told('7d', all), all);
+    expect(await told('all', [(ago(40), 1)]), [(ago(40), 1)]);
+    expect(await told('7d', []), isEmpty);
+  });
+
   test('card actions: update, trash and restore through specs', () async {
     final mcp = FakeMcp((tool, args) => {'data': {'index': 3}});
     final repo = repoWith(mcp);
