@@ -380,7 +380,8 @@ void main() {
       });
       await _open(tester, desktop, tools: tools);
       tools.held = Completer();
-      Finder move(String label) => find.ancestor(of: find.text(label), matching: find.byWidgetPredicate((widget) => widget is TextButton));
+      Finder move(String label) => find.ancestor(of: find.text(label), matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton));
+      expect(tester.widget(move('Approve the plan')), isA<FilledButton>());
       await tester.tap(find.text('Approve the plan'));
       await _rest(tester);
       expect(find.descendant(of: move('Approve the plan'), matching: find.byType(CircularProgressIndicator)), findsOneWidget);
@@ -393,6 +394,19 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('why a decision was refused is said whole, for as long as it takes to read', (tester) async {
+    final why = 'This plan cannot be set up as chosen: ${'web is blocked, and nobody knows whether it is public. ' * 5}Untick it.';
+    final desktop = _Desktop();
+    desktop.json = {...desktop.json, 'cards': [card('workspace-plan', decisions: ['approve', 'dismiss'], data: plan)]};
+    final tools = _Tools((_, _) => {'v': 2, 'ok': false, 'summary': 'specrails_missions(card_decide): ${why.substring(0, 199)}…', 'error': {'code': 'conflict', 'message': why}});
+    await _open(tester, desktop, tools: tools);
+    await tester.tap(find.text('Approve the plan'));
+    await _rest(tester);
+    expect(find.text(why), findsOneWidget);
+    expect(tester.widget<SnackBar>(find.byType(SnackBar)).duration.inSeconds, greaterThan(why.length ~/ 40));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a workspace plan is decided on its card, and what became of it shows there', (tester) async {

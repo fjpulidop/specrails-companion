@@ -2092,12 +2092,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 children: [
                   for (final offer in continuations)
                     FilledButton(onPressed: _canControl ? () => _runOffer(offer) : null, child: Text(offer.label)),
-                  for (final decision in decisions)
-                    TextButton.icon(
-                      onPressed: decision.onTap,
-                      icon: decision.busy ? const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)) : null,
-                      label: Text(decision.label),
-                    ),
+                  for (final decision in decisions) _decisionButton(decision),
                   for (final option in options)
                     OutlinedButton(onPressed: _canControl ? () => _sendChoice(option, last!.id) : null, child: Text(option)),
                 ],
@@ -2140,6 +2135,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [?dock, if (dock == null || !isTyping) pills],
     );
+  }
+
+  Widget _decisionButton(CardAction decision) {
+    final icon = decision.busy ? const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)) : null, label = Text(decision.label);
+    return decision.primary && !decision.quiet
+        ? FilledButton.icon(onPressed: decision.onTap, icon: icon, label: label)
+        : TextButton.icon(onPressed: decision.onTap, icon: icon, label: label);
   }
 
   /// A question of the agent, answered on the computer that has the mission.
@@ -2861,7 +2863,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   // offer another attempt, never a callback captured by an earlier error.
   void _decisionFailure(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    // There for as long as it takes to read.
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), duration: Duration(seconds: 4 + message.length ~/ 30)));
   }
 
   Future<void> _runOffer(McpOffer offer) async {

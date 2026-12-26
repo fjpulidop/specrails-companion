@@ -23,7 +23,8 @@ String mcpFailureText(BuildContext context, McpEnvelope env) {
     final budget = env.error['budget'] is Map ? env.error['budget'] as Map : const {};
     return [mcpPersonText(env.errorMessage ?? env.summary), if (budget['action'] is String) budget['action'] as String].where((t) => t.trim().isNotEmpty).join(' ');
   }
-  final text = mcpPersonText(env.summary.isNotEmpty ? env.summary : (env.errorMessage ?? ''));
+  // The summary of what fails is its message, cut to one line.
+  final text = mcpPersonText(env.errorMessage?.trim().isNotEmpty ?? false ? env.errorMessage! : env.summary);
   return friendlyError(context, text.isEmpty ? (env.errorCode ?? '') : text).message;
 }
 
