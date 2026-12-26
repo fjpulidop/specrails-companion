@@ -41,6 +41,15 @@ void main() {
     }
   });
 
+  test('a text takes no longer because of how many spaces there are in it', () {
+    final some = ' ' * 1500, many = ' ' * 40000;
+    for (final text in ['${some}x', '> ${some}x', '- ${many}x', '`${many}x', '| a |\n${many}x\nx', '| a |\n-${many}x\nx']) {
+      final watch = Stopwatch()..start();
+      SaidReader().read('Before it.\n\n$text', whole: false);
+      expect(watch.elapsedMilliseconds, lessThan(1000), reason: jsonEncode(text.replaceAll(RegExp(' {9,}'), ' … ')));
+    }
+  });
+
   group('the blocks that are finished', () {
     const text = '$_long\n\n$_long\n\n## What is wrong\n\n- $_long\n- $_long\n- $_long\n\n'
         '```dart\nvoid main() {\n\n  print("a blank line is not an end here");\n}\n```\n\n$_long\n\n$_long\n';

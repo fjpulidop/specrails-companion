@@ -58,14 +58,14 @@ String paintable(String text) {
   return _closeMarks(text, startOf[from]);
 }
 
+// They run each time that a little more of the text is out: no space may be read by two parts of the same expression.
 final _fence = RegExp(r'^ {0,3}(`{3,}|~{3,})');
 
 /// A line that says nothing yet: a list, a heading, a quote, a rule, the underline that makes a title of the line above.
-final _onlyMarks = RegExp(r'^[\s>]*(?:[-+*]|\d{1,3}[.)]?)?\s*(?:\[[ xX]?\]?)?[\s#>*+\-_=~`|:]*$');
-final _delimiterRow = RegExp(r'^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$');
+final _onlyMarks = RegExp(r'^[\s>]*(?![\s>])(?:[-+*]|\d{1,3}[.)]?)?(?:\s*\[[ xX]?\]?)?[\s#>*+\-_=~`|:]*$');
+final _delimiterRow = RegExp(r'^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$');
 final _startsItem = RegExp(r'^\s*(?:[-+*]\s|\d{1,9}[.)]\s|#{1,6}\s|>)');
 final _blank = RegExp(r'\s'), _letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
-final _unfinishedEnd = RegExp(r'[`\s]+$');
 const _labelMax = 200;
 
 /// From [start] on it is one paragraph, one item or one title.
@@ -91,9 +91,12 @@ String _closeMarks(String text, int start) {
         continue;
       }
       // Nothing written in it yet, or its end half written.
-      final inside = text.substring(i + size).replaceFirst(_unfinishedEnd, '');
-      if (inside.isNotEmpty) {
-        end = i + size + inside.length;
+      var inside = text.length;
+      while (inside > i + size && (text[inside - 1] == '`' || isSpace(inside - 1))) {
+        inside--;
+      }
+      if (inside > i + size) {
+        end = inside;
         open.add('`' * size);
       } else {
         end = i;
