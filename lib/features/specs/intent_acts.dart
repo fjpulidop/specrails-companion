@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
+import '../../data/inbox_models.dart' show refIdOf;
 import '../../data/intent_card.dart';
 import '../../data/intent_change.dart';
 import '../../data/intent_providers.dart';
@@ -26,14 +27,15 @@ Future<bool> changeIntent(BuildContext context, WidgetRef ref, SpecKey key, Inte
 }
 
 /// Changes one thing of the card with what [changeOf] makes of what they write where [ask] shows them. It goes even when its card is not there any more.
-Future<bool> writeOnIntent<T>(BuildContext context, WidgetRef ref, SpecKey key, Future<T?> Function(OnWriting<T> onWriting) ask, IntentChange? Function(T typed) changeOf) async {
+/// [left]: something of theirs that they go on with.
+Future<bool> writeOnIntent<T>(BuildContext context, WidgetRef ref, SpecKey key, Future<T?> Function(OnWriting<T> onWriting) ask, IntentChange? Function(T typed) changeOf, {IntentChange? left}) async {
   final host = ScaffoldMessenger.of(context), acts = ref.read(intentActsProvider(key).notifier);
   return _told(host, await acts.write<T>((onWriting) async {
     final typed = await ask(onWriting);
     if (typed == null || changeOf(typed) == null || context.mounted && demoGuard(context, ref)) return null;
     HapticFeedback.selectionClick();
     return typed;
-  }, changeOf));
+  }, changeOf, left: left));
 }
 
 /// Writes again something of theirs that could not be written.
@@ -41,6 +43,73 @@ Future<bool> writeAgain(BuildContext context, WidgetRef ref, SpecKey key, Intent
   final host = ScaffoldMessenger.of(context);
   return _told(host, await ref.read(intentActsProvider(key).notifier).writeAgain(unwritten));
 }
+
+/// They go on writing something of theirs that is not written, from where they left it. [title]: what it is about.
+Future<bool> goOnWriting(BuildContext context, WidgetRef ref, SpecKey key, IntentChange left, {required String title}) {
+  final had = left.words!.text;
+  Future<bool> asText(IntentChange Function(String typed) changeOf, {String? hint, Most most = mostText}) => writeOnIntent<String>(
+    context,
+    ref,
+    key,
+    (onWriting) => askSpecText(context, title: title, initial: had, hint: hint, action: context.tr('Save'), most: most, onWriting: onWriting),
+    changeOf,
+    left: left,
+  );
+  Future<bool> asCriterion(CriterionDraft had, IntentChange Function(CriterionDraft typed) changeOf, {required String action, bool withReason = false, bool textless = false}) => writeOnIntent<CriterionDraft>(
+    context,
+    ref,
+    key,
+    (onWriting) => askSpecCriterion(
+      context,
+      title: title,
+      text: had.text,
+      judgement: had.judgement,
+      reason: had.reason,
+      withReason: withReason,
+      textless: textless,
+      shown: had.shown,
+      action: context.tr(action),
+      onWriting: onWriting,
+    ),
+    changeOf,
+    left: left,
+  );
+  return switch (left) {
+    SettleQuestion(:final position, :final question) => asText((typed) => SettleQuestion(position, question, answer: typed), hint: context.tr('Your answer')),
+    TurnDecision(:final decision) => asText((typed) => TurnDecision(decision, instead: typed), hint: context.tr('What you want instead')),
+    WriteField(:final field, value: List _) => asText((typed) => WriteField(field, linesOf(typed)), hint: context.tr('One per line'), most: mostList),
+    WriteField(:final field) => asText((typed) => WriteField(field, typed), most: field == 'title' ? mostTitle : mostText),
+    AddCriterion(:final text, :final judgement) => asCriterion((text: text, judgement: judgement, reason: '', shown: null), (typed) => AddCriterion(typed.text, judgement: typed.judgement), action: 'Add it'),
+    ChangeCriterion(:final criterion, :final text, :final judgement, :final shown) => asCriterion(
+      (text: text ?? criterion.text, judgement: judgement ?? criterion.judgement, reason: '', shown: shown),
+      (typed) => ChangeCriterion(
+        criterion,
+        text: typed.text == criterion.text ? null : typed.text,
+        judgement: typed.judgement == criterion.judgement ? null : typed.judgement,
+        shown: typed.shown,
+      ),
+      action: 'Save',
+    ),
+    Amend(:final change, :final criterion, :final text, :final judgement, :final reason, :final since) => asCriterion(
+      (text: text ?? '', judgement: judgement, reason: reason, shown: null),
+      (typed) => Amend(change, criterion: criterion, text: change == 'retired' ? null : typed.text, judgement: typed.judgement, reason: typed.reason, since: since),
+      action: amendAction(change),
+      withReason: true,
+      textless: change == 'retired',
+    ),
+    ChooseRepositories() || GoLight() => Future.value(false),
+  };
+}
+
+/// What ends the sheet that asks for a change to a criterion of what is saved.
+String amendAction(String change) => switch (change) {
+  'added' => 'Add it',
+  'retired' => 'Retire it',
+  _ => 'Change it',
+};
+
+/// A list as they write it, one thing in each line.
+List<String> linesOf(String text) => {for (final line in text.split('\n')) if (line.trim().isNotEmpty) line.trim()}.toList();
 
 /// Has it read again.
 Future<bool> checkIntent(BuildContext context, WidgetRef ref, SpecKey key) async {
@@ -56,13 +125,15 @@ Future<bool> actOnIntent(BuildContext context, WidgetRef ref, SpecKey key, Futur
   return _told(host, await ref.read(intentActsProvider(key).notifier).act(action));
 }
 
-/// Takes back their yes to it. What had been written by then is kept, and they are told where.
-Future<void> takeBackYes(BuildContext context, WidgetRef ref, SpecKey key, Future<McpEnvelope> Function(SpecRepository repo) undo) async {
+/// Takes back their yes to it. What had been written by then is kept, and they are told where. The mission that had begun
+/// to build it is put away: whoever was in it ([missionId]) goes on in the one where the Intent is ([onOpenMission]).
+Future<void> takeBackYes(BuildContext context, WidgetRef ref, SpecKey key, Future<McpEnvelope> Function(SpecRepository repo) undo, {String? missionId, ValueChanged<String>? onOpenMission}) async {
   if (demoGuard(context, ref)) return;
   final host = ScaffoldMessenger.of(context), env = await ref.read(intentActsProvider(key).notifier).act(undo);
-  final places = [for (final place in env?.data['keptIn'] as List? ?? const []) '$place'].join(', ');
-  if (!_told(host, env) || places.isEmpty) return;
-  _say(host, (context) => '${context.tr('Something had already been written while it was starting')}${context.tr('. |between sentences')}${context.trf('It is kept in {places}.', {'places': places})}', seconds: 30);
+  final places = [for (final place in env?.data['keptIn'] as List? ?? const []) '$place'].join(', '), mission = env?.refs['mission'];
+  if (!_told(host, env)) return;
+  if (places.isNotEmpty) _say(host, (context) => '${context.tr('Something had already been written while it was starting')}${context.tr('. |between sentences')}${context.trf('It is kept in {places}.', {'places': places})}', seconds: 30);
+  if (context.mounted && missionId != null && mission != null && refIdOf(mission) != missionId) onOpenMission?.call(refIdOf(mission));
 }
 
 /// Leaves to the agent something the reader marked, or words of theirs that lost their place.
@@ -110,15 +181,16 @@ bool lockedText(BuildContext context, String text) {
   return true;
 }
 
-/// Writes one of its texts.
-Future<void> editIntentText(BuildContext context, WidgetRef ref, SpecKey key, {required String field, required String title, required String current, String? hint, int minLines = 2}) async {
+/// Writes one of its texts, that opens as they read it: [current]. [written]: what the Intent says by itself, when
+/// that is something else. Sent back as it was, what they read is theirs too.
+Future<void> editIntentText(BuildContext context, WidgetRef ref, SpecKey key, {required String field, required String title, required String current, String? written, String? hint, int minLines = 2}) async {
   if (lockedText(context, current)) return;
   await writeOnIntent<String>(
     context,
     ref,
     key,
     (onWriting) => askSpecText(context, title: title, initial: current, hint: hint, action: context.tr('Save'), minLines: minLines, most: field == 'title' ? mostTitle : mostText, onWriting: onWriting),
-    (text) => text == current ? null : WriteField(field, text),
+    (text) => text == (written ?? current) ? null : WriteField(field, text),
   );
 }
 
@@ -131,7 +203,7 @@ Future<void> editIntentLines(BuildContext context, WidgetRef ref, SpecKey key, {
     key,
     (onWriting) => askSpecText(context, title: title, initial: current.join('\n'), hint: context.tr('One per line'), action: context.tr('Save'), minLines: 3, allowEmpty: true, most: mostList, onWriting: onWriting),
     (text) {
-      final lines = {for (final line in text.split('\n')) if (line.trim().isNotEmpty) line.trim()}.toList();
+      final lines = linesOf(text);
       return lines.join('\n') == current.join('\n') ? null : WriteField(field, lines);
     },
   );

@@ -26,7 +26,7 @@ class _Agents extends MissionRepository {
   Completer<void>? answers;
 
   @override
-  Future<void> send(String pid, String cid, String text, String queueId, {String mode = 'queue', List<String> attachmentIds = const [], String? questionId}) async {
+  Future<void> send(String pid, String cid, String text, String queueId, {String? mode, List<String> attachmentIds = const [], String? questionId}) async {
     tried.add(text);
     final error = refuses ?? refusesOne[text];
     if (answers case final wait?) await wait.future;

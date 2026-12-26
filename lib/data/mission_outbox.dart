@@ -13,7 +13,7 @@ import 'rpc_channel.dart';
 /// A message the person sent that Desktop has not answered for yet. Its id
 /// makes sending it again safe: Desktop takes each id once.
 class OutgoingMessage {
-  OutgoingMessage({required this.id, required this.project, required this.mission, required this.text, this.mode = 'queue', this.attachments = const [], this.choice = false, this.question, this.after, DateTime? at})
+  OutgoingMessage({required this.id, required this.project, required this.mission, required this.text, this.mode, this.attachments = const [], this.choice = false, this.question, this.after, DateTime? at})
     : at = at ?? DateTime.now();
 
   OutgoingMessage.fromJson(Map<String, dynamic> json)
@@ -22,12 +22,15 @@ class OutgoingMessage {
         project: json['project'] as String,
         mission: json['mission'] as String,
         text: json['text'] as String,
-        mode: json['mode'] as String,
+        mode: json['mode'] as String?,
         attachments: [for (final one in json['attachments'] as List) PendingAttachment.fromJson(one as Map<String, dynamic>)],
         at: DateTime.parse(json['at'] as String),
       );
 
-  final String id, project, mission, text, mode;
+  final String id, project, mission, text;
+
+  /// How they want it to reach the agent (see [MissionRepository.send]).
+  final String? mode;
   final List<PendingAttachment> attachments;
 
   /// A quick reply (an option tapped), not the composer's words: it answers
@@ -52,7 +55,7 @@ class OutgoingMessage {
   bool sent = false;
 
   Map<String, Object> toJson() => {
-    'id': id, 'project': project, 'mission': mission, 'text': text, 'mode': mode, 'at': at.toIso8601String(), 'attachments': attachments, //
+    'id': id, 'project': project, 'mission': mission, 'text': text, 'mode': ?mode, 'at': at.toIso8601String(), 'attachments': attachments, //
   };
 }
 

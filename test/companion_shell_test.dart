@@ -17,7 +17,9 @@ import 'package:specrails_companion/data/mission_repository.dart';
 import 'package:specrails_companion/data/models.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
+import 'package:specrails_companion/features/inbox/inbox_screen.dart';
 import 'package:specrails_companion/features/shell/companion_shell.dart';
+import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/missions/mission_actions.dart' show missionsGone;
 import 'package:specrails_companion/widgets/common.dart';
 import 'connection_manager_test.dart' show FakeTransport;
@@ -388,6 +390,58 @@ void main() {
     await _wait(tester);
     expect(tester.getTopLeft(compose).dx, closeTo(closedX, 1));
     expect(find.text('Recents'), findsNothing);
+  });
+
+  testWidgets('a row of the home opens what is decided with all of it in front, and for the rest the list that decides it', (tester) async {
+    await _phone(tester);
+    Future<void> tap(String row) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(ProviderScope(
+        overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+        child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+      ));
+      await _wait(tester);
+      await tester.tap(find.byKey(ValueKey('needs-you-$row')));
+      await _wait(tester);
+    }
+
+    await tap('demo-project:intent:16');
+    expect(tester.widget<SpecScreen>(find.byType(SpecScreen)).specId, 16);
+    expect(find.byType(InboxScreen), findsNothing);
+    await tap('demo-project:stopped:19');
+    expect([tester.any(find.byType(SpecScreen)), tester.any(find.byType(InboxScreen))], [false, true]);
+    // Its row is marked for a moment.
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('a new mission begins in the project they are in, unless they had one half written for another', (tester) async {
+    await _phone(tester);
+    final missions = _Missions();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        missionRepositoryProvider.overrideWithValue(missions),
+        projectsProvider.overrideWith((ref) async => [Project(id: 'shop', name: 'Shop', providers: const ['claude']), Project(id: 'blog', name: 'Blog', providers: const ['claude'])]),
+      ],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    Future<void> fromMenu(String what) async {
+      await tester.tap(find.byKey(const ValueKey('open-menu')));
+      await _wait(tester);
+      await tester.tap(find.byKey(ValueKey(what)));
+      await _wait(tester);
+    }
+
+    Finder project(String name) => find.descendant(of: find.byKey(const ValueKey('compose-project')), matching: find.text(name));
+    expect(project('Shop'), findsOneWidget);
+    await fromMenu('menu-project-blog');
+    await fromMenu('menu-new-mission');
+    expect(project('Blog'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('compose-field')), 'A post about olives');
+    await _wait(tester);
+    await fromMenu('menu-project-shop');
+    await fromMenu('menu-new-mission');
+    expect([tester.any(project('Blog')), tester.any(find.text('A post about olives'))], [true, true]);
   });
 
   testWidgets('without a connection the menu says so, and not that there are no missions', (tester) async {

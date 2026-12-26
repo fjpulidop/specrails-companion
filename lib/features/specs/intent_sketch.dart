@@ -1,3 +1,4 @@
+import 'dart:math' show min;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
@@ -21,13 +22,15 @@ final sketchPageProvider = FutureProvider.autoDispose.family<String?, ({String p
   return page == null || holdsRedaction(page) ? null : page;
 });
 
-/// How it will look, drawn by the agent to agree on it: small, and large when
-/// it is pressed. Where the page cannot be shown, what it is and where it can be seen.
+/// How it will look, drawn by the agent to agree on it: as wide as the card, or
+/// [small] where several are listed, and larger when it is pressed. Where the
+/// page cannot be shown, what it is and where it can be seen.
 class IntentSketch extends ConsumerWidget {
   final SpecKey to;
   final SpecSketch sketch;
   final Fresh fresh;
-  const IntentSketch({super.key, required this.to, required this.sketch, this.fresh = Fresh.no});
+  final bool small;
+  const IntentSketch({super.key, required this.to, required this.sketch, this.fresh = Fresh.no, this.small = false});
 
   static const _drawn = Size(768, 480);
 
@@ -49,13 +52,18 @@ class IntentSketch extends ConsumerWidget {
           key: const ValueKey('intent-sketch-open'),
           onTap: () => pushScreen(context, (_) => _Large(html: html, note: note)),
           borderRadius: BorderRadius.circular(12),
-          child: Container(
-            width: _drawn.width / 3,
-            height: _drawn.height / 3,
-            foregroundDecoration: BoxDecoration(border: Border.all(color: c.border), borderRadius: BorderRadius.circular(12)),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
-            child: IgnorePointer(child: FittedBox(child: SizedBox.fromSize(size: _drawn, child: sketchFrame(html, title: note, still: true)))),
+          child: ConstrainedBox(
+            // As large as it can be read, and never so high that what is asked under it is out of sight.
+            constraints: BoxConstraints(maxWidth: small ? 192 : min(576, MediaQuery.sizeOf(context).height * .64)),
+            child: AspectRatio(
+              aspectRatio: _drawn.aspectRatio,
+              child: Container(
+                foregroundDecoration: BoxDecoration(border: Border.all(color: c.border), borderRadius: BorderRadius.circular(12)),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
+                child: IgnorePointer(child: FittedBox(child: SizedBox.fromSize(size: _drawn, child: sketchFrame(html, title: note, still: true)))),
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 6),

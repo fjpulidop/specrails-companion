@@ -85,13 +85,21 @@ class HadInFront extends Notifier<CardSays?> {
     return null;
   }
 
-  /// They open it, and it [says] this. What they had in front the last time the app was open, when that is kept.
-  CardSays? begin(CardSays says) {
-    final kept = ref.read(_keptCardsProvider)?.read(_name);
-    if (kept != null) return state = CardSays.from(jsonDecode(kept) as Map);
-    now(says);
-    return null;
+  /// They open it, and it [says] this. What they had in front before, when that is known: the last time the app was
+  /// open, or when they said yes to it somewhere else ([had]).
+  CardSays? begin(CardSays says, {CardSays? had}) {
+    final kept = ref.read(_keptCardsProvider)?.read(_name), before = _lastSeen(says, kept == null ? null : CardSays.from(jsonDecode(kept) as Map), had);
+    if (before == null) now(says);
+    return before == null ? null : state = before;
   }
+
+  /// Of what they had in front on this phone and somewhere else, whatever it still [says]; and what both of them said and it does not.
+  static CardSays? _lastSeen(CardSays says, CardSays? here, CardSays? elsewhere) => here == null || elsewhere == null
+      ? here ?? elsewhere
+      : {
+          for (final part in {...here.keys, ...elsewhere.keys})
+            if (says.containsKey(part) || here.containsKey(part) && elsewhere.containsKey(part)) part: here[part] == says[part] ? here[part]! : elsewhere[part] ?? here[part]!,
+        };
 
   /// They have had these parts of it in front.
   void see(Iterable<CardPart> parts) {
@@ -126,14 +134,18 @@ class SeenParts extends Notifier<Map<String, SeenPart>> {
   }
 
   /// They open it. The first time all of it is simply what it says, and all of it is in front but the parts of [below].
-  void begin(SpecRecord record, {Set<String> below = const {}}) {
+  /// [had]: how it was when they said yes to it, if that yes did not go ahead.
+  void begin(SpecRecord record, {Set<String> below = const {}, SpecRecord? had}) {
     if (state.isNotEmpty) return;
-    final says = cardSays(record), had = _front.begin({for (final part in says.entries) if (!below.contains(part.key)) part.key: part.value});
-    state = {for (final part in (had ?? says).entries) part.key: (text: part.value, before: null)};
+    final says = cardSays(record), before = _front.begin({for (final part in says.entries) if (!below.contains(part.key)) part.key: part.value}, had: had == null ? null : cardSays(had));
+    state = {
+      for (final part in (before ?? says).entries) part.key: (text: part.value, before: null),
+      for (final part in cardParts(had ?? record)) if (!isAgreedTo(part)) part.key: (text: part.text, before: null),
+    };
   }
 
   void see(Iterable<CardPart> parts) {
-    _front.see(parts);
+    _front.see(parts.where(isAgreedTo));
     final news = {for (final part in parts) if (state[part.key]?.text != part.text) part.key: (text: part.text, before: state[part.key]?.text)};
     if (news.isNotEmpty) state = {...state, ...news};
   }
@@ -141,7 +153,7 @@ class SeenParts extends Notifier<Map<String, SeenPart>> {
   /// They agree to it: what they have had in front is not new any more.
   void agree(SpecRecord record) {
     final had = ref.read(hadInFrontProvider(toIntent(key))) ?? const {};
-    see(cardParts(record).where((part) => had[part.key] == part.text));
+    see(cardParts(record).where((part) => !isAgreedTo(part) || had[part.key] == part.text));
   }
 
   /// They wrote it themselves: [after] is the Intent with their change in it. What came with it, and what it took the place of, is news to them.
@@ -231,8 +243,8 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
   /// What they wrote for each computer before the phone went to another, or to the cloud's copy: back in it, it is there.
   final _left = <String?, List<IntentChange>>{};
 
-  /// What they are writing, as far as it goes.
-  IntentChange? _typing;
+  /// What they are writing, as far as it goes, and what it takes the place of: something they had left unwritten.
+  IntentChange? _typing, _goesOnWith;
   String get _name => 'typed:${key.pid}/${key.id}';
 
   @override
@@ -261,7 +273,10 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
 
   /// The phone may close the app at any moment, also while they write.
   void _leaveOnThePhone() {
-    final kept = ref.read(_keptCardsProvider), typed = [...state.written, if (_typing?.words != null) _typing!];
+    final kept = ref.read(_keptCardsProvider), typed = [
+      for (final change in state.written) if (_typing == null || !identical(change, _goesOnWith)) change,
+      if (_typing?.words != null) _typing!,
+    ];
     if (typed.isNotEmpty || kept?.read(_name) != null) kept?.write(_name, jsonEncode(typed));
   }
 
@@ -274,9 +289,11 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
   };
 
   /// They write something of it where [ask] shows them, and it is changed with what [changeOf] makes of that, whatever has
-  /// become of its card by then. [ask] says what there is so far: what they pressed waits for it.
-  Future<McpEnvelope?> write<T>(Future<T?> Function(OnWriting<T> onWriting) ask, IntentChange? Function(T typed) changeOf) async {
+  /// become of its card by then. [ask] says what there is so far: what they pressed waits for it. [left]: something of theirs
+  /// that they go on with, which stays as it was unless they end it.
+  Future<McpEnvelope?> write<T>(Future<T?> Function(OnWriting<T> onWriting) ask, IntentChange? Function(T typed) changeOf, {IntentChange? left}) async {
     final ref = this.ref, computer = _computer;
+    _goesOnWith = left;
     var last = Writing.nothing;
     void onWriting(Writing now, [T? typed]) {
       last = now;
@@ -293,6 +310,7 @@ class IntentActs extends Notifier<IntentActsState> with _OfOneComputer {
 
     final typed = await ask(onWriting), written = typed == null ? null : changeOf(typed), isHere = _isOf(ref);
     Future<McpEnvelope?>? going;
+    if (left != null && written != null && isHere) drop(left);
     if (written != null && isHere && last != Writing.left) {
       going = change(written);
     } else if (written != null) {
@@ -532,11 +550,16 @@ class Agreed extends AgreeOutcome {
   const Agreed(this.then, {this.mission, this.notStarted});
 }
 
-/// Nothing was done, and the card says why.
+/// Nothing was done, and the card says why. [stands]: what it is about, when that can be shown. [lapsed]: the yes that waited in Desktop, when it was that one.
 class NeedsThem extends AgreeOutcome {
   final Agreement? stands;
-  const NeedsThem([this.stands]);
+  final LapsedYes? lapsed;
+  const NeedsThem([this.stands, this.lapsed]);
 }
+
+/// The yes that waited in Desktop, wherever they gave it, and did not go
+/// ahead: the one to tell, until they press something here or it waits again.
+LapsedYes? lapsedOn(Agreement? stands, HeldYes? kept, LapsedYes? lapsed) => stands != null || kept?.then != null ? null : lapsed;
 
 /// Nothing was done: Desktop's reason, or that it could not be reached.
 class Refused extends AgreeOutcome {
@@ -554,9 +577,9 @@ const keptPressEvery = Duration(seconds: 5);
 const _looksForStart = 24;
 
 /// How what a yes is given to stands, as it was last read. [view]: null once nothing of it is an Intent.
-/// [settling]: Auto Check is taking care of it by itself. [starting]: saved with a yes, and nobody builds it yet.
-/// [remembered]: some of it is of before, because Desktop did not answer.
-typedef _Stands = ({IntentView? view, InFront front, bool settling, HeldYes? kept, SpecAgreed? agreed, bool starting, String? mission, NotStarted? notStarted, bool remembered});
+/// [settling]: Auto Check is taking care of it by itself. [lapsed]: the yes that Desktop had and that did not go ahead.
+/// [starting]: saved with a yes, and nobody builds it yet. [remembered]: some of it is of before, because Desktop did not answer.
+typedef _Stands = ({IntentView? view, InFront front, bool settling, HeldYes? kept, LapsedYes? lapsed, SpecAgreed? agreed, bool starting, String? mission, NotStarted? notStarted, bool remembered});
 
 class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
   IntentAgreement(this.to);
@@ -688,14 +711,16 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
     }
     final view = now.view;
     if (view == null) return _saved(press, now);
-    final kept = now.kept?.then, reading = _isReading(now), marked = now.front.marks.difference(press.seen.marks).isNotEmpty;
+    final kept = now.kept?.then, stage = _stageFor(press.then, view), reading = _isReading(now, press.then), marked = now.front.marks.difference(press.seen.marks).isNotEmpty;
     if (press.held != null) {
       // Desktop goes on with it by itself.
       if (kept == press.then) return _watch();
       // Another was pressed somewhere else since.
       if (kept != null) return clear();
+      // It did not go ahead there, and why is said with it from now on.
+      if (now.lapsed case final lapsed?) return _lapsed(lapsed, now, press.seen);
       // Nobody has it, and nothing of the Intent says why: it is just going on, or it was taken back somewhere else.
-      if (view.words == press.held && (reading || !marked && view.stage != 'failed')) return (_looks ??= 0) == 0 ? _watch() : clear();
+      if (view.words == press.held && (reading || !marked && stage != 'failed')) return (_looks ??= 0) == 0 ? _watch() : clear();
     }
     final same = saysTheSame(now.front.says, press.seen.says);
     if (reading) {
@@ -706,7 +731,7 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
     }
     if (!same) return _stop(_changed(now, press.seen));
     // Something of it is theirs to say first, or Desktop has just tried to read it, and could not.
-    if (view.stage == 'asks' || view.stage == 'incomplete' || view.stage == 'failed' && press.held != null) return _stop(null);
+    if (stage == 'asks' || stage == 'incomplete' || stage == 'failed' && press.held != null) return _stop(null);
     if (marked) return _stop(const LeftMarks());
     _go(press);
   }
@@ -740,6 +765,19 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
     _rest();
     state = stands;
     _tell(NeedsThem(stands));
+  }
+
+  /// It did not go ahead in Desktop, which says so with the Intent from now on: here nothing of it stands.
+  void _lapsed(LapsedYes lapsed, _Stands now, InFront seen) {
+    clear();
+    _tell(NeedsThem(
+      switch (lapsed.why) {
+        'changed' => _changed(now, seen),
+        'marks' => const LeftMarks(),
+        _ => null,
+      },
+      lapsed,
+    ));
   }
 
   void _tell(AgreeOutcome outcome) {
@@ -780,7 +818,10 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
 
   /// How a plan stands comes in several answers. Until the last one is here they may not be of the same moment.
   bool get _isComingIn => to.chain != null && (_plans.isLoading || _specs.any((id) => _read(id).isLoading));
-  bool _isReading(_Stands now) => now.settling || now.view?.stage == 'checking';
+
+  /// How it stands for what they press: with them, a plan starts with its first Spec, and what a later one asks waits for its turn.
+  String? _stageFor(String then, IntentView? view) => then == 'live' ? view?.stageToBuild : view?.stage;
+  bool _isReading(_Stands now, String then) => now.settling || _stageFor(then, now.view) == 'checking';
 
   /// What they had in front, of the words of it. What is marked is said on the gesture itself.
   InFront _inFront(_Stands? now) {
@@ -792,7 +833,7 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
   ChangedMeanwhile _changed(_Stands? now, InFront seen) => ChangedMeanwhile(now == null ? null : firstNews(now.front.says, seen.says));
 
   /// It says what they had in front, and nothing has been marked that they have not seen.
-  bool _isInFront(_Stands now, KeptPress press) => saysTheSame(now.front.says, press.seen.says) && (_isReading(now) || now.front.marks.difference(press.seen.marks).isEmpty);
+  bool _isInFront(_Stands now, KeptPress press) => saysTheSame(now.front.says, press.seen.says) && (_isReading(now, press.then) || now.front.marks.difference(press.seen.marks).isEmpty);
 
   /// Null while that is not known, or cannot be read now.
   _Stands? get _stands {
@@ -805,6 +846,7 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
       front: inFrontOf(records, plan: to.id == null, read: view?.stage != 'checking'),
       settling: (plan?.autoChecking ?? false) || records.any((record) => record.autoCheck?.running ?? false),
       kept: to.id != null ? steps.single.kept : plan?.kept,
+      lapsed: to.id != null ? steps.single.lapsed : plan?.lapsed,
       // Of a plan some step may have been saved before: what counts is the last yes.
       agreed: [for (final record in records) ?record.agreed].fold<SpecAgreed?>(null, (last, agreed) => last == null || agreed.at.compareTo(last.at) > 0 ? agreed : last),
       starting: notStarted == null && (to.id != null ? records.single.state == 'saved' : !(plan?.launched ?? false)),
@@ -856,7 +898,7 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
     final ref = this.ref;
     // Reading it first may take a while: how that goes is seen meanwhile.
     _watch();
-    final before = _stands, waits = before != null && (_isReading(before) || const {'unread', 'failed'}.contains(before.view?.stage));
+    final before = _stands, waits = before != null && (_isReading(before, press.then) || const {'unread', 'failed'}.contains(_stageFor(press.then, before.view)));
     // While Desktop reads it nothing of it moves for them: it only goes to wait there.
     final mine = waits ? press : SendingPress(press.then);
     state = mine;
@@ -866,7 +908,7 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
       _underway--;
       // Meanwhile they changed something of it, or took it back.
       if (!identical(state, mine)) return consider();
-      final now = _stands, code = refusalOf(env), reading = now == null ? waits : _isReading(now);
+      final now = _stands, code = refusalOf(env), reading = now == null ? waits : _isReading(now, press.then);
       if (env.ok && env.data['kept'] is Map) {
         state = press.heldFor(now?.kept?.then == press.then ? now?.view?.words : null);
         if (!reading) consider();
@@ -890,7 +932,7 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
 
   (Agreement?, AgreeOutcome) _whatCame(KeptPress press, McpEnvelope env, _Stands? now) {
     (Agreement?, AgreeOutcome) stopped(Agreement? stands) => (stands, NeedsThem(stands));
-    final stage = now?.view?.stage, same = now?.view != null && saysTheSame(now!.front.says, press.seen.says);
+    final stage = _stageFor(press.then, now?.view), same = now?.view != null && saysTheSame(now!.front.says, press.seen.says);
     if (env.ok) {
       final started = env.data['started'];
       return (null, Agreed(press.then, mission: press.then == 'live' && started is Map ? started['conversationId'] as String? : null, notStarted: notStartedOf(env.data['notStarted'])));

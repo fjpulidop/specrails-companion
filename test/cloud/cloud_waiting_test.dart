@@ -787,9 +787,9 @@ void main() {
       expect(find.text('Need you:\u00a03'), findsOneWidget);
       await _openInbox(tester);
       String headline(String id) => tester.widget<Text>(_key('inbox-headline-$id')).data!;
-      expect(headline(_delivery), 'The reviews ran out and some findings still block it; only you can have it delivered as it is. It is on Studio.');
+      expect(headline(_delivery), 'It is on Studio.');
       expect(headline(_card), 'The mission asks you something. It is on Studio.');
-      expect(find.textContaining('Ready to deliver', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Review findings still block it', findRichText: true), findsOneWidget);
       expect(find.textContaining('Decision', findRichText: true), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -855,23 +855,32 @@ void main() {
     }
 
     testWidgets('every kind has its own words in the eight languages', (tester) async {
-      const said = ['The mission asks you something.', 'Everything passes; delivering it waits for your go-ahead.', 'The reviews ran out and some findings still block it; only you can have it delivered as it is.'];
+      const said = ['The mission asks you something.', 'Ready: waits for your word', 'Review findings still block it'];
       expect(translations.keys, hasLength(8));
       for (final MapEntry(key: language, value: words) in translations.entries) {
         for (final key in said) {
           expect(words[key], language == 'en' ? isNotNull : allOf(isNotNull, isNot(key)), reason: '$language: $key');
         }
       }
-      InboxItem item(String waits, {bool asks = false, String computer = 'Studio'}) => InboxItem(id: 'x', projectId: 'p', projectName: 'P', kind: InboxKind.question, title: 'T', at: DateTime(2026), version: '', waits: waits, computer: computer, asks: asks);
+      InboxItem item(String waits, {InboxKind kind = InboxKind.question, bool asks = false, String computer = 'Studio'}) => InboxItem(id: 'x', projectId: 'p', projectName: 'P', kind: kind, title: 'T', at: DateTime(2026), version: '', waits: waits, computer: computer, asks: asks);
       late List<String?> lines;
       await tester.pumpWidget(MaterialApp(
         home: Builder(builder: (context) {
-          lines = [inboxHeadline(context, item('word', asks: true)), inboxHeadline(context, item('workspace-plan')), inboxHeadline(context, item('options', computer: ''))];
+          final ready = item('word', kind: InboxKind.delivery, asks: true), blocked = item('findings', kind: InboxKind.delivery);
+          lines = [
+            for (final one in [ready, blocked]) ...[inboxKindLabel(context, one), inboxHeadline(context, one)],
+            inboxHeadline(context, item('workspace-plan')),
+            inboxHeadline(context, item('options', computer: '')),
+          ];
           return const SizedBox.shrink();
         }),
       ));
       expect(lines, [
-        'Everything passes; delivering it waits for your go-ahead. It is on Studio.',
+        // The kind says what for: the line below says only where.
+        'Ready: waits for your word',
+        'It is on Studio.',
+        'Review findings still block it',
+        'It is on Studio. Here you only read it.',
         'Workspace plan · It is on Studio. Here you only read it.',
         'The mission asks you something. It is on Your computer. Here you only read it.',
       ]);

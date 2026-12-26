@@ -253,6 +253,20 @@ void main() {
       await _comeBack(tester, () => waiting.add('Prices in several currencies'));
       expect(_strip, findsOneWidget);
     });
+
+    testWidgets('its own screen: what waits is there, and another thing is said over it', (tester) async {
+      final waiting = {'Taxes on the invoice'}, app = await _start(tester, _cloud(waiting));
+      await tester.tap(_key('needs-you-p-shop:delivery:8'));
+      await _wait(tester);
+      expect(tester.widget<SpecScreen>(find.byType(SpecScreen)).specId, 8);
+      waiting.clear();
+      await app.read(inboxProvider.notifier).refresh();
+      await _comeBack(tester, () => waiting.add('Taxes on the invoice'));
+      expect(app.read(waitingStripProvider)?.title, 'Taxes on the invoice');
+      expect(_strip, findsNothing);
+      await _comeBack(tester, () => waiting.add('Prices in several currencies'));
+      expect(find.descendant(of: _strip, matching: find.text('Waiting for you: Prices in several currencies')), findsOneWidget);
+    });
   });
 
   testWidgets('it comes over the page: nothing moves, and a finger on its way touches what it was going to touch', (tester) async {

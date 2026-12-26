@@ -49,16 +49,27 @@ List<Widget> specAnswers(BuildContext context, SpecRecord record) => [
       ),
 ];
 
-/// Why it was decided, by whom, and what it was before the person wanted something else.
-List<String> decisionWords(BuildContext context, SpecDecision decision) => [
-  if (decision.turned case final was?) context.trf('It was: {text}', {'text': was}) else if (decision.reason.isNotEmpty) decision.reason,
-  if (decision.said != null) context.trf('You said: “{words}”', {'words': decision.said!}),
-  [context.tr(decision.turned != null ? 'As you asked' : decision.byAgent ? 'the agent' : 'you'), if (decision.outsideSpec) context.tr('repair outside the Spec')].join(' · '),
-];
+/// Why it was decided, by whom, and what it was before the person wanted something else. Of one that another took the
+/// place of, only which: the rest is said there.
+List<String> decisionWords(BuildContext context, SpecDecision decision) => decision.replacedBy != null
+    ? [context.trf('replaced by {id}', {'id': decision.replacedBy!})]
+    : [
+        if (decision.turned case final was?) context.trf('It was: {text}', {'text': was}) else if (decision.reason.isNotEmpty) decision.reason,
+        if (decision.said != null) context.trf('You said: “{words}”', {'words': decision.said!}),
+        [
+          context.tr(decision.turned != null ? 'As you asked' : decision.byAgent ? 'the agent' : 'you'),
+          if (decision.outsideSpec) context.tr('repair outside the Spec'),
+          ?insteadOf(context, decision.replaces),
+          if (decision.beforePublishing) context.tr(decision.filledIn ? 'filled in' : 'still empty: you fill it in'),
+        ].join(' · '),
+      ];
+
+/// The decisions that something took the place of. Null: none.
+String? insteadOf(BuildContext context, List<String> decisions) => decisions.isEmpty ? null : context.trf('instead of {ids}', {'ids': decisions.join(', ')});
 
 /// What was found in the project while it was defined, and what Auto Check settled without the person.
 List<Widget> specFolds(BuildContext context, SpecKey to, SpecRecord record) => [
-  if (record.found case final found?) CardLine(key: const ValueKey('spec-fold-found'), text: context.tr('What was found in the project'), quiet: true, detail: (_) => IntentFound(found)),
+  if (record.found case final found? when !found.isEmpty) CardLine(key: const ValueKey('spec-fold-found'), text: context.tr('What was found in the project'), quiet: true, detail: (_) => IntentFound(found)),
   if (record.marks.isNotEmpty) CardLine(key: const ValueKey('spec-fold-check'), text: checkWords(context, record), quiet: true, detail: (_) => IntentMarks(to: to, record: record, readOnly: true)),
 ];
 
@@ -68,21 +79,27 @@ List<Widget> specFolds(BuildContext context, SpecKey to, SpecRecord record) => [
 class SpecAgreedLines extends ConsumerWidget {
   final SpecKey to;
   final SpecStanding standing;
-  const SpecAgreedLines({super.key, required this.to, required this.standing});
+
+  /// The mission it was opened from, and the way to another one.
+  final String? missionId;
+  final ValueChanged<String>? onOpenMission;
+  const SpecAgreedLines({super.key, required this.to, required this.standing, this.missionId, this.onOpenMission});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final record = standing.record, said = record.agreed?.said;
+    final record = standing.record, agreed = record.agreed;
+    // "Save it for later" says nothing of the building they asked for afterwards.
+    final said = agreed?.then == 'save' && record.state != 'saved' ? null : agreed?.said;
     // A yes to a whole plan is taken back whole, on its chain.
     final plan = chainOfSpec(ref.watch(specChainsProvider(to.pid)).value ?? const [], to.id);
     final undo = standing.undoable && standing.elsewhere == null && ref.watch(canSpecProvider('undo')) && (plan == null || !isPlanUndoable(ref, to.pid, plan));
     // Where it can be built, what there is to press says it.
-    final failed = record.state == 'saved' && !isBuiltFromHere(context, ref, to, standing) ? record.notStarted : null;
+    final failed = record.state == 'saved' && !isBuiltFromHere(context, ref, to, standing) && !isSolved(standing) ? record.notStarted : null;
     if (said == null && !undo && failed == null) return const SizedBox.shrink();
     return Column(key: const ValueKey('spec-agreed'), crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (said != null) Padding(padding: const EdgeInsets.only(top: 4), child: CardSaid(context.trf('You said: “{words}”', {'words': said}))),
       if (failed != null) SpecLine(key: const ValueKey('spec-not-started'), icon: Icons.warning_amber_rounded, color: context.colors.warning, text: context.trf('It is saved, but it could not start: {reason}', {'reason': notStartedText(context, failed)})),
-      if (undo) Transform.translate(offset: const Offset(-8, 0), child: CardQuiet(context.tr('Undo'), key: const ValueKey('spec-undo'), icon: Icons.undo, onPressed: () => takeBackYes(context, ref, to, (repo) => repo.undo(to.pid, to.id)))),
+      if (undo) Transform.translate(offset: const Offset(-8, 0), child: CardQuiet(context.tr('Undo'), key: const ValueKey('spec-undo'), icon: Icons.undo, onPressed: () => takeBackYes(context, ref, to, (repo) => repo.undo(to.pid, to.id), missionId: missionId, onOpenMission: onOpenMission))),
     ]);
   }
 }

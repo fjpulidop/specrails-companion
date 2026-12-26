@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:math';
+import 'dart:ui' show clampDouble;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/semantics.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
@@ -29,6 +33,9 @@ abstract interface class AgreeCard {
   /// To what the reading left marked.
   void goToMarks();
 
+  /// Of a plan: to what is asked about its later steps.
+  void goToLater();
+
   /// To the first thing that is new where they cannot see it.
   void goToUnseen();
 
@@ -45,10 +52,19 @@ void onceShown(VoidCallback then) => WidgetsBinding.instance
 void showPlace(GlobalKey place) => onceShown(() {
   final at = place.currentContext;
   if (at == null || !at.mounted) return;
-  Scrollable.ensureVisible(at, alignment: .15, duration: MediaQuery.of(at).disableAnimations ? Duration.zero : const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
+  bringIntoView(at);
   // Whoever hears the screen goes there too.
   at.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
 });
+
+/// Moves the list [at] is in so that it is read from its beginning, near the top. What is taller than the list begins there
+/// too, and only its end is left out.
+void bringIntoView(BuildContext at) {
+  final box = at.findRenderObject()! as RenderBox, list = Scrollable.of(at).position, room = list.viewportDimension - box.size.height;
+  final to = clampDouble(RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset - max(12, room * .15), list.minScrollExtent, list.maxScrollExtent);
+  if (MediaQuery.of(at).disableAnimations) return list.jumpTo(to);
+  unawaited(list.animateTo(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic));
+}
 
 /// The list it is in goes back to its beginning when what it says becomes
 /// something else: an Intent they have agreed to, or one they have taken back.
@@ -80,6 +96,9 @@ TextSpan? freshSpan(BuildContext context, Fresh fresh) => fresh == Fresh.no
     ? null
     : TextSpan(text: '  ${context.tr(fresh == Fresh.added ? 'New|card' : 'Changed|card')}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.colors.info));
 
+/// Which step of a plan a text is of, right after its words.
+TextSpan? stepSpan(BuildContext context, String? step) => step == null ? null : TextSpan(text: '  $step', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: context.colors.textMuted));
+
 /// One line of the card, whole, that opens to say more and to be changed.
 class CardLine extends StatefulWidget {
   final String text;
@@ -91,6 +110,9 @@ class CardLine extends StatefulWidget {
   /// Something to know of it without opening it.
   final String? note;
 
+  /// Which step of a plan it is of, where those of all of them are listed together.
+  final String? step;
+
   /// A list to read more than to open: a dot instead of the arrow.
   final bool plain;
 
@@ -101,7 +123,7 @@ class CardLine extends StatefulWidget {
   final bool startsOpen;
   final VoidCallback? onOpened;
   final WidgetBuilder detail;
-  const CardLine({super.key, required this.text, this.fresh = Fresh.no, this.freshInside = false, this.note, this.plain = false, this.quiet = false, this.startsOpen = false, this.onOpened, required this.detail});
+  const CardLine({super.key, required this.text, this.fresh = Fresh.no, this.freshInside = false, this.note, this.step, this.plain = false, this.quiet = false, this.startsOpen = false, this.onOpened, required this.detail});
 
   @override
   State<CardLine> createState() => CardLineState();
@@ -110,9 +132,15 @@ class CardLine extends StatefulWidget {
 class CardLineState extends State<CardLine> {
   late bool _open = widget.startsOpen;
 
+  /// How many times it was opened from outside. It is open at once then, and does not grow little by little: they are being taken
+  /// to it, and how far that is has to be known.
+  int _taken = 0;
+
   /// Opens it from outside: what they pressed is explained in it.
   void open() {
-    if (!_open) _toggle();
+    if (_open) return;
+    _taken++;
+    _toggle();
   }
 
   void _toggle() {
@@ -125,6 +153,7 @@ class CardLineState extends State<CardLine> {
     final c = context.colors;
     final still = MediaQuery.of(context).disableAnimations;
     final dot = widget.plain && !_open;
+    final detail = _open ? Padding(padding: const EdgeInsets.only(left: 24, bottom: 12), child: Builder(builder: widget.detail)) : const SizedBox(width: double.infinity);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Semantics(
         button: true,
@@ -143,14 +172,14 @@ class CardLineState extends State<CardLine> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: dot
-                        ? Padding(padding: const EdgeInsets.only(left: 6), child: SizedBox.square(dimension: 5, child: DecoratedBox(decoration: BoxDecoration(color: c.textMuted, shape: BoxShape.circle))))
+                        ? const _Dot()
                         : AnimatedRotation(turns: _open ? .25 : 0, duration: still ? Duration.zero : const Duration(milliseconds: 180), child: Icon(Icons.chevron_right, size: 20, color: c.textMuted)),
                   ),
                 ),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text.rich(
-                      TextSpan(text: widget.text, children: [?freshSpan(context, _open && widget.freshInside ? Fresh.no : widget.fresh)]),
+                      TextSpan(text: widget.text, children: [?stepSpan(context, widget.step), ?freshSpan(context, _open && widget.freshInside ? Fresh.no : widget.fresh)]),
                       style: TextStyle(fontSize: 15, height: 1.4, color: widget.quiet && !_open ? c.textMuted : c.textPrimary),
                     ),
                     if (widget.note != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(widget.note!, style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted))),
@@ -161,13 +190,65 @@ class CardLineState extends State<CardLine> {
           ),
         ),
       ),
-      AnimatedSize(
-        duration: still ? Duration.zero : const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topLeft,
-        child: _open ? Padding(padding: const EdgeInsets.only(left: 24, bottom: 12), child: Builder(builder: widget.detail)) : const SizedBox(width: double.infinity),
-      ),
+      if (still) detail else AnimatedSize(key: ValueKey(_taken), duration: const Duration(milliseconds: 200), curve: Curves.easeOutCubic, alignment: Alignment.topLeft, child: detail),
     ]);
+  }
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot();
+
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(left: 6), child: SizedBox.square(dimension: 5, child: DecoratedBox(decoration: BoxDecoration(color: context.colors.textMuted, shape: BoxShape.circle))));
+}
+
+/// One of a list that is only read, in line with those that open.
+class CardBullet extends StatelessWidget {
+  final String text;
+  const CardBullet(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => ReadApart(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: 24, height: MediaQuery.textScalerOf(context).scale(21), child: const Align(alignment: Alignment.centerLeft, child: _Dot())),
+        Expanded(child: Text(text, style: TextStyle(fontSize: 15, height: 1.4, color: context.colors.textPrimary))),
+      ]),
+    ),
+  );
+}
+
+/// The last line of a list, that adds one to it: its mark and its words stand where those of the others do.
+class CardAdd extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  const CardAdd(this.label, {super.key, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Semantics(
+        button: true,
+        enabled: onPressed != null,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(10),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 8, right: 12),
+              child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 24, height: MediaQuery.textScalerOf(context).scale(21), child: Align(alignment: Alignment.centerLeft, child: Icon(Icons.add, size: 18, color: c.textMuted))),
+                Flexible(child: Text(label, style: TextStyle(fontSize: 15, height: 1.4, fontWeight: FontWeight.w500, color: c.textPrimary))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -283,8 +364,28 @@ class CardText extends StatelessWidget {
   ];
 }
 
-/// The letters of what it does, which is read first.
-TextStyle outcomeStyle(BuildContext context) => TextStyle(fontSize: 20, height: 1.3, fontWeight: FontWeight.w600, letterSpacing: -.3, color: context.colors.textPrimary);
+/// The letters of what it does, which is read first: larger, and no heavier than the rest, for it may be a whole paragraph.
+TextStyle outcomeStyle(BuildContext context) => TextStyle(fontSize: 19, height: 1.35, fontWeight: FontWeight.w400, letterSpacing: -.2, color: context.colors.textPrimary);
+
+/// One of the ways of building it, as its button says it, and what it [means].
+typedef AgreeWay = ({String label, String means});
+
+/// What each of them means, for whoever has never built anything.
+class AgreeWays extends StatelessWidget {
+  final List<AgreeWay> ways;
+  const AgreeWays(this.ways, {super.key});
+
+  static TextSpan span(BuildContext context, AgreeWay way) => TextSpan(
+    text: way.label,
+    style: TextStyle(fontSize: 13, height: 1.35, fontWeight: FontWeight.w600, color: context.colors.textPrimary),
+    children: [TextSpan(text: '  ${way.means}', style: TextStyle(fontWeight: FontWeight.w400, color: context.colors.textMuted))],
+  );
+
+  @override
+  Widget build(BuildContext context) => Column(key: const ValueKey('intent-ways'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    for (final way in ways) ReadApart(child: Padding(padding: const EdgeInsets.only(bottom: 4), child: Text.rich(span(context, way)))),
+  ]);
+}
 
 /// A danger, said where it applies.
 class CarefulLine extends StatelessWidget {

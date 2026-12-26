@@ -81,9 +81,9 @@ void main() {
     expect(find.byKey(const ValueKey('inbox-group-p2')), findsOneWidget);
     expect(find.textContaining('Spec stopped', findRichText: true), findsOneWidget);
     expect(find.textContaining('Connection lost', findRichText: true), findsOneWidget);
-    expect(find.textContaining('Limit reached', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Work paused', findRichText: true), findsOneWidget);
     expect(find.textContaining('3 h ago', findRichText: true), findsOneWidget);
-    expect(find.text('Codex could not be reached.'), findsOneWidget, reason: 'Desktop says why it waits');
+    expect(find.text('Waiting ended. Retry when the network is back.'), findsOneWidget, reason: 'what to do, in the words of its mission');
     // Desktop recommends no move for a stopped Spec: no one-tap button, its options instead.
     expect(find.byKey(const ValueKey('inbox-primary-p1:stopped:12')), findsNothing);
     expect(find.byKey(const ValueKey('inbox-options-p1:stopped:12')), findsOneWidget);
@@ -203,12 +203,14 @@ void main() {
     final repo = FakeInboxRepo()
       ..items = [
         inboxItem('p1:intent:7', kind: InboxKind.intent, title: 'Cancel a booking', detail: 'Who else is told?', why: 'One question only you can answer holds it back.', subject: 'spec:one/7', offers: yes, recommended: 'agree.live'),
+        // What Desktop says of it is what the row says already, in fewer words.
         inboxItem('p1:intent:K1', kind: InboxKind.intent, title: 'Points', why: 'The plan is ready and waits for your yes.', subject: 'chain:one/K1', offers: yes, recommended: 'agree.live'),
       ];
-    for (final (id, says, shows) in [('p1:intent:7', 'Who else is told?', (Widget widget) => widget is SpecScreen && widget.specId == 7), ('p1:intent:K1', 'The plan is ready and waits for your yes.', (Widget widget) => widget is ChainScreen && widget.chainId == 'K1')]) {
+    for (final (id, says, shows) in [('p1:intent:7', 'Who else is told?', (Widget widget) => widget is SpecScreen && widget.specId == 7), ('p1:intent:K1', 'A plan waits for your word', (Widget widget) => widget is ChainScreen && widget.chainId == 'K1')]) {
       final mcp = FakeInboxMcp();
       await pumpInbox(tester, repo, mcp: mcp);
-      expect(find.text(says), findsOneWidget);
+      expect(find.textContaining(says, findRichText: true), findsOneWidget);
+      expect(find.textContaining('waits for your yes'), findsNothing);
       for (final key in ['inbox-primary-$id', 'inbox-options-$id']) {
         expect(find.byKey(ValueKey(key)), findsNothing);
       }

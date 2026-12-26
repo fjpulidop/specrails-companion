@@ -158,7 +158,7 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(ruleLabel(context, rule), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary))),
+          Expanded(child: Text(context.tr(ruleNames[rule]!), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary))),
           ?control,
         ]),
         Text(hint, style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
@@ -185,6 +185,7 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
           ),
         SheetEnds(
           busy: _busy,
+          goesOn: !widget.saysYes,
           SpecButton(
             context.tr(switch (purpose) {
               SpecLaunchPurpose.launch => 'Launch',
@@ -259,9 +260,9 @@ class _LaunchSheetState extends ConsumerState<_LaunchSheet> {
               Padding(
                 padding: const EdgeInsets.only(top: 6, bottom: 4),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(lines[1], style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary)),
+                  Text(lines['machine']!, style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary)),
                   const SizedBox(height: 4),
-                  Text(lines[3], style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary)),
+                  Text(lines['personOnly']!, style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary)),
                   const SizedBox(height: 4),
                   Text(context.tr('These two are changed on Desktop.'), style: TextStyle(fontSize: 13, color: c.textMuted)),
                 ]),

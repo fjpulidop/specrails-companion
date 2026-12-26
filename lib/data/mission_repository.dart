@@ -164,13 +164,14 @@ class MissionRepository {
 
   /// Sends (or queues, while a turn runs) the person's message without waiting
   /// for the reply: the reply streams in on the live channel. [queueId] makes a
-  /// retry idempotent.
+  /// retry idempotent. [mode]: whether it waits for the turn to end (`queue`) or
+  /// reaches the one that runs (`steer`); without it, as Desktop does it there.
   Future<void> send(
     String pid,
     String cid,
     String text,
     String queueId, {
-    String mode = 'queue',
+    String? mode,
     List<String> attachmentIds = const [],
     String? questionId,
   }) async {
@@ -180,7 +181,7 @@ class MissionRepository {
       'message': text,
       'options': {
         'queueId': queueId,
-        'deliveryMode': mode,
+        'deliveryMode': ?mode,
         if (attachmentIds.isNotEmpty) 'attachmentIds': attachmentIds,
         'questionId': ?questionId,
         'waitMs': 0,
@@ -470,7 +471,7 @@ class DemoMissionRepository extends MissionRepository {
     String cid,
     String text,
     String queueId, {
-    String mode = 'queue',
+    String? mode,
     List<String> attachmentIds = const [],
     String? questionId,
   }) async => _readOnly();

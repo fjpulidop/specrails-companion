@@ -72,14 +72,17 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
     final standing = ref.watch(specStandingProvider((pid: projectId, id: specId))).value;
     final isIntent = (standing?.record.state ?? summaries?[specId]?.state) == 'intent';
     final to = (pid: projectId, id: specId);
-    final target = standing == null || personTasksOf(standing, ref.watch(orderAboutProvider(specItem(projectId, specId))).value).any((task) => task.kind == 'amendment')
+    final asks = standing != null && isAskedAtTheFoot(ref, to, standing);
+    final target = asks || standing == null || personTasksOf(standing, ref.watch(orderAboutProvider(specItem(projectId, specId))).value).any((task) => task.kind == 'amendment')
         ? null
         : mergeTargetOf(standing, ref.watch(specChainsProvider(projectId)).value ?? const []);
     final overlay = target != null && !standing!.pendingDelivery;
     // An Intent they can agree to has its gesture there, and everything else about it on its card.
     final agrees = standing != null && isIntentCard(ref, standing) && standing.summary.intent != null && standing.elsewhere == null && ref.watch(canSpecProvider('agree'));
-    final builds = standing != null && isBuiltFromHere(context, ref, to, standing), foot = builds || agrees && !isBeingLookedAt(standing);
-    final Widget actions = agrees
+    final builds = standing != null && isBuiltFromHere(context, ref, to, standing), foot = asks || builds || agrees && !isBeingLookedAt(standing);
+    final Widget actions = asks
+        ? SpecAskGesture(to: to, standing: standing)
+        : agrees
         ? IntentGesture(to: to)
         : SpecDock(
             projectId: projectId,

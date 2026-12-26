@@ -10,6 +10,7 @@ import 'package:specrails_companion/features/specs/spec_panel.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/spec_models.dart';
 import 'package:specrails_companion/features/specs/spec_merge.dart';
+import 'package:specrails_companion/features/specs/spec_ui.dart' show SpecButton;
 
 import 'package:specrails_companion/widgets/action_dock.dart';
 import 'spec_test_support.dart';
@@ -214,11 +215,6 @@ void main() {
     expect(mcp.changes, isEmpty);
   });
 
-  test('a Spec stopped because its pull request was closed is said in the person\'s words', () {
-    const stop = SpecStop(rule: 'prClosed', reason: 'Its pull request was closed without being merged.');
-    expect(stop.written, isFalse);
-  });
-
   testWidgets('asks its agent to put right what it can, and says it is at it', (tester) async {
     var asked = false;
     Map<String, dynamic> merge() => {'state': 'waiting', 'reason': 'conflict', 'resolver': 7, if (asked) 'resolving': {'reason': 'conflict', 'spec': 7}, 'pullRequests': [_pr('conflict')]};
@@ -277,10 +273,11 @@ void main() {
     expect(find.text('#28 can be merged into main'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('spec-merge-action')));
     await _settle(tester);
-    // Desktop's own words for what it will do, and that it cannot be undone.
+    // What it will do, as the window says it, on a button with its name; and that it cannot be undone.
     expect(find.byKey(const ValueKey('mcp-confirm-sheet')), findsOneWidget);
     expect(find.text('Merge #28 into main?'), findsOneWidget);
-    expect(find.textContaining('exactly as their checks passed'), findsOneWidget);
+    expect(find.text('Specrails merges #28 into main exactly as its checks passed.'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('mcp-confirm-yes')), matching: find.text('Merge')), findsOneWidget);
     expect(find.text('This cannot be undone.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
     await _settle(tester);
@@ -293,6 +290,108 @@ void main() {
     expect(find.text('#28 merged into main.'), findsOneWidget);
     // Merged: the row is gone.
     expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
+  });
+
+  group('a branch that stayed on the computer, with no remote,', () {
+    Map<String, dynamic> branch(String state, {String repository = 'app', List<String> files = const []}) => {'repository': repository, 'branch': 'feat/7', 'base': 'main', 'state': state, 'files': files};
+    Map<String, dynamic> merge(String state, List<Map<String, dynamic>> branches, {String? reason}) => {'state': state, 'reason': ?reason, 'pullRequests': [], 'branches': branches};
+
+    testWidgets('is merged there, and what is said before their yes is where that is', (tester) async {
+      var merged = false;
+      final mcp = FakeSpecMcp((op, args) {
+        if (op == 'merge_state') return {'merge': merge(merged ? 'merged' : 'ready', [branch(merged ? 'merged' : 'ready')])};
+        if (op != 'merge') return {};
+        if (args['confirm'] == null) {
+          return {
+            'error': {
+              'code': 'confirmation_required',
+              'message': 'Confirm',
+              'confirmToken': 'tok-1',
+              'preview': {'effect': 'Merges feat/7 into main on this computer, exactly as it was delivered. Nothing is published.', 'class': 'irreversible', 'reversible': false},
+              'resend': {'tool': 'specrails_specs', 'args': args},
+            },
+          };
+        }
+        merged = true;
+        return {'ref': 'spec:proj/7', 'merged': ['feat/7'], 'queued': []};
+      });
+      await tester.pumpWidget(specApp(mcp, const SpecMergeRow(projectId: 'p1', specId: 7)));
+      await _settle(tester);
+      expect(find.text('feat/7 can be merged into main'), findsOneWidget);
+      expect(find.text('This repository has no remote, so it goes in on the computer. What you have not committed there stays as it is.'), findsOneWidget);
+      expect(find.textContaining('GitHub'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('spec-merge-action')));
+      await _settle(tester);
+      // Nobody reads on their phone that something is done "on this computer".
+      expect([find.text('Merge feat/7 into main?'), find.text('Specrails merges feat/7 into main on the computer, exactly as it was delivered. Nothing is published.')], everyElement(findsOneWidget));
+      expect(find.textContaining('this computer'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('mcp-confirm-yes')));
+      await _settle(tester);
+      expect(find.text('feat/7 merged into main.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
+    });
+
+    testWidgets('says what holds it back, by its name', (tester) async {
+      for (final (held, says) in [
+        (branch('conflict', files: ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts']), 'It conflicts with main in src/a.ts, src/b.ts, src/c.ts +1.'),
+        (branch('undelivered'), 'The branch has commits made after the delivery. Ask its agent to deliver them too.'),
+        (branch('uncommitted', files: ['src/a.ts']), 'You have uncommitted changes in files it changes too: src/a.ts. Commit them or put them aside first.'),
+        (branch('busy'), 'A merge or a rebase is halfway in that repository. Finish it first.'),
+        (branch('gone'), 'One of the two branches is not there any more. If the work is already in, close the Spec from its menu.'),
+        (branch('unknown'), 'Git could not say whether it goes in without conflicts.'),
+      ]) {
+        final mcp = FakeSpecMcp((op, _) => op == 'merge_state' ? {'merge': merge('waiting', [held], reason: '${held['state']}')} : {});
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(specApp(mcp, const SpecMergeRow(projectId: 'p1', specId: 7)));
+        await _settle(tester);
+        expect([find.text('feat/7 cannot be merged yet'), find.text(says)], everyElement(findsOneWidget), reason: says);
+        expect(tester.widget<SpecButton>(find.byKey(const ValueKey('spec-merge-action'))).onPressed, isNull);
+      }
+      // With several, which of them.
+      final mcp = FakeSpecMcp((op, _) => op == 'merge_state' ? {'merge': merge('waiting', [branch('ready'), branch('busy', repository: 'The guide')], reason: 'busy')} : {});
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(specApp(mcp, const SpecMergeRow(projectId: 'p1', specId: 7)));
+      await _settle(tester);
+      expect(find.text('The guide: A merge or a rebase is halfway in that repository. Finish it first.'), findsOneWidget);
+    });
+
+    test('is read beside the pull requests: which holds the rest back, and what goes in', () {
+      MergeView view(String reason, {String pr = 'ready', String local = 'ready'}) => MergeView.fromJson({'state': 'waiting', 'reason': reason, 'pullRequests': [_pr(pr)], 'branches': [branch(local)]});
+      expect((view('conflict', local: 'conflict').held?.branch, view('conflict', pr: 'conflict', local: 'conflict').held, view('checks-pending', pr: 'checks-pending').held), ('feat/7', null, null));
+      expect([view('conflict', local: 'conflict').names, view('conflict', pr: 'merged', local: 'conflict').names], ['#28, feat/7', 'feat/7']);
+    });
+  });
+
+  testWidgets('what another computer delivered is merged there: it says which, and there is nothing to press', (tester) async {
+    final mcp = FakeSpecMcp((op, _) => switch (op) {
+      'merge_state' => {'merge': {'state': 'none', 'elsewhere': 'Studio', 'pullRequests': [_pr('ready')]}},
+      _ => {},
+    });
+    final controller = DockController();
+    addTearDown(controller.dispose);
+    for (final docked in [false, true]) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(specApp(mcp, SpecMergeRow(projectId: 'p1', specId: 7, controller: docked ? controller : null)));
+      await _settle(tester);
+      expect(find.text('It was delivered from Studio, and it is merged there.'), findsOneWidget, reason: 'docked: $docked');
+      expect(find.byKey(const ValueKey('spec-merge-action')), findsNothing);
+    }
+    SpecStanding standing({String? elsewhere}) => SpecStanding.fromJson(standingJson(recordJson(state: 'delivered', over: {'delivery': {'prUrl': _url}})), elsewhere: elsewhere);
+    expect([mergeTargetOf(standing(), const [])?.specId, mergeTargetOf(standing(elsewhere: 'Studio has it.'), const [])], [7, null]);
+    // It is left to merge all the same, there.
+    expect(leftToMerge(standing(elsewhere: 'Studio has it.'), const [])?.specId, 7);
+  });
+
+  testWidgets('what the Specs of a chain have still empty is said before it goes in, and holds nothing back', (tester) async {
+    final mcp = FakeSpecMcp((op, _) => op == 'merge_state' ? {'merge': {'state': 'ready', 'chain': 'K1', 'pullRequests': [_pr('ready')], 'toFillIn': [{'spec': 7, 'text': 'The phone of the shop.'}, {'spec': 8, 'text': 'Its address.'}]}} : {});
+    for (final chain in ['K1', null]) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(specApp(mcp, SpecMergeRow(projectId: 'p1', specId: chain == null ? 7 : null, chainId: chain)));
+      await _settle(tester);
+      // A Spec asks it of them in its own place.
+      expect([find.text('The phone of the shop.'), find.text('Its address.')], everyElement(chain == null ? findsNothing : findsOneWidget));
+      expect(find.byKey(const ValueKey('spec-merge-ready')), findsOneWidget);
+    }
   });
 
   testWidgets('a chain is merged by its own id, and nothing shows while there is nothing to merge', (tester) async {

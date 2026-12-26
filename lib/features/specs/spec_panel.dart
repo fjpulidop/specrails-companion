@@ -7,7 +7,8 @@ import '../../core/theme.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart';
 import '../../data/intent_change.dart' show Amend;
-import '../../data/intent_providers.dart' show intentActsProvider, toIntent;
+import '../../data/intent_providers.dart' show Writing, intentActsProvider, toIntent;
+import '../../data/mission_drafts.dart';
 import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
@@ -16,8 +17,9 @@ import '../cloud/order_launch_sheet.dart';
 import '../cloud/order_status.dart';
 import 'intent_acts.dart';
 import 'intent_card.dart';
-import 'intent_card_parts.dart' show outcomeStyle;
+import 'intent_card_parts.dart' show CardAdd, outcomeStyle;
 import 'intent_gesture.dart';
+import 'intent_later.dart' show RestWriting;
 import 'intent_moves.dart';
 import 'spec_actions.dart';
 import 'spec_agreed.dart';
@@ -132,11 +134,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         judgement: criterion?.judgement ?? false,
         withReason: true,
         textless: change == 'retired',
-        action: context.tr(switch (change) {
-          'added' => 'Add it',
-          'retired' => 'Retire it',
-          _ => 'Change it',
-        }),
+        action: context.tr(amendAction(change)),
         onWriting: onWriting,
       ),
       (draft) => Amend(change, criterion: criterion, text: change == 'retired' ? null : draft.text, judgement: draft.judgement, reason: draft.reason, since: standing.record.amendments.length),
@@ -163,19 +161,35 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     final yes = await confirmSpecAction(
       context,
       title: context.tr('Take the delivery back?'),
-      body: context.tr('Its pull request is closed. The work stays where it is and the Spec waits, stopped, to be taken up again.'),
+      body: context.tr('Its pull request, if it has one, is closed. The work stays where it is and the Spec waits, stopped, to be taken up again.'),
       action: context.tr('Take the delivery back'),
       danger: true,
     );
     if (!yes || !mounted) return;
-    await askSpecText(
+    // It is on the phone until it is done, or they leave the sheet as it was.
+    final drafts = ref.read(draftsProvider).to(ref.read(missionsOwnerProvider)), place = 'take-back:$_pid/${standing.record.id}', had = drafts.of(place);
+    var stays = false;
+    final done = await askSpecText(
       context,
       title: context.tr('Why'),
+      initial: had,
       hint: context.tr('Why it is taken back'),
       action: context.tr('Take the delivery back'),
       most: mostReason,
-      send: (reason) => sendSpecAction(context, ref, _pid, (repo) => repo.takeBack(_pid, standing.record.id, reason)),
+      onWriting: (now, [typed]) {
+        stays = now == Writing.left;
+        drafts.keep(place, typed ?? had);
+      },
+      send: (reason) async {
+        stays = true;
+        drafts.keep(place, reason);
+        final failure = await sendSpecAction(context, ref, _pid, (repo) => repo.takeBack(_pid, standing.record.id, reason));
+        stays = failure != null;
+        if (!stays) drafts.keep(place, '');
+        return failure;
+      },
     );
+    if (done == null && !stays) drafts.keep(place, '');
   }
 
   Future<void> _discard(SpecStanding standing) async {
@@ -189,16 +203,27 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     if (yes && mounted) await _run('discard', () => runSpecAction(context, ref, _pid, (repo) => repo.discard(_pid, standing.record.id)));
   }
 
+  Future<void> _stop(SpecStanding standing) async {
+    final yes = await confirmSpecAction(
+      context,
+      title: context.tr('Stop building it?'),
+      body: context.tr('Its agent is interrupted. What it did stays, and you can go on from it later.'),
+      action: context.tr('Stop building it'),
+      danger: true,
+    );
+    if (yes && mounted) await _run('stop', () => runSpecAction(context, ref, _pid, (repo) => repo.stop(_pid, standing.record.id)));
+  }
+
   /// What can be asked about it of the computer that has it, when the phone reaches it through the cloud.
   OrderItem get _item => specItem(_pid, widget.specId);
 
   /// [can] can be asked for now: what was asked already is not asked twice.
   bool _open(OrderCan can, OrderAbout about) => _busy == null && !ref.read(ordersAskedProvider).holds(_item, can, about);
 
-  /// Launching it on one of the person's computers, where its own card does not offer it already.
+  /// Launching it on one of the person's computers, where neither its own card nor the foot of its screen offers it already.
   List<Widget> _launchThere(SpecStanding standing) {
     final about = ref.read(orderAboutProvider(_item)).value, can = about?.of('spec.start'), record = standing.record;
-    if (can == null || record.state == 'stopped' && record.stop != null) return const [];
+    if (can == null || record.state == 'stopped' && record.stop != null || record.state == 'saved' && widget.actionsDocked) return const [];
     final building = record.state == 'building';
     return [
       const SizedBox(height: 16),
@@ -240,7 +265,9 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       if (isIntentCard(ref, standing) && standing.elsewhere == null) ...intentMoves(ref, standing),
       if (record.conversationId != null && record.conversationId != widget.missionId && widget.onOpenMission != null) 'open',
       if (record.canChange && _can('rule')) 'rules',
-      if (state == 'delivered' && _can('close')) 'close',
+      if (state == 'building' && standing.elsewhere == null && _can('stop')) 'stop',
+      // A pull request closes it by itself once it is in.
+      if (state == 'delivered' && (record.delivery?.pullRequests ?? const []).isEmpty && _can('close')) 'close',
       if (state == 'delivered' && _can('take_back')) 'take-back',
       if (state == 'discarded' && _can('restore')) 'restore',
       if (state != 'discarded' && state != 'closed' && _can('discard')) 'discard',
@@ -266,10 +293,12 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               ListTile(key: const ValueKey('spec-more-open'), leading: const Icon(Icons.chat_bubble_outline), title: Text(ctx.tr('Open its conversation')), onTap: () => Navigator.pop(ctx, 'open')),
             if (moves.contains('rules'))
               ListTile(key: const ValueKey('spec-more-rules'), leading: const Icon(Icons.tune), title: Text(ctx.tr('Change its rules')), subtitle: Text(ctx.tr('The limit and the other rules of a rail, for this Spec.')), onTap: () => Navigator.pop(ctx, 'rules')),
+            if (moves.contains('stop'))
+              ListTile(key: const ValueKey('spec-more-stop'), leading: const Icon(Icons.stop_circle_outlined), title: Text(ctx.tr('Stop building it…')), onTap: () => Navigator.pop(ctx, 'stop')),
             if (moves.contains('close'))
               ListTile(key: const ValueKey('spec-more-close'), leading: const Icon(Icons.task_alt), title: Text(ctx.tr('Close it')), subtitle: Text(ctx.tr('Its work is in: nothing more will happen to it.')), onTap: () => Navigator.pop(ctx, 'close')),
             if (moves.contains('take-back'))
-              ListTile(key: const ValueKey('spec-more-take-back'), leading: Icon(Icons.undo, color: c.danger), title: Text(ctx.tr('Take the delivery back')), subtitle: Text(ctx.tr('Closes its pull request. The work stays and the Spec waits, stopped.')), onTap: () => Navigator.pop(ctx, 'take-back')),
+              ListTile(key: const ValueKey('spec-more-take-back'), leading: Icon(Icons.undo, color: c.danger), title: Text(ctx.tr('Take the delivery back')), subtitle: Text(ctx.tr('Closes its pull request, if it has one. The work stays and the Spec waits, stopped.')), onTap: () => Navigator.pop(ctx, 'take-back')),
             if (moves.contains('restore'))
               ListTile(key: const ValueKey('spec-more-restore'), leading: const Icon(Icons.restore), title: Text(ctx.tr('Restore')), onTap: () => Navigator.pop(ctx, 'restore')),
             if (moves.contains('discard') || moves.contains('ask-discard'))
@@ -284,6 +313,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         widget.onOpenMission?.call(record.conversationId!);
       case 'rules':
         await showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, purpose: SpecLaunchPurpose.rules);
+      case 'stop':
+        await _stop(standing);
       case 'close':
         await _run('close', () => runSpecAction(context, ref, _pid, (repo) => repo.close(_pid, record.id)));
       case 'take-back':
@@ -324,7 +355,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     final more = _moves(standing).isEmpty ? null : IconButton(key: const ValueKey('spec-panel-more'), tooltip: context.tr('More actions'), icon: Icon(Icons.more_horiz, color: c.textMuted), onPressed: _busy == null ? () => _more(standing) : null);
     final panel = Padding(
       key: ValueKey('spec-panel-${record.state}'),
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+      padding: const EdgeInsets.fromLTRB(specMargin, 4, specMargin, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -337,10 +368,15 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             Row(children: [
               Text('#${record.id}', style: TextStyle(fontSize: 13, color: c.textMuted, fontFamily: monoFont, fontFamilyFallback: monoFallback)),
               const SizedBox(width: 8),
-              Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing))),
+              Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing, isReady: standing.elsewhere == null && standing.personTasks.firstOrNull?.kind == 'deliver', isStarting: startOnItsWay(ref, toIntent(_key), standing.summary.starting) != null))),
               ?more,
             ]),
-          if (!card) ...[SpecAgreedLines(to: _key, standing: standing), IntentUnwritten(to: _key, record: record)],
+          if (!card) ...[
+            SpecAgreedLines(to: _key, standing: standing, missionId: widget.missionId, onOpenMission: widget.onOpenMission),
+            // Its plan says it where there is one already.
+            if (standing.summary.rest?.state == 'writing' && chainOfSpec(ref.watch(specChainsProvider(_pid)).value ?? const [], record.id) == null) const RestWriting(key: ValueKey('spec-rest')),
+            IntentUnwritten(to: _key, record: record),
+          ],
           if (standing.elsewhere case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, _item, where)),
           if (standing.branch != null)
             Padding(
@@ -363,7 +399,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             SpecIntentEditor(projectId: _pid, standing: standing)
           else
             ..._built(standing),
-          if (onlyReads && !specIsOver(record.state)) Padding(padding: const EdgeInsets.only(top: 12), child: OrderNote(_item, unagreed: record.state == 'intent')),
+          if (onlyReads && !specIsOver(record.state) && !(widget.actionsDocked && isAskedAtTheFoot(ref, _key, standing))) Padding(padding: const EdgeInsets.only(top: 12), child: OrderNote(_item, only: onlyThereOf(ref, _key, standing))),
         ],
       ),
     );
@@ -377,7 +413,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     final record = standing.record, state = record.state;
     final criteria = record.criteria;
     final verification = standing.lastVerification;
-    final openFindings = [for (final f in record.findings) if (f.open) f];
+    // What blocks comes first.
+    final open = record.findings.where((finding) => finding.open), openFindings = [...open.where((finding) => finding.blocking), ...open.where((finding) => !finding.blocking)];
     final settled = record.findings.length - openFindings.length;
     final used = standing.limitUsed, usage = standing.usage;
     final lines = ruleSummary(context, standing.rules);
@@ -404,7 +441,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               label: Text(delivery.pullRequests.length == 1 ? context.tr('Pull request') : context.trf('Pull request {number}', {'number': index + 1})),
             ),
           ),
-        for (final branch in delivery.localBranches) SpecLine(icon: Icons.info_outline, text: context.trf('This repository has no remote: the work is committed on the branch {branch}.', {'branch': branch})),
+        // The row that merges it names its branch already.
+        if (merge == null || ref.read(onlyReadsProvider)) for (final where in _stayed(standing, delivery)) SpecLine(icon: Icons.info_outline, text: where),
         if (delivery.withOpenFindings) SpecLine(icon: Icons.warning_amber_rounded, color: c.warning, text: context.tr('Delivered with review findings that still block.')),
         if (delivery.unreviewedChanges) SpecLine(icon: Icons.info_outline, color: c.warning, text: context.tr('Some changes were made after the last review.')),
       ],
@@ -448,11 +486,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       for (final added in amending)
         if (added.criterion == null) SpecLine(icon: Icons.radio_button_unchecked, text: added.text!, under: [context.tr('Saving…')]),
       IntentUnwritten(to: _key, record: record, amends: true),
-      if (canAmend)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(key: const ValueKey('spec-add-criterion'), onPressed: _busy == null ? () => _amend(standing, 'added') : null, icon: const Icon(Icons.add, size: 18), label: Text(context.tr('Add a criterion'))),
-        ),
+      if (canAmend) CardAdd(context.tr('Add a criterion'), key: const ValueKey('spec-add-criterion'), onPressed: _busy == null ? () => _amend(standing, 'added') : null),
       if (state == 'building' || state == 'stopped') ...[
         SpecHeading(context.tr('Left before it can be delivered')),
         if (standing.gaps.isEmpty)
@@ -505,18 +539,19 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             icon: finding.blocking ? Icons.block : Icons.sticky_note_2_outlined,
             color: finding.blocking ? c.danger : c.textMuted,
             text: '${finding.id}  ${finding.text}',
-            under: [context.tr(finding.blocking ? 'Blocks' : 'Note'), if (finding.file != null) finding.line == null ? finding.file! : '${finding.file}:${finding.line}'],
+            under: findingWords(context, finding),
           ),
         if (settled > 0) Text(countWords(context, settled, '{count} finding settled', '{count} findings settled'), style: TextStyle(fontSize: 13, color: c.textMuted)),
       ],
       if (record.decisions.isNotEmpty || record.amendments.any((a) => !a.pending) || record.openQuestions.any((q) => q.settled)) ...[
         SpecHeading(context.tr('Decisions and amendments')),
         ...specAnswers(context, record),
-        for (final decision in record.decisions) SpecLine(icon: Icons.alt_route, text: '${decision.id}  ${decision.text}', under: decisionWords(context, decision)),
+        for (final decision in record.decisions) SpecLine(icon: Icons.alt_route, text: '${decision.id}  ${decision.text}', struck: decision.replacedBy != null, under: decisionWords(context, decision)),
         for (final amendment in record.amendments)
           if (!amendment.pending)
             SpecLine(
               icon: Icons.edit_note_outlined,
+              struck: amendment.state == 'rejected',
               text: switch (amendment.change) {
                 'added' => context.trf('Added {id}: {after}', {'id': amendment.criterionId, 'after': amendment.after ?? ''}),
                 'retired' => context.trf('Retired {id}: “{before}”', {'id': amendment.criterionId, 'before': amendment.before ?? ''}),
@@ -525,7 +560,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               under: [
                 if (amendment.reason.isNotEmpty) amendment.reason,
                 if (amendment.said != null) context.trf('You said: “{words}”', {'words': amendment.said!}),
-                [context.tr(amendment.byAgent ? 'the agent' : 'you'), if (amendment.state == 'rejected') context.tr('rejected')].join(' · '),
+                [context.tr(amendment.byAgent ? 'the agent' : 'you'), ?insteadOf(context, amendment.replaces), if (amendment.state == 'rejected') context.tr('rejected')].join(' · '),
               ],
             ),
       ],
@@ -539,15 +574,20 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
           _meter(context.tr('On all your computers'), [workedWords(workedMs), if (spentUsd != null) formatUsd(context, spentUsd)].join(' · '), null, null),
         const SizedBox(height: 6),
       ],
-      for (final line in lines) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(line, style: TextStyle(fontSize: 14, height: 1.35, color: c.textPrimary))),
-      if (standing.changedRules.isNotEmpty)
+      // What nobody chose for it weighs less than what they did.
+      for (final MapEntry(key: rule, value: line) in lines.entries)
         Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text('${standing.changedRules.map((r) => ruleLabel(context, r)).join(', ')}: ${context.tr('changed for this Spec')}', style: TextStyle(fontSize: 13, color: c.textMuted)),
+          key: ValueKey('spec-rule-line-$rule'),
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Text.rich(
+            TextSpan(text: line, children: [if (standing.changedRules.contains(rule)) TextSpan(text: '  ${context.tr('changed for this Spec')}', style: TextStyle(fontSize: 13, color: c.textMuted))]),
+            style: TextStyle(fontSize: 14, height: 1.35, color: standing.changedRules.contains(rule) ? c.textPrimary : c.textMuted),
+          ),
         ),
       if (log.isNotEmpty) ...[
         SpecHeading(context.tr('What the supervisor did')),
-        for (final line in log) SpecLine(icon: Icons.chevron_right, text: logLineText(context, line), trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
+        for (final line in log)
+          if (logLineText(context, line) case final says?) SpecLine(icon: Icons.chevron_right, text: says, trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
       ],
       ...specFolds(context, _key, record),
       if (waits != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(waits, key: const ValueKey('spec-chain-order'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted))),
@@ -580,6 +620,20 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       const SizedBox(height: 8),
     ];
   }
+
+  /// Where the work stayed when there is no remote. With several repositories it says which ones: they usually share the
+  /// name of the branch.
+  List<String> _stayed(SpecStanding standing, SpecDelivery delivery) => [
+    for (final branch in {for (final stayed in delivery.localBranches) stayed.branch})
+      switch ([
+        if (delivery.pullRequests.length + delivery.localBranches.length > 1)
+          for (final stayed in delivery.localBranches)
+            if (stayed.branch == branch) ?standing.repositories.where((repository) => repository.id == stayed.repository).firstOrNull?.name,
+      ]) {
+        [] => context.trf('This repository has no remote: the work is committed on the branch {branch}.', {'branch': branch}),
+        final names => context.trf('No remote in {repositories}: the work is committed on the branch {branch}.', {'repositories': names.join(', '), 'branch': branch}),
+      },
+  ];
 
   /// A limit and how much of it is used.
   Widget _meter(String label, String usedWords, String? limitWords, double? fraction) {

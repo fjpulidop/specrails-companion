@@ -20,8 +20,9 @@ const checkAnswersWithin = Duration(seconds: 45);
 
 /// Launching a Spec or a chain from the phone: on which computer, what that
 /// one says it is missing, and with which of its agents. Nothing goes out
-/// until "Launch"; choosing a computer only asks it what it has. [isPlan]: a
-/// chain that has not started, which is called as on its card.
+/// until "Launch"; choosing a computer only asks it what it has, and the only one
+/// that can have it is chosen already. [isPlan]: a chain that has not started,
+/// which is called as on its card.
 Future<void> showOrderLaunchSheet(BuildContext context, {required OrderItem item, required OrderCan can, bool isPlan = false}) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
@@ -74,6 +75,8 @@ class _OrderLaunchSheetState extends ConsumerState<_OrderLaunchSheet> {
       _heard[order.id] = order;
       if (order.id == _check?.id && mounted) setState(() => _check = order);
     });
+    final can = [for (final one in ref.read(orderAboutProvider(widget.item)).value?.places ?? const <OrderPlace>[]) if (one.why == null) one.id];
+    if (can.length == 1) unawaited(_choose(can.single));
   }
 
   @override

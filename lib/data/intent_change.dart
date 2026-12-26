@@ -6,6 +6,9 @@ import 'spec_repository.dart';
 /// Words the person typed, and what they were about when that was something the agent wrote.
 typedef TypedWords = ({String about, String text});
 
+/// What a choice makes a part of the card say, or took from it, and what that part [had] said when it was the choice that changed it.
+typedef Brought = ({String part, String text, String? had});
+
 /// One thing the person changes on the card of an Intent, or of what is saved, by what it is about,
 /// so that it can still find its place when that moved while they were at it.
 sealed class IntentChange {
@@ -36,9 +39,10 @@ sealed class IntentChange {
   /// The parts of the card that are the change itself, as [record] stands: before it, or after it.
   Set<String> parts(SpecRecord record);
 
-  /// The criteria that come with it, as [record] stands: an answer, or a
-  /// decision turned over, also writes criteria, or leaves them as they were.
-  Iterable<WrittenCriterion> brings(SpecRecord record) => const [];
+  /// What comes with it, as [record] stands: an answer, or a decision turned
+  /// over, also writes criteria, takes things out and says the outcome
+  /// otherwise, or leaves all of it as it was.
+  Iterable<Brought> brings(SpecRecord record) => const [];
 
   /// What they typed, when they typed something.
   TypedWords? get words => null;
@@ -51,6 +55,9 @@ sealed class IntentChange {
 
   /// Whether what it is about is in [now].
   bool hasPlaceIn(SpecRecord now) => now.state == 'intent';
+
+  /// False when it cannot go as they left it: something of it is still to be written.
+  bool get isWhole => true;
 
   /// The same change where that is in [now]. Null when it is not there any more, or was there already.
   IntentChange? movedTo(SpecRecord now) => null;
@@ -93,11 +100,25 @@ class SettleQuestion extends IntentChange {
   }
 
   @override
-  Iterable<WrittenCriterion> brings(SpecRecord record) => [
-    ...?_asked(record)?.wrote,
-    for (final item in asAgreed(record))
-      if (item.recommended == question.question) (id: item.key, text: item.criterion.text, before: item.criterion.before),
-  ];
+  Iterable<Brought> brings(SpecRecord record) {
+    final asked = _asked(record);
+    if (asked == null) return const [];
+    // Nobody had touched it: what its recommended answer would change was in front of them.
+    final option = asked.settled ? null : recommendedOption(asked);
+    return [
+      ..._did(asked.wrote, asked.took),
+      if (option != null) ...[
+        for (final item in asAgreed(record).criteria)
+          if (item.recommended == asked.question) (part: criterionPart(item).key, text: item.criterion.text, had: item.criterion.before),
+        for (final c in record.activeCriteria)
+          if (option.drop.contains(c.id)) (part: 'criterion:${c.id}', text: c.text, had: null),
+        for (final d in definingDecisions(record))
+          if (option.drop.contains(d.id)) (part: decisionPart(d).key, text: d.text, had: null),
+        if (option.outcome != null) ..._line(outcomePart, option.outcome!, record.outcome),
+        if (option.seeing != null) ..._line(seeingPart, option.seeing!, record.seeing ?? ''),
+      ],
+    ];
+  }
 
   @override
   TypedWords? get words => answer == null ? null : (about: question.question, text: answer!);
@@ -145,7 +166,10 @@ class TurnDecision extends IntentChange {
   }
 
   @override
-  Iterable<WrittenCriterion> brings(SpecRecord record) => _stands(record)?.wrote ?? const [];
+  Iterable<Brought> brings(SpecRecord record) => switch (_stands(record)) {
+    null => const [],
+    final stands => _did(stands.wrote, stands.took),
+  };
 
   @override
   TypedWords? get words => instead == null ? null : (about: decision.text, text: instead!);
@@ -159,6 +183,18 @@ class TurnDecision extends IntentChange {
   @override
   bool hasPlaceIn(SpecRecord now) => super.hasPlaceIn(now) && _stands(now) != null;
 }
+
+/// What a choice that stands did: what it wrote, what went with it, and what it says otherwise.
+Iterable<Brought> _did(List<WrittenCriterion> wrote, ChoiceTook took) => [
+  for (final written in wrote) (part: 'criterion:${written.id}', text: written.text, had: written.before),
+  for (final gone in took.criteria) (part: 'criterion:${gone.id}', text: gone.text, had: null),
+  for (final gone in took.decisions) (part: 'decision:${gone.id}', text: gone.text, had: null),
+  for (final (part, line) in [(outcomePart, took.outcome), (seeingPart, took.seeing)])
+    if (line != null) ..._line(part, line.now, line.was),
+];
+
+/// The two things that a line of the card says, with the choice and without it.
+Iterable<Brought> _line(String part, String one, String other) => [(part: part, text: one.trim(), had: null), (part: part, text: other.trim(), had: null)];
 
 /// Words a criterion, says who judges it or how it will be shown, or takes it out.
 class ChangeCriterion extends IntentChange {
@@ -245,7 +281,7 @@ class WriteField extends IntentChange {
   String? get fills => _text.isEmpty ? null : field;
 
   @override
-  bool isIn(SpecRecord record) => (cardSays(record)[field] ?? '') == _text;
+  bool isIn(SpecRecord record) => (cardSays(record)[field] ?? '') == _text.trim();
 }
 
 /// Changes a criterion of what is saved, adds one or retires one, and says why.
@@ -282,9 +318,12 @@ class Amend extends IntentChange {
   @override
   bool isIn(SpecRecord record) => record.amendments.skip(since).any((made) => !made.byAgent && made.change == change && made.after == text && made.reason == reason && (criterion == null || made.criterionId == criterion!.id));
 
+  @override
+  bool hasPlaceIn(SpecRecord now) => now.canChange && (criterion == null || now.activeCriteria.any((c) => c.id == criterion!.id));
+
   /// It does not go without saying why.
   @override
-  bool hasPlaceIn(SpecRecord now) => now.canChange && reason.isNotEmpty && text != '' && (criterion == null || now.activeCriteria.any((c) => c.id == criterion!.id));
+  bool get isWhole => reason.isNotEmpty && text != '';
 }
 
 /// Says in which repositories of the project it is built.
@@ -330,23 +369,30 @@ extension OnItsWay on Iterable<IntentChange> {
 /// and nothing that somebody else wrote meanwhile. Not even what theirs took
 /// the place of: that stays there as it was, for them to be told.
 CardSays withTheirs(CardSays seen, IntentChange change, SpecRecord before, SpecRecord after) {
-  final says = cardSays(after), theirs = {...change.parts(before), ...change.parts(after)};
-  final words = <String, Set<String?>>{};
-  for (final written in change.brings(before)) {
-    (words[written.id] ??= {}).addAll([written.text, written.before]);
-  }
-  for (final written in change.brings(after)) {
-    (words[written.id] ??= {}).add(written.text);
-  }
-  // A criterion that says something else by now was written by somebody else.
-  final now = {for (final item in asAgreed(after)) item.key: item.criterion.text};
-  for (final MapEntry(key: id, value: own) in words.entries) {
-    if (!now.containsKey(id) || own.contains(now[id])) theirs.addAll(criterionSays(id));
-  }
+  final says = cardSays(after), theirs = writtenBy(change, before, after);
   return {
     for (final part in seen.entries) if (!theirs.contains(part.key)) part.key: part.value,
     for (final part in says.entries) if (theirs.contains(part.key)) part.key: part.value,
     ...takenOver(seen, change, before, after),
+  };
+}
+
+/// The parts of the card that a change of theirs has just written: what they
+/// said, and all that it brings, or takes back.
+Set<String> writtenBy(IntentChange change, SpecRecord before, SpecRecord after) {
+  final says = cardSays(after), words = <String, Set<String?>>{};
+  for (final brought in change.brings(before)) {
+    (words[brought.part] ??= {}).addAll([brought.text, brought.had]);
+  }
+  for (final brought in change.brings(after)) {
+    (words[brought.part] ??= {}).add(brought.text);
+  }
+  return {
+    ...change.parts(before),
+    ...change.parts(after),
+    // What says something else by now was written by somebody else.
+    for (final MapEntry(key: part, value: own) in words.entries)
+      if (!says.containsKey(part) || own.contains(says[part])) ...part.startsWith('criterion:') ? criterionSays(part.substring('criterion:'.length)) : {part},
   };
 }
 

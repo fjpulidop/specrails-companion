@@ -138,6 +138,15 @@ class LiveDot extends StatelessWidget {
   );
 }
 
+/// How many agents there are, and how many commands they left running.
+String agentsLabel(BuildContext context, List<MissionSubagent> all) {
+  final commands = all.where((a) => a.isCommand).length, agents = all.length - commands;
+  return [
+    if (agents > 0) agents == 1 ? context.tr('1 agent') : context.trf('{n} agents', {'n': agents}),
+    if (commands > 0) context.trf(commands == 1 ? '{n} command in the background' : '{n} commands in the background', {'n': commands}),
+  ].join(' · ');
+}
+
 class _AgentsPill extends StatelessWidget {
   final List<MissionSubagent> agents;
   final int running;
@@ -148,16 +157,16 @@ class _AgentsPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final live = running > 0;
-    final count = agents.length == 1 ? context.tr('1 agent') : context.trf('{n} agents', {'n': agents.length});
+    final count = agentsLabel(context, agents);
     final state = live ? context.trf('{n} working', {'n': running}) : null;
     return MissionPill(
       semantics: state == null ? count : '$count, $state',
       tint: live ? c.info : null,
       onTap: onTap,
       children: [
-        if (live) const LiveDot() else Icon(Icons.smart_toy_outlined, size: 15, color: c.textMuted),
+        if (live) const LiveDot() else Icon(agents.every((a) => a.isCommand) ? Icons.terminal : Icons.smart_toy_outlined, size: 15, color: c.textMuted),
         const SizedBox(width: 5),
-        Text(count, style: _pillText(context, muted: !live)),
+        Flexible(child: Text(count, maxLines: 1, overflow: TextOverflow.ellipsis, style: _pillText(context, muted: !live))),
         if (state != null) Flexible(child: Text(' · $state', maxLines: 1, overflow: TextOverflow.ellipsis, style: _pillText(context, muted: true))),
       ],
     );
@@ -393,12 +402,12 @@ class _SubagentListState extends State<SubagentList> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(a.description.isEmpty ? context.tr('Agent') : a.description, style: TextStyle(fontSize: 15, height: 1.3, color: a.running ? c.textPrimary : c.textMuted)),
+                      Text(a.description.isEmpty ? context.tr(a.isCommand ? 'Command' : 'Agent') : a.description, style: TextStyle(fontSize: 15, height: 1.3, color: a.running ? c.textPrimary : c.textMuted)),
                       const SizedBox(height: 2),
                       Text(
                         [
                           context.tr(subagentPhaseLabel(a.phase)),
-                          if (a.provider != null) '${providerLabel(a.provider!)}${a.model == null ? '' : ' · ${a.model}'}' else ?a.type,
+                          if (a.isCommand) context.tr('Command') else if (a.provider != null) '${providerLabel(a.provider!)}${a.model == null ? '' : ' · ${a.model}'}' else ?a.type,
                           if (a.startedAt != null && (a.running || a.endedAt != null)) shortDuration((a.endedAt ?? DateTime.now()).difference(a.startedAt!)),
                         ].join(' · '),
                         style: TextStyle(fontSize: 12.5, color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()]),
@@ -423,7 +432,7 @@ class _SubagentListState extends State<SubagentList> {
             child: TextButton(
               key: const ValueKey('stop-all-agents'),
               onPressed: _stopping.isNotEmpty ? null : () => _stop(running),
-              child: AppText('Stop all agents', style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
+              child: AppText('Stop all', style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
             ),
           ),
       ],

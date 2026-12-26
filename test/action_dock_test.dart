@@ -172,6 +172,18 @@ void main() {
     expect(tickets.state, 'done');
   });
 
+  testWidgets('with nothing asked, the dock of a Spec says what can be done and not its title again; of one that is over there is none', (tester) async {
+    for (final (phase, has) in [('delivered', true), ('closed', false), ('discarded', false)]) {
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? state(phase) : {}), actions: {'attach'});
+      expect(dock.evaluate().length, has ? 1 : 0, reason: phase);
+      expect(key('dock-attach').evaluate().length, has ? 1 : 0, reason: phase);
+      if (!has) continue;
+      expect(inside(find.text('Attach a photo or file')), findsOneWidget);
+      expect(inside(find.text(recordJson()['title'] as String)), findsNothing);
+    }
+  });
+
   testWidgets('the title of a Spec that could not be written stays in front of them, to send it again', (tester) async {
     final tickets = _Tickets()..isCut = true;
     await _open(tester, tickets: tickets, actions: {'update'});
@@ -312,9 +324,9 @@ void main() {
     expect(inside(find.text('Retry')), findsNothing);
   });
 
-  testWidgets('C3 a stop without a reason is explicitly unknown', (tester) async {
+  testWidgets('C3 a stop without a reason says that it stopped, and no more', (tester) async {
     await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? state('stopped') : {}));
-    expect(inside(find.textContaining('unknown')), findsOneWidget);
+    expect(inside(find.textContaining(RegExp(r'· The Spec stopped$'))), findsOneWidget);
     expect(key('mission-retry'), findsNothing);
   });
 

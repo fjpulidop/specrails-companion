@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/inbox_models.dart';
+import '../../widgets/common.dart' show formatUsd;
 import '../cloud/order_words.dart' show orderComputer;
 import '../missions/pending_cards.dart' show cardKindTitle;
+import '../specs/spec_actions.dart' show heldText, notStartedText;
+import '../specs/spec_words.dart' show countWords, reasonWords, stopDetail;
 
 /// "just now", "7 min ago", "2 h ago", "3 d ago": how long a row has waited.
 String inboxAge(BuildContext context, DateTime at, {DateTime? now}) {
@@ -14,29 +17,60 @@ String inboxAge(BuildContext context, DateTime at, {DateTime? now}) {
   return context.trf('{n} d ago', {'n': minutes ~/ (60 * 24)});
 }
 
-String inboxKindLabel(BuildContext context, InboxKind kind) => context.tr(switch (kind) {
-      InboxKind.stopped => 'Spec stopped',
-      InboxKind.amendment => 'Amendment asked',
-      InboxKind.delivery => 'Ready to deliver',
-      InboxKind.intent => 'Intent',
-      InboxKind.start => 'It could not start',
-      InboxKind.chain => 'Chain waiting',
-      InboxKind.abandoned => 'Nobody is building it any more',
-      InboxKind.limit => 'Limit reached',
-      InboxKind.jira => 'Jira sync',
-      InboxKind.mission => 'Connection lost',
-      InboxKind.question => 'Decision',
-      InboxKind.other => 'Needs you',
-    });
+/// What a row waits for, in the words that Desktop has for the same.
+String inboxKindLabel(BuildContext context, InboxItem item) => switch (item.kind) {
+  InboxKind.intent when item.lapsed == null && item.questions > 0 => countWords(context, item.questions, 'One question waits for you', '{count} questions wait for you'),
+  final kind => context.tr(switch (kind) {
+    InboxKind.stopped => 'Spec stopped',
+    InboxKind.amendment => 'Change to a criterion asked',
+    InboxKind.delivery => (item.delivery ?? item.waits) == 'findings' ? 'Review findings still block it' : 'Ready: waits for your word',
+    InboxKind.intent => item.lapsed != null ? 'Your yes did not go ahead' : item.chainId != null ? 'A plan waits for your word' : 'An Intent waits for your word',
+    InboxKind.start => 'It could not start',
+    InboxKind.chain => item.chain?.isHeld == true ? 'Chain held' : 'Chain waiting on a stopped Spec',
+    InboxKind.finished => 'Plan finished',
+    InboxKind.abandoned => 'Nobody is building it any more',
+    InboxKind.limit => 'Work paused',
+    InboxKind.jira => 'Jira sync failed',
+    InboxKind.mission => 'Connection lost · waiting for you',
+    InboxKind.question => 'Decision',
+    InboxKind.other => 'Needs you',
+  }),
+};
 
-String inboxTitle(BuildContext context, InboxItem item) => item.title.isEmpty ? context.tr('Untitled mission') : item.title;
+/// What it waits for is done on the screen that it opens, with all of it in front.
+bool isDoneOnItsScreen(InboxItem item) => item.kind == InboxKind.intent || item.kind == InboxKind.finished;
+
+/// The screen that a row opens, as Desktop's own button to it says. Null when it has none here.
+String? inboxOpens(BuildContext context, InboxItem item) => switch (item) {
+  InboxItem(kind: InboxKind.chain, chainId: _?) => context.tr('Open chain'),
+  InboxItem(kind: InboxKind.intent, specId: _?) => context.tr('Open Intent'),
+  InboxItem(specId: _?) => context.tr('Open Spec'),
+  InboxItem(chainId: _?) => context.tr('Open plan'),
+  InboxItem(mission: _?) => context.tr('Open mission'),
+  _ => null,
+};
+
+String inboxTitle(BuildContext context, InboxItem item) => switch (item.limit) {
+  null => item.title.isEmpty ? context.tr('Untitled mission') : item.title,
+  InboxLimit(:final scope, :final period) => context.tr(switch ((scope, period)) {
+    ('project', 'day') => 'Project daily limit reached',
+    ('project', 'week') => 'Project weekly limit reached',
+    ('project', _) => 'Project monthly limit reached',
+    (_, 'day') => 'App-wide daily limit reached',
+    (_, 'week') => 'App-wide weekly limit reached',
+    _ => 'App-wide monthly limit reached',
+  }),
+};
+
+/// How much of a limit is spent.
+String limitSpentText(BuildContext context, InboxLimit limit) => context.trf('{spent} of {limit} spent', {'spent': formatUsd(context, limit.spentUsd), 'limit': formatUsd(context, limit.limitUsd)});
 
 /// The lamp colour: a decision that waits, a stop, a failure.
 Color inboxKindColor(BuildContext context, InboxKind kind) {
   final c = context.colors;
   return switch (kind) {
     InboxKind.amendment || InboxKind.question || InboxKind.intent => c.primary,
-    InboxKind.delivery => c.success,
+    InboxKind.delivery || InboxKind.finished => c.success,
     InboxKind.stopped || InboxKind.start || InboxKind.chain || InboxKind.abandoned || InboxKind.mission || InboxKind.limit => c.warning,
     InboxKind.jira => c.danger,
     InboxKind.other => c.textMuted,
@@ -50,6 +84,7 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
       InboxKind.intent => Icons.fact_check_outlined,
       InboxKind.start => Icons.play_disabled_outlined,
       InboxKind.chain => Icons.link,
+      InboxKind.finished => Icons.task_alt,
       InboxKind.abandoned => Icons.desktop_access_disabled_outlined,
       InboxKind.limit => Icons.savings_outlined,
       InboxKind.jira => Icons.sync_problem_outlined,
@@ -58,22 +93,49 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
       InboxKind.other => Icons.notifications_none,
     };
 
-/// One plain-language line on why a row needs the person: Desktop's own
-/// reason, else its short detail. What waits in the cloud's copy is worded
-/// here as Desktop words it, with the computer that has it.
+/// One plain-language line on why a row needs the person, as Desktop's own
+/// inbox has it: what an Intent asks, why something stopped or did not start,
+/// how much of a limit is spent. Null when what it waits for ([inboxKindLabel])
+/// says it all. Of what another computer has, which one.
 String? inboxHeadline(BuildContext context, InboxItem item) {
-  // What an Intent asks says more than that it asks something.
-  if (item.kind == InboxKind.intent) return item.detail ?? item.why;
-  final waits = item.waits;
-  if (waits == null) return item.why ?? item.detail;
-  // Not known which computer yet: the reason of the row says who has it.
-  final where = item.computer.isEmpty && item.why != null ? item.why! : context.trf(item.asks ? 'It is on {computer}.' : 'It is on {computer}. Here you only read it.', {'computer': orderComputer(context, item.computer)});
-  return switch (waits) {
-    'word' => '${context.tr('Everything passes; delivering it waits for your go-ahead.')} $where',
-    'findings' => '${context.tr('The reviews ran out and some findings still block it; only you can have it delivered as it is.')} $where',
-    'workspace-plan' => '${context.tr(cardKindTitle(waits))} · $where',
-    _ => '${context.tr('The mission asks you something.')} $where',
+  if (item.waits case final waits?) {
+    // Not known which computer yet: the reason of the row says who has it.
+    final where = item.computer.isEmpty && item.why != null ? item.why! : context.trf(item.asks ? 'It is on {computer}.' : 'It is on {computer}. Here you only read it.', {'computer': orderComputer(context, item.computer)});
+    return switch (waits) {
+      'word' || 'findings' => where,
+      'workspace-plan' => '${context.tr(cardKindTitle(waits))} · $where',
+      _ => '${context.tr('The mission asks you something.')} $where',
+    };
+  }
+  if (item.elsewhere) return item.why ?? item.detail;
+  if (item.limit case final limit?) return limitSpentText(context, limit);
+  if (item.kind == InboxKind.abandoned && item.computer.isNotEmpty) return context.trf('{computer} was building it and is no longer one of your computers. You can continue it on the computer.', {'computer': item.computer});
+  if (item.lapsed case final lapsed?) {
+    return switch (lapsed.why) {
+      // What it asks says it.
+      'asks' => item.detail,
+      'marks' => context.tr('Auto Check would still change something in it'),
+      'unread' => context.tr('It could not be read. Say yes again to have it read once more'),
+      'refused' when lapsed.refusal.code == 'to-decide' => context.tr('There is something to decide before it can start'),
+      'refused' when lapsed.refusal.code == 'being-built' => context.tr('Its mission is building another Spec'),
+      'refused' => notStartedText(context, lapsed.refusal),
+      _ => context.tr('It has changed since. Read it again and decide'),
+    };
+  }
+  if (item.notStarted case final failed?) return notStartedText(context, failed);
+  // Its reason comes only with the whole of the row.
+  if (item.stop case final stop? when stopDetail(context, stop).isNotEmpty) return stopDetail(context, stop);
+  if (item.chain?.start case final start?) return heldText(context, '', start);
+  // What its provider answered is told in the mission: here, as its card says it.
+  if (item.kind == InboxKind.mission) return context.tr('Waiting ended. Retry when the network is back.');
+  final progress = switch (item.chain) {
+    (:final done, :final total, isHeld: _, start: _) when total > 0 => context.trf('{done} of {total} Specs done', {'done': done > total ? total : done, 'total': total}),
+    _ => null,
   };
+  if (item.kind == InboxKind.finished) return [?progress, context.tr('not merged yet')].join(' · ');
+  if (item.detail case final detail?) return reasonWords(context, detail);
+  // Desktop says there only what the row says already: that it is ready, or that it waits for their word.
+  return progress ?? (item.kind == InboxKind.delivery || item.kind == InboxKind.intent ? null : item.why);
 }
 
 /// 8:00 tomorrow, local time.

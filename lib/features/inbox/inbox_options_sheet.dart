@@ -7,9 +7,9 @@ import '../../data/mcp_client.dart';
 import '../../data/mission_models.dart';
 import '../../data/mission_providers.dart';
 import '../../data/providers.dart' show desktopProvider;
-import '../../widgets/common.dart' show formatUsd;
 import '../../widgets/decision_flow.dart';
 import '../cloud/order_words.dart' show orderComputer;
+import 'inbox_format.dart' show inboxTitle, limitSpentText;
 
 /// Where an inbox offer leads when it reads instead of changing something.
 class InboxDestinations {
@@ -193,7 +193,7 @@ class _InboxOptionsState extends ConsumerState<_InboxOptions> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                context.trf('{spent} spent of {limit}.', {'spent': formatUsd(context, limit.spentUsd), 'limit': formatUsd(context, limit.limitUsd)}),
+                limitSpentText(context, limit),
                 key: const ValueKey('inbox-limit-line'),
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
@@ -226,7 +226,7 @@ class _InboxOptionsState extends ConsumerState<_InboxOptions> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            Text(inboxTitle(context, widget.item), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             Flexible(child: SingleChildScrollView(child: body)),
           ],
@@ -261,11 +261,12 @@ class _OfferRow extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 20, color: fg)),
+              // In the middle of the first line, however large its letters are.
+              SizedBox(height: MediaQuery.textScalerOf(context).scale(21), child: Center(child: Icon(icon, size: 20, color: fg))),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(offer.label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: fg)),
+                  Text(offer.label, style: TextStyle(fontSize: 16, height: 21 / 16, fontWeight: FontWeight.w600, color: fg)),
                   if (offer.effect != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(offer.effect!, style: TextStyle(fontSize: 13, height: 1.3, color: sub))),
                 ]),
               ),

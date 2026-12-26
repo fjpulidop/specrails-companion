@@ -114,6 +114,10 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     final intent = record?.state == 'intent';
     final title = intent ? record!.title : ticket?.title ?? record?.title ?? '';
     final legacy = record == null && ref.watch(specRepositoryProvider) == null;
+    final stopped = record?.state == 'stopped' && (task == null || task.kind == 'stopped');
+    final running = record?.state == 'building' && task == null;
+    // Nothing is asked and nothing goes on: what is left to do says its name.
+    final isQuiet = record != null && task == null && !stopped && !running && told.isEmpty && !widget.builds;
     final actions = [
       // What was agreed to keeps its title: Desktop refuses another one for its card, or puts it back.
       if ((intent ? s!.elsewhere == null && ref.watch(canSpecProvider('edit')) : legacy && update && title.isNotEmpty) && !holdsRedaction(title))
@@ -123,7 +127,14 @@ class _SpecDockState extends ConsumerState<SpecDock> {
           icon: const Icon(Icons.edit_outlined),
           onPressed: busy ? null : () => _act(intent ? 'edit' : 'update', title),
         ),
-      if (attach)
+      if (attach && isQuiet && !intent)
+        TextButton.icon(
+          key: const ValueKey('dock-attach'),
+          onPressed: busy ? null : () => _act('attach', title),
+          icon: const Icon(Icons.attach_file),
+          label: const AppText('Attach a photo or file'),
+        )
+      else if (attach)
         IconButton(
           key: const ValueKey('dock-attach'),
           tooltip: context.tr('Attach a photo or file'),
@@ -148,17 +159,17 @@ class _SpecDockState extends ConsumerState<SpecDock> {
       );
     }
     if (widget.builds && s != null) return SpecBuildGesture(to: (pid: pid, id: id), standing: s, missionId: widget.missionId, onOpenMission: widget.onStarted, before: [if (told.isNotEmpty) OrderRows(item)], tools: actions);
-    final stopped = record?.state == 'stopped' && (task == null || task.kind == 'stopped');
-    final running = record?.state == 'building' && task == null;
+    // What is over takes nothing more, and its own page says how it ended.
+    if (isQuiet && specIsOver(record.state)) return const SizedBox.shrink();
     final stop = record?.stop;
-    final reason = stop == null ? '' : stopDetail(context, stop).trim();
-    final activity = s?.log.lastOrNull;
+    final reason = stop == null ? '' : stopDetail(context, stop);
+    final last = s?.log.lastOrNull, activity = last == null ? null : logLineText(context, last);
     final label = s == null ? context.tr(specStatuses[ticket?.status] ?? 'Title') : specPillWords(context, s.summary, s).headline;
     final summary = [
       '#$id',
       label,
-      if (stopped) reason.isEmpty ? context.tr('unknown') : reason,
-      if (running && activity != null) logLineText(context, activity),
+      if (stopped && reason.isNotEmpty) reason,
+      if (running) ?activity,
     ].join(' · ');
     final metrics = [
       if (s?.usage?.wholeWorkedMs case final ms?) workedWords(ms),
@@ -200,9 +211,9 @@ class _SpecDockState extends ConsumerState<SpecDock> {
               onLive: widget.onStarted,
             )
           else if (running) ...[
-            if (activity != null) Text(logLineText(context, activity)) else Text(title),
+            Text(activity ?? title),
             if (metrics.isNotEmpty) Text(metrics.join(' · '), style: TextStyle(color: c.textMuted)),
-          ] else if (title.isNotEmpty)
+          ] else if (title.isNotEmpty && !isQuiet)
             Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
           if (actions.isNotEmpty) tools,
         ],

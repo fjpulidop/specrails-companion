@@ -11,6 +11,20 @@ import 'intent_card_parts.dart';
 import 'spec_ui.dart';
 import 'spec_words.dart';
 
+/// How an Auto Check that is over ended. Null while it goes on.
+String? autoCheckEnd(BuildContext context, SpecAutoCheck run) => run.running
+    ? null
+    : run.state == 'saved'
+    ? context.tr('It settled everything and saved the Spec.')
+    : switch (run.reason) {
+        'passes' => context.trf('It stopped after {count} passes: the reader still had suggestions. Settle them yourself or run it again.', {'count': run.maxPasses}),
+        'person' => context.tr('You stopped it. What it had settled stays.'),
+        'edited' => context.tr('It stopped because the Intent was edited. What it had settled stays.'),
+        'interrupted' => context.tr('It was interrupted when Specrails closed. Run it again to go on.'),
+        'specrails' => context.tr('It stopped because Specrails could not read the Intent. Nothing you did caused it.'),
+        _ => context.tr('It stopped: what is still marked is yours to settle.'),
+      };
+
 /// Something of the card that does not have to be read before agreeing: one line until somebody opens it.
 /// [part]: the words of the Intent it holds, when it holds some.
 typedef CardFold = ({String name, String label, CardPart? part, WidgetBuilder body});
@@ -50,7 +64,7 @@ List<CardFold> intentFolds(BuildContext context, WidgetRef ref, SpecKey to, Spec
         'constraints' => [words(part, respected, record.constraints, () => editIntentLines(context, ref, to, field: 'constraints', title: respected, current: record.constraints))],
         _ => const <CardFold>[],
       },
-    if (record.found case final found?) (name: 'found', label: context.tr('What I found'), part: null, body: (context) => IntentFound(found)),
+    if (record.found case final found? when !found.isEmpty) (name: 'found', label: context.tr('What I found'), part: null, body: (context) => IntentFound(found)),
     if (_wasRead(record, standing.summary.intent)) (name: 'check', label: checkWords(context, record), part: null, body: (context) => IntentMarks(to: to, record: record, readOnly: readOnly)),
   ];
 }
@@ -101,10 +115,12 @@ class IntentMarks extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final asked = ref.watch(intentActsProvider(to).select((acts) => acts.asked));
     final marks = [...record.openMarks, for (final mark in record.marks) if (!mark.open) mark];
-    if (marks.isEmpty) return CardSaid(record.autoCheck?.detail ?? context.tr('It read the whole Intent and would change nothing.'));
+    final ended = record.autoCheck == null ? null : autoCheckEnd(context, record.autoCheck!);
     return CardDetail(gap: 14, children: [
+      CardSaid(context.tr('Auto Check is a second reader that has not seen your conversation. It marks what is vague or missing before anything is built.')),
+      if (marks.isEmpty && ended == null) CardSaid(context.tr('It read the whole Intent and would change nothing.'), strong: true),
       for (final mark in marks) mark.open ? _open(context, ref, mark, asked.contains(mark.id)) : _settled(context, mark),
-      if (record.autoCheck?.detail case final detail?) CardSaid(detail),
+      if (ended != null) CardSaid(ended),
     ]);
   }
 
