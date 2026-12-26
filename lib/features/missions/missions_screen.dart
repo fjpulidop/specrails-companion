@@ -2040,6 +2040,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     ];
     final at = _about?.at;
     final cards = at == null ? const <OrderCan>[] : [for (final can in _about!.can) if (can.kind == 'mission.card') can];
+    // On its side there is little height, and the strip over the conversation says it already of a computer that is there.
+    final isToldWho = Breakpoints.isLow(context) && snapshot.mission.elsewhere != null && at != null && at.isThere(DateTime.now());
     final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty || cards.isNotEmpty;
     final asked = decisions.isEmpty ? last?.id : plan?.id ?? older?.id;
     // How it ended is told in the conversation: the bar is for what can be pressed, or for whoever is not there.
@@ -2084,7 +2086,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         summary: "${context.tr('Decision')} · ${decisions.isNotEmpty ? context.tr('Workspace plan') : asks.isEmpty ? snapshot.mission.title : asks}",
         tone: c.warning,
         icon: Icons.question_answer_outlined,
-        lead: cards.isEmpty ? null : GoesTo(at!),
+        lead: cards.isEmpty || isToldWho ? null : GoesTo(at!),
         child: _JustCame(
           key: ValueKey('asks-$asked'),
           child: Column(

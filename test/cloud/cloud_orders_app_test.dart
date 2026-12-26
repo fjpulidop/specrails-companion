@@ -24,6 +24,7 @@ import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/specs/spec_ui.dart';
 import 'package:specrails_companion/features/welcome/welcome_flow.dart';
 import 'package:specrails_companion/main.dart';
+import 'package:specrails_companion/widgets/action_dock.dart';
 
 import '../support/said_twice.dart';
 import 'fake_cloud.dart';
@@ -930,6 +931,20 @@ void main() {
       expect({for (final one in answers) one.left}, hasLength(1));
       expect(who.bottom, lessThan(answers.first.top));
     });
+
+    for (final isThere in [true, false]) {
+      testWidgets('on its side, who gets them is said over the conversation ${isThere ? 'and nowhere else' : 'and, away, over them that they wait'}', (tester) async {
+        final cloud = _cloud(), about = cloud.abouts['mission/m-prices']!;
+        if (!isThere) (about['at'] as Map)['lastSeenAt'] = DateTime.now().subtract(const Duration(minutes: 40)).toUtc().toIso8601String();
+        await _start(tester, cloud, size: const Size(844, 390));
+        await _mission(tester, 'm-prices');
+        final strip = find.textContaining('Studio').first, dock = find.byType(ActionDock);
+        expect(tester.getRect(strip).bottom, lessThan(tester.getRect(dock).top));
+        expect(find.descendant(of: dock, matching: find.textContaining('Studio')), isThere ? findsNothing : findsOneWidget);
+        expect(tester.getRect(_key('order-answer-0')).bottom, lessThanOrEqualTo(tester.getRect(_key('dock-summary')).top));
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('one on a computer that cannot be asked has no box, and says why', (tester) async {
       final cloud = _cloud();
