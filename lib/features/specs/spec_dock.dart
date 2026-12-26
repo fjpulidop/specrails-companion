@@ -186,7 +186,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
               onLive: widget.onStarted,
             )
           else if (running) ...[
-            if (activity != null) Text(logLineText(context, activity)) else Text(title),
+            Text(activity != null ? logLineText(context, activity) : title, textAlign: TextAlign.center),
             if (metrics.isNotEmpty) Text(metrics.join(' · '), style: TextStyle(color: c.textMuted)),
           ] else if (title.isNotEmpty)
             Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),

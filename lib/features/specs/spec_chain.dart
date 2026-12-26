@@ -213,7 +213,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           else if (!chain.prClosed && !chain.over && (launches || holds))
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 6),
-              child: Row(children: [
+              child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 // One yes goes for all of it, on a screen where all of it is said.
                 if (isPlanCard(ref, chain))
                   SpecButton(
@@ -246,8 +246,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
                     busy: _busy == 'launch',
                     onPressed: _busy == null ? () => _run('launch', () => runSpecAction(context, ref, pid, (repo) => repo.launchChain(pid, chain.id))) : null,
                   ),
-                const SizedBox(width: 10),
-                Expanded(child: Text(context.tr('Its order and its name are changed on Desktop.'), style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted))),
+                Text(context.tr('Its order and its name are changed on Desktop.'), style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
               ]),
             ),
           ..._there(chain),

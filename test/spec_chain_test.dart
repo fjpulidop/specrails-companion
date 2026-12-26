@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
@@ -118,6 +119,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('spec-confirm')));
     await tester.pumpAndSettle();
     expect(mcp.changes, [{'op': 'discard_chain', 'chain': 'K1'}]);
+  });
+
+  testWidgets('what is said beside the button of a chain has room for its words, also on a narrow screen', (tester) async {
+    tester.view.physicalSize = const Size(320, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(specApp(FakeSpecMcp((_, _) => {}), SpecChainCard(projectId: 'p1', chain: SpecChain.fromJson(chainJson(state: 'held', standing: 'held')))));
+    expect(find.text('Launch again'), findsOneWidget);
+    final said = tester.renderObject<RenderParagraph>(find.descendant(of: find.text('Its order and its name are changed on Desktop.'), matching: find.byType(RichText)));
+    expect(said.size.width, greaterThanOrEqualTo(said.getMinIntrinsicWidth(double.infinity)));
   });
 
   testWidgets('a chain says its name, where it stands, how far it is and each Spec in order', (tester) async {
