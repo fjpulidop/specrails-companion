@@ -894,17 +894,27 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(moved ? 28 : 0),
-                        child: Stack(
-                          children: [
-                            child!,
-                            if (moved)
-                              Positioned.fill(
-                                child: GestureDetector(
-                                  onTap: _closeMenu,
-                                  child: ColoredBox(color: Colors.black.withValues(alpha: .28 * t)),
+                        child: Semantics(
+                          container: true,
+                          child: Stack(
+                            children: [
+                              child!,
+                              if (moved)
+                                Positioned.fill(
+                                  // Nothing of the screen can be pressed meanwhile: who hears it is told only this.
+                                  child: BlockSemantics(
+                                    child: Semantics(
+                                      button: true,
+                                      label: context.tr('Close the menu'),
+                                      child: GestureDetector(
+                                        onTap: _closeMenu,
+                                        child: ColoredBox(color: Colors.black.withValues(alpha: .28 * t)),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1886,17 +1896,27 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
                     ),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4, left: 6),
-                      child: Pressable(
-                        onTap: canSend ? () => _start(project) : null,
-                        child: AnimatedContainer(
-                          key: const ValueKey('compose-send'),
-                          duration: const Duration(milliseconds: 160),
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(color: canSend ? c.primary : c.surface, shape: BoxShape.circle),
-                          child: _sending
-                              ? Padding(padding: const EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
-                              : Icon(apple ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded, size: 20, color: canSend ? c.onPrimary : c.textMuted),
+                      child: Tooltip(
+                        message: context.tr('Send message'),
+                        // Its label says it: a browser would say both.
+                        excludeFromSemantics: true,
+                        child: Semantics(
+                          button: true,
+                          enabled: canSend,
+                          label: context.tr('Send message'),
+                          child: Pressable(
+                            onTap: canSend ? () => _start(project) : null,
+                            child: AnimatedContainer(
+                              key: const ValueKey('compose-send'),
+                              duration: const Duration(milliseconds: 160),
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(color: canSend ? c.primary : c.surface, shape: BoxShape.circle),
+                              child: _sending
+                                  ? Padding(padding: const EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
+                                  : Icon(apple ? CupertinoIcons.arrow_up : Icons.arrow_upward_rounded, size: 20, color: canSend ? c.onPrimary : c.textMuted),
+                            ),
+                          ),
                         ),
                       ),
                     ),

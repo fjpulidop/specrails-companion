@@ -469,6 +469,31 @@ void main() {
     expect([tester.any(project('Blog')), tester.any(find.text('A post about olives'))], [true, true]);
   });
 
+  testWidgets('everything that is pressed says its name, on the first screen and in the menu', (tester) async {
+    await _phone(tester);
+    final heard = tester.ensureSemantics();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        missionRepositoryProvider.overrideWithValue(_Missions()),
+        projectsProvider.overrideWith((ref) async => [Project(id: 'shop', name: 'Shop', providers: const ['claude'])]),
+      ],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await tester.enterText(find.byKey(const ValueKey('compose-field')), 'A post about olives');
+    await _wait(tester);
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    expect(tester.getSemantics(find.byKey(const ValueKey('compose-send'))), isSemantics(label: 'Send message', isButton: true, isEnabled: true, hasEnabledState: true, hasTapAction: true));
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await _wait(tester);
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    // The screen beside it only closes the menu, and is not read out behind it.
+    expect([find.semantics.byLabel('Close the menu').evaluate().length, find.semantics.byLabel('Send message').evaluate().length], [1, 0]);
+    expect(find.semantics.byLabel('Settings'), findsOne);
+    heard.dispose();
+  });
+
   testWidgets('without a connection the menu says so, and not that there are no missions', (tester) async {
     await _phone(tester);
     final session = ConnectionManager(), missions = _AwayMissions();
