@@ -2,15 +2,19 @@ import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import '../../core/markdown_syntax.dart';
 import '../../core/theme.dart';
+import '../../data/intent_providers.dart' show toIntent;
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
+import '../cloud/order_status.dart' show OrderSign, specItem;
 import '../specs/spec_screen.dart';
 import '../specs/spec_chain.dart' show ChainChip;
 import '../specs/spec_state_pill.dart';
+import '../specs/spec_words.dart' show whereWords;
 
 /// The SPECS surface body: the cards by where their Spec stands, open and
 /// closed. Embedded by the board (under a zone header). Owns no Scaffold so it
@@ -43,7 +47,7 @@ class SpecsZone extends ConsumerWidget {
       value: tickets,
       onRefresh: refresh,
       emptyIcon: over ? Icons.check_circle_outline : Icons.task_alt,
-      emptyMessage: over ? 'No closed Specs yet' : 'No specs yet',
+      emptyMessage: over ? 'No closed Specs yet' : 'No Specs yet',
       builder: (items) {
         final shown = pick(items, over);
         if (shown.isEmpty) return ListView(children: [const SizedBox(height: 120), EmptyState(icon: over ? Icons.check_circle_outline : Icons.task_alt, message: over ? 'No closed Specs yet' : 'No open Specs')]);
@@ -109,16 +113,26 @@ class SpecTicketTile extends ConsumerWidget {
     {
       final summary = ref.watch(specSummariesProvider(projectId)).value?[ticket.id];
       return Card(
+        // Pressed, it lights up as far as its round corners.
+        clipBehavior: Clip.antiAlias,
         child: ListTile(
           title: Text('#${ticket.id} · ${ticket.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: summary == null || summary.state == 'intent' || summary.state == 'saved' || summary.over
+          subtitle: summary?.elsewhere != null
+              ? Padding(padding: const EdgeInsets.only(top: 2), child: Text(whereWords(context, summary!.elsewhere!), key: ValueKey('spec-tile-elsewhere-${ticket.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.colors.info)))
+              : summary == null || summary.state == 'intent' || summary.state == 'saved' || summary.over
               ? null
               : Padding(padding: const EdgeInsets.only(top: 2), child: Text(context.trf('{proven}/{total} shown', {'proven': summary.proven, 'total': summary.criteria}), style: TextStyle(fontSize: 12, color: context.colors.textMuted))),
           // Its place in a chain, when it is in one, and where its Spec stands.
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            OrderSign(specItem(projectId, ticket.id)),
             ChainChip(projectId: projectId, specId: ticket.id),
             const SizedBox(width: 8),
-            SpecStatePill(state: cardSpecState(ticket.status, summary), mode: summary?.mode, stop: summary?.stop),
+            SpecStatePill(
+              state: cardSpecState(ticket.status, summary),
+              mode: summary?.mode,
+              stop: summary?.stop,
+              isStarting: summary?.state == 'saved' && startOnItsWay(ref, toIntent((pid: projectId, id: ticket.id)), summary!.starting) != null,
+            ),
           ]),
           onTap: () => openSpecScreen(context, projectId: projectId, specId: ticket.id, ticket: ticket, onOpenMission: onOpenMission),
         ),
@@ -136,13 +150,13 @@ class SpecBodyView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    Widget text(String body) => MarkdownBody(data: body.isEmpty ? '_${context.tr('No description')}_' : body, softLineBreak: softLineBreak);
+    Widget text(String body) => MarkdownBody(data: body.isEmpty ? '_${context.tr('No description')}_' : body, extensionSet: markdownSyntax, softLineBreak: softLineBreak);
     if (ticket.description.isNotEmpty) return text(ticket.description);
     return ref.watch(specBodyProvider((pid: projectId, id: ticket.id))).when(
           data: text,
           loading: () => const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: CircularProgressIndicator())),
           error: (_, _) => Row(children: [
-            Expanded(child: AppText('Could not load the spec text.', style: TextStyle(color: context.colors.textMuted))),
+            Expanded(child: AppText('Could not load the text of the Spec.', style: TextStyle(color: context.colors.textMuted))),
             TextButton(onPressed: () => ref.invalidate(specBodyProvider((pid: projectId, id: ticket.id))), child: const AppText('Try again')),
           ]),
         );
@@ -164,7 +178,7 @@ Future<bool> trashSpec(BuildContext context, WidgetRef ref, String projectId, Ti
     persist: false,
     duration: const Duration(seconds: 6),
     backgroundColor: trashed ? null : colors.danger,
-    content: AppText(trashed ? 'Spec moved to trash' : 'Could not move the spec to trash'),
+    content: AppText(trashed ? 'Spec moved to trash' : 'Could not move the Spec to trash'),
     action: trashed
         ? SnackBarAction(
             label: undo,

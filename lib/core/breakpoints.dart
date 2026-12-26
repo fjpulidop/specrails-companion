@@ -19,4 +19,13 @@ class Breakpoints {
   /// True when the device should use the tablet shell.
   static bool isTablet(BuildContext context) =>
       MediaQuery.of(context).size.shortestSide >= tabletShortestSide;
+
+  /// A phone on its side: much width and little height, which is for what is read.
+  static bool isLow(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return size.width > size.height && size.height < 480;
+  }
+
+  /// What a phone on its side keeps free at its left and its right, for its notch.
+  static EdgeInsets sides(BuildContext context) => MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0);
 }

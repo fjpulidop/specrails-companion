@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -192,7 +194,7 @@ class _ModelPickerState extends State<_ModelPicker> {
             AppListSection(
               footer: failed ? context.tr('Models unavailable. Desktop will use the provider default.') : null,
               children: [
-                _PullDownRow<String?>(
+                PullDownRow<String?>(
                   key: const ValueKey('model-select'),
                   title: context.tr('Model'),
                   loading: catalog == null && !failed,
@@ -209,7 +211,7 @@ class _ModelPickerState extends State<_ModelPicker> {
                   },
                 ),
                 if (efforts.isNotEmpty)
-                  _PullDownRow<String?>(
+                  PullDownRow<String?>(
                     key: const ValueKey('effort-select'),
                     title: context.tr('Effort'),
                     value: _effort,
@@ -232,14 +234,14 @@ class _ModelPickerState extends State<_ModelPicker> {
 /// One setting as a row — its name on the left, the chosen option and an
 /// up/down chevron on the right — that opens a menu of the options with the
 /// chosen one checked (the iOS pull-down pattern; a dropdown on Android).
-class _PullDownRow<T> extends StatelessWidget {
+class PullDownRow<T> extends StatelessWidget {
   final String title;
   final T value;
   final List<({T value, String label, String? detail})> options;
   final String Function(T value) optionKey;
   final ValueChanged<T> onChanged;
   final bool loading;
-  const _PullDownRow({
+  const PullDownRow({
     super.key,
     required this.title,
     required this.value,
@@ -305,7 +307,8 @@ class _PullDownRow<T> extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .5),
+                      // The title keeps its room, also where the row is narrow.
+                      constraints: BoxConstraints(maxWidth: math.max(0, math.min(MediaQuery.sizeOf(context).width * .5, box.maxWidth - 140))),
                       child: Text(chosen.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: apple ? 17 : 16, color: c.textMuted)),
                     ),
                     const SizedBox(width: 4),

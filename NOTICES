@@ -24,8 +24,10 @@ Summary of the licenses in the dependency tree:
 - MIT: Riverpod, fl_chart, archive, file_picker, flutter_webrtc, Cupertino
   Icons and others.
 - Apache-2.0: app_links, clock, material_color_utilities, parts of
-  image_picker, AndroidX, Tink, Gson, Material Icons, Roboto Mono.
-- OFL-1.1: Inter.
+  image_picker, AndroidX, Tink, Gson, Material Icons, Roboto Mono. The web app
+  of the cloud's address also serves Roboto and @zxing/library by itself.
+- OFL-1.1: Inter. The web app of the cloud's address also serves the Noto fonts
+  (https://fonts.google.com/noto) by itself, unmodified.
 - MPL-2.0: the Linux-only packages dbus and gtk (not compiled into the iOS,
   Android or web app) and the Mozilla root certificates inside the Flutter
   engine. All are used unmodified; their source is at

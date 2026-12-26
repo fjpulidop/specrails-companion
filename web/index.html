@@ -22,6 +22,7 @@
        safe-area insets (status bar, home indicator); WebSafeArea (lib/core/device.dart) hands them to
        Flutter, whose web engine does not read them, so bars and the composer keep clear of both. -->
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="text-scale" content="scale">
   <meta name="description" content="Talk to your Specrails missions from any device. Follow live work, steer your agent, or switch to the Board.">
   <meta name="theme-color" content="#1A1A1A">
 
@@ -56,6 +57,19 @@
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyCompanionTheme);
     window.addEventListener('storage', applyCompanionTheme);
     window.addEventListener('companion-theme', applyCompanionTheme);
+
+    // The text is as large as the phone's own, between 0.85 and 1.6 times: Flutter takes its scale from
+    // the size of the root element. An iPhone says it with the font of its body text (17 px as it comes);
+    // the others, with the browser's normal size or, before it followed the phone, with the scale alone.
+    const asText = document.createElement('i'), onApple = CSS.supports('-webkit-touch-callout', 'none');
+    asText.style.cssText = 'position: fixed; visibility: hidden; height: 1em; ' + (onApple ? 'font: -apple-system-body; width: 1em' : 'font-size: medium; width: max(1em, 16px * env(preferred-text-scale, 1))');
+    function followTextSize() {
+      const scale = parseFloat(getComputedStyle(asText).width) / (onApple ? 17 : 16);
+      document.documentElement.style.fontSize = 16 * Math.min(1.6, Math.max(.85, scale || 1)) + 'px';
+    }
+    document.documentElement.append(asText);
+    followTextSize();
+    new ResizeObserver(followTextSize).observe(asText);
   </script>
 
   <!-- iOS meta tags & icons -->

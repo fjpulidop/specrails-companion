@@ -120,6 +120,7 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(missionsMovedProvider, (_, _) => _load());
     final c = context.colors;
     final rows = _rows;
     final projectNames = {
@@ -212,7 +213,7 @@ class _AllMissionsScreenState extends ConsumerState<AllMissionsScreen> {
         child: AppSegmented<MissionFilter>(
           key: const ValueKey('missions-filter'),
           segments: {
-            MissionFilter.all: context.tr('All'),
+            MissionFilter.all: context.tr('All|missions'),
             MissionFilter.favorites: context.tr('Favorites'),
             MissionFilter.archived: context.tr('Archived'),
           },

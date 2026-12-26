@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mcp_client.dart';
 import '../../data/spec_models.dart';
+import '../../data/spec_repository.dart';
 import '../../widgets/adaptive.dart';
 import 'spec_actions.dart';
 import 'spec_ui.dart';
@@ -38,7 +40,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
     }
   }
 
-  Future<void> _edit(String name, Map<String, Object?> patch) => _run(name, () => runSpecAction(context, ref, _pid, (repo) => repo.edit(_pid, _id, patch)));
+  Future<String?> _send(Future<McpEnvelope> Function(SpecRepository repo) action) => sendSpecAction(context, ref, _pid, action);
 
   /// A text that reached the phone with the computer's paths taken out is not
   /// the whole text: changing it here would write it back without them.
@@ -50,66 +52,68 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
     return true;
   }
 
-  Future<void> _item(String name, {String? criterion, String? text, bool? judgement, bool remove = false, int? question, String? answer, bool delegated = false}) => _run(
-    name,
-    () => runSpecAction(context, ref, _pid, (repo) => repo.item(_pid, _id, criterion: criterion, text: text, judgement: judgement, remove: remove, question: question, answer: answer, delegated: delegated)),
-  );
+  Future<void> _item(String name, {String? criterion, String? text, bool remove = false, int? question, bool delegated = false}) =>
+      _run(name, () => runSpecAction(context, ref, _pid, (repo) => repo.item(_pid, _id, criterion: criterion, text: text, remove: remove, question: question, delegated: delegated)));
 
   Future<void> _editText(String field, String title, String current, {String? hint}) async {
     if (_locked(current)) return;
-    final text = await askSpecText(context, title: title, initial: current, hint: hint, action: context.tr('Save'));
-    if (text == null || text == current || !mounted) return;
-    await _edit(field, {field: text});
+    await askSpecText(
+      context,
+      title: title,
+      initial: current,
+      hint: hint,
+      action: context.tr('Save'),
+      most: field == 'title' ? mostTitle : mostText,
+      send: (text) async => text == current ? null : _send((repo) => repo.edit(_pid, _id, {field: text})),
+    );
   }
 
   Future<void> _editLines(String field, String title, List<String> current, {String? hint}) async {
     if (_locked(current.join('\n'))) return;
-    final text = await askSpecText(context, title: title, initial: current.join('\n'), hint: hint, action: context.tr('Save'), minLines: 3, allowEmpty: true);
-    if (text == null || !mounted) return;
-    final lines = {for (final line in text.split('\n')) if (line.trim().isNotEmpty) line.trim()}.toList();
-    await _edit(field, {field: lines});
+    await askSpecText(
+      context,
+      title: title,
+      initial: current.join('\n'),
+      hint: hint,
+      action: context.tr('Save'),
+      minLines: 3,
+      allowEmpty: true,
+      most: mostList,
+      send: (text) => _send((repo) => repo.edit(_pid, _id, {field: {for (final line in text.split('\n')) if (line.trim().isNotEmpty) line.trim()}.toList()})),
+    );
   }
 
-  Future<void> _addCriterion() async {
-    final draft = await askSpecCriterion(context, title: context.tr('Add a criterion'), action: context.tr('Add it'));
-    if (draft == null || !mounted) return;
-    await _item('add', text: draft.text, judgement: draft.judgement);
-  }
+  Future<CriterionDraft?> _addCriterion([String text = '']) =>
+      askSpecCriterion(context, title: context.tr('Add a criterion'), text: text, action: context.tr('Add it'), send: (draft) => _send((repo) => repo.item(_pid, _id, text: draft.text, judgement: draft.judgement)));
 
   /// A coverage mark asks for a criterion that is not there: adding it answers the mark.
   Future<void> _addFromMark(ReaderMark mark) async {
     final suggested = mark.suggestion ?? '';
-    final draft = await askSpecCriterion(context, title: context.tr('Add a criterion'), text: holdsRedaction(suggested) ? '' : suggested, action: context.tr('Add it'));
-    if (draft == null || !mounted) return;
-    await _run('mark:${mark.id}', () async {
-      final added = await runSpecAction(context, ref, _pid, (repo) => repo.item(_pid, _id, text: draft.text, judgement: draft.judgement));
-      if (added == null || !mounted) return;
-      await runSpecAction(context, ref, _pid, (repo) => repo.dismiss(_pid, _id, mark.id));
-    });
+    if (await _addCriterion(holdsRedaction(suggested) ? '' : suggested) == null || !mounted) return;
+    await _run('mark:${mark.id}', () => runSpecAction(context, ref, _pid, (repo) => repo.dismiss(_pid, _id, mark.id)));
   }
 
   Future<void> _editCriterion(SpecCriterion criterion) async {
     if (_locked(criterion.text)) return;
-    final draft = await askSpecCriterion(context, title: context.trf('Criterion {id}', {'id': criterion.id}), text: criterion.text, judgement: criterion.judgement, action: context.tr('Save'));
-    if (draft == null || !mounted) return;
-    final text = draft.text == criterion.text ? null : draft.text;
-    final judgement = draft.judgement == criterion.judgement ? null : draft.judgement;
-    if (text == null && judgement == null) return;
-    await _item(criterion.id, criterion: criterion.id, text: text, judgement: judgement);
+    await askSpecCriterion(
+      context,
+      title: context.trf('Criterion {id}', {'id': criterion.id}),
+      text: criterion.text,
+      judgement: criterion.judgement,
+      action: context.tr('Save'),
+      send: (draft) async {
+        final text = draft.text == criterion.text ? null : draft.text, judgement = draft.judgement == criterion.judgement ? null : draft.judgement;
+        return text == null && judgement == null ? null : _send((repo) => repo.item(_pid, _id, criterion: criterion.id, text: text, judgement: judgement));
+      },
+    );
   }
 
   /// A question the reader asked: the person answers it, and it becomes one of the open questions.
-  Future<void> _answerMark(ReaderMark mark) async {
-    final answer = await askSpecText(context, title: mark.text, initial: '', hint: context.tr('Your answer'), action: context.tr('Save'));
-    if (answer == null || answer.trim().isEmpty || !mounted) return;
-    await _run('mark:${mark.id}', () => runSpecAction(context, ref, _pid, (repo) => repo.answerMark(_pid, _id, mark.id, answer: answer.trim())));
-  }
+  Future<void> _answerMark(ReaderMark mark) =>
+      askSpecText(context, title: mark.text, hint: context.tr('Your answer'), action: context.tr('Save'), send: (answer) => _send((repo) => repo.answerMark(_pid, _id, mark.id, answer: answer)));
 
-  Future<void> _answer(int index, SpecQuestion question) async {
-    final answer = await askSpecText(context, title: question.question, initial: question.answer ?? '', hint: context.tr('Your answer'), action: context.tr('Save'));
-    if (answer == null || !mounted) return;
-    await _item('answer', question: index, answer: answer);
-  }
+  Future<void> _answer(int index, SpecQuestion question) =>
+      askSpecText(context, title: question.question, initial: question.answer ?? '', hint: context.tr('Your answer'), action: context.tr('Save'), send: (answer) => _send((repo) => repo.item(_pid, _id, question: index, answer: answer)));
 
   Widget _field(String label, String value, {required String placeholder, required VoidCallback onTap, required String keyName}) {
     final c = context.colors;
@@ -155,7 +159,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           else if (mark.about == 'coverage')
             SpecButton(context.tr('Add as a criterion'), key: ValueKey('spec-mark-add-${mark.id}'), busy: _busy == 'mark:${mark.id}', onPressed: _busy == null ? () => _addFromMark(mark) : null)
           else if (mark.about == 'question') ...[
-            SpecButton(context.tr('Answer'), key: ValueKey('spec-mark-answer-${mark.id}'), filled: true, busy: _busy == 'mark:${mark.id}', onPressed: _busy == null ? () => _answerMark(mark) : null),
+            SpecButton(context.tr('Answer'), key: ValueKey('spec-mark-answer-${mark.id}'), filled: true, onPressed: _busy == null ? () => _answerMark(mark) : null),
             SpecButton(
               context.tr('Leave it to the agent'),
               key: ValueKey('spec-mark-delegate-${mark.id}'),
@@ -247,7 +251,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           padding: const EdgeInsets.only(left: 24, top: 6),
           child: Wrap(spacing: 8, children: [
             SpecButton(context.tr(answer == null ? 'Answer' : 'Edit'), key: ValueKey('spec-intent-answer-$index'), filled: !question.settled, onPressed: _busy == null ? () => _answer(index, question) : null),
-            if (!question.settled) SpecButton(context.tr('You decide'), key: ValueKey('spec-intent-delegate-$index'), onPressed: _busy == null ? () => _item('delegate', question: index, delegated: true) : null),
+            if (!question.settled) SpecButton(context.tr('Let the agent decide'), key: ValueKey('spec-intent-delegate-$index'), onPressed: _busy == null ? () => _item('delegate', question: index, delegated: true) : null),
           ]),
         ),
       ]),
@@ -297,7 +301,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           for (final (index, question) in record.openQuestions.indexed) _question(index, question),
         ],
         if (loose.isNotEmpty) ...[
-          SpecHeading(context.tr('What a fresh reader marked')),
+          SpecHeading(context.tr('What Auto Check marked')),
           for (final mark in loose) _mark(mark),
         ],
         const SizedBox(height: 8),
@@ -312,10 +316,10 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
         ] else
           Text(
             context.tr(!record.read
-                ? 'Nothing is missing. Saving it first shows it to a fresh reader, who has not seen this conversation.'
+                ? 'Nothing is missing. Saving it first shows it to Auto Check, which has not seen this conversation.'
                 : widget.standing.unread
-                ? 'Nothing is missing. Saving it first shows a fresh reader what changed since it was read.'
-                : 'Nothing is missing and a fresh reader has read it.'),
+                ? 'Nothing is missing. Saving it first shows Auto Check what changed since it was read.'
+                : 'Nothing is missing and Auto Check has read it.'),
             key: const ValueKey('spec-intent-ready'),
             style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted),
           ),
@@ -324,7 +328,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           if (record.read) ...[
             Expanded(
               child: SpecButton(
-                context.tr(_busy == 'check' ? 'Reading…' : 'Check with a fresh reader'),
+                context.tr(_busy == 'check' ? 'Reading…' : 'Run Auto Check'),
                 key: const ValueKey('spec-intent-check'),
                 busy: _busy == 'check',
                 onPressed: _busy == null && criteria.isNotEmpty ? () => _run('check', () => runSpecAction(context, ref, _pid, (repo) => repo.check(_pid, _id))) : null,
@@ -334,7 +338,7 @@ class _SpecIntentEditorState extends ConsumerState<SpecIntentEditor> {
           ],
           Expanded(
             child: SpecButton(
-              context.tr(_busy == 'save' ? 'Saving…' : 'Save as Spec'),
+              context.tr(_busy == 'save' ? 'Saving…' : 'Save as a Spec'),
               key: const ValueKey('spec-intent-save'),
               filled: true,
               busy: _busy == 'save',

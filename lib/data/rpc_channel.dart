@@ -7,6 +7,7 @@ import 'dart:convert';
 abstract class RpcReadCache {
   String? read(String key);
   void write(String key, String value);
+  void remove(String key);
   Future<void> clear();
 }
 
@@ -16,7 +17,10 @@ abstract class RpcReadCache {
 class RpcResult {
   final int status;
   final dynamic json;
-  RpcResult(this.status, this.json);
+
+  /// Nobody answered now: it is what was answered to the same read before.
+  final bool remembered;
+  RpcResult(this.status, this.json, {this.remembered = false});
 
   bool get ok => status >= 200 && status < 300;
   Map<String, dynamic> get map =>
@@ -40,7 +44,7 @@ const tierDisabledMessage = 'Turned off in Desktop settings (Settings ▸ MCP)';
 /// The same, naming the switch that is off: "MCP is on" alone does not tell
 /// the person which of its permissions refused (AI runs, edits, deletions).
 String tierDisabledMessageFor(Object? tier) => switch (tier) {
-      'ai-spawn' => 'AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI-spawn)',
+      'ai-spawn' => 'AI runs are turned off in Desktop settings (Settings ▸ MCP ▸ AI spawn)',
       'write' => 'Changes are turned off in Desktop settings (Settings ▸ MCP ▸ Write)',
       'destructive' => 'Deletions are turned off in Desktop settings (Settings ▸ MCP ▸ Destructive)',
       _ => tierDisabledMessage,
@@ -54,13 +58,24 @@ class RpcChannel {
   final void Function(Map<String, dynamic> frame) _send;
   final RpcReadCache? _cache;
   final bool Function()? _connected;
-  // ignore: prefer_initializing_formals — keep the public named params `cache`/`connected`.
-  RpcChannel(this._send, {RpcReadCache? cache, bool Function()? connected}) : _cache = cache, _connected = connected;
+
+  /// Told when [hasPendingMutations] is another.
+  final void Function()? _onWaiting;
+  // ignore: prefer_initializing_formals — keep the public named params `cache`/`connected`/`onWaiting`.
+  RpcChannel(this._send, {RpcReadCache? cache, bool Function()? connected, void Function()? onWaiting}) : _cache = cache, _connected = connected, _onWaiting = onWaiting;
 
   final Set<String> _pendingMutations = {};
   bool get hasPendingMutations => _pendingMutations.isNotEmpty;
 
-  int _seq = 0;
+  void _waitFor(String id, {bool isOver = false}) {
+    final before = hasPendingMutations;
+    isOver ? _pendingMutations.remove(id) : _pendingMutations.add(id);
+    if (hasPendingMutations != before) _onWaiting?.call();
+  }
+
+  // For every channel: the cloud's sessions share one peer, which may still
+  // answer what the session before asked for.
+  static int _seq = 0;
   int _cacheEpoch = 0;
   Future<void> clearCache() async { _cacheEpoch++; await _cache?.clear(); }
   final _pending = <String, Completer<RpcResult>>{};
@@ -74,6 +89,7 @@ class RpcChannel {
     Object? body,
     Duration timeout = const Duration(seconds: 15),
     bool? mutation,
+    bool isTakenOnce = false,
   }) {
     // Offline (no live DataChannel) → fail fast instead of waiting out the
     // timeout, so a getJson can fall straight back to its cached value.
@@ -90,9 +106,10 @@ class RpcChannel {
       'path': path,
       'body': ?body,
     };
-    // [mutation]: a read sent as POST (an MCP read) is not one.
+    // [mutation]: a read sent as POST (an MCP read) is not one. [isTakenOnce]:
+    // whoever sent it can send it again, so no link is kept to wait for it.
     if (mutation ?? (method != 'GET' && method != 'HEAD')) {
-      _pendingMutations.add(id);
+      if (!isTakenOnce) _waitFor(id);
     } else {
       _reads[id] = frame;
     }
@@ -100,13 +117,13 @@ class RpcChannel {
       _send(frame);
     } catch (_) {
       _pending.remove(id);
-      _pendingMutations.remove(id);
+      _waitFor(id, isOver: true);
       _reads.remove(id);
       return Future.value(RpcResult(0, {'error': 'disconnected'}));
     }
     return c.future.timeout(timeout, onTimeout: () {
       _pending.remove(id);
-      _pendingMutations.remove(id);
+      _waitFor(id, isOver: true);
       _reads.remove(id);
       return RpcResult(408, {'error': 'timeout'});
     });
@@ -116,7 +133,7 @@ class RpcChannel {
   void complete(Map<String, dynamic> frame) {
     final id = frame['id'] as String?;
     if (id == null) return;
-    _pendingMutations.remove(id);
+    _waitFor(id, isOver: true);
     _reads.remove(id);
     final c = _pending.remove(id);
     if (c == null || c.isCompleted) return;
@@ -130,7 +147,9 @@ class RpcChannel {
       if (!c.isCompleted) c.complete(RpcResult(0, {'error': 'disconnected'}));
     }
     _pending.clear();
-    _pendingMutations.clear();
+    for (final id in [..._pendingMutations]) {
+      _waitFor(id, isOver: true);
+    }
     _reads.clear();
   }
 
@@ -141,7 +160,7 @@ class RpcChannel {
     for (final id in [..._pending.keys]) {
       if (_reads.containsKey(id)) continue;
       final c = _pending.remove(id)!;
-      _pendingMutations.remove(id);
+      _waitFor(id, isOver: true);
       if (!c.isCompleted) c.complete(RpcResult(0, {'error': 'disconnected'}));
     }
     for (final frame in [..._reads.values]) {
@@ -187,7 +206,7 @@ class RpcChannel {
     final cached = cache.read(key);
     if (cached != null) {
       try {
-        return RpcResult(200, jsonDecode(cached));
+        return RpcResult(200, jsonDecode(cached), remembered: true);
       } catch (_) {/* corrupt entry → fall through to the live (failed) result */}
     }
     return res;

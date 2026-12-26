@@ -1,7 +1,10 @@
+import 'dart:async' show Timer;
+import 'dart:math' show max;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:flutter/services.dart';
 
 import '../core/breakpoints.dart';
@@ -62,12 +65,14 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
   /// bar, the title and its status line sit, clearing only in the last
   /// [fadeBand] points. Measured, not a fixed share of the height: with no
   /// status bar above it (a browser tab on Android) a share left the title
-  /// line half see-through, the conversation's text showing under it.
+  /// line half see-through, the conversation's text showing under it. Large
+  /// letters fill the bar, and only the half of the band under it clears.
   static Widget floatingFade(BuildContext context) {
     final b = context.colors.background;
+    final band = MediaQuery.textScalerOf(context).scale(1) > 1.1 ? fadeBand / 2 : fadeBand;
     return LayoutBuilder(builder: (context, box) {
       final h = box.maxHeight;
-      final solid = h.isFinite && h > fadeBand ? (h - fadeBand) / h : .62;
+      final solid = h.isFinite && h > band ? (h - band) / h : .62;
       return DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -171,32 +176,39 @@ class AppNavBar extends StatelessWidget implements PreferredSizeWidget {
       return floating ? SwipeFixed(child: appBar) : appBar;
     }
     final canPop = ModalRoute.of(context)?.canPop ?? false;
-    final bar = SafeArea(
+    final toolbar = SafeArea(
       bottom: false,
-      child: SizedBox(
-        height: _barHeight,
-        child: NavigationToolbar(
-          middleSpacing: 8,
-          leading: leading ??
-              (canPop
-                  ? LayoutBuilder(builder: (context, box) {
-                      // The toolbar measures Back before it reserves the pill.
-                      // A wide project name can otherwise leave no title at all.
-                      final compact = floating && actions.isNotEmpty && box.maxWidth < Breakpoints.tabletShortestSide;
-                      return CupertinoNavigationBarBackButton(
-                        color: c.primary,
-                        previousPageTitle: compact ? null : previousTitle,
-                        onPressed: () => Navigator.maybePop(context),
-                      );
-                    })
-                  : null),
-          middle: floating ? SwipeFixed(fade: true, child: _title(context, apple: true)) : _title(context, apple: true),
-          trailing: actions.isEmpty
-              ? null
-              : Row(mainAxisSize: MainAxisSize.min, children: actions),
+      // As tall as it is, whatever the size of the text: it grows as far as Material's does.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.34,
+        child: SizedBox(
+          height: _barHeight,
+          child: NavigationToolbar(
+            middleSpacing: 8,
+            leading: leading ??
+                (canPop
+                    ? LayoutBuilder(builder: (context, box) {
+                        // The toolbar measures Back before it reserves the pill.
+                        // A wide project name can otherwise leave no title at all.
+                        final compact = floating && actions.isNotEmpty && box.maxWidth < Breakpoints.tabletShortestSide;
+                        return CupertinoNavigationBarBackButton(
+                          color: c.primary,
+                          previousPageTitle: compact ? null : previousTitle,
+                          onPressed: () => Navigator.maybePop(context),
+                        );
+                      })
+                    : null),
+            middle: floating ? SwipeFixed(fade: true, child: _title(context, apple: true)) : _title(context, apple: true),
+            trailing: actions.isEmpty
+                ? null
+                : Row(mainAxisSize: MainAxisSize.min, children: actions),
+          ),
         ),
       ),
     );
+    // One group for a screen reader, as Material's bar: it is read before the
+    // screen, also when that runs under it.
+    final bar = Semantics(container: true, explicitChildNodes: true, child: toolbar);
     if (floating) {
       // It stays put while the screen under it is swiped (as a system bar).
       return SwipeFixed(
@@ -263,7 +275,7 @@ class AppTabBar extends StatelessWidget {
     // long press), the current one sitting in a soft pill that glides between
     // them. With a home indicator the bar keeps clear of it (a thumb aiming
     // for an icon must not catch the system's swipe-up bar).
-    final indicator = MediaQuery.viewPaddingOf(context).bottom > 0;
+    final indicator = MediaQuery.viewPaddingOf(context).bottom;
     // It stays put while the screen above it is swiped, as the header does.
     return SwipeFixed(
       child: ColoredBox(
@@ -271,7 +283,7 @@ class AppTabBar extends StatelessWidget {
       // composer dock fades the messages out behind them).
       color: Colors.transparent,
       child: Padding(
-        padding: EdgeInsets.only(top: 6, bottom: indicator ? 32 : 8),
+        padding: EdgeInsets.only(top: 6, bottom: max(8, indicator - 2)),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -539,7 +551,8 @@ class _BounceState extends State<_Bounce> with SingleTickerProviderStateMixin {
 }
 
 /// Anything tappable that should feel physical: it sinks a little under the
-/// finger and springs back (Reduce Motion: no scaling).
+/// finger and springs back (Reduce Motion: no scaling). A keyboard reaches it
+/// too, with a ring round it.
 class Pressable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -550,25 +563,41 @@ class Pressable extends StatefulWidget {
 }
 
 class _PressableState extends State<Pressable> {
-  bool _down = false;
+  bool _down = false, _isFocused = false;
   void _set(bool v) {
     if (widget.onTap == null && widget.onLongPress == null) return;
     if (_down != v) setState(() => _down = v);
   }
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTapDown: (_) => _set(true),
-    onTapUp: (_) => _set(false),
-    onTapCancel: () => _set(false),
-    onTap: widget.onTap,
-    onLongPress: widget.onLongPress,
-    child: AnimatedScale(
-      scale: _down && !MediaQuery.of(context).disableAnimations ? 0.88 : 1,
-      duration: Duration(milliseconds: _down ? 90 : 220),
-      curve: _down ? Curves.easeOut : Curves.easeOutBack,
-      child: AnimatedOpacity(opacity: _down ? .75 : 1, duration: const Duration(milliseconds: 120), child: widget.child),
+  Widget build(BuildContext context) => FocusableActionDetector(
+    enabled: widget.onTap != null,
+    onShowFocusHighlight: (shown) => setState(() => _isFocused = shown),
+    actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap?.call())},
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _set(true),
+      onTapUp: (_) => _set(false),
+      onTapCancel: () => _set(false),
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      child: AnimatedScale(
+        scale: _down && !MediaQuery.of(context).disableAnimations ? 0.88 : 1,
+        duration: Duration(milliseconds: _down ? 90 : 220),
+        curve: _down ? Curves.easeOut : Curves.easeOutBack,
+        child: AnimatedOpacity(
+          opacity: _down ? .75 : 1,
+          duration: const Duration(milliseconds: 120),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: _isFocused ? Border.all(color: context.colors.primary, width: 2) : null,
+            ),
+            child: widget.child,
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -584,36 +613,67 @@ class AppSegmented<T extends Object> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isApple(context)) {
-      return SizedBox(
-        width: double.infinity,
-        child: CupertinoSlidingSegmentedControl<T>(
-          groupValue: value,
-          onValueChanged: (v) {
-            if (v == null || onChanged == null) return;
-            HapticFeedback.selectionClick();
-            onChanged!(v);
-          },
-          children: {
-            for (final e in segments.entries)
-              e.key: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                child: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-              ),
-          },
-        ),
-      );
-    }
-    return SizedBox(
-      width: double.infinity,
-      child: SegmentedButton<T>(
-        showSelectedIcon: false,
-        segments: [for (final e in segments.entries) ButtonSegment(value: e.key, label: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis))],
-        selected: {value},
-        onSelectionChanged: onChanged == null ? null : (v) => onChanged!(v.first),
+    final control = isApple(context)
+        ? CupertinoSlidingSegmentedControl<T>(
+            groupValue: value,
+            onValueChanged: (v) {
+              if (v == null || onChanged == null) return;
+              HapticFeedback.selectionClick();
+              onChanged!(v);
+            },
+            children: {
+              for (final e in segments.entries)
+                e.key: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  // Its own colour: beside the name of a row it would take the quieter one of what goes there.
+                  child: Text(e.value, maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: context.colors.textPrimary)),
+                ),
+            },
+          )
+        : SegmentedButton<T>(
+            showSelectedIcon: false,
+            segments: [for (final e in segments.entries) ButtonSegment(value: e.key, label: Text(e.value, maxLines: 1))],
+            selected: {value},
+            onSelectionChanged: onChanged == null ? null : (v) => onChanged!(v.first),
+          );
+    // As wide as there is. Where its words need more, with very large letters, it is all drawn smaller: none is cut.
+    return LayoutBuilder(
+      builder: (context, room) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: ConstrainedBox(constraints: BoxConstraints(minWidth: room.maxWidth), child: control),
       ),
     );
   }
+}
+
+/// A row with a choice beside its name, or under it where that would break a
+/// word of the name or give it more than two lines.
+class AppChoiceTile extends StatelessWidget {
+  final String title;
+
+  /// What the choice takes beside the name, with letters of the usual size.
+  final double width;
+  final AppSegmented choice;
+  const AppChoiceTile({super.key, required this.title, required this.width, required this.choice});
+
+  static const _margins = EdgeInsetsDirectional.only(start: 16, end: 24), _gap = 16.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, row) {
+      final letters = MediaQuery.textScalerOf(context), taken = width * letters.scale(10) / 10, room = max(0.0, row.maxWidth - _margins.horizontal - _gap - taken);
+      final name = TextPainter(text: TextSpan(text: title, style: Theme.of(context).textTheme.bodyLarge), textScaler: letters, textDirection: Directionality.of(context), maxLines: 2)..layout();
+      // Laid out in less than its longest word, it would no longer say how long that is.
+      final isWhole = name.minIntrinsicWidth <= room, isBeside = isWhole && !(name..layout(maxWidth: room)).didExceedMaxLines;
+      name.dispose();
+      return ListTile(
+        contentPadding: _margins,
+        horizontalTitleGap: _gap,
+        title: isBeside ? Text(title) : Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [Text(title), choice]),
+        trailing: isBeside ? SizedBox(width: taken, child: choice) : null,
+      );
+    },
+  );
 }
 
 /// The "more" glyph: iOS's ellipsis, Material's vertical dots.
@@ -633,6 +693,22 @@ class ComposerBottomGap extends StatefulWidget {
 
 class _ComposerBottomGapState extends State<ComposerBottomGap> {
   bool _focused = false;
+  Timer? _goesDown;
+
+  /// With a screen reader on, a browser sends its click after the finger that
+  /// put the cursor here: with the field already further down, it would fall on
+  /// something else and take the cursor away.
+  void _onFocus(bool focused) {
+    _goesDown?.cancel();
+    if (!focused || !SemanticsBinding.instance.semanticsEnabled) return setState(() => _focused = focused);
+    _goesDown = Timer(const Duration(milliseconds: 100), () => setState(() => _focused = true));
+  }
+
+  @override
+  void dispose() {
+    _goesDown?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -642,7 +718,7 @@ class _ComposerBottomGapState extends State<ComposerBottomGap> {
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onFocusChange: (f) => setState(() => _focused = f),
+      onFocusChange: _onFocus,
       child: Padding(
         padding: EdgeInsets.only(bottom: keyboard ? 0 : mq.padding.bottom + widget.rest),
         child: widget.child,

@@ -34,26 +34,26 @@ class SpecRepository {
     return {for (final row in _rows(env.data['records'])) (row['id'] as num?)?.toInt() ?? 0: SpecSummary.fromJson(row)};
   }
 
-  /// The Spec a mission is defining, has saved or is building; null when it has none.
+  /// The Spec a mission is defining, has saved or is building, with the other Intents that it is defining; null when it has none.
   Future<SpecSummary?> ofMission(String pid, String missionId) async {
     final env = await _mcp.read(tool, _args(pid, op: 'summaries', options: {'conversation': missionId}));
     _ensureOk(env, 'spec');
     final rows = _rows(env.data['records']);
-    return rows.isEmpty ? null : SpecSummary.fromJson(rows.first);
+    return rows.isEmpty ? null : SpecSummary.fromJson({...rows.first, 'beside': rows.skip(1).toList()});
   }
 
   /// Everything the panel shows of one Spec.
   Future<SpecStanding> standing(String pid, int id) async {
     final env = await _mcp.read(tool, _args(pid, id: id, op: 'state'));
     _ensureOk(env, 'spec');
-    return SpecStanding.fromJson(env.data);
+    return SpecStanding.fromJson(env.data, elsewhere: env.holdKind == 'elsewhere' ? env.holdReason : null, remembered: env.remembered);
   }
 
   /// The Specs of the project that are built with nobody present.
   Future<SpecRails> rails(String pid) async {
     final env = await _mcp.read(tool, _args(pid, op: 'rails'));
     _ensureOk(env, 'rails');
-    return SpecRails(rails: _rows(env.data['rails']).map(RailRow.fromJson).toList(), capacity: (env.data['capacity'] as num?)?.toInt() ?? 0);
+    return SpecRails(rails: _rows(env.data['rails']).map(RailRow.fromJson).toList(), capacity: (env.data['capacity'] as num?)?.toInt());
   }
 
   /// Every chain of the project: several Specs in order, launched at once.
@@ -62,7 +62,7 @@ class SpecRepository {
     final env = await _mcp.read(tool, _args(pid, op: 'chains'));
     if (!env.ok && env.errorCode == 'invalid_input') return const [];
     _ensureOk(env, 'chains');
-    return _rows(env.data['chains']).map(SpecChain.fromJson).toList();
+    return [for (final row in _rows(env.data['chains'])) SpecChain.fromJson(row, remembered: env.remembered)];
   }
 
   /// The rules every Spec of the project starts with.
@@ -89,15 +89,97 @@ class SpecRepository {
   /// open question by its position ([answer], or [delegated]). The phone reads
   /// every text with the computer's paths taken out, so it never sends back a
   /// text the person did not write here.
-  Future<McpEnvelope> item(String pid, int id, {String? criterion, String? text, bool? judgement, bool remove = false, int? question, String? answer, bool delegated = false}) => _change(pid, id, 'item', options: {
+  ///
+  /// [shown]: how the criterion will be shown to be met; empty takes it out. [answers]: what
+  /// the reader marked, by its ids, that the criterion written settles.
+  Future<McpEnvelope> item(String pid, int id, {String? criterion, String? text, bool? judgement, String? shown, bool remove = false, int? question, String? answer, bool delegated = false, List<String> answers = const []}) => _change(pid, id, 'item', options: {
     'criterion': ?criterion,
     'text': ?text,
     if (judgement != null) 'kind': judgement ? 'judgement' : 'checkable',
+    'shown': ?shown,
     if (remove) 'remove': true,
     'question': ?question,
     'answer': ?answer,
     if (delegated) 'delegated': true,
+    if (answers.isNotEmpty) 'answers': answers,
   });
+
+  /// Settles a question of the Intent: one of the answers it offers, by its
+  /// place ([option]), a written one ([answer]) or left to the agent
+  /// ([delegated]); with none of them it is open again. An option also writes
+  /// the criteria it carries. [asked] and [chosen]: the question and that
+  /// option as the phone has them, so that an answer never lands on another.
+  Future<McpEnvelope> settle(String pid, int id, int question, {String? asked, int? option, String? chosen, String? answer, bool delegated = false}) => _change(pid, id, 'item', options: {
+    'question': question,
+    // With a path taken out it is not what Desktop has, and would be refused.
+    if (asked != null && !holdsRedaction(asked)) 'asked': asked,
+    'option': ?option,
+    if (chosen != null && !holdsRedaction(chosen)) 'chosen': chosen,
+    'answer': ?answer,
+    if (delegated) 'delegated': true,
+    if (option == null && answer == null && !delegated) 'open': true,
+  });
+
+  /// Turns over a decision the agent took: the other way it offers, or the one
+  /// the person writes ([instead]). [back]: as the agent had it.
+  Future<McpEnvelope> turn(String pid, int id, String decision, {String? instead, bool back = false}) =>
+      _change(pid, id, 'item', options: {'decision': decision, if (back) 'back': true else if (instead != null) 'instead': instead else 'turn': true});
+
+  /// Whether it goes the lighter way of a small change.
+  Future<McpEnvelope> small(String pid, int id, bool small) => _change(pid, id, 'item', options: {'small': small});
+
+  /// Leaves to the agent that defines the Intent something the reader marked, or something the person wrote.
+  Future<McpEnvelope> askAgent(String pid, int id, {String? mark, String? text}) => _change(pid, id, 'ask_agent', options: {'mark': ?mark, 'text': ?text});
+
+  /// Has the agent of its mission define what comes after it too, as the next
+  /// steps of a plan. Desktop says it there in their words, and answers at once.
+  Future<McpEnvelope> defineLater(String pid, int id) => _change(pid, id, 'define_later');
+
+  /// The person's one yes to an Intent: the recommended answers they did not
+  /// touch are taken, its criteria accepted, and it is saved; then it is built
+  /// with them (`live`), on a rail (`alone`), or left there (`save`). [seen]:
+  /// the version they had in front. [press]: the name of that press, the same
+  /// each time it is sent, so that it is never two. [decided]: they were shown
+  /// what had to be decided before it starts.
+  Future<McpEnvelope> agree(String pid, int id, {required String then, required String seen, required String press, bool decided = false}) async =>
+      _sayYes(await _change(pid, id, 'agree', options: {'then': then, 'seen': seen, 'press': press, if (decided) 'decided': true}), seen);
+
+  /// The same yes for a whole plan: all its Intents are saved and, with `alone`, built in their order.
+  Future<McpEnvelope> agreeChain(String pid, String chainId, {required String then, required String seen, required String press, bool decided = false}) async =>
+      _sayYes(await _change(pid, null, 'agree_chain', options: {'chain': chainId, 'then': then, 'seen': seen, 'press': press, if (decided) 'decided': true}), seen);
+
+  /// Desktop asks once more before anything that spends. The press on the very
+  /// Intent it asks about was that yes, so the phone gives it, once; if it asks
+  /// about another version, the person looks at that one first.
+  Future<McpEnvelope> _sayYes(McpEnvelope env, String seen) async {
+    final asked = env.confirmation;
+    if (asked == null) return env;
+    if (RegExp(r'^[0-9a-f]{16}$').hasMatch(asked.version) && asked.version != seen) return McpEnvelope.failure('changed-since', '');
+    final answer = await _mcp.confirm(asked);
+    return answer.confirmation == null ? answer : McpEnvelope.failure('changed-since', '');
+  }
+
+  /// Takes the yes back while nothing has been built: an Intent again. [waiting]:
+  /// only one that Desktop still holds until it is read; what has gone on stays as it is.
+  Future<McpEnvelope> undo(String pid, int id, {bool waiting = false}) => _change(pid, id, 'undo', options: {if (waiting) 'waiting': true});
+
+  /// The same for a whole plan: every step of it, or none.
+  Future<McpEnvelope> undoChain(String pid, String chainId, {bool waiting = false}) => _change(pid, null, 'undo_chain', options: {'chain': chainId, if (waiting) 'waiting': true});
+
+  /// Has all that is left settled for the person, up to the save. Desktop
+  /// answers at once and goes on with it.
+  Future<McpEnvelope> autoCheck(String pid, int id) => _change(pid, id, 'auto_check');
+  Future<McpEnvelope> stopAutoCheck(String pid, int id) => _change(pid, id, 'stop_auto_check');
+
+  /// The same for every Intent of a plan, one after another.
+  Future<McpEnvelope> autoCheckChain(String pid, String chainId) => _change(pid, null, 'auto_check_chain', options: {'chain': chainId});
+  Future<McpEnvelope> stopAutoCheckChain(String pid, String chainId) => _change(pid, null, 'stop_auto_check_chain', options: {'chain': chainId});
+
+  /// The page the agent drew to agree on how it will look; null when Desktop has none.
+  Future<String?> sketch(String pid, int id) async {
+    final env = await _mcp.read(tool, _args(pid, id: id, op: 'sketch'));
+    return env.ok && env.data['html'] is String ? env.data['html'] as String : null;
+  }
 
   /// Accepts the agent's wording of [criteria] (all of them when null).
   Future<McpEnvelope> accept(String pid, int id, {List<String>? criteria}) => _change(pid, id, 'accept', options: {'criteria': ?criteria});
@@ -175,8 +257,17 @@ class SpecRepository {
   /// what holds the merge back: a conflict, failing checks, a branch behind.
   Future<McpEnvelope> resolve(String pid, {int? id, String? chainId}) => _change(pid, id, 'resolve', options: {'chain': ?chainId});
 
+  /// The first commit of a repository that has none, empty: a build starts from one.
+  Future<McpEnvelope> firstCommit(String pid, String repository) => _mcp.call('specrails_integrations', {'action': 'git_initial_commit', 'project': pid, 'repository': repository});
+
+  /// What a decision left empty for the person is in its place now; or it is not after all.
+  Future<McpEnvelope> filledIn(String pid, int id, String decision, {bool filledIn = true}) => _change(pid, id, 'filled_in', options: {'decision': decision, if (!filledIn) 'filledIn': false});
+
   /// Sends the person's yes to a call Desktop held for it.
   Future<McpEnvelope> confirm(McpConfirmation confirmation) => _mcp.confirm(confirmation);
+
+  /// The person stops its build: its agent is interrupted, and what it did stays.
+  Future<McpEnvelope> stop(String pid, int id) => _change(pid, id, 'stop');
 
   Future<McpEnvelope> discard(String pid, int id) => _change(pid, id, 'discard');
   Future<McpEnvelope> restore(String pid, int id) => _change(pid, id, 'restore');

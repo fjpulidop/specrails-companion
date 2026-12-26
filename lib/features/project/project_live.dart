@@ -51,16 +51,13 @@ class _ProjectLiveState extends ConsumerState<ProjectLive> {
       {widget.projectId},
       {'tickets', 'rails', 'spending', 'missions'},
     );
-    // Re-fetch this project's snapshot on the (re)connect edge — the data
-    // fetched at mount can fail before the gateway is reachable after a restart,
-    // and the WS only delivers DELTAS, not a fresh snapshot.
-    LinkState lastLink = mgr.currentLink;
+    // Re-fetch this project's snapshot on every new link — the data fetched at
+    // mount can fail before the gateway is reachable after a restart, and the WS
+    // only delivers DELTAS, not a fresh snapshot.
     _linkSub = mgr.linkState.listen((s) {
-      if (s == LinkState.online && lastLink != LinkState.online) {
-        ref.invalidate(ticketsProvider(widget.projectId));
-        refreshSpecs(ref, widget.projectId);
-      }
-      lastLink = s;
+      if (s != LinkState.online) return;
+      ref.invalidate(ticketsProvider(widget.projectId));
+      refreshSpecs(ref, widget.projectId);
     });
     _sub = mgr.messages.listen((m) {
       final pid = m['projectId'];

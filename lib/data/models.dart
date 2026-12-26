@@ -14,18 +14,35 @@ class Project {
 
   /// Desktop's short project name, used in MCP refs (`mission:<id>`, `delivery:<slug>/<id>`).
   final String? slug;
-  Project({required this.id, required this.name, required this.providers, this.repositoryNames = const [], this.slug});
+
+  /// The cloud profile it belongs to, where the source says it.
+  final ({String id, String name})? profile;
+  Project({required this.id, required this.name, required this.providers, this.repositoryNames = const [], this.slug, this.profile});
   factory Project.fromJson(Map<String, dynamic> m) => Project(
         id: (m['id'] ?? '').toString(),
         slug: m['slug'] is String ? m['slug'] as String : null,
         name: (m['name'] ?? m['slug'] ?? 'Project').toString(),
         providers: companionProviders(m['providers']),
+        profile: _profile(m['profile']),
         repositoryNames: m['repositories'] is List ? (m['repositories'] as List).whereType<Map>().map((e) => '${e['name'] ?? 'Repository'}').toList() : const [],
       );
+
+  static ({String id, String name})? _profile(Object? raw) =>
+      raw is Map && raw['id'] is String && raw['name'] is String ? (id: raw['id'] as String, name: raw['name'] as String) : null;
 
   /// A `specrails_projects(list, view:'detail')` item: the same fields, the
   /// repositories as objects with their names.
   factory Project.fromMcp(Map<String, dynamic> m) => Project.fromJson({...m, 'id': m['id'] ?? refId(m['ref'])});
+}
+
+/// The projects under the profile they belong to, as the menu lists them: one
+/// group without a name when all are in the same one, or in none.
+List<({String? profile, List<Project> projects})> projectsByProfile(List<Project> projects) {
+  final groups = <String?, List<Project>>{};
+  for (final project in projects) {
+    (groups[project.profile?.id] ??= []).add(project);
+  }
+  return [for (final group in groups.values) (profile: groups.length > 1 ? group.first.profile?.name : null, projects: group)];
 }
 
 /// The id a v2 ref names: its last segment, percent-decoded
@@ -128,8 +145,21 @@ class SpendingSummary {
       deltaPct: _toDouble(previous['deltaPct']),
       byCategory: [for (final e in rows(m['byCategory'])) SurfaceSpend(surface: '${e['category'] ?? '—'}', count: 0, costUsd: _toDouble(e['usd']) ?? 0)],
       byModel: [for (final e in rows(m['byModel'])) SurfaceSpend(surface: '${e['model'] ?? '—'}', count: _toInt(e['runs']) ?? 0, costUsd: _toDouble(e['usd']) ?? 0)],
-      daily: [for (final e in rows(m['timeline'])) DailyPoint(date: '${e['date'] ?? ''}', costUsd: _toDouble(e['usd']) ?? 0)],
+      daily: _everyDay(
+        [for (final e in rows(m['timeline'])) DailyPoint(date: '${e['date'] ?? ''}', costUsd: _toDouble(e['usd']) ?? 0)],
+        switch (m['period']) {{'name': final String name} => int.tryParse(name.replaceAll('d', '')) ?? 0, _ => 0},
+      ),
     );
+  }
+
+  /// With the days in which nothing was spent: the cloud tells only the others.
+  static List<DailyPoint> _everyDay(List<DailyPoint> told, int days) {
+    if (told.isEmpty || told.length >= days) return told;
+    final today = DateTime.now(), spent = {
+      for (var i = days; i >= 0; i--) DateTime(today.year, today.month, today.day - i).toIso8601String().substring(0, 10): 0.0,
+      for (final one in told) one.date: one.costUsd,
+    };
+    return [for (final day in spent.keys.toList()..sort()) DailyPoint(date: day, costUsd: spent[day]!)];
   }
 }
 

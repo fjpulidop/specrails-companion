@@ -140,7 +140,7 @@ void main() {
       addTearDown(session.dispose);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [desktopSessionProvider.overrideWithValue(session)],
+          overrides: [connectionManagerProvider.overrideWithValue(session)],
           child: MaterialApp(
             theme: buildAppTheme(brightness: brightness),
             home: const CodeExplorerScreen(projectId: 'p1'),
@@ -203,7 +203,7 @@ void main() {
     final session = ConnectionManager()..adopt(transport);
     addTearDown(session.dispose);
     await tester.pumpWidget(ProviderScope(
-      overrides: [desktopSessionProvider.overrideWithValue(session)],
+      overrides: [connectionManagerProvider.overrideWithValue(session)],
       child: MaterialApp(theme: buildAppTheme(), home: const CodeExplorerScreen(projectId: 'p1')),
     ));
     await tester.pumpAndSettle();

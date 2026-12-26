@@ -4,22 +4,32 @@
 // "needs you" and an unknown offer is left to Desktop.
 
 import 'mcp_client.dart';
+import 'spec_models.dart' show HeldStart, LapsedYes, NotStarted, SpecStop, heldStartOf, lapsedYesOf, notStartedOf;
 
 /// What a row is about:
 /// - `stopped`: a Spec stopped (a rule stopped it on a rail, or its delivery was taken back);
 /// - `amendment`: the agent asked to change a criterion and waits for the answer;
 /// - `delivery`: everything passes and publishing waits for the person's word;
+/// - `intent`: an Intent, or a plan of several, that waits for the person to agree to it or to answer what it asks, or that says why their yes did not go ahead;
+/// - `start`: what they said yes to building could not start;
 /// - `chain`: a chain that Specrails held, or that waits because one of its Specs stopped;
+/// - `finished`: a plan ended, told once, while something of it is not merged;
+/// - `abandoned`: a Spec or a chain that a computer that is no longer in the account was building;
 /// - `limit`: a spend limit of the project or the app is reached;
 /// - `jira`: a write to Jira that failed for good;
-/// - `mission`: a mission that stopped waiting for its provider's network.
-enum InboxKind { stopped, amendment, delivery, chain, limit, jira, mission, other }
+/// - `mission`: a mission that stopped waiting for its provider's network;
+/// - `question`: a mission whose card waits for a choice. Only through the cloud: Desktop's list has none.
+enum InboxKind { stopped, amendment, delivery, intent, start, chain, finished, abandoned, limit, jira, mission, question, other }
 
 InboxKind _kind(Object? v) => switch (v) {
       'stopped' => InboxKind.stopped,
       'amendment' => InboxKind.amendment,
       'delivery' => InboxKind.delivery,
+      'intent' => InboxKind.intent,
+      'start' => InboxKind.start,
       'chain' => InboxKind.chain,
+      'finished' => InboxKind.finished,
+      'abandoned' => InboxKind.abandoned,
       'limit' => InboxKind.limit,
       'jira' => InboxKind.jira,
       'mission' => InboxKind.mission,
@@ -80,6 +90,8 @@ class InboxItem {
   final String projectId;
   final String projectName;
   final InboxKind kind;
+
+  /// Empty: a mission that has none yet.
   final String title;
   final String? detail;
   final DateTime at;
@@ -94,8 +106,24 @@ class InboxItem {
   /// Why it waits, in the app language (Desktop's own words).
   final String? why;
 
-  /// A stopped Spec: the rule that stopped it (`budget`, `noProgress`…, `person`).
-  final String? rule;
+  /// [why] says that another computer has it, and nothing else.
+  final bool elsewhere;
+
+  /// A stopped Spec: what stopped it.
+  final SpecStop? stop;
+
+  /// An `intent` row: how many things it asks that only they can answer, and the yes they gave to it that did not go ahead.
+  final int questions;
+  final LapsedYes? lapsed;
+
+  /// A `start` row: why its building could not begin.
+  final NotStarted? notStarted;
+
+  /// A `delivery` row: `findings` when the reviews ran out and something still blocks it, `word` when only theirs is missing.
+  final String? delivery;
+
+  /// A `chain` or `finished` row: whether it is held, the Spec that could not start when it is for that, and how many of its Specs are done.
+  final ({bool isHeld, HeldStart? start, int done, int total})? chain;
 
   /// The mission that defines or builds the Spec, when Desktop knows it.
   final String? missionId;
@@ -108,6 +136,20 @@ class InboxItem {
 
   /// The offer Desktop recommends (its id), when it names one.
   final String? recommended;
+
+  /// The other versions that this same state is known by: the app and the list
+  /// of the cloud's script may find the same row, each with its own name for it.
+  final Set<String> also;
+
+  /// What waits, for a row of the cloud's copy that the app words by itself:
+  /// `word` or `findings` (a delivery), or the kind of a mission's card.
+  final String? waits;
+
+  /// The computer that has it, by its name (empty while it is not known): with
+  /// [waits], and of an `abandoned` row, the one that left it. [asks]: whether it
+  /// takes from here what is decided.
+  final String computer;
+  final bool asks;
   const InboxItem({
     required this.id,
     required this.projectId,
@@ -119,18 +161,49 @@ class InboxItem {
     this.detail,
     this.subject,
     this.why,
-    this.rule,
+    this.elsewhere = false,
+    this.stop,
+    this.questions = 0,
+    this.lapsed,
+    this.notStarted,
+    this.delivery,
+    this.chain,
     this.missionId,
     this.limit,
     this.offers = const [],
     this.recommended,
+    this.also = const {},
+    this.waits,
+    this.computer = '',
+    this.asks = false,
   });
+
+  /// This row, that the app found, when the list has it too. The app's own says
+  /// more; what it lacks is taken from [listed].
+  InboxItem _listedAs(InboxItem listed) => InboxItem(
+    id: id, projectId: projectId, projectName: projectName, kind: kind, title: title.isEmpty ? listed.title : title, detail: detail ?? listed.detail, at: at, //
+    version: version, also: {...also, if (listed.version.isNotEmpty) listed.version}, subject: subject ?? listed.subject, why: why, elsewhere: elsewhere, stop: stop ?? listed.stop, //
+    questions: listed.questions, lapsed: listed.lapsed, notStarted: listed.notStarted, delivery: delivery ?? listed.delivery, chain: listed.chain, //
+    missionId: missionId ?? listed.missionId, limit: limit ?? listed.limit, offers: offers, recommended: recommended, waits: waits, computer: computer, asks: asks,
+  );
+
+  /// This row, that only the list has, when it is known which computer has it.
+  InboxItem _on(String computer) => waits == null || computer.isEmpty
+      ? this
+      : InboxItem(
+          id: id, projectId: projectId, projectName: projectName, kind: kind, title: title, detail: detail, at: at, version: version, also: also, subject: subject, stop: stop, //
+          questions: questions, lapsed: lapsed, notStarted: notStarted, delivery: delivery, chain: chain, missionId: missionId, limit: limit, offers: offers, recommended: recommended, //
+          waits: waits, computer: computer,
+        );
 
   /// The ref MCP calls address the row by.
   String get ref => inboxRefOf(id);
 
   /// The Spec the row is about, when it is about one.
   int? get specId => (subject ?? '').startsWith('spec:') ? int.tryParse(refIdOf(subject!)) : null;
+
+  /// The chain the row is about, when it is about one.
+  String? get chainId => (subject ?? '').startsWith('chain:') ? refIdOf(subject!) : null;
 
   /// The mission to open: the one the row is about, else the one building its Spec.
   String? get mission => (subject ?? '').startsWith('mission:') ? refIdOf(subject!) : missionId;
@@ -146,27 +219,46 @@ class InboxItem {
     String? str(Object? v) => v is String && v.isNotEmpty ? v : null;
     final st = state ?? (raw['state'] is Map ? raw['state'] as Map : const {});
     final hold = st['hold'] is Map ? st['hold'] as Map : const {};
-    final stop = raw['stop'] is Map ? raw['stop'] as Map : const {};
+    Map of(String part) => raw[part] is Map ? raw[part] as Map : const {};
+    int count(Object? v) => v is num ? v.toInt() : 0;
+    final delivery = of('delivery'), intent = of('intent'), chain = of('chain'), rule = str(raw['rule']);
+    final elsewhere = hold['kind'] == 'elsewhere', waits = delivery['waits'];
     final projectId = str(raw['projectId']) ?? id.split(':').first;
     return InboxItem(
       id: id,
       projectId: projectId,
       projectName: str(raw['projectName']) ?? str(raw['project']) ?? projectId,
       kind: _kind(raw['kind']),
-      title: str(raw['title']) ?? id,
+      title: raw['untitled'] == true ? '' : str(raw['title']) ?? id,
       detail: str(raw['detail']),
       at: DateTime.tryParse('${raw['at']}')?.toLocal() ?? DateTime.fromMillisecondsSinceEpoch(0),
       version: '${st['version'] ?? ''}',
       subject: str(raw['subject']),
       why: str(hold['reason']) ?? str(raw['why']),
-      rule: str(stop['rule']) ?? str(raw['rule']),
+      elsewhere: elsewhere,
+      stop: SpecStop.fromJson(raw['stop']) ?? (rule == null ? null : SpecStop(rule: rule)),
+      questions: count(intent['asks']),
+      lapsed: lapsedYesOf(intent['lapsed']),
+      notStarted: notStartedOf(raw['start']),
+      delivery: waits == 'word' || waits == 'findings' ? waits as String : null,
+      chain: chain.isEmpty ? null : (isHeld: chain['standing'] == 'held', start: heldStartOf(chain['heldStart']), done: count(chain['done']), total: count(chain['total'])),
+      computer: str(raw['computer']) ?? '',
       missionId: str(raw['mission']) == null ? null : refIdOf(raw['mission'] as String),
       limit: InboxLimit.fromJson(raw['limit']),
       offers: [for (final o in (st['offers'] is List ? st['offers'] as List : const [])) ?McpOffer.fromJson(o)],
       recommended: str(st['recommended']),
+      // A computer says it of its own with its reason; of another one's, the reason only says who has it.
+      waits: elsewhere && (waits == 'word' || waits == 'findings') ? waits as String : null,
     );
   }
 }
+
+/// What the app knows of a delivery that it has no row of its own for: the
+/// computer that has it, and whether the person has given their word already.
+typedef DeliveryNote = ({String computer, bool answered});
+
+/// What the app found by itself in the cloud's copy: its rows, and what it knows of others that the list may have, by their ids.
+typedef InboxFound = ({List<InboxItem> rows, Map<String, DeliveryNote> notes});
 
 class InboxSnapshot {
   final List<InboxItem> items;
@@ -177,13 +269,35 @@ class InboxSnapshot {
   /// The items of every page of `specrails_inbox(list, view: detail)`, newest
   /// first (ties by id), as the phone has always listed them.
   factory InboxSnapshot.fromMcp(Iterable<Object?> raw, {DateTime? at}) {
-    final items = [for (final e in raw) ?InboxItem.fromMcp(e)];
-    items.sort((a, b) {
+    return InboxSnapshot(_sorted([for (final e in raw) ?InboxItem.fromMcp(e)]), at ?? DateTime.now());
+  }
+
+  /// The same list with what the app [found] in its place. Each thing is there
+  /// once, whoever found it, and what was answered is not there, also while the
+  /// list has it still.
+  InboxSnapshot withFound(InboxFound found) {
+    final own = <String, InboxItem>{};
+    for (final item in found.rows) {
+      own.putIfAbsent(item.id, () => item);
+    }
+    return InboxSnapshot(
+      _sorted([
+        for (final item in items)
+          if (own.remove(item.id) case final mine?)
+            mine._listedAs(item)
+          else if (found.notes[item.id]?.answered != true)
+            item._on(found.notes[item.id]?.computer ?? ''),
+        ...own.values,
+      ]),
+      generatedAt,
+    );
+  }
+
+  static List<InboxItem> _sorted(List<InboxItem> items) => items
+    ..sort((a, b) {
       final byAge = b.at.compareTo(a.at);
       return byAge != 0 ? byAge : a.id.compareTo(b.id);
     });
-    return InboxSnapshot(items, at ?? DateTime.now());
-  }
 }
 
 class InboxGroup {
@@ -209,6 +323,9 @@ List<InboxGroup> groupInbox(Iterable<InboxItem> items) {
 
 /// A snooze key: an item hides only while its state version is unchanged.
 String snoozeKey(InboxItem item) => '${item.id}|${item.version}';
+
+/// The same by each version that its state is known by: any of them is that state.
+Set<String> snoozeKeys(InboxItem item) => {snoozeKey(item), for (final version in item.also) '${item.id}|$version'};
 
 /// What an offer does on the phone.
 enum InboxOfferUse {

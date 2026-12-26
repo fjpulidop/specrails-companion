@@ -22,4 +22,19 @@ void main() {
       );
     },
   );
+
+  test('two sets in the same store do not mix, and emptying one reaches what another page of the app wrote', () async {
+    SharedPreferences.setMockInitialValues({'rpc:/v1/projects': 'private projects', 'written:h1 a': 'one'});
+    final read = await PrefsCache.create(), written = read.beside('written:');
+    expect([read.keys, written.keys], [['/v1/projects'], ['h1 a']]);
+    SharedPreferences.resetStatic();
+    (await PrefsCache.create()).beside('written:')
+      ..write('h1 b', 'two')
+      ..write('h2 c', 'three');
+    expect(written.read('h1 b'), isNull, reason: 'this page read the store when it opened');
+    await written.removeAll('h1 ');
+    expect([read.keys, written.keys], [['/v1/projects'], ['h2 c']]);
+    await read.clear();
+    expect([read.keys, written.keys], [isEmpty, ['h2 c']]);
+  });
 }

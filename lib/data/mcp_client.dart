@@ -31,19 +31,24 @@ class McpOffer {
   });
 
   /// The same call with [options] added to its `options` (a cap choice…).
-  McpOffer withOptions(Map<String, dynamic> options) => McpOffer(
+  McpOffer withOptions(Map<String, dynamic> options) => _but(args: {
+        ...args,
+        'options': {...(args['options'] is Map ? Map<String, dynamic>.from(args['options'] as Map) : const <String, dynamic>{}), ...options},
+      });
+
+  /// The same call, said with other words.
+  McpOffer named(String label) => _but(label: label);
+
+  McpOffer _but({String? label, Map<String, dynamic>? args}) => McpOffer(
         id: id,
-        label: label,
+        label: label ?? this.label,
         effect: effect,
         tier: tier,
         needsConfirm: needsConfirm,
         needs: needs,
         off: off,
         tool: tool,
-        args: {
-          ...args,
-          'options': {...(args['options'] is Map ? Map<String, dynamic>.from(args['options'] as Map) : const <String, dynamic>{}), ...options},
-        },
+        args: args ?? this.args,
       );
 
   /// Cannot be undone, or reaches outside this machine (a push, a pull request).
@@ -77,6 +82,9 @@ class McpConfirmation {
   final String tool;
   final Map<String, dynamic> resendArgs;
   final double? forecastUsd;
+
+  /// Of what it would change, as Desktop has it now.
+  final String version;
   const McpConfirmation({
     required this.effect,
     required this.irreversible,
@@ -84,6 +92,7 @@ class McpConfirmation {
     required this.tool,
     required this.resendArgs,
     this.forecastUsd,
+    this.version = '',
   });
 }
 
@@ -92,6 +101,10 @@ class McpEnvelope {
   final bool ok;
   final String summary;
   final Map<String, dynamic> data;
+
+  /// Whether it says how the entity stands: Desktop may leave it out of an
+  /// answer when it is as it was.
+  final bool hasState;
   final String? stateLabel;
   final String? stateStatus;
   final String? version;
@@ -102,6 +115,9 @@ class McpEnvelope {
 
   /// Why the entity waits (a Spec held on a usage limit…), in the app language.
   final String? holdReason;
+
+  /// What kind of wait it is (`limit`, `elsewhere`: another computer has it…).
+  final String? holdKind;
   final String? errorCode;
   final String? errorMessage;
 
@@ -111,28 +127,42 @@ class McpEnvelope {
   final String? cursor;
   final int? total;
 
+  /// What it is about besides what was asked for, by what each one is (`mission`: where something goes on).
+  final Map<String, String> refs;
+
+  /// What the answer lacks and why, in English and for no screen: the cloud says it.
+  final List<String> warnings;
+
   /// The gateway's own HTTP status when it refused the call before any tool
   /// ran (401 unpaired, 403 not allowed for this device, 0 offline); null
   /// when the tool answered.
   final int? gatewayStatus;
 
+  /// Nobody answered this read now: it is what was answered to it before.
+  final bool remembered;
+
   const McpEnvelope({
     required this.ok,
     this.summary = '',
     this.data = const {},
+    this.hasState = false,
     this.stateLabel,
     this.stateStatus,
     this.version,
     this.offers = const [],
     this.recommended,
     this.holdReason,
+    this.holdKind,
     this.errorCode,
     this.errorMessage,
     this.error = const {},
     this.confirmation,
     this.cursor,
     this.total,
+    this.refs = const {},
+    this.warnings = const [],
     this.gatewayStatus,
+    this.remembered = false,
   });
 
   bool get needsConfirmation => confirmation != null;
@@ -156,7 +186,7 @@ class McpEnvelope {
   factory McpEnvelope.failure(String code, String message, {int? status}) =>
       McpEnvelope(ok: false, errorCode: code, errorMessage: message, summary: message, gatewayStatus: status);
 
-  factory McpEnvelope.fromJson(Object? raw, {String tool = ''}) {
+  factory McpEnvelope.fromJson(Object? raw, {String tool = '', bool remembered = false}) {
     if (raw is! Map) return McpEnvelope.failure('bad_response', 'Desktop sent an unreadable answer.');
     final state = raw['state'] is Map ? raw['state'] as Map : const {};
     final error = raw['error'] is Map ? raw['error'] as Map : null;
@@ -175,6 +205,7 @@ class McpEnvelope {
         tool: '${resend['tool'] ?? tool}',
         resendArgs: Map<String, dynamic>.from(resend['args'] is Map ? resend['args'] as Map : const {}),
         forecastUsd: cost['forecastUsd'] is num ? (cost['forecastUsd'] as num).toDouble() : null,
+        version: '${preview['version'] ?? ''}',
       );
     }
     final data = raw['data'];
@@ -182,6 +213,7 @@ class McpEnvelope {
       ok: raw['ok'] == true,
       summary: '${raw['summary'] ?? ''}',
       data: data is Map ? Map<String, dynamic>.from(data) : const {},
+      hasState: raw['state'] is Map,
       stateLabel: state['label'] is String ? state['label'] as String : null,
       stateStatus: state['status'] is String ? state['status'] as String : null,
       version: state['version'] is String ? state['version'] as String : null,
@@ -191,12 +223,16 @@ class McpEnvelope {
       ],
       recommended: state['recommended'] is String ? state['recommended'] as String : null,
       holdReason: state['hold'] is Map && (state['hold'] as Map)['reason'] is String ? (state['hold'] as Map)['reason'] as String : null,
+      holdKind: state['hold'] is Map && (state['hold'] as Map)['kind'] is String ? (state['hold'] as Map)['kind'] as String : null,
       errorCode: error?['code'] is String ? error!['code'] as String : null,
       errorMessage: error?['message'] is String ? error!['message'] as String : null,
       error: error == null ? const {} : Map<String, dynamic>.from(error),
       confirmation: confirmation,
       cursor: page['cursor'] is String ? page['cursor'] as String : null,
       total: page['total'] is num ? (page['total'] as num).toInt() : null,
+      refs: {if (raw['refs'] case final Map<dynamic, dynamic> refs) for (final MapEntry(:key, :value) in refs.entries) if (value is String) '$key': value},
+      warnings: [if (raw['warnings'] case final List<dynamic> said) ...said.whereType<String>()],
+      remembered: remembered,
     );
   }
 }
@@ -210,8 +246,9 @@ Duration actionTimeout(Map<String, dynamic> args) => switch (('${args['action']}
   // checkout; delivering, verifying and reviewing answer "still running" and
   // are asked again.
   ('record', _) => switch (_recordOp(args)) {
-    'check' || 'save' => const Duration(minutes: 6),
-    'start' || 'deliver' || 'verify' || 'review' || 'take_back' => const Duration(minutes: 3),
+    // Agreeing reads what nobody has read yet, and then starts the build.
+    'check' || 'save' || 'agree' || 'agree_chain' => const Duration(minutes: 6),
+    'start' || 'deliver' || 'verify' || 'review' || 'take_back' || 'undo' || 'undo_chain' => const Duration(minutes: 3),
     _ => const Duration(seconds: 90),
   },
   _ => const Duration(seconds: 90),
@@ -232,14 +269,17 @@ bool isMcpRead(Map<String, dynamic> args) {
   return switch ('${args['action']}') {
     // These read by default and change things with an `op`.
     'background' || 'continuity' => op == null || op == 'list' || op == 'logs',
-    // A card's Spec: read as it is, its state, the project's Specs and rails, whether its delivery can be merged.
-    'record' => op == null || op == 'state' || op == 'rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
+    // A card's Spec: read as it is, its state, its sketch, the project's Specs and rails, whether its delivery can be merged.
+    'record' => op == null || op == 'state' || op == 'sketch' || op == 'rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
     'list' || 'get' || 'search' || 'trash' || 'attachments' || 'subagents' || 'open' => true,
     'app' || 'project' || 'spend' || 'usage' || 'quota' || 'limits' || 'cost' => true,
     'models' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' || 'mobile_tests_status' => true,
     _ => false,
   };
 }
+
+/// A message with its id: sent again, Desktop does not take it twice.
+bool isMcpTakenOnce(Map<String, dynamic> args) => args['action'] == 'send' && args['options'] is Map && (args['options'] as Map)['queueId'] != null;
 
 /// Calls Desktop's MCP v2 tools through the gateway (`POST /v1/mcp/:tool`).
 /// Desktop runs the same pipeline an MCP client gets: offers, version guards,
@@ -258,13 +298,14 @@ class McpClient {
       body: {...args, 'lang': language()},
       timeout: timeout,
       mutation: !isMcpRead(args),
+      isTakenOnce: isMcpTakenOnce(args),
     );
     return _envelope(r, tool);
   }
 
   McpEnvelope _envelope(RpcResult r, String tool) {
     if (r.status == 0 || r.status == 408) return McpEnvelope.failure('offline', 'Desktop is unreachable. Retry when connected.', status: r.status);
-    if (r.ok || (r.json is Map && (r.json as Map)['v'] == 2)) return McpEnvelope.fromJson(r.json, tool: tool);
+    if (r.ok || (r.json is Map && (r.json as Map)['v'] == 2)) return McpEnvelope.fromJson(r.json, tool: tool, remembered: r.remembered);
     final m = r.map;
     final code = '${m['error'] ?? 'http_${r.status}'}';
     return McpEnvelope.failure(code, '${m['detail'] ?? code}', status: r.status);

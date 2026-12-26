@@ -14,8 +14,10 @@ import '../../core/signaling.dart';
 import '../../core/theme.dart';
 import '../../data/code_pairing_service.dart';
 import '../../data/pairing_service.dart';
+import '../../data/cloud/cloud_providers.dart';
 import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
+import '../../widgets/technical_details.dart';
 
 /// The pairing flow has three steps, driven by the serverless double-QR
 /// handshake: scan the desktop's offer, show our answer back, then connect.
@@ -109,12 +111,14 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         _statusText = context.trf('Connecting to {name}…', {'name': conn.hubName});
       });
       // Ownership of the live transport moves to the app session here.
+      final fromCloud = ref.read(sourceProvider) == DataSource.cloud;
       await ref.read(desktopProvider.notifier).pair(conn, session.transport);
       if (offer.language != null && mounted) {
         await ref.read(languageProvider.notifier).set(offer.language!);
       }
       _session = null;
-      if (mounted && widget.canGoBack) {
+      // Coming from the cloud, the change of source closes this already.
+      if (mounted && widget.canGoBack && !fromCloud) {
         Navigator.of(context).popUntil((r) => r.isFirst);
       }
     } catch (e) {
@@ -155,9 +159,11 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         _statusText = context.trf('Connecting to {name}…', {'name': conn.hubName});
       });
       // Ownership of the live transport moves to the app session here.
+      final fromCloud = ref.read(sourceProvider) == DataSource.cloud;
       await ref.read(desktopProvider.notifier).pair(conn, session.transport);
       _codeSession = null;
-      if (mounted && widget.canGoBack) {
+      // Coming from the cloud, the change of source closes this already.
+      if (mounted && widget.canGoBack && !fromCloud) {
         Navigator.of(context).popUntil((r) => r.isFirst);
       }
     } catch (e) {
@@ -267,12 +273,15 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppNavBar(floating: true, title: const AppText('Pair with Specrails Desktop')),
-      body: switch (_phase) {
-        _Phase.scan => _buildScan(),
-        _Phase.answer => _buildAnswer(),
-        _Phase.code => _buildCode(),
-        _Phase.connecting => _buildConnecting(),
-      },
+      body: SafeArea(
+        top: false,
+        child: switch (_phase) {
+          _Phase.scan => _buildScan(),
+          _Phase.answer => _buildAnswer(),
+          _Phase.code => _buildCode(),
+          _Phase.connecting => _buildConnecting(),
+        },
+      ),
     );
   }
 
@@ -285,7 +294,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           child: Column(
             children: [
               AppText(
-                'On Specrails Desktop: Settings → Mobile companion → Pair device, then scan the QR it shows. No camera? Pair with a code.',
+                'On Specrails Desktop: Settings → Mobile → Pair web companion, then scan the QR it shows. No camera? Pair with a code.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.colors.textMuted, fontSize: 13),
               ),
@@ -543,14 +552,60 @@ class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBind
     return MobileScanner(
       controller: c,
       onDetect: widget.onDetect,
+      placeholderBuilder: (_) => const _OpeningCamera(),
       errorBuilder: (context, error) => _CameraError(error: error, onRetry: _start),
     );
   }
 }
 
-/// Shown when the camera fails to start — surfaces the real error code (a
-/// generic message hides whether it's a denied permission, no camera, or the
-/// camera being held by another app) and offers a retry.
+/// Said when the camera takes more than a moment to open, or waits for the
+/// person's permission.
+class _OpeningCamera extends StatefulWidget {
+  const _OpeningCamera();
+  @override
+  State<_OpeningCamera> createState() => _OpeningCameraState();
+}
+
+class _OpeningCameraState extends State<_OpeningCamera> {
+  var _takesLong = false;
+  late final Timer _moment;
+
+  @override
+  void initState() {
+    super.initState();
+    _moment = Timer(const Duration(seconds: 1), () => setState(() => _takesLong = true));
+  }
+
+  @override
+  void dispose() {
+    _moment.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: !_takesLong
+        ? null
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              AppText('Opening the camera…', style: TextStyle(color: context.colors.textMuted)),
+            ],
+          ),
+  );
+}
+
+/// Why the camera shows nothing: there is no permission, there is none, or it
+/// did not open.
+String cameraMessage(MobileScannerErrorCode code) => switch (code) {
+  MobileScannerErrorCode.permissionDenied => 'Camera permission is off. Allow it for this site, then tap Retry — or use "Pair with a code" below.',
+  MobileScannerErrorCode.unsupported => 'There is no camera here. Use "Pair with a code" below.',
+  _ => 'The camera did not open. Another app may be using it: close it and tap Retry — or use "Pair with a code" below.',
+};
+
+/// Shown when the camera fails to start, with a retry if it can go otherwise.
 class _CameraError extends StatelessWidget {
   final MobileScannerException error;
   final Future<void> Function() onRetry;
@@ -558,10 +613,8 @@ class _CameraError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
-    final message = denied
-        ? context.tr('Camera permission is off. Allow it for this site, then tap Retry — or use "Pair with a code" below.')
-        : context.trf('Camera unavailable ({code}). Tap Retry, or use "Pair with a code" below.', {'code': error.errorCode.name});
+    final code = error.errorCode, isKnown = code == MobileScannerErrorCode.permissionDenied || code == MobileScannerErrorCode.unsupported;
+    final words = error.errorDetails?.message ?? '';
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -570,21 +623,16 @@ class _CameraError extends StatelessWidget {
           children: [
             Icon(Icons.no_photography_outlined, color: context.colors.textMuted, size: 40),
             const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center, style: TextStyle(color: context.colors.textMuted)),
-            if ((error.errorDetails?.message ?? '').isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                error.errorDetails!.message!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.colors.textMuted, fontSize: 11),
+            Text(context.tr(cameraMessage(code)), textAlign: TextAlign.center, style: TextStyle(color: context.colors.textMuted)),
+            if (!isKnown) TechnicalDetails(text: words.isEmpty ? code.name : words),
+            if (code != MobileScannerErrorCode.unsupported) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const AppText('Retry'),
               ),
             ],
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const AppText('Retry'),
-            ),
           ],
         ),
       ),

@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/build_info.dart';
 import '../../core/theme.dart';
 import '../../core/theme_preference.dart';
+import '../../data/cloud/cloud_providers.dart';
 import '../../data/providers.dart';
+import '../cloud/cloud_settings.dart';
 import '../welcome/welcome_flow.dart';
 import '../pairing/pairing_screen.dart';
 
@@ -18,12 +20,19 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final desktop = ref.watch(desktopProvider);
     final demo = ref.watch(demoModeProvider);
+    final fromCloud = ref.watch(sourceProvider) == DataSource.cloud;
+    final pairing = ref.watch(pairingOfferedProvider);
     final apple = isApple(context);
     final c = context.colors;
+    // Under its name where both do not fit, as with very large letters.
     Widget info(String k, String v) => AppListTile(
       navigates: false,
-      title: AppText(k),
-      trailing: Text(v, style: TextStyle(color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()])),
+      title: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        children: [AppText(k), Text(v, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()]))],
+      ),
     );
     return Scaffold(
       appBar: AppNavBar(floating: true, title: AppText('Settings')),
@@ -34,25 +43,23 @@ class SettingsScreen extends ConsumerWidget {
             header: context.tr('Appearance'),
             children: [
               const ListTile(title: AppText('Language'), trailing: LanguagePicker()),
-              ListTile(
-                title: const AppText('Theme'),
-                trailing: SizedBox(
-                  width: 230,
-                  child: AppSegmented<ThemeMode>(
-                    key: const ValueKey('theme-mode'),
-                    segments: {
-                      ThemeMode.system: context.tr('System'),
-                      ThemeMode.light: context.tr('Light'),
-                      ThemeMode.dark: context.tr('Dark'),
-                    },
-                    value: ref.watch(themeModeProvider),
-                    onChanged: (v) => ref.read(themeModeProvider.notifier).set(v),
-                  ),
+              AppChoiceTile(
+                title: context.tr('Theme'),
+                width: 230,
+                choice: AppSegmented<ThemeMode>(
+                  key: const ValueKey('theme-mode'),
+                  segments: {
+                    ThemeMode.system: context.tr('System'),
+                    ThemeMode.light: context.tr('Light'),
+                    ThemeMode.dark: context.tr('Dark'),
+                  },
+                  value: ref.watch(themeModeProvider),
+                  onChanged: (v) => ref.read(themeModeProvider.notifier).set(v),
                 ),
               ),
             ],
           ),
-          AppListSection(
+          if (demo || desktop != null) AppListSection(
             header: context.tr('Specrails Desktop'),
             children: [
               info('Name', demo ? context.tr('Specrails Demo') : (desktop?.hubName ?? '—')),
@@ -65,7 +72,8 @@ class SettingsScreen extends ConsumerWidget {
               header: context.tr('Paired Desktops'),
               children: [
                 ...?ref.watch(pairedDesktopsProvider).value?.map((d) {
-                  final active = d.hubInstanceId == desktop?.hubInstanceId;
+                  final current = d.hubInstanceId == desktop?.hubInstanceId;
+                  final active = current && !fromCloud;
                   return AppListTile(
                     key: ValueKey('paired-${d.hubInstanceId}'),
                     navigates: false,
@@ -78,10 +86,12 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: active
                         ? null
                         : () async {
+                            ref.read(sourceChoiceProvider.notifier).choose(null);
                             await ref.read(desktopProvider.notifier).switchTo(d);
-                            if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+                            // Coming from the cloud, the change of source closes this already.
+                            if (context.mounted && !fromCloud) Navigator.of(context).popUntil((r) => r.isFirst);
                           },
-                    trailing: active
+                    trailing: current
                         ? null
                         : IconButton(
                             tooltip: context.tr('Forget this Desktop'),
@@ -90,15 +100,16 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                   );
                 }),
-                AppListTile(
+                if (pairing) AppListTile(
                   key: const ValueKey('pair-another'),
                   leading: Icon(apple ? CupertinoIcons.qrcode_viewfinder : Icons.add_link, color: c.primary),
-                  title: AppText('Pair another Desktop', style: TextStyle(color: c.primary)),
+                  title: AppText(desktop == null ? 'Connect to Desktop' : 'Pair another Desktop', style: TextStyle(color: c.primary)),
                   onTap: () => pushScreen(context, (_) => const PairingScreen(canGoBack: true)),
                 ),
               ],
             ),
-          AppListSection(
+          if (!demo && ref.watch(cloudOfferedProvider)) const CloudSettingsSection(),
+          if (demo || (desktop != null && pairing)) AppListSection(
             footer: context.tr('iOS pauses local connections in the background. Keep the app open to get live updates and alerts.'),
             children: [
               AppListTile(
@@ -178,7 +189,8 @@ class SettingsScreen extends ConsumerWidget {
     }
     if (ok == true) {
       await ref.read(desktopProvider.notifier).unpair();
-      if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+      // Signed in to the cloud, its projects come next and that closes this already.
+      if (context.mounted && ref.read(sourceProvider) == DataSource.desktop) Navigator.of(context).popUntil((r) => r.isFirst);
     }
   }
 

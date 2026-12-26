@@ -1,0 +1,1372 @@
+{
+ "capabilities": {
+  "protocolVersion": 5,
+  "features": {
+   "source": "cloud",
+   "missions": true,
+   "missionControl": false,
+   "missionQueue": false,
+   "missionProcesses": false,
+   "repositories": true,
+   "codeExplorer": false,
+   "missionImages": false,
+   "mcp": {
+    "specrails_overview": [
+     "app",
+     "project"
+    ],
+    "specrails_inbox": [
+     "list",
+     "open"
+    ],
+    "specrails_projects": [
+     "list",
+     "get",
+     "repositories"
+    ],
+    "specrails_specs": [
+     "list",
+     "get",
+     "search",
+     "trash",
+     "record"
+    ],
+    "specrails_missions": [
+     "list",
+     "get",
+     "search"
+    ],
+    "specrails_insights": [
+     "spend"
+    ]
+   }
+  }
+ },
+ "state": {
+  "session": "in",
+  "account": {
+   "name": "sam"
+  },
+  "approvers": [],
+  "computers": [
+   {
+    "id": "c1",
+    "name": "Studio",
+    "platform": "darwin",
+    "lastSeenAt": "ago:1",
+    "compared": true
+   },
+   {
+    "id": "c2",
+    "name": "Laptop",
+    "platform": "win32",
+    "lastSeenAt": "ago:95",
+    "compared": false,
+    "letters": "7KQM-2XHD-9FTW-B4RC"
+   }
+  ],
+  "reading": "ready",
+  "profiles": [
+   {
+    "id": "work",
+    "name": "Work",
+    "reading": "ready"
+   }
+  ],
+  "syncedAt": "ago:0",
+  "offline": false
+ },
+ "answers": {
+  "specrails_projects list": {
+   "items": [
+    {
+     "ref": "project:shop",
+     "id": "p-shop",
+     "slug": "shop",
+     "name": "Shop",
+     "providers": [
+      "claude"
+     ],
+     "repositories": [
+      {
+       "ref": "repository:shop/r1",
+       "id": "r1",
+       "name": "web"
+      }
+     ],
+     "profile": {
+      "id": "home",
+      "name": "Personal"
+     }
+    },
+    {
+     "ref": "project:garden",
+     "id": "p-garden",
+     "slug": "garden",
+     "name": "Garden",
+     "providers": [
+      "codex"
+     ],
+     "repositories": [],
+     "profile": {
+      "id": "home",
+      "name": "Personal"
+     }
+    },
+    {
+     "ref": "project:payroll",
+     "id": "p-payroll",
+     "slug": "payroll",
+     "name": "Payroll",
+     "providers": [
+      "claude"
+     ],
+     "repositories": [],
+     "profile": {
+      "id": "work",
+      "name": "Work"
+     }
+    }
+   ]
+  },
+  "specrails_projects get @p-shop": {
+   "ref": "project:shop",
+   "id": "p-shop",
+   "slug": "shop",
+   "name": "Shop",
+   "providers": [
+    "claude"
+   ],
+   "repositories": [
+    {
+     "ref": "repository:shop/r1",
+     "id": "r1",
+     "name": "web"
+    }
+   ],
+   "profile": {
+    "id": "home",
+    "name": "Personal"
+   },
+   "provider": "claude"
+  },
+  "specrails_projects get @p-garden": {
+   "ref": "project:garden",
+   "id": "p-garden",
+   "slug": "garden",
+   "name": "Garden",
+   "providers": [
+    "codex"
+   ],
+   "repositories": [],
+   "profile": {
+    "id": "home",
+    "name": "Personal"
+   },
+   "provider": "codex"
+  },
+  "specrails_projects get @p-payroll": {
+   "ref": "project:payroll",
+   "id": "p-payroll",
+   "slug": "payroll",
+   "name": "Payroll",
+   "providers": [
+    "claude"
+   ],
+   "repositories": [],
+   "profile": {
+    "id": "work",
+    "name": "Work"
+   },
+   "provider": "claude"
+  },
+  "specrails_missions list @p-shop": {
+   "items": [
+    {
+     "id": "m-export",
+     "title": "Export the customer list as CSV",
+     "provider": "claude",
+     "model": "sonnet",
+     "updated_at": "ago:4",
+     "elsewhere": {
+      "name": "Studio",
+      "workingSince": "ago:12"
+     },
+     "isStreaming": true
+    },
+    {
+     "id": "m-dark",
+     "title": "Dark theme for the invoices",
+     "provider": "claude",
+     "model": "sonnet",
+     "updated_at": "ago:95",
+     "elsewhere": {
+      "name": "Laptop"
+     },
+     "isStreaming": false
+    },
+    {
+     "id": "m-zh",
+     "title": "把客户列表导出为表格",
+     "provider": "claude",
+     "model": "sonnet",
+     "updated_at": "ago:1500",
+     "isStreaming": false
+    }
+   ]
+  },
+  "specrails_missions list": {
+   "items": [
+    {
+     "ref": "mission:m-export",
+     "title": "Export the customer list as CSV",
+     "project": "shop",
+     "status": "running",
+     "elsewhere": { "computer": "Studio", "workingSince": "ago:12" },
+     "updated": "ago:4"
+    },
+    {
+     "ref": "mission:m-dark",
+     "title": "Dark theme for the invoices",
+     "project": "shop",
+     "status": "idle",
+     "elsewhere": { "computer": "Laptop" },
+     "updated": "ago:95"
+    },
+    {
+     "ref": "mission:m-zh",
+     "title": "把客户列表导出为表格",
+     "project": "shop",
+     "status": "idle"
+    }
+   ]
+  },
+  "specrails_missions search": {
+   "items": [
+    {
+     "ref": "mission:m-export",
+     "title": "Export the customer list as CSV",
+     "project": "shop",
+     "status": "running"
+    }
+   ]
+  },
+  "specrails_missions list @p-garden": {
+   "items": []
+  },
+  "specrails_missions list @p-payroll": {
+   "items": []
+  },
+  "specrails_missions get @m-export": {
+   "conversation": {
+    "id": "m-export",
+    "title": "Export the customer list as CSV",
+    "provider": "claude",
+    "model": "sonnet",
+    "updated_at": "ago:4",
+    "elsewhere": {
+     "name": "Studio",
+     "workingSince": "ago:12"
+    }
+   },
+   "messages": [
+    {
+     "id": "1",
+     "role": "user",
+     "content": "The customers screen needs an export. The accountant asks for it every month.",
+     "created_at": "ago:60",
+     "delivery_receipt": "read"
+    },
+    {
+     "id": "2",
+     "role": "assistant",
+     "content": "I looked at the list and its columns. The export takes **the columns on screen**, in that order:\n\n1. Name\n2. Phone\n3. Last order\n\nI save it as a Spec and build it alone.",
+     "created_at": "ago:58",
+     "delivery_receipt": "read"
+    },
+    {
+     "id": "3",
+     "role": "user",
+     "content": "Yes, go on.",
+     "created_at": "ago:14",
+     "delivery_receipt": "read"
+    }
+   ],
+   "pendingMessages": [],
+   "live": {
+    "isStreaming": false
+   },
+   "cards": [],
+   "truncated": false
+  },
+  "specrails_missions get @m-dark": {
+   "conversation": {
+    "id": "m-dark",
+    "title": "Dark theme for the invoices",
+    "provider": "claude",
+    "model": "sonnet",
+    "updated_at": "ago:95",
+    "elsewhere": {
+     "name": "Laptop"
+    }
+   },
+   "messages": [
+    {
+     "id": "1",
+     "role": "user",
+     "content": "Invoices cannot be read in the dark theme.",
+     "created_at": "ago:100",
+     "delivery_receipt": "read"
+    },
+    {
+     "id": "2",
+     "role": "assistant",
+     "content": "The text keeps the colour of the paper. I wrote an Intent with what has to be true; one question is open.",
+     "created_at": "ago:95",
+     "delivery_receipt": "read"
+    }
+   ],
+   "pendingMessages": [],
+   "live": {
+    "isStreaming": false
+   },
+   "cards": [
+    {
+     "kind": "open-question"
+    }
+   ],
+   "truncated": false
+  },
+  "specrails_missions get @m-zh": {
+   "conversation": {
+    "id": "m-zh",
+    "title": "把客户列表导出为表格",
+    "provider": "claude",
+    "model": "sonnet",
+    "updated_at": "ago:1500"
+   },
+   "messages": [
+    {
+     "id": "1",
+     "role": "user",
+     "content": "每个月会计都要导出客户列表。能不能加一个导出按钮？",
+     "created_at": "ago:1510",
+     "delivery_receipt": "read"
+    },
+    {
+     "id": "2",
+     "role": "assistant",
+     "content": "可以。导出的文件会包含屏幕上显示的列，顺序相同。",
+     "created_at": "ago:1500",
+     "delivery_receipt": "read"
+    }
+   ],
+   "pendingMessages": [],
+   "live": {
+    "isStreaming": false
+   },
+   "cards": [],
+   "truncated": false
+  },
+  "specrails_specs list @p-shop": {
+   "items": [
+    {
+     "ref": "spec:shop/3",
+     "id": 3,
+     "title": "Export the customer list as CSV",
+     "status": "todo"
+    },
+    {
+     "ref": "spec:shop/4",
+     "id": 4,
+     "title": "Remember the last filter",
+     "status": "todo"
+    },
+    {
+     "ref": "spec:shop/5",
+     "id": 5,
+     "title": "Dark theme for the invoices",
+     "status": "todo"
+    },
+    {
+     "ref": "spec:shop/2",
+     "id": 2,
+     "title": "Send the receipt by email",
+     "status": "todo"
+    },
+    {
+     "ref": "spec:shop/1",
+     "id": 1,
+     "title": "Search by phone number",
+     "status": "todo"
+    }
+   ]
+  },
+  "specrails_specs list": {
+   "items": []
+  },
+  "specrails_specs search": {
+   "items": [
+    {
+     "ref": "spec:shop/3",
+     "title": "Export the customer list as CSV",
+     "status": "todo"
+    }
+   ]
+  },
+  "specrails_specs record summaries @p-shop": {
+   "records": [
+    {
+     "id": 3,
+     "ref": "spec:shop/3",
+     "state": "building",
+     "title": "Export the customer list as CSV",
+     "criteria": {
+      "total": 3,
+      "accepted": 3,
+      "proven": 1,
+      "judgement": 0
+     },
+     "decisions": 0,
+     "amendments": {
+      "applied": 0,
+      "pending": 0
+     },
+     "marks": 0,
+     "findings": {
+      "open": 0,
+      "blocking": 0
+     },
+     "mode": "alone",
+     "conversationId": "m-export",
+     "hold": {
+      "kind": "elsewhere",
+      "reason": "Studio builds it, alone on a rail. Here it is only read."
+     }
+    },
+    {
+     "id": 4,
+     "ref": "spec:shop/4",
+     "state": "saved",
+     "title": "Remember the last filter",
+     "criteria": {
+      "total": 1,
+      "accepted": 1,
+      "proven": 0,
+      "judgement": 0
+     },
+     "decisions": 0,
+     "amendments": {
+      "applied": 0,
+      "pending": 0
+     },
+     "marks": 0,
+     "findings": {
+      "open": 0,
+      "blocking": 0
+     }
+    },
+    {
+     "id": 5,
+     "ref": "spec:shop/5",
+     "state": "intent",
+     "title": "Dark theme for the invoices",
+     "criteria": {
+      "total": 1,
+      "accepted": 0,
+      "proven": 0,
+      "judgement": 0
+     },
+     "decisions": 0,
+     "amendments": {
+      "applied": 0,
+      "pending": 0
+     },
+     "marks": 0,
+     "findings": {
+      "open": 0,
+      "blocking": 0
+     },
+     "conversationId": "m-dark"
+    },
+    {
+     "id": 2,
+     "ref": "spec:shop/2",
+     "state": "stopped",
+     "title": "Send the receipt by email",
+     "criteria": {
+      "total": 1,
+      "accepted": 1,
+      "proven": 0,
+      "judgement": 0
+     },
+     "decisions": 0,
+     "amendments": {
+      "applied": 0,
+      "pending": 0
+     },
+     "marks": 0,
+     "findings": {
+      "open": 0,
+      "blocking": 0
+     },
+     "mode": "alone",
+     "stop": {
+      "rule": "budget",
+      "reason": "The time set for this Spec is used up.",
+      "at": "ago:180"
+     }
+    },
+    {
+     "id": 1,
+     "ref": "spec:shop/1",
+     "state": "delivered",
+     "title": "Search by phone number",
+     "criteria": {
+      "total": 1,
+      "accepted": 1,
+      "proven": 0,
+      "judgement": 0
+     },
+     "decisions": 0,
+     "amendments": {
+      "applied": 0,
+      "pending": 0
+     },
+     "marks": 0,
+     "findings": {
+      "open": 0,
+      "blocking": 0
+     },
+     "mode": "live",
+     "delivery": {
+      "prUrl": "https://example.com/shop/pull/12"
+     }
+    }
+   ]
+  },
+  "specrails_specs record summaries": {
+   "records": []
+  },
+  "specrails_specs record rails @p-shop": {
+   "rails": [
+    {
+     "id": 3,
+     "ref": "spec:shop/3",
+     "title": "Export the customer list as CSV",
+     "standing": "working",
+     "conversationId": "m-export",
+     "workedMs": 720000,
+     "spentUsd": 0.84,
+     "total": {
+      "workedMs": 1920000,
+      "spentUsd": 2.09,
+      "turns": 9
+     },
+     "limit": {
+      "minutes": 240
+     },
+     "criteria": {
+      "total": 3,
+      "proven": 1
+     },
+     "hold": {
+      "kind": "elsewhere",
+      "reason": "Studio builds it, alone on a rail. Here it is only read."
+     }
+    },
+    {
+     "id": 2,
+     "ref": "spec:shop/2",
+     "title": "Send the receipt by email",
+     "standing": "stopped",
+     "stop": {
+      "rule": "budget",
+      "reason": "The time set for this Spec is used up.",
+      "at": "ago:180"
+     },
+     "workedMs": 14400000,
+     "spentUsd": 3.1,
+     "limit": {
+      "minutes": 240
+     },
+     "criteria": {
+      "total": 1,
+      "proven": 0
+     }
+    }
+   ]
+  },
+  "specrails_specs record rails": {
+   "rails": []
+  },
+  "specrails_specs record chains": {
+   "chains": []
+  },
+  "specrails_specs record": {
+   "rules": {
+    "machine": {
+     "strict": true,
+     "allow": []
+    },
+    "keepTheBar": true,
+    "budget": {
+     "minutes": 240,
+     "spendUsd": null
+    },
+    "personOnly": {
+     "provided": []
+    },
+    "noProgress": {
+     "warnAt": 3,
+     "stopAt": 6
+    },
+    "specrailsFailure": {
+     "retries": 1
+    }
+   }
+  },
+  "specrails_specs record state @3": {
+   "ref": "spec:shop/3",
+   "record": {
+    "id": 3,
+    "state": "building",
+    "title": "Export the customer list as CSV",
+    "problem": "People copy the list by hand.",
+    "outcome": "The list can be exported from its screen.",
+    "criteria": [
+     {
+      "id": "C1",
+      "text": "There is an Export button on the list.",
+      "kind": "checkable",
+      "accepted": true,
+      "proposedBy": "person"
+     },
+     {
+      "id": "C2",
+      "text": "The file has the columns on screen, in that order.",
+      "kind": "checkable",
+      "accepted": true,
+      "proposedBy": "person"
+     },
+     {
+      "id": "C3",
+      "text": "A thousand rows take under two seconds.",
+      "kind": "checkable",
+      "accepted": true,
+      "proposedBy": "person"
+     }
+    ],
+    "constraints": [
+     "No new dependency."
+    ],
+    "outOfScope": [
+     "Excel format."
+    ],
+    "openQuestions": [],
+    "marks": [],
+    "decisions": [],
+    "amendments": [],
+    "proofs": [
+     {
+      "criterionId": "C1",
+      "kind": "test",
+      "label": "Export button",
+      "command": "npm test -- export",
+      "state": "passed"
+     }
+    ],
+    "findings": [],
+    "reviews": [],
+    "rules": {},
+    "mode": "alone",
+    "conversationId": "m-export"
+   },
+   "summary": {
+    "id": 3,
+    "ref": "spec:shop/3",
+    "state": "building",
+    "title": "Export the customer list as CSV",
+    "criteria": {
+     "total": 3,
+     "accepted": 3,
+     "proven": 1,
+     "judgement": 0
+    },
+    "decisions": 0,
+    "amendments": {
+     "applied": 0,
+     "pending": 0
+    },
+    "marks": 0,
+    "findings": {
+     "open": 0,
+     "blocking": 0
+    },
+    "mode": "alone",
+    "conversationId": "m-export",
+    "hold": {
+     "kind": "elsewhere",
+     "reason": "Studio builds it, alone on a rail. Here it is only read."
+    }
+   },
+   "rules": {
+    "machine": {
+     "strict": true,
+     "allow": []
+    },
+    "keepTheBar": true,
+    "budget": {
+     "minutes": 240,
+     "spendUsd": null
+    },
+    "personOnly": {
+     "provided": []
+    },
+    "noProgress": {
+     "warnAt": 3,
+     "stopAt": 6
+    },
+    "specrailsFailure": {
+     "retries": 1
+    }
+   },
+   "gaps": [
+    {
+     "kind": "proof",
+     "refs": [
+      "C2",
+      "C3"
+     ]
+    },
+    {
+     "kind": "review"
+    },
+    {
+     "kind": "verification",
+     "notKnown": true
+    }
+   ],
+   "supervisor": {
+    "log": []
+   },
+   "usage": {
+    "workedMs": 720000,
+    "spentUsd": 0.84,
+    "turns": 4,
+    "turnLive": true,
+    "held": "no",
+    "total": {
+     "workedMs": 1920000,
+     "spentUsd": 2.09,
+     "turns": 9
+    }
+   },
+   "standing": "working",
+   "delivering": false,
+   "notKnown": [
+    "lastVerification",
+    "candidateHash",
+    "undelivered"
+   ]
+  },
+  "specrails_specs get @3": {
+   "ref": "spec:shop/3",
+   "title": "Export the customer list as CSV",
+   "body": "People copy the list by hand.\n\nThe list can be exported from its screen."
+  },
+  "specrails_specs record state @4": {
+   "ref": "spec:shop/4",
+   "record": {
+    "id": 4,
+    "state": "saved",
+    "title": "Remember the last filter",
+    "problem": "The filter is lost on every visit.",
+    "outcome": "The list opens with the filter used last.",
+    "criteria": [
+     {
+      "id": "C1",
+      "text": "The filter comes back after closing the app.",
+      "kind": "checkable",
+      "accepted": true,
+      "proposedBy": "person"
+     }
+    ],
+    "constraints": [
+     "No new dependency."
+    ],
+    "outOfScope": [
+     "Excel format."
+    ],
+    "openQuestions": [],
+    "marks": [],
+    "decisions": [],
+    "amendments": [],
+    "proofs": [],
+    "findings": [],
+    "reviews": [],
+    "rules": {}
+   },
+   "summary": {
+    "id": 4,
+    "ref": "spec:shop/4",
+    "state": "saved",
+    "title": "Remember the last filter",
+    "criteria": {
+     "total": 1,
+     "accepted": 1,
+     "proven": 0,
+     "judgement": 0
+    },
+    "decisions": 0,
+    "amendments": {
+     "applied": 0,
+     "pending": 0
+    },
+    "marks": 0,
+    "findings": {
+     "open": 0,
+     "blocking": 0
+    }
+   },
+   "rules": {
+    "machine": {
+     "strict": true,
+     "allow": []
+    },
+    "keepTheBar": true,
+    "budget": {
+     "minutes": 240,
+     "spendUsd": null
+    },
+    "personOnly": {
+     "provided": []
+    },
+    "noProgress": {
+     "warnAt": 3,
+     "stopAt": 6
+    },
+    "specrailsFailure": {
+     "retries": 1
+    }
+   },
+   "gaps": [],
+   "supervisor": {
+    "log": []
+   },
+   "delivering": false
+  },
+  "specrails_specs get @4": {
+   "ref": "spec:shop/4",
+   "title": "Remember the last filter",
+   "body": "The filter is lost on every visit.\n\nThe list opens with the filter used last."
+  },
+  "specrails_specs record state @5": {
+   "ref": "spec:shop/5",
+   "record": {
+    "id": 5,
+    "state": "intent",
+    "title": "Dark theme for the invoices",
+    "problem": "Invoices are printed white on white in the dark theme.",
+    "outcome": "An invoice can be read in both themes.",
+    "criteria": [
+     {
+      "id": "C1",
+      "text": "The text has enough contrast in both themes.",
+      "kind": "checkable",
+      "accepted": false,
+      "proposedBy": "agent"
+     }
+    ],
+    "constraints": [
+     "No new dependency."
+    ],
+    "outOfScope": [
+     "Excel format."
+    ],
+    "openQuestions": [
+     {
+      "question": "Does the printed copy change too?"
+     }
+    ],
+    "marks": [],
+    "decisions": [],
+    "amendments": [],
+    "proofs": [],
+    "findings": [],
+    "reviews": [],
+    "rules": {},
+    "conversationId": "m-dark"
+   },
+   "summary": {
+    "id": 5,
+    "ref": "spec:shop/5",
+    "state": "intent",
+    "title": "Dark theme for the invoices",
+    "criteria": {
+     "total": 1,
+     "accepted": 0,
+     "proven": 0,
+     "judgement": 0
+    },
+    "decisions": 0,
+    "amendments": {
+     "applied": 0,
+     "pending": 0
+    },
+    "marks": 0,
+    "findings": {
+     "open": 0,
+     "blocking": 0
+    },
+    "conversationId": "m-dark"
+   },
+   "rules": {
+    "machine": {
+     "strict": true,
+     "allow": []
+    },
+    "keepTheBar": true,
+    "budget": {
+     "minutes": 240,
+     "spendUsd": null
+    },
+    "personOnly": {
+     "provided": []
+    },
+    "noProgress": {
+     "warnAt": 3,
+     "stopAt": 6
+    },
+    "specrailsFailure": {
+     "retries": 1
+    }
+   },
+   "gaps": [],
+   "supervisor": {
+    "log": []
+   },
+   "delivering": false
+  },
+  "specrails_specs get @5": {
+   "ref": "spec:shop/5",
+   "title": "Dark theme for the invoices",
+   "body": "Invoices are printed white on white in the dark theme.\n\nAn invoice can be read in both themes."
+  },
+  "specrails_specs record state @2": {
+   "ref": "spec:shop/2",
+   "record": {
+    "id": 2,
+    "state": "stopped",
+    "title": "Send the receipt by email",
+    "problem": "Customers ask for their receipt by phone.",
+    "outcome": "The receipt arrives by email after paying.",
+    "criteria": [
+     {
+      "id": "C1",
+      "text": "The email leaves within a minute.",
+      "kind": "checkable",
+      "accepted": true,
+      "proposedBy": "person"
+     }
+    ],
+    "constraints": [
+     "No new dependency."
+    ],
+    "outOfScope": [
+     "Excel format."
+    ],
+    "openQuestions": [],
+    "marks": [],
+    "decisions": [],
+    "amendments": [],
+    "proofs": [],
+    "findings": [],
+    "reviews": [],
+    "rules": {},
+    "mode": "alone",
+    "stop": {
+     "rule": "budget",
+     "reason": "The time set for this Spec is used up.",
+     "at": "ago:180"
+    }
+   },
+   "summary": {
+    "id": 2,
+    "ref": "spec:shop/2",
+    "state": "stopped",
+    "title": "Send the receipt by email",
+    "criteria": {
+     "total": 1,
+     "accepted": 1,
+     "proven": 0,
+     "judgement": 0
+    },
+    "decisions": 0,
+    "amendments": {
+     "applied": 0,
+     "pending": 0
+    },
+    "marks": 0,
+    "findings": {
+     "open": 0,
+     "blocking": 0
+    },
+    "mode": "alone",
+    "stop": {
+     "rule": "budget",
+     "reason": "The time set for this Spec is used up.",
+     "at": "ago:180"
+    }
+   },
+   "rules": {
+    "machine": {
+     "strict": true,
+     "allow": []
+    },
+    "keepTheBar": true,
+    "budget": {
+     "minutes": 240,
+     "spendUsd": null
+    },
+    "personOnly": {
+     "provided": []
+    },
+    "noProgress": {
+     "warnAt": 3,
+     "stopAt": 6
+    },
+    "specrailsFailure": {
+     "retries": 1
+    }
+   },
+   "gaps": [
+    {
+     "kind": "proof",
+     "refs": [
+      "C1"
+     ]
+    },
+    {
+     "kind": "review"
+    },
+    {
+     "kind": "verification",
+     "notKnown": true
+    }
+   ],
+   "supervisor": {
+    "log": []
+   },
+   "delivering": false,
+   "notKnown": [
+    "lastVerification",
+    "candidateHash",
+    "undelivered"
+   ]
+  },
+  "specrails_specs get @2": {
+   "ref": "spec:shop/2",
+   "title": "Send the receipt by email",
+   "body": "Customers ask for their receipt by phone.\n\nThe receipt arrives by email after paying."
+  },
+  "specrails_specs record state @1": {
+   "ref": "spec:shop/1",
+   "record": {
+    "id": 1,
+    "state": "delivered",
+    "title": "Search by phone number",
+    "problem": "The search only looks at names.",
+    "outcome": "A phone number finds its customer.",
+    "criteria": [
+     {
+      "id": "C1",
+      "text": "Spaces and dashes do not matter.",
+      "kind": "checkable",
+      "accepted": true,
+      "proposedBy": "person"
+     }
+    ],
+    "constraints": [
+     "No new dependency."
+    ],
+    "outOfScope": [
+     "Excel format."
+    ],
+    "openQuestions": [],
+    "marks": [],
+    "decisions": [],
+    "amendments": [],
+    "proofs": [],
+    "findings": [],
+    "reviews": [],
+    "rules": {},
+    "mode": "live",
+    "delivery": {
+     "prUrl": "https://example.com/shop/pull/12"
+    }
+   },
+   "summary": {
+    "id": 1,
+    "ref": "spec:shop/1",
+    "state": "delivered",
+    "title": "Search by phone number",
+    "criteria": {
+     "total": 1,
+     "accepted": 1,
+     "proven": 0,
+     "judgement": 0
+    },
+    "decisions": 0,
+    "amendments": {
+     "applied": 0,
+     "pending": 0
+    },
+    "marks": 0,
+    "findings": {
+     "open": 0,
+     "blocking": 0
+    },
+    "mode": "live",
+    "delivery": {
+     "prUrl": "https://example.com/shop/pull/12"
+    }
+   },
+   "rules": {
+    "machine": {
+     "strict": true,
+     "allow": []
+    },
+    "keepTheBar": true,
+    "budget": {
+     "minutes": 240,
+     "spendUsd": null
+    },
+    "personOnly": {
+     "provided": []
+    },
+    "noProgress": {
+     "warnAt": 3,
+     "stopAt": 6
+    },
+    "specrailsFailure": {
+     "retries": 1
+    }
+   },
+   "gaps": [
+    {
+     "kind": "verification",
+     "notKnown": true
+    }
+   ],
+   "supervisor": {
+    "log": []
+   },
+   "delivering": false,
+   "notKnown": [
+    "lastVerification",
+    "candidateHash",
+    "undelivered"
+   ]
+  },
+  "specrails_specs get @1": {
+   "ref": "spec:shop/1",
+   "title": "Search by phone number",
+   "body": "The search only looks at names.\n\nA phone number finds its customer."
+  },
+  "specrails_inbox list": {
+   "items": [
+    {
+     "ref": "inbox:p-shop:stopped:2",
+     "kind": "stopped",
+     "status": "needs_you",
+     "project": "shop",
+     "title": "Send the receipt by email",
+     "detail": "It worked for four hours.",
+     "rule": "budget",
+     "at": "ago:180",
+     "subject": "spec:shop/2",
+     "state": {
+      "status": "needs_you",
+      "appState": "needs-input",
+      "label": "Needs input",
+      "version": "3941b9e8c74ffe9a",
+      "hold": {
+       "kind": "stopped",
+       "reason": "The time set for this Spec is used up.",
+       "since": "ago:180",
+       "code": "budget"
+      }
+     },
+     "projectId": "p-shop",
+     "projectName": "Shop",
+     "stop": {
+      "rule": "budget",
+      "reason": "It worked for four hours."
+     }
+    }
+   ]
+  },
+  "specrails_projects repositories @p-shop": {
+   "items": [
+    {
+     "ref": "repository:shop/r1",
+     "id": "r1",
+     "name": "web"
+    }
+   ],
+   "total": 1
+  },
+  "specrails_projects repositories @p-garden": {
+   "items": [],
+   "total": 0
+  },
+  "specrails_projects repositories @p-payroll": {
+   "items": [],
+   "total": 0
+  },
+  "specrails_insights spend @p-shop": {
+   "scope": "project",
+   "project": "project:shop",
+   "period": {
+    "name": "30d"
+   },
+   "byProvider": [
+    {
+     "provider": "claude",
+     "runs": 9,
+     "usd": 3.94,
+     "estimatedUsd": 0,
+     "reportedUsd": 3.94
+    }
+   ],
+   "byModel": [
+    {
+     "provider": "claude",
+     "model": "sonnet",
+     "runs": 9,
+     "usd": 3.94,
+     "estimatedUsd": 0,
+     "reportedUsd": 3.94
+    }
+   ],
+   "previous": {
+    "usd": 0,
+    "deltaPct": null
+   },
+   "tokens": 184000,
+   "timeline": [
+    {
+     "date": "2026-03-01",
+     "usd": 1.1
+    },
+    {
+     "date": "2026-03-02",
+     "usd": 2.84
+    }
+   ],
+   "runs": 9,
+   "usd": 3.94,
+   "estimatedUsd": 0,
+   "reportedUsd": 3.94,
+   "byCategory": [
+    {
+     "category": "support",
+     "usd": 3.94,
+     "estimatedUsd": 0
+    }
+   ],
+   "byComputer": [
+    {
+     "name": "Studio",
+     "usd": 3.1,
+     "runs": 6
+    },
+    {
+     "name": "Laptop",
+     "usd": 0.84,
+     "runs": 3
+    }
+   ]
+  }
+ },
+ "extra": {
+  "specrails_specs record state @3": {
+   "state": {
+    "status": "building",
+    "hold": {
+     "kind": "elsewhere",
+     "reason": "Studio builds it, alone on a rail. Here it is only read."
+    }
+   }
+  }
+ },
+  "orders": {
+    "kinds": ["spec.start", "spec.stop", "spec.answer", "spec.deliver", "spec.discard", "chain.launch", "chain.hold", "mission.send", "mission.card", "mission.stop"],
+    "about": {
+      "spec/3": {"item": "spec/3", "title": "Export the customer list as CSV", "at": {"id": "c1", "name": "Studio", "platform": "darwin", "lastSeenAt": "ago:1", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, "can": [{"kind": "spec.answer", "seen": "seen-A1", "change": {"id": "A1", "what": "change", "criterion": "C3", "before": "A thousand rows take under two seconds.", "after": "Ten thousand rows take under two seconds.", "reason": "The biggest shop has eight thousand customers."}}, {"kind": "spec.stop", "seen": "seen-build-3"}, {"kind": "spec.discard", "seen": "seen-3"}], "orders": []},
+      "spec/4": {"item": "spec/4", "title": "Remember the last filter", "at": null, "can": [{"kind": "spec.start", "seen": "seen-4", "rules": {"minutes": 240}}], "places": [{"id": "c1", "name": "Studio", "platform": "darwin", "lastSeenAt": "ago:1", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, {"id": "c6", "name": "Barn", "platform": "darwin", "lastSeenAt": "ago:190", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, {"id": "c5", "name": "Shed", "platform": "linux", "lastSeenAt": "ago:3", "accepts": true, "compared": true, "project": false, "app": "5.4.0"}, {"id": "c3", "name": "Workshop", "platform": "linux", "lastSeenAt": "ago:22", "accepts": false, "compared": true, "project": true, "app": "5.4.0"}, {"id": "c2", "name": "Laptop", "platform": "win32", "lastSeenAt": "ago:95", "accepts": false, "compared": false, "letters": "7KQM-2XHD-9FTW-B4RC", "project": true, "app": "5.4.0"}, {"id": "c4", "name": "Attic", "platform": "darwin", "lastSeenAt": "ago:4000", "accepts": false, "compared": true, "project": false, "app": null}], "orders": []},
+      "spec/2": {"item": "spec/2", "title": "Send the receipt by email", "at": {"id": "c1", "name": "Studio", "platform": "darwin", "lastSeenAt": "ago:1", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, "can": [{"kind": "spec.start", "seen": "seen-2", "from": "c1", "rules": {"minutes": 240, "spendUsd": 5}}, {"kind": "spec.discard", "seen": "seen-2-discard"}], "places": [{"id": "c1", "name": "Studio", "platform": "darwin", "lastSeenAt": "ago:1", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, {"id": "c6", "name": "Barn", "platform": "darwin", "lastSeenAt": "ago:190", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, {"id": "c5", "name": "Shed", "platform": "linux", "lastSeenAt": "ago:3", "accepts": true, "compared": true, "project": false, "app": "5.4.0"}, {"id": "c3", "name": "Workshop", "platform": "linux", "lastSeenAt": "ago:22", "accepts": false, "compared": true, "project": true, "app": "5.4.0"}, {"id": "c2", "name": "Laptop", "platform": "win32", "lastSeenAt": "ago:95", "accepts": false, "compared": false, "letters": "7KQM-2XHD-9FTW-B4RC", "project": true, "app": "5.4.0"}, {"id": "c4", "name": "Attic", "platform": "darwin", "lastSeenAt": "ago:4000", "accepts": false, "compared": true, "project": false, "app": null}], "orders": []},
+      "spec/1": {"item": "spec/1", "title": "Search by phone number", "at": null, "can": [], "orders": []},
+      "spec/5": {"item": "spec/5", "title": "Dark theme for the invoices", "at": {"id": "c2", "name": "Laptop", "platform": "win32", "lastSeenAt": "ago:95", "accepts": false, "compared": false, "letters": "7KQM-2XHD-9FTW-B4RC", "project": true, "app": "5.4.0"}, "can": [], "orders": []},
+      "spec/6": {"item": "spec/6", "title": "Filter customers by city", "at": null, "can": [], "orders": []},
+      "spec/7": {"item": "spec/7", "title": "Filter customers by last order", "at": null, "can": [], "orders": []},
+      "spec/8": {"item": "spec/8", "title": "Taxes on the invoice", "at": {"id": "c1", "name": "Studio", "platform": "darwin", "lastSeenAt": "ago:1", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, "can": [{"kind": "spec.deliver", "seen": "seen-8-deliver", "waits": "findings", "findings": [{"id": "F1", "text": "The total is rounded before the taxes are added, so an invoice of three lines can be one cent off."}, {"id": "F2", "text": "Nothing says what happens when a customer has no address."}]}, {"kind": "spec.stop", "seen": "seen-build-8"}, {"kind": "spec.discard", "seen": "seen-8"}], "orders": []},
+      "chain/K1": {"item": "chain/K1", "title": "Finding customers", "at": null, "can": [{"kind": "chain.launch", "seen": "seen-K1"}], "places": [{"id": "c1", "name": "Studio", "platform": "darwin", "lastSeenAt": "ago:1", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, {"id": "c6", "name": "Barn", "platform": "darwin", "lastSeenAt": "ago:190", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, {"id": "c5", "name": "Shed", "platform": "linux", "lastSeenAt": "ago:3", "accepts": true, "compared": true, "project": false, "app": "5.4.0"}, {"id": "c3", "name": "Workshop", "platform": "linux", "lastSeenAt": "ago:22", "accepts": false, "compared": true, "project": true, "app": "5.4.0"}, {"id": "c2", "name": "Laptop", "platform": "win32", "lastSeenAt": "ago:95", "accepts": false, "compared": false, "letters": "7KQM-2XHD-9FTW-B4RC", "project": true, "app": "5.4.0"}, {"id": "c4", "name": "Attic", "platform": "darwin", "lastSeenAt": "ago:4000", "accepts": false, "compared": true, "project": false, "app": null}], "orders": []},
+      "mission/m-export": {"item": "mission/m-export", "title": "Export the customer list as CSV", "at": {"id": "c1", "name": "Studio", "platform": "darwin", "lastSeenAt": "ago:1", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, "can": [{"kind": "mission.send", "seen": "3"}, {"kind": "mission.stop"}], "orders": []},
+      "mission/m-dark": {"item": "mission/m-dark", "title": "Dark theme for the invoices", "at": {"id": "c2", "name": "Laptop", "platform": "win32", "lastSeenAt": "ago:95", "accepts": false, "compared": false, "letters": "7KQM-2XHD-9FTW-B4RC", "project": true, "app": "5.4.0"}, "can": [], "orders": []},
+      "mission/m-prices": {"item": "mission/m-prices", "title": "Prices in several currencies", "at": {"id": "c1", "name": "Studio", "platform": "darwin", "lastSeenAt": "ago:1", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, "can": [{"kind": "mission.send", "seen": "2"}, {"kind": "mission.card", "seen": "seen-card", "card": "2:0", "message": "2", "options": ["The one of the shop", "The one of the customer"], "dismiss": true}], "orders": []}
+    },
+    "check": {"app": "5.4.0", "item": "free", "missing": {"tools": [{"id": "node", "name": "Node 24", "why": "too_old"}], "variables": ["MAIL_KEY"], "repositories": []}, "agents": [{"id": "claude", "name": "Claude Code", "models": [{"id": "opus", "name": "Opus", "usual": true}, {"id": "sonnet", "name": "Sonnet"}], "efforts": ["low", "medium", "high"], "usual": true}, {"id": "codex", "name": "Codex", "models": [], "efforts": []}], "places": {"total": 3, "taken": 1}},
+    "more": {
+      "specrails_inbox list": {"items": [{"ref": "inbox:p-shop:delivery:8", "kind": "delivery", "status": "needs_you", "project": "shop", "title": "Taxes on the invoice", "at": "ago:7", "subject": "spec:shop/8", "state": {"status": "needs_you", "appState": "needs-input", "label": "Needs input", "version": "31e95aa63a831a10", "hold": {"kind": "elsewhere", "reason": "Studio, another computer, has it: here it can only be read.", "since": null}}, "projectId": "p-shop", "projectName": "Shop", "delivery": {"waits": "findings", "findings": ["F1", "F2"]}}]},
+      "specrails_specs list @p-shop": {"items": [{"ref": "spec:shop/6", "id": 6, "title": "Filter customers by city", "status": "todo"}, {"ref": "spec:shop/7", "id": 7, "title": "Filter customers by last order", "status": "todo"}, {"ref": "spec:shop/8", "id": 8, "title": "Taxes on the invoice", "status": "todo"}]},
+      "specrails_specs record summaries @p-shop": {"records": [{"id": 6, "ref": "spec:shop/6", "state": "saved", "title": "Filter customers by city", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}, {"id": 7, "ref": "spec:shop/7", "state": "saved", "title": "Filter customers by last order", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}, {"id": 8, "ref": "spec:shop/8", "state": "building", "title": "Taxes on the invoice", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 2, "blocking": 2}, "mode": "live", "hold": {"kind": "elsewhere", "reason": "Studio builds it, alone on a rail. Here it is only read."}}]},
+      "specrails_specs record state @6": {"ref": "spec:shop/6", "record": {"id": 6, "state": "saved", "title": "Filter customers by city", "problem": "", "outcome": "Customers of one city are found at once.", "criteria": [{"id": "C1", "text": "The list can be filtered by city.", "kind": "checkable", "accepted": true, "proposedBy": "person"}], "constraints": [], "outOfScope": [], "openQuestions": [], "marks": [], "decisions": [], "amendments": [], "proofs": [], "findings": [], "reviews": [], "rules": {}}, "summary": {"id": 6, "ref": "spec:shop/6", "state": "saved", "title": "Filter customers by city", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}, "rules": {"machine": {"strict": true, "allow": []}, "keepTheBar": true, "budget": {"minutes": 240, "spendUsd": null}, "personOnly": {"provided": []}, "noProgress": {"warnAt": 3, "stopAt": 6}, "specrailsFailure": {"retries": 1}}, "gaps": [], "supervisor": {"log": []}, "delivering": false},
+      "specrails_specs get @6": {"ref": "spec:shop/6", "title": "Filter customers by city", "body": "Customers of one city are found at once."},
+      "specrails_specs record state @7": {"ref": "spec:shop/7", "record": {"id": 7, "state": "saved", "title": "Filter customers by last order", "problem": "", "outcome": "Customers who stopped buying are found at once.", "criteria": [{"id": "C1", "text": "The list can be filtered by the date of the last order.", "kind": "checkable", "accepted": true, "proposedBy": "person"}], "constraints": [], "outOfScope": [], "openQuestions": [], "marks": [], "decisions": [], "amendments": [], "proofs": [], "findings": [], "reviews": [], "rules": {}}, "summary": {"id": 7, "ref": "spec:shop/7", "state": "saved", "title": "Filter customers by last order", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}, "rules": {"machine": {"strict": true, "allow": []}, "keepTheBar": true, "budget": {"minutes": 240, "spendUsd": null}, "personOnly": {"provided": []}, "noProgress": {"warnAt": 3, "stopAt": 6}, "specrailsFailure": {"retries": 1}}, "gaps": [], "supervisor": {"log": []}, "delivering": false},
+      "specrails_specs get @7": {"ref": "spec:shop/7", "title": "Filter customers by last order", "body": "Customers who stopped buying are found at once."},
+      "specrails_specs record state @8": {"ref": "spec:shop/8", "record": {"id": 8, "state": "building", "title": "Taxes on the invoice", "problem": "", "outcome": "An invoice says what each tax is.", "criteria": [{"id": "C1", "text": "The invoice shows each tax apart.", "kind": "checkable", "accepted": true, "proposedBy": "person"}], "constraints": [], "outOfScope": [], "openQuestions": [], "marks": [], "decisions": [], "amendments": [], "proofs": [], "findings": [{"id": "F1", "text": "The total is rounded before the taxes are added, so an invoice of three lines can be one cent off.", "blocking": true}, {"id": "F2", "text": "Nothing says what happens when a customer has no address.", "blocking": true}], "reviews": [], "rules": {}, "mode": "live", "updatedAt": "ago:7"}, "summary": {"id": 8, "ref": "spec:shop/8", "state": "building", "title": "Taxes on the invoice", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 2, "blocking": 2}, "mode": "live", "hold": {"kind": "elsewhere", "reason": "Studio builds it, alone on a rail. Here it is only read."}}, "rules": {"machine": {"strict": true, "allow": []}, "keepTheBar": true, "budget": {"minutes": 240, "spendUsd": null}, "personOnly": {"provided": []}, "noProgress": {"warnAt": 3, "stopAt": 6}, "specrailsFailure": {"retries": 1}}, "gaps": [{"kind": "findings", "refs": ["F1", "F2"]}], "supervisor": {"log": []}, "delivering": false},
+      "specrails_specs get @8": {"ref": "spec:shop/8", "title": "Taxes on the invoice", "body": "An invoice says what each tax is."},
+      "specrails_specs record state @3": {"record": {"amendments": [{"id": "A1", "change": "changed", "criterionId": "C3", "before": "A thousand rows take under two seconds.", "after": "Ten thousand rows take under two seconds.", "reason": "The biggest shop has eight thousand customers.", "state": "pending", "by": "agent"}]}, "summary": {"amendments": {"pending": 1}}},
+      "specrails_specs record chains @p-shop": {"chains": [{"id": "K1", "name": "Finding customers", "state": "draft", "standing": "ready", "total": 2, "done": 0, "members": [{"id": 6, "title": "Filter customers by city", "state": "saved", "criteria": {"total": 1, "proven": 0}, "finished": false}, {"id": 7, "title": "Filter customers by last order", "state": "saved", "criteria": {"total": 1, "proven": 0}, "finished": false, "waitsFor": 6}]}]},
+      "specrails_missions list @p-shop": {"items": [{"id": "m-prices", "title": "Prices in several currencies", "provider": "claude", "model": "sonnet", "updated_at": "ago:9", "elsewhere": {"name": "Studio"}, "isStreaming": false}]},
+      "specrails_missions list": {"items": [{"ref": "mission:m-prices", "title": "Prices in several currencies", "project": "shop", "status": "idle", "elsewhere": {"computer": "Studio"}, "updated": "ago:9"}]},
+      "specrails_missions get cards @m-prices": {"ref": "mission:m-prices", "title": "Prices in several currencies", "project": "shop", "status": "idle", "elsewhere": {"computer": "Studio"}, "messages": 2, "messageList": [{"id": "1", "role": "user", "at": "ago:11", "text": "Some shops sell in two currencies."}, {"id": "2", "role": "assistant", "at": "ago:9", "text": "The price list keeps one amount per product. I need to know which one rules when they differ."}], "cards": [{"id": "2:0", "kind": "options", "decisions": ["0", "1"], "at": "ago:9", "data": {"options": ["The one of the shop", "The one of the customer"]}}]},
+      "specrails_missions get @m-prices": {"conversation": {"id": "m-prices", "title": "Prices in several currencies", "provider": "claude", "model": "sonnet", "updated_at": "ago:9", "elsewhere": {"name": "Studio"}}, "messages": [{"id": "1", "role": "user", "content": "Some shops sell in two currencies.", "created_at": "ago:11", "delivery_receipt": "read"}, {"id": "2", "role": "assistant", "content": "The price list keeps one amount per product. I need to know which one rules when they differ.", "created_at": "ago:9", "delivery_receipt": "read"}], "pendingMessages": [], "live": {"isStreaming": false}, "cards": [], "truncated": false}
+    }
+  },
+  "news": [
+    {"key": "mission/0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41/7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37#answers@2", "kind": "answers", "at": "ago:6", "project": "0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41", "projectName": "Bakery", "place": "mission", "id": "7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37", "title": "Orders for the weekend", "seen": true},
+    {"key": "spec/p-shop/8#waits_delivery", "kind": "waits_delivery", "at": "ago:7", "project": "p-shop", "projectName": "Shop", "place": "spec", "id": "8", "title": "Taxes on the invoice", "seen": true},
+    {"key": "mission/p-shop/m-prices#waits_card@2:0", "kind": "waits_card", "at": "ago:9", "project": "p-shop", "projectName": "Shop", "place": "mission", "id": "m-prices", "title": "Prices in several currencies", "seen": true},
+    {"key": "spec/p-shop/1#ready", "kind": "ready", "at": "ago:50", "project": "p-shop", "projectName": "Shop", "place": "spec", "id": "1", "title": "Search by phone number", "seen": true},
+    {"key": "spec/p-shop/2#stopped", "kind": "stopped", "at": "ago:180", "project": "p-shop", "projectName": "Shop", "place": "spec", "id": "2", "title": "Send the receipt by email", "seen": true}
+  ],
+  "notices": {"can": "yes", "on": false, "names": false, "until": null, "examples": {"plain": {"title": "An agent is waiting for you", "body": "Open Companion to see what it needs."}, "named": {"title": "An agent wants to change a criterion", "body": "Shop · Export the orders to CSV"}}, "computers": [{"id": "c1", "name": "Studio", "wanted": true, "stands": "ready", "accepts": true}, {"id": "c3", "name": "Workshop", "wanted": true, "stands": "not_compared", "accepts": false}]},
+  "opened": {
+    "project": "0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41",
+    "mission": "7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37",
+    "about": {
+      "spec/12": {"item": "spec/12", "title": "Print the orders of the day", "at": null, "can": [], "orders": []},
+      "spec/13": {"item": "spec/13", "title": "Tell the customer when it is ready", "at": null, "can": [], "orders": []},
+      "mission/7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37": {"item": "mission/7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37", "title": "Orders for the weekend", "at": {"id": "c1", "name": "Studio", "platform": "darwin", "lastSeenAt": "ago:1", "accepts": true, "compared": true, "project": true, "app": "5.4.0"}, "can": [{"kind": "mission.send", "seen": "2"}], "orders": []}
+    },
+    "answers": {
+      "specrails_projects list": {"items": [{"ref": "project:bakery", "id": "0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41", "slug": "bakery", "name": "Bakery", "providers": ["claude"], "repositories": [], "profile": {"id": "work", "name": "Work"}}]},
+      "specrails_projects get @0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41": {"ref": "project:bakery", "id": "0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41", "slug": "bakery", "name": "Bakery", "providers": ["claude"], "repositories": [], "profile": {"id": "work", "name": "Work"}, "provider": "claude"},
+      "specrails_projects repositories @0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41": {"items": [], "total": 0},
+      "specrails_missions list @0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41": {"items": [{"id": "7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37", "title": "Orders for the weekend", "provider": "claude", "model": "sonnet", "updated_at": "ago:6", "isStreaming": false}]},
+      "specrails_missions list": {"items": [{"ref": "mission:7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37", "title": "Orders for the weekend", "project": "0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41", "status": "idle", "updated": "ago:6", "isStreaming": false}]},
+      "specrails_missions get @7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37": {"conversation": {"id": "7d1e9a52-3c4b-4f08-8a6d-5b2c0e9f1a37", "title": "Orders for the weekend", "provider": "claude", "model": "sonnet", "updated_at": "ago:6"}, "messages": [{"id": "1", "role": "user", "content": "On Saturdays the orders come faster than we write them down.", "created_at": "ago:20", "delivery_receipt": "read"}, {"id": "2", "role": "assistant", "content": "I would print them as they come, one after another, and say so on the screen of the counter.", "created_at": "ago:6", "delivery_receipt": "read"}], "pendingMessages": [], "live": {"isStreaming": false}, "cards": [], "truncated": false},
+      "specrails_specs list @0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41": {"items": [{"ref": "spec:bakery/12", "id": 12, "title": "Print the orders of the day", "status": "todo"}, {"ref": "spec:bakery/13", "id": 13, "title": "Tell the customer when it is ready", "status": "todo"}]},
+      "specrails_specs record summaries @0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41": {"records": [{"id": 12, "ref": "spec:bakery/12", "state": "saved", "title": "Print the orders of the day", "criteria": {"total": 2, "accepted": 2, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}, {"id": 13, "ref": "spec:bakery/13", "state": "saved", "title": "Tell the customer when it is ready", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}]},
+      "specrails_specs record rails @0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41": {"rails": []},
+      "specrails_specs record chains @0b6f2c1e-5a7d-4c39-9e10-2f6a8d3b7c41": {"chains": [{"id": "K1", "name": "Orders of the weekend", "state": "draft", "standing": "ready", "total": 2, "done": 0, "members": [{"id": 12, "title": "Print the orders of the day", "state": "saved", "criteria": {"total": 2, "proven": 0}, "finished": false}, {"id": 13, "title": "Tell the customer when it is ready", "state": "saved", "criteria": {"total": 1, "proven": 0}, "finished": false, "waitsFor": 12}]}]},
+      "specrails_specs record state @12": {"ref": "spec:bakery/12", "record": {"id": 12, "state": "saved", "title": "Print the orders of the day", "problem": "", "outcome": "The orders of the day come out on paper before opening.", "criteria": [{"id": "C1", "text": "Each order is on its own sheet.", "kind": "checkable", "accepted": true, "proposedBy": "person"}, {"id": "C2", "text": "They come out in the order they are picked up.", "kind": "checkable", "accepted": true, "proposedBy": "person"}], "constraints": [], "outOfScope": [], "openQuestions": [], "marks": [], "decisions": [], "amendments": [], "proofs": [], "findings": [], "reviews": [], "rules": {}}, "summary": {"id": 12, "ref": "spec:bakery/12", "state": "saved", "title": "Print the orders of the day", "criteria": {"total": 2, "accepted": 2, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}, "rules": {"machine": {"strict": true, "allow": []}, "keepTheBar": true, "budget": {"minutes": 240, "spendUsd": null}, "personOnly": {"provided": []}, "noProgress": {"warnAt": 3, "stopAt": 6}, "specrailsFailure": {"retries": 1}}, "gaps": [], "supervisor": {"log": []}, "delivering": false},
+      "specrails_specs get @12": {"ref": "spec:bakery/12", "title": "Print the orders of the day", "body": "The orders of the day come out on paper before opening."},
+      "specrails_specs record state @13": {"ref": "spec:bakery/13", "record": {"id": 13, "state": "saved", "title": "Tell the customer when it is ready", "problem": "", "outcome": "Nobody comes for an order that is not ready.", "criteria": [{"id": "C1", "text": "The customer gets one message, when it is ready.", "kind": "checkable", "accepted": true, "proposedBy": "person"}], "constraints": [], "outOfScope": [], "openQuestions": [], "marks": [], "decisions": [], "amendments": [], "proofs": [], "findings": [], "reviews": [], "rules": {}}, "summary": {"id": 13, "ref": "spec:bakery/13", "state": "saved", "title": "Tell the customer when it is ready", "criteria": {"total": 1, "accepted": 1, "proven": 0, "judgement": 0}, "decisions": 0, "amendments": {"applied": 0, "pending": 0}, "marks": 0, "findings": {"open": 0, "blocking": 0}}, "rules": {"machine": {"strict": true, "allow": []}, "keepTheBar": true, "budget": {"minutes": 240, "spendUsd": null}, "personOnly": {"provided": []}, "noProgress": {"warnAt": 3, "stopAt": 6}, "specrailsFailure": {"retries": 1}}, "gaps": [], "supervisor": {"log": []}, "delivering": false},
+      "specrails_specs get @13": {"ref": "spec:bakery/13", "title": "Tell the customer when it is ready", "body": "Nobody comes for an order that is not ready."}
+    }
+  }
+}

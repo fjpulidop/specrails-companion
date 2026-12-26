@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/localization.dart' show languageNames;
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/mission_repository.dart';
+import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
 import 'package:specrails_companion/features/missions/all_missions_screen.dart';
 import 'package:specrails_companion/features/missions/mission_actions.dart';
+import 'package:specrails_companion/features/missions/mission_event_cards.dart' show cardTime;
 import 'package:specrails_companion/features/missions/pending_cards.dart';
+
+import 'connection_manager_test.dart' show FakeTransport;
 
 const _caps = MobileCapabilities(
   version: 2,
@@ -24,7 +31,8 @@ const _caps = MobileCapabilities(
 class _FakeMcp extends McpClient {
   _FakeMcp() : super(RpcChannel((_) {}), language: () => 'en');
   final calls = <Map<String, dynamic>>[];
-  bool favorite = false;
+  bool favorite = false, begun = false;
+  String answer = '';
 
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
@@ -38,7 +46,7 @@ class _FakeMcp extends McpClient {
             'offers': [
               {'id': 'send', 'label': 'Send', 'needs': ['message'], 'call': {'tool': 'specrails_missions', 'args': {'action': 'send', 'ref': 'mission:m1'}}},
               {'id': 'abort', 'label': 'Stop', 'call': {'tool': 'specrails_missions', 'args': {'action': 'abort', 'ref': 'mission:m1'}}},
-              {'id': 'limit.continue', 'label': 'Continue at 15:00', 'call': {'tool': 'specrails_missions', 'args': {'action': 'limit_continue', 'ref': 'mission:m1', 'options': {'at': '2026-12-06T15:00:00Z'}}}},
+              {'id': 'limit.continue', 'label': 'Continue at 2026-12-06T15:00:00Z', 'call': {'tool': 'specrails_missions', 'args': {'action': 'limit_continue', 'ref': 'mission:m1', 'options': {'at': '2026-12-06T15:00:00Z'}}}},
               {'id': 'network.wait', 'label': 'Wait for the network', 'call': {'tool': 'specrails_missions', 'args': {'action': 'network_wait', 'ref': 'mission:m1', 'options': {'op': 'wait'}}}},
               // A move this phone may not make.
               {'id': 'renew', 'label': 'Start fresh', 'call': {'tool': 'specrails_missions', 'args': {'action': 'renew', 'ref': 'mission:m1'}}},
@@ -53,9 +61,12 @@ class _FakeMcp extends McpClient {
             'items': [
               {'ref': 'mission:m1', 'title': 'Checkout totals', 'project': 'shop', 'status': 'running', 'favorite': true},
               if (!favoritesOnly) {'ref': 'mission:m2', 'title': 'Blog redesign', 'project': 'blog', 'status': 'idle'},
+              if (begun) {'ref': 'mission:m3', 'title': 'A page for the authors', 'project': 'blog', 'status': 'running'},
             ],
           },
         });
+      case 'ask':
+        return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': '', 'data': {'answer': answer}});
       case 'search':
         return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': '', 'data': {'items': [{'ref': 'mission:m9', 'title': 'Tax rounding', 'snippet': 'round per line'}]}});
       default:
@@ -64,12 +75,19 @@ class _FakeMcp extends McpClient {
   }
 }
 
-Widget _app(_FakeMcp mcp, Widget child) => ProviderScope(
+Widget _app(_FakeMcp mcp, Widget child, {ConnectionManager? link, String language = 'en'}) => ProviderScope(
   overrides: [
+    if (link != null) connectionManagerProvider.overrideWithValue(link),
     mcpClientProvider.overrideWithValue(mcp),
     mobileCapabilitiesProvider.overrideWith((ref) async => _caps),
   ],
-  child: MaterialApp(theme: buildAppTheme(), home: Scaffold(body: child)),
+  child: MaterialApp(
+    locale: Locale(language),
+    supportedLocales: languageNames.keys.map(Locale.new),
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    theme: buildAppTheme(),
+    home: Scaffold(body: child),
+  ),
 );
 
 Widget _actionsButton() => Consumer(
@@ -80,6 +98,22 @@ Widget _actionsButton() => Consumer(
 );
 
 void main() {
+  testWidgets('what is answered aside is written as in the mission, and asks the internet for nothing', (tester) async {
+    final mcp = _FakeMcp()..answer = 'They are **two**.\n\n![A chart](https://example.com/chart.png)';
+    await tester.pumpWidget(_app(mcp, Consumer(builder: (context, ref, _) => TextButton(onPressed: () => askAside(context, ref, missionId: 'm1', quote: 'The rules'), child: const Text('ask')))));
+    await tester.tap(find.text('ask'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('mission-ask-field')), 'How many are there?');
+    await tester.tap(find.byKey(const ValueKey('mission-ask-send')));
+    await tester.pumpAndSettle();
+    expect(mcp.calls.last['message'], '> The rules\n\nHow many are there?');
+    final answer = find.byKey(const ValueKey('mission-ask-answer'));
+    expect(find.descendant(of: answer, matching: find.textContaining('They are two.', findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: answer, matching: find.textContaining('A chart', findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: answer, matching: find.byType(Image)), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('rename sends the new title; an empty name goes back to the automatic title', (tester) async {
     final mcp = _FakeMcp();
     await tester.pumpWidget(_app(mcp, _actionsButton()));
@@ -151,13 +185,15 @@ void main() {
     final mcp = _FakeMcp();
     await tester.pumpWidget(_app(mcp, const PendingCardsPanel(missionId: 'm1', revision: 1)));
     await tester.pumpAndSettle();
-    expect(find.text('Continue at 15:00'), findsOneWidget);
+    // Desktop keeps the moment: here it is the hour of this phone.
+    final goesOn = find.text('Continue at ${cardTime(tester.element(find.byType(PendingCardsPanel)), DateTime.utc(2026, 12, 6, 15).toLocal())}');
+    expect(goesOn, findsOneWidget);
     expect(find.text('Wait for the network'), findsOneWidget);
     expect(find.text('Start fresh'), findsNothing, reason: 'renew is not on this phone\'s list');
     expect(mcp.calls.map((c) => c['action']).toSet(), {'get'}, reason: 'the moves come with get: nothing else is asked');
     expect(find.text('Send'), findsNothing);
     expect(find.text('Stop'), findsNothing);
-    await tester.tap(find.text('Continue at 15:00'));
+    await tester.tap(goesOn);
     await tester.pumpAndSettle();
     expect(mcp.calls.where((c) => c['action'] == 'limit_continue'), hasLength(1));
   });
@@ -177,6 +213,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(mcp.calls.last, allOf(containsPair('action', 'search'), containsPair('query', 'tax')));
     expect(find.text('Tax rounding'), findsOneWidget);
+  });
+
+  testWidgets('all missions: the filter agrees with what it filters', (tester) async {
+    await tester.pumpWidget(_app(_FakeMcp(), const AllMissionsScreen(), language: 'es'));
+    await tester.pumpAndSettle();
+    expect([for (final one in ['Todas', 'Favoritas', 'Archivadas']) find.text(one).evaluate().length], [1, 1, 1]);
+  });
+
+  testWidgets('all missions: one that begins on the computer comes into the list', (tester) async {
+    final mcp = _FakeMcp(), computer = FakeTransport(open: true), link = ConnectionManager()..adopt(computer);
+    addTearDown(link.dispose);
+    await tester.pumpWidget(_app(mcp, const AllMissionsScreen(), link: link));
+    await tester.pumpAndSettle();
+    mcp.begun = true;
+    computer.emit({'type': 'mission.updated', 'projectId': 'blog', 'conversationId': 'm3', 'event': 'agent_live'});
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('A page for the authors'), findsOneWidget);
   });
 
   test('a message carries the uploaded attachment ids', () async {

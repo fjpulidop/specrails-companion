@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mission_providers.dart';
 import '../../data/spec_models.dart';
 import 'spec_actions.dart';
 import 'spec_ui.dart';
@@ -13,7 +14,16 @@ import 'spec_ui.dart';
 class SpecRepositoriesSection extends ConsumerStatefulWidget {
   final String pid;
   final SpecStanding standing;
-  const SpecRepositoriesSection({super.key, required this.pid, required this.standing});
+
+  /// Writes the choice, where whoever shows it has its own way to.
+  final Future<void> Function(List<String> next)? onChoose;
+
+  /// They are only read, whatever could be done from here.
+  final bool readOnly;
+
+  /// Something to know of them, beside their heading.
+  final TextSpan? mark;
+  const SpecRepositoriesSection({super.key, required this.pid, required this.standing, this.onChoose, this.readOnly = false, this.mark});
 
   @override
   ConsumerState<SpecRepositoriesSection> createState() => _SpecRepositoriesSectionState();
@@ -25,8 +35,8 @@ class _SpecRepositoriesSectionState extends ConsumerState<SpecRepositoriesSectio
   Future<void> _choose(List<String> next) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final id = widget.standing.record.id;
-    await runSpecAction(context, ref, widget.pid, (repo) => repo.repositories(widget.pid, id, next));
+    final id = widget.standing.record.id, choose = widget.onChoose;
+    await (choose != null ? choose(next) : runSpecAction(context, ref, widget.pid, (repo) => repo.repositories(widget.pid, id, next)));
     if (mounted) setState(() => _busy = false);
   }
 
@@ -36,19 +46,18 @@ class _SpecRepositoriesSectionState extends ConsumerState<SpecRepositoriesSectio
     final repositories = widget.standing.repositories;
     final record = widget.standing.record;
     final named = record.repositoryIds;
-    final editable = record.state == 'intent' || record.state == 'saved';
+    final editable = !widget.readOnly && (record.state == 'intent' || record.state == 'saved') && ref.watch(canSpecProvider('repositories'));
     if (repositories.length <= 1 || (!editable && named.isEmpty)) return const SizedBox.shrink();
-    final heading = SpecHeading(context.tr('Repositories'));
+    final heading = SpecHeading(context.tr('Repositories'), mark: widget.mark);
     if (!editable) {
-      final names = [for (final id in named) repositories.where((r) => r.id == id).firstOrNull?.name ?? id];
       return Column(key: const ValueKey('spec-repositories'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         heading,
-        Text(names.join(', '), style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary)),
+        ReadApart(child: Text(named.map(widget.standing.repositoryName).join(', '), style: TextStyle(fontSize: 15, height: 1.4, color: c.textPrimary))),
       ]);
     }
     return Column(key: const ValueKey('spec-repositories'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       heading,
-      Text(context.tr('Those its work changes: the agent finds them, you correct them.'), style: TextStyle(fontSize: 13, color: c.textMuted)),
+      ReadApart(child: Text(context.tr('Those its work changes: the agent finds them, you correct them.'), style: TextStyle(fontSize: 13, color: c.textMuted))),
       const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final repository in repositories)
@@ -66,7 +75,7 @@ class _SpecRepositoriesSectionState extends ConsumerState<SpecRepositoriesSectio
       if (named.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(context.tr('Not chosen yet: it cannot be built until it says which ones.'), key: const ValueKey('spec-repositories-none'), style: TextStyle(fontSize: 13, color: c.warning)),
+          child: ReadApart(child: Text(context.tr('Not chosen yet: it cannot be built until it says which ones.'), key: const ValueKey('spec-repositories-none'), style: TextStyle(fontSize: 13, color: c.warning))),
         ),
     ]);
   }

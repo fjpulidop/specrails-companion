@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../widgets/adaptive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
+import '../../data/mission_providers.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
+import '../cloud/cloud_notice.dart';
 
 /// Spend category → series colour (the five categories Desktop reports).
 Color _categoryColor(BuildContext context, String category) => switch (category) {
@@ -51,6 +53,7 @@ class _AnalyticsTabState extends ConsumerState<AnalyticsTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (!ref.watch(offersProvider((tool: 'specrails_insights', action: 'spend')))) return const CloudHasNot();
     final pid = widget.projectId;
     final providers = ref
         .watch(projectProvidersProvider(pid))
@@ -308,6 +311,11 @@ class _DailyChartState extends State<_DailyChart> {
     if (oldWidget.daily != widget.daily) selected = null;
   }
 
+  static String _day(BuildContext context, DailyPoint point) => switch (DateTime.tryParse(point.date)) {
+    final day? => MaterialLocalizations.of(context).formatMediumDate(day),
+    null => point.date,
+  };
+
   @override
   Widget build(BuildContext context) {
     final pts = widget.daily.length > 90
@@ -337,7 +345,7 @@ class _DailyChartState extends State<_DailyChart> {
             Row(
               children: [
                 Expanded(
-                  child: Text(point.date, style: TextStyle(color: c.textMuted)),
+                  child: Text(_day(context, point), style: TextStyle(color: c.textMuted)),
                 ),
                 Text(
                   formatUsd(context, point.costUsd),
@@ -402,9 +410,9 @@ class _DailyChartState extends State<_DailyChart> {
                 min: 0,
                 max: (pts.length - 1).toDouble(),
                 divisions: pts.length - 1,
-                label: '${point.date} · ${formatUsd(context, point.costUsd)}',
+                label: '${_day(context, point)} · ${formatUsd(context, point.costUsd)}',
                 semanticFormatterCallback: (v) =>
-                    '${pts[v.round()].date}: ${pts[v.round()].costUsd.toStringAsFixed(2)} USD',
+                    '${_day(context, pts[v.round()])}: ${formatUsd(context, pts[v.round()].costUsd)}',
                 onChanged: (v) => setState(() => selected = v.round()),
               ),
           ],

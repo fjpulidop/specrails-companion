@@ -13,6 +13,7 @@ import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'connection_manager_test.dart' show FakeTransport;
 import 'support/quota_client.dart';
+import 'support/test_clock.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/mission_actions.dart' show missionsGone;
 import 'package:specrails_companion/widgets/adaptive.dart';
@@ -27,7 +28,7 @@ class _Repository extends MissionRepository {
     repositories: true,
     processes: true,
   );
-  final sends = <({String text, String id, String mode})>[];
+  final sends = <({String text, String id, String? mode})>[];
   final delayed = <String, Completer<MissionSnapshot>>{};
   bool longTranscript = false;
   final gone = <String>{};
@@ -96,9 +97,11 @@ class _Repository extends MissionRepository {
 
   String activeProvider = 'claude';
   String streamingText = '';
+  List<McpOffer> offers = const [];
   MissionSnapshot value(String cid) => MissionSnapshot(
     mission: Mission(id: cid, title: 'Mission ${cid.toUpperCase()}', provider: activeProvider),
     running: true,
+    offers: offers,
     streamingText: streamingText,
     messages: [
       if (longTranscript)
@@ -131,8 +134,9 @@ class _Repository extends MissionRepository {
     String cid,
     String text,
     String queueId, {
-    String mode = 'queue',
+    String? mode,
     List<String> attachmentIds = const [],
+    String? questionId,
   }) async {
     sends.add((text: text, id: queueId, mode: mode));
     if (failSend) throw Exception('Response timed out');
@@ -193,6 +197,9 @@ Future<void> size(WidgetTester tester, Size value) async {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
+/// Where one is in the open conversation.
+ScrollPosition _position(WidgetTester tester) => tester.state<ScrollableState>(find.descendant(of: find.byKey(const ValueKey('mission-conversation')), matching: find.byType(Scrollable)).first).position;
+
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
@@ -246,24 +253,23 @@ void main() {
       await tester.tap(find.text('Mission A'));
       await settle(tester);
       final list = find.byKey(const ValueKey('mission-conversation'));
-      final controller = tester.widget<ListView>(list).controller!;
       await rest(tester);
-      expect(controller.position.extentAfter, lessThan(2));
+      expect(_position(tester).extentAfter, lessThan(2));
       await tester.enterText(find.byType(TextField).first, 'Next step');
       await tester.pump();
       await tester.tap(find.byTooltip('Queue message'));
       await rest(tester);
-      expect(controller.position.extentAfter, lessThan(2));
+      expect(_position(tester).extentAfter, lessThan(2));
       expect(find.byKey(const ValueKey('jump-to-latest')), findsOneWidget);
       await tester.drag(list, const Offset(0, 600));
       await rest(tester);
-      final offset = controller.offset;
-      expect(controller.position.extentAfter, greaterThan(80));
+      final offset = _position(tester).pixels;
+      expect(_position(tester).extentAfter, greaterThan(80));
       // Far from the latest message, the jump-down button is live.
       expect(tester.widget<IgnorePointer>(find.ancestor(of: find.byKey(const ValueKey('jump-to-latest')), matching: find.byType(IgnorePointer)).first).ignoring, isFalse);
       await tester.enterText(find.byType(TextField).first, 'Draft');
       await settle(tester);
-      expect(controller.offset, closeTo(offset, 1));
+      expect(_position(tester).pixels, closeTo(offset, 1));
       expect(tester.takeException(), isNull);
     },
   );
@@ -352,7 +358,7 @@ void main() {
       await settle(tester);
       expect(repository.sends, hasLength(2));
       expect(repository.sends[0].id, repository.sends[1].id);
-      expect(repository.sends.last.mode, 'queue');
+      expect(repository.sends.last.mode, isNull, reason: 'until they choose, Desktop decides how it arrives');
       expect(
         tester
             .widget<TextField>(find.byKey(const ValueKey('mission-composer')))
@@ -363,6 +369,27 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('what is written while the agent works arrives as Desktop would take it, until they choose', (tester) async {
+    await size(tester, const Size(390, 844));
+    final repository = _Repository()..offers = const [McpOffer(id: 'send', label: 'Message', tool: 'specrails_missions', args: {'action': 'send', 'ref': 'mission:a', 'options': {'deliveryMode': 'steer'}})];
+    await tester.pumpWidget(app(repository));
+    await settle(tester);
+    await tester.tap(find.text('Mission A'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'Use the blue one');
+    await tester.pump();
+    expect(tester.widget<SegmentedButton<String>>(find.byKey(const ValueKey('follow-up-mode'))).selected, {'steer'});
+    await tester.tap(find.byTooltip('Send message'));
+    await settle(tester);
+    expect(repository.sends.last.mode, isNull);
+    await tester.enterText(find.byKey(const ValueKey('mission-composer')), 'And then the tests');
+    await tester.pump();
+    await tester.tap(find.text('After this turn'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Queue message'));
+    await settle(tester);
+    expect(repository.sends.last.mode, 'queue');
+  });
   testWidgets(
     'tablet ignores a late snapshot after switching missions and retains conversation if logs fail',
     (tester) async {
@@ -625,6 +652,7 @@ void main() {
     'the reply streams in from agent_stream deltas without re-reading the snapshot, never doubled',
     (tester) async {
       await size(tester, const Size(1280, 900));
+      useTestClock(tester);
       final repository = _Repository(),
           manager = ConnectionManager(),
           transport = FakeTransport();
@@ -658,8 +686,7 @@ void main() {
       transport.emit(delta('Checking the '));
       transport.emit(delta('cart totals'));
       transport.emit(delta('IGNORED', cid: 'b'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
+      await rest(tester);
       expect(find.textContaining('Checking the cart totals'), findsOneWidget);
       expect(find.textContaining('IGNORED'), findsNothing);
       expect(repository.snapshotCalls, calls, reason: 'deltas never trigger a full re-read');
@@ -667,8 +694,8 @@ void main() {
       // A snapshot that already holds the streamed text replaces it, once.
       repository.streamingText = 'Checking the cart totals';
       transport.emit({'type': 'mission.updated', 'projectId': 'p', 'conversationId': 'a', 'event': 'agent_tool', 'tool': 'Read'});
-      await settle(tester);
-      // The pill says the tool at once; the conversation is read a little later.
+      // The line of the turn says the tool as soon as the word before could be read; the conversation is read a little later.
+      await tester.pump(const Duration(milliseconds: 750));
       expect(find.text('Reading'), findsOneWidget);
       expect(repository.snapshotCalls, calls);
       await tester.pump(const Duration(milliseconds: 2600));
@@ -770,10 +797,9 @@ void main() {
     final list = find.byKey(const ValueKey('mission-conversation'));
     await tester.drag(list, const Offset(0, 300));
     await rest(tester);
-    final controller = tester.widget<ListView>(list).controller!;
-    final offset = controller.offset;
-    expect(offset, greaterThan(0));
-    expect(controller.position.extentAfter, greaterThan(80));
+    final position = _position(tester), offset = position.pixels;
+    expect(position.extentBefore, greaterThan(0));
+    expect(position.extentAfter, greaterThan(80));
 
     final indicator = find.byKey(const ValueKey('ai-quotas'));
     expect(find.descendant(of: indicator, matching: find.text('12%')), findsOneWidget);
@@ -789,8 +815,8 @@ void main() {
     await tester.tapAt(const Offset(195, 32));
     await rest(tester);
     expect(sheet, findsNothing);
-    expect(tester.widget<ListView>(list).controller, same(controller));
-    expect(controller.offset, closeTo(offset, 1));
+    expect(_position(tester), same(position));
+    expect(position.pixels, closeTo(offset, 1));
   });
   testWidgets('a mission opened again lands where it was left, on the first frame', (tester) async {
     await size(tester, const Size(400, 800));
@@ -802,21 +828,23 @@ void main() {
         home: Scaffold(body: MissionsScreen(projectId: 'p', projectName: 'Checkout', initialMissionId: 'b', detailOnly: true, asPage: true)),
       ),
     );
-    double offset() => tester.state<ScrollableState>(find.descendant(of: find.byKey(const ValueKey('mission-conversation')), matching: find.byType(Scrollable))).position.pixels;
+    // Where a line that was being read is, in the first frame and after it.
+    double line() => tester.getTopLeft(find.text('History message 14')).dy;
     await tester.pumpWidget(open());
     await settle(tester);
     await tester.pump(const Duration(seconds: 1));
     // Read back a little: the place is the person's, not the end.
     await tester.drag(find.byKey(const ValueKey('mission-conversation')), const Offset(0, 300));
     await rest(tester);
-    final left = offset();
-    expect(left, greaterThan(0));
+    final left = line();
+    expect(left, inInclusiveRange(0, 800));
+    expect(_position(tester).extentAfter, greaterThan(80));
     await tester.pumpWidget(const SizedBox());
     repository.delayed['b'] = Completer<MissionSnapshot>();
     await tester.pumpWidget(open());
-    expect(offset(), closeTo(left, 1), reason: 'the first frame is the frame that was left');
+    expect(line(), closeTo(left, 1), reason: 'the first frame is the frame that was left');
     await tester.pump(const Duration(milliseconds: 300));
-    expect(offset(), closeTo(left, 1), reason: 'no jump to the end, no slide');
+    expect(line(), closeTo(left, 1), reason: 'no jump to the end, no slide');
   });
   testWidgets('a mission gone on Desktop leaves instead of standing as an unknown conversation', (tester) async {
     await size(tester, const Size(700, 900));
@@ -896,7 +924,7 @@ void main() {
     expect(composer.enabled, isFalse);
     expect(find.text('read'), findsNothing);
     final list = find.byKey(const ValueKey('mission-conversation'));
-    // The running app's live dot keeps breathing: pump time, never settle.
+    // The halo of an agent at work goes on: pump time, never settle.
     await tester.pump(const Duration(milliseconds: 500));
     await tester.drag(list, const Offset(0, 2000));
     await tester.pump(const Duration(milliseconds: 500));

@@ -24,6 +24,9 @@ class MissionRequestException implements Exception {
   String toString() => message;
 }
 
+/// The longest message, in characters: Desktop shows no more of one.
+const messageTextMax = 40000;
+
 /// A mission's conversation screen and its controls through Desktop's MCP v2
 /// tools (`POST /v1/mcp/:tool`): the transcript as the phone renders it
 /// (`specrails_missions` get/list with `options.view: "mobile"`), sending,
@@ -106,10 +109,11 @@ class MissionRepository {
       'action': 'get',
       'ref': _ref(cid),
       'project': pid,
-      'options': {'view': 'mobile', 'cards': 'all', 'base': ?base},
+      'options': {'view': 'mobile', 'cards': 'all', if (base != null) ...{'base': base, 'state': 'changed'}},
     });
     if (env.data['base'] == null) return MissionSnapshot.fromJson(env.data, offers: env.offers);
-    return known!.updatedBy(env.data, offers: env.offers) ?? await snapshot(pid, cid);
+    // With its next steps only when they are others.
+    return known!.updatedBy(env.data, offers: env.hasState ? env.offers : known.offers) ?? await snapshot(pid, cid);
   }
 
   /// Consumption by agent of mission [cid]: totals, every agent (the main
@@ -160,14 +164,16 @@ class MissionRepository {
 
   /// Sends (or queues, while a turn runs) the person's message without waiting
   /// for the reply: the reply streams in on the live channel. [queueId] makes a
-  /// retry idempotent.
+  /// retry idempotent. [mode]: whether it waits for the turn to end (`queue`) or
+  /// reaches the one that runs (`steer`); without it, as Desktop does it there.
   Future<void> send(
     String pid,
     String cid,
     String text,
     String queueId, {
-    String mode = 'queue',
+    String? mode,
     List<String> attachmentIds = const [],
+    String? questionId,
   }) async {
     await _call('specrails_missions', {
       'action': 'send',
@@ -175,8 +181,9 @@ class MissionRepository {
       'message': text,
       'options': {
         'queueId': queueId,
-        'deliveryMode': mode,
+        'deliveryMode': ?mode,
         if (attachmentIds.isNotEmpty) 'attachmentIds': attachmentIds,
+        'questionId': ?questionId,
         'waitMs': 0,
       },
     });
@@ -464,8 +471,9 @@ class DemoMissionRepository extends MissionRepository {
     String cid,
     String text,
     String queueId, {
-    String mode = 'queue',
+    String? mode,
     List<String> attachmentIds = const [],
+    String? questionId,
   }) async => _readOnly();
   @override
   Future<void> abort(String pid, String cid) async => _readOnly();

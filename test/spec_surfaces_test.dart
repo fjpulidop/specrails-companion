@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/theme.dart';
-import 'package:specrails_companion/features/specs/spec_words.dart' show specTone;
+import 'package:specrails_companion/features/specs/spec_words.dart' show railFactsText, railLastText, reasonWords, specTone, stopDetail;
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/models.dart';
 import 'package:specrails_companion/data/outcome_notifications.dart';
@@ -17,10 +17,12 @@ import 'package:specrails_companion/features/board/specs_columns_board.dart';
 import 'package:specrails_companion/features/board/specs_zone.dart';
 import 'package:specrails_companion/features/missions/status_pills.dart';
 import 'package:specrails_companion/features/project/project_live.dart';
+import 'package:specrails_companion/features/specs/spec_chain.dart';
 import 'package:specrails_companion/features/specs/spec_pill.dart';
 import 'package:specrails_companion/features/specs/spec_rails_list.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/specs/spec_state_pill.dart';
+import 'connection_manager_test.dart' show FakeTransport;
 import 'spec_test_support.dart';
 
 Future<void> _settle(WidgetTester tester) async {
@@ -33,8 +35,8 @@ SpecSummary _summary(Map<String, dynamic> record) => SpecSummary.fromJson(summar
 SpecStanding _standing(Map<String, dynamic> record, {Map<String, dynamic> over = const {}}) => SpecStanding.fromJson(standingJson(record, over: over));
 
 /// What the pill of a mission's Spec says, in English.
-Future<String> _pill(WidgetTester tester, SpecSummary summary, {SpecStanding? standing, bool working = false}) async {
-  await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Scaffold(body: SpecPill(key: UniqueKey(), summary: summary, standing: standing, working: working))));
+Future<String> _pill(WidgetTester tester, SpecSummary summary, {SpecStanding? standing, bool working = false, Key? key}) async {
+  await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Scaffold(body: SpecPill(key: key ?? UniqueKey(), summary: summary, standing: standing, working: working))));
   return tester.widget<Text>(find.descendant(of: find.byType(SpecPill), matching: find.byType(Text))).data!;
 }
 
@@ -66,7 +68,7 @@ void main() {
     expect(await _pill(tester, _summary(intent), standing: _standing(intent)), 'Intent with 1 criterion · 1 thing left before saving');
     final ready = recordJson(state: 'intent');
     expect(await _pill(tester, _summary(ready), standing: _standing(ready)), 'Intent with 2 criteria · Ready to save');
-    expect(await _pill(tester, _summary(recordJson())), 'Saved');
+    expect(await _pill(tester, _summary(recordJson())), 'Spec · Saved');
     final alone = recordJson(state: 'building', over: {'mode': 'alone', 'proofs': [{'criterionId': 'C1', 'kind': 'test'}]});
     expect(await _pill(tester, _summary(alone)), 'Working alone · 1/2 shown');
     expect(await _pill(tester, _summary(alone), standing: _standing(alone, over: {'standing': 'paused-quota', 'usage': {'workedMs': 1080000, 'spentUsd': 1, 'turns': 2, 'turnLive': false}})), 'Paused: usage limit · 1/2 shown · 18 min');
@@ -90,6 +92,58 @@ void main() {
     expect(find.byType(LiveDot), findsNothing);
   });
 
+  testWidgets('the time that an agent works goes on by itself from what was read, and stands still when it rests', (tester) async {
+    final alone = recordJson(state: 'building', over: {'mode': 'alone'});
+    Future<String> after(Duration time, {int ms = 1000, bool isWorking = true, Map<String, dynamic> over = const {}}) async {
+      final usage = {'workedMs': ms, 'spentUsd': 0.02, 'turns': 0, 'turnLive': isWorking, if (isWorking) 'workingSince': '2026-03-03T10:00:00.000Z'};
+      await _pill(tester, _summary(alone), standing: SpecStanding.fromJson(standingJson(alone, over: {'standing': 'working', 'usage': usage}), elsewhere: over['elsewhere'] as String?), key: const ValueKey('one'));
+      await tester.pump(time);
+      await tester.pump(const Duration(milliseconds: 10));
+      return tester.widget<Text>(find.descendant(of: find.byType(SpecPill), matching: find.byType(Text))).data!;
+    }
+
+    expect(await after(const Duration(seconds: 8)), 'Working alone · 0/2 shown · 9 s');
+    expect(await after(const Duration(minutes: 2), ms: 50000), 'Working alone · 0/2 shown · 2 min');
+    // Read again, it goes on from there; and a second less is not told by going back.
+    expect(await after(const Duration(seconds: 8)), 'Working alone · 0/2 shown · 9 s');
+    expect(await after(Duration.zero, ms: 8000), 'Working alone · 0/2 shown · 9 s');
+    expect(await after(const Duration(seconds: 3), ms: 20000), 'Working alone · 0/2 shown · 23 s');
+    expect(await after(const Duration(seconds: 8), isWorking: false), 'Working alone · 0/2 shown · 1 s');
+    // Of another computer nobody sees it from here.
+    expect(await after(const Duration(seconds: 8), over: {'elsewhere': 'Office has it, another computer: here it can only be read.'}), 'Working alone · 0/2 shown · 1 s');
+  });
+
+  testWidgets('a rail says the step of its plan that it is on, unless it waits for something or another computer has it', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (found) { context = found; return const SizedBox(); }))); //
+    final row = {'id': 7, 'standing': 'working', 'step': {'number': 2, 'of': 4, 'text': 'Test the discount'}, 'last': {'at': '2026-03-03T10:00:00.000Z', 'code': 'waiting-network'}};
+    String said([Map<String, dynamic> over = const {}]) => railLastText(context, RailRow.fromJson({...row, ...over}));
+    final last = matches(RegExp(r'^Waiting for the connection to come back\. · \d+ d ago$'));
+    expect(said(), 'Step 2 of 4: Test the discount');
+    expect(said({'step': {'number': 2, 'of': 4}}), last);
+    expect(said({'standing': 'paused-network'}), last);
+    expect(said({'hold': {'kind': 'elsewhere', 'reason': 'Office has it, another computer: here it can only be read.'}}), last);
+    expect(said({'standing': 'stopped', 'stop': {'rule': 'person', 'reason': 'The person stopped the build.'}}), 'You stopped it.');
+  });
+
+  testWidgets('the pill of a Spec and that of a plan have the whole row for their words, and end inside it', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final live = recordJson(state: 'building', over: {'mode': 'live'});
+    final chain = SpecChain.fromJson({
+      'id': 'K1', 'name': 'Import and export the customers', 'state': 'running', 'standing': 'working', 'total': 1, 'done': 0,
+      'members': [{'id': 11, 'title': 'Export', 'state': 'building', 'criteria': {'total': 3, 'proven': 0}}],
+    });
+    for (final width in [320.0, 390.0]) {
+      tester.view.physicalSize = Size(width, 844);
+      for (final pill in [SpecPill(summary: _summary(live), standing: _standing(live)), PlanPill(chain: chain, onTap: () {})]) {
+        await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Scaffold(body: MissionStatusPills(key: UniqueKey(), lead: [pill]))));
+        expect(tester.getRect(find.byType(MissionPill)).right, width - 14, reason: '$pill');
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
   testWidgets('the chip of a Spec names its rail and the rule that stopped it', (tester) async {
     late BuildContext context;
     await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Builder(builder: (c) {
@@ -102,6 +156,30 @@ void main() {
     expect(label('building', mode: 'alone', standing: 'queued'), 'Waiting to start');
     expect(label('stopped', stop: const SpecStop(rule: 'noProgress')), 'Stopped: No progress');
     expect(label('delivered', standing: 'watching-ci'), 'Watching the checks');
+  });
+
+  testWidgets('what Specrails writes by itself as the reason is said in the words of the person, and what somebody wrote as it is', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (found) { context = found; return const SizedBox(); }))); //
+    expect(stopDetail(context, const SpecStop(rule: 'person', reason: 'The person stopped the build.')), 'You stopped it.');
+    expect(reasonWords(context, 'Taken over from Office. Its work so far is in the branch spec/7.'), 'Taken over from Office. Its work so far is in spec/7.');
+    expect(reasonWords(context, 'Taken over from Office. What it had not delivered stays on that computer.'), 'Taken over from Office. What it had not delivered stays on that computer.');
+    expect(reasonWords(context, 'Office was building it when this project went on only on this computer. Launch it to build it here.'), 'Office was building it when its project left the cloud. Start it to go on.');
+    expect(reasonWords(context, 'It was not being built here when this project went on only on this computer. Start it to build it here.'), 'It was not being built when its project left the cloud. Start it to go on.');
+    expect(stopDetail(context, const SpecStop(rule: 'person', reason: 'It needs a key that only I have.')), 'It needs a key that only I have.');
+  });
+
+  testWidgets('what several computers did in a Spec is told whole, and against no limit: that one counts what a single one does', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (found) { context = found; return const SizedBox(); }))); //
+    final row = {'id': 7, 'workedMs': 0, 'spentUsd': null, 'limit': {'minutes': 90, 'spendUsd': 12}, 'criteria': {'total': 2, 'proven': 1}};
+    String said(Object? total) => railFactsText(context, RailRow.fromJson({...row, 'total': ?total}));
+    expect(said({'workedMs': 660000, 'spentUsd': 1.75, 'turns': 5}), '1/2 shown · 11 min · \$1.75');
+    // What its provider does not say is left out.
+    expect(said({'workedMs': 660000, 'spentUsd': null, 'turns': 5}), '1/2 shown · 11 min');
+    expect(said(null), '1/2 shown · 0 s of 1 h 30 min');
+    // Once it is delivered, no limit counts any more.
+    expect(railFactsText(context, RailRow.fromJson({...row, 'standing': 'delivered', 'workedMs': 660000, 'spentUsd': .5})), '1/2 shown · 11 min · \$0.50');
   });
 
   testWidgets('the rails list: one row per Spec built alone, with what it worked and why it stopped', (tester) async {
@@ -117,10 +195,10 @@ void main() {
     expect(find.text('3 rails · 1 working of 2 places'), findsOneWidget);
     expect(find.text('#7 · Export customers'), findsOneWidget);
     expect(find.text('2/4 shown · 18 min of 4 h · \$1.12'), findsOneWidget);
-    expect(find.text('A turn ended without a delivery: it told the agent to go on.'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^A turn ended without a delivery: it told the agent to go on\. · .+ ago$|just now$')), findsOneWidget);
     expect(find.text('Working alone'), findsOneWidget);
     expect(find.text('Stopped: Limit'), findsOneWidget);
-    expect(find.text('1/2 shown · 1 h of 1 h · Not reported of \$5.00'), findsOneWidget);
+    expect(find.text('1/2 shown · 1 h of 1 h'), findsOneWidget);
     expect(find.text('The time or the spend set for this Spec is used up. Its work is where it was.'), findsOneWidget);
     expect(find.text('Waiting to start'), findsOneWidget);
     expect(find.text('Not started yet'), findsOneWidget);
@@ -151,8 +229,8 @@ void main() {
         });
     await tester.pumpWidget(specApp(mcp, SpecRailsList(projectId: 'p1', onOpen: (_) {})));
     await _settle(tester);
-    expect(find.text('Paused: spend limit reached'), findsOneWidget);
-    expect(find.text('Waiting: a spend limit of the project or the app is used up.'), findsOneWidget);
+    expect(find.text('Paused: spending limit'), findsOneWidget);
+    expect(find.textContaining('Waiting for a spending limit to reset or be raised.'), findsOneWidget);
     late BuildContext context;
     await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: Builder(builder: (c) {
       context = c;
@@ -160,6 +238,19 @@ void main() {
     })));
     // It waits for the person's word as a quota does: the warning colour.
     expect(specTone(context, 'building', standing: 'paused-limit'), context.colors.warning);
+  });
+
+  testWidgets('on the board, a Spec whose building is on its way says so, and one that is pressed lights up inside its corners', (tester) async {
+    final saved = [recordJson(id: 1, state: 'saved'), recordJson(id: 2, state: 'saved')];
+    final mcp = FakeSpecMcp((op, _) => op == 'summaries' ? {'records': [summaryJson(saved[0]), {...summaryJson(saved[1]), 'starting': 'alone'}]} : {});
+    await tester.pumpWidget(ProviderScope(
+      overrides: [specRepositoryProvider.overrideWithValue(SpecRepository(mcp)), ticketsProvider.overrideWith((ref, pid) async => [_ticket(1, 'Cart badge', 'todo'), _ticket(2, 'Faster search', 'todo')])],
+      child: MaterialApp(theme: buildAppTheme(), home: const Scaffold(body: SpecsZone(projectId: 'p1'))),
+    ));
+    await _settle(tester);
+    String says(int id) => tester.widget<Text>(find.descendant(of: find.descendant(of: find.widgetWithText(SpecTicketTile, '#$id · ${id == 1 ? 'Cart badge' : 'Faster search'}'), matching: find.byType(SpecStatePill)), matching: find.byType(Text))).data!;
+    expect([says(1), says(2)], ['Saved', 'Starting']);
+    expect(tester.widgetList<Card>(find.byType(Card)).map((card) => card.clipBehavior), everyElement(Clip.antiAlias));
   });
 
   testWidgets('the board shows each card by where its Spec stands, and opens the Spec', (tester) async {
@@ -193,7 +284,7 @@ void main() {
     await tester.tap(find.text('#1 · Legacy card'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
     expect(find.byType(SpecScreen), findsOneWidget);
-    expect(find.text('Spec #1'), findsOneWidget);
+    expect(find.text('Intent #1'), findsOneWidget);
     // A card from before Specs had criteria keeps its original text at hand.
     expect(find.byKey(const ValueKey('spec-original-text')), findsOneWidget);
     Navigator.of(tester.element(find.byType(SpecScreen))).pop();
@@ -264,6 +355,39 @@ void main() {
     expect(told, [(title: '✅ Delivered', body: 'Shop · Export customers', projectId: 'p1'), (title: '⚠️ Stopped by: No progress', body: 'Search', projectId: 'p9')]);
   });
 
+  testWidgets('a Spec is read again over a link that takes the place of another, and says when its computer is out of reach', (tester) async {
+    final manager = ConnectionManager()..adopt(FakeTransport());
+    addTearDown(manager.dispose);
+    var title = 'Export customers';
+    final mcp = FakeSpecMcp((op, _) => switch (op) {
+      'chains' => {'chains': []},
+      'summaries' => {'records': [summaryJson(recordJson(over: {'title': title}))]},
+      _ => standingJson(recordJson(over: {'title': title})),
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [connectionManagerProvider.overrideWithValue(manager), desktopSessionProvider.overrideWithValue(manager), specRepositoryProvider.overrideWithValue(SpecRepository(mcp))],
+      child: MaterialApp(theme: buildAppTheme(), home: Builder(builder: (context) => TextButton(onPressed: () => openSpecScreen(context, projectId: 'p1', specId: 7), child: const Text('Open')))),
+    ));
+    await tester.tap(find.text('Open'));
+    await _settle(tester);
+    expect(find.text('Export customers'), findsOneWidget);
+    title = 'Export the customers of a shop';
+    // The phone wakes: the link it had does not answer, and it is replaced without going offline.
+    final other = FakeTransport();
+    manager.adopt(other);
+    await _settle(tester);
+    expect(find.text(title), findsOneWidget);
+    const away = 'Disconnected · showing the last received state.';
+    other.emitState(PeerState.closed);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(away), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text(away), findsOneWidget);
+    manager.adopt(FakeTransport());
+    await _settle(tester);
+    expect(find.text(away), findsNothing);
+  });
+
   testWidgets('a project kept live reads its Specs again when Desktop says one changed', (tester) async {
     final manager = ConnectionManager(), transport = _Transport();
     manager.adopt(transport);
@@ -282,4 +406,39 @@ void main() {
     await _settle(tester);
     expect(mcp.calls.length, greaterThan(before));
   });
+
+  for (final (name, open) in [
+    ('Spec', (BuildContext home) => openSpecScreen(home, projectId: 'p1', specId: 7)),
+    ('chain', (BuildContext home) => openChainScreen(home, projectId: 'p1', chainId: 'K1')),
+  ]) {
+    testWidgets('a $name opened with no project behind it changes as it does on the computer, also while the phone was out of reach', (tester) async {
+      final manager = ConnectionManager(), transport = FakeTransport(open: true);
+      manager.adopt(transport);
+      addTearDown(manager.dispose);
+      var title = 'Export customers';
+      Map<String, dynamic> spec() => recordJson(over: {'title': title});
+      final mcp = FakeSpecMcp((op, _) => switch (op) {
+        'state' => standingJson(spec()),
+        'chains' => {'chains': [{'id': 'K1', 'standing': 'ready', 'members': [{'id': 7, 'title': title, 'state': 'saved'}]}]},
+        _ => {'records': [summaryJson(spec())]},
+      });
+      await tester.pumpWidget(ProviderScope(
+        overrides: [connectionManagerProvider.overrideWithValue(manager), specRepositoryProvider.overrideWithValue(SpecRepository(mcp))],
+        child: MaterialApp(theme: buildAppTheme(), home: const Scaffold(body: SizedBox(key: ValueKey('home')))),
+      ));
+      open(tester.element(find.byKey(const ValueKey('home')))).ignore();
+      await _settle(tester);
+      expect(find.textContaining(title), findsOneWidget);
+      title = 'Export the customers of a shop';
+      transport.emit({'type': 'spec_record_updated', 'projectId': 'p1', 'ticketId': 7, 'summary': summaryJson(spec())});
+      await _settle(tester);
+      expect(find.textContaining(title), findsOneWidget);
+      transport.emitState(PeerState.closed);
+      await _settle(tester);
+      title = 'Export the customers of every shop';
+      transport.emitState(PeerState.connected);
+      await _settle(tester);
+      expect(find.textContaining(title), findsOneWidget);
+    });
+  }
 }

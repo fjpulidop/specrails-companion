@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-import 'package:file_picker/file_picker.dart';
+import 'dart:async';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,33 +14,8 @@ import 'package:specrails_companion/data/spec_repository.dart';
 import 'package:specrails_companion/features/board/spec_status_control.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/widgets/action_dock.dart';
+import 'picker_test_support.dart';
 import 'spec_test_support.dart';
-
-final class _File extends PlatformFile {
-  @override
-  String get name => 'notes.txt';
-  @override
-  Future<Uint8List> readAsBytes() async => Uint8List.fromList([65, 66, 67]);
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Picker extends FilePickerPlatform {
-  @override
-  Future<List<PlatformFile>> pickFiles({
-    String? dialogTitle,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
-    Function(FilePickerStatus)? onFileLoading,
-    int compressionQuality = 0,
-    AndroidOptions androidOptions = const AndroidOptions(),
-    DarwinOptions darwinOptions = const DarwinOptions(),
-    WindowsOptions windowsOptions = const WindowsOptions(),
-    LinuxOptions linuxOptions = const LinuxOptions(),
-    WebOptions webOptions = const WebOptions(),
-  }) async => [_File()];
-}
 
 class _Uploads extends FakeSpecMcp {
   _Uploads() : super((_, _) => {'attachmentId': 'A'});
@@ -55,11 +29,15 @@ class _Uploads extends FakeSpecMcp {
 
 class _Tickets extends DemoRepository {
   String name = 'Cart', state = 'todo';
+  bool isCut = false;
+  Completer<void>? busy;
   @override
   Future<List<Ticket>> tickets(String pid) async => [Ticket(id: 7, title: name, status: state, description: '', labels: [])];
   @override
   Future<bool> patchTicket(String pid, int tid, {String? title, String? status, String? priority}) async {
     expect((pid, tid), ('p', 7));
+    await busy?.future;
+    if (isCut) return false;
     name = title ?? name;
     state = status ?? state;
     return true;
@@ -96,6 +74,9 @@ Map<String, dynamic> state(String phase, {Map<String, dynamic> fields = const {}
   over: extra,
 );
 
+/// Delivered, with something left empty that only the person can give.
+Map<String, dynamic> _withSomethingEmpty() => state('delivered', fields: {'decisions': [{'id': 'D3', 'text': 'The phone of the shop is left empty.', 'reason': '', 'by': 'agent', 'beforePublishing': true}]}, extra: {'standing': 'delivered'});
+
 Future<void> fold(WidgetTester tester, String phase) async {
   final surface = inside(find.byType(AnimatedContainer)).first;
   void expectGap() {
@@ -110,7 +91,6 @@ Future<void> fold(WidgetTester tester, String phase) async {
   expectGap();
   expect(tester.getSize(dock).height, lessThan(before));
   final expected = switch (phase) {
-    'saved' => '#7 · Saved',
     'building' => '#7 · Working alone · It gave the agent its first turn.',
     'stopped' => '#7 · The Spec stopped · SDK',
     _ => '#7 · Ready to deliver: it waits for your go-ahead',
@@ -122,6 +102,13 @@ Future<void> fold(WidgetTester tester, String phase) async {
 }
 
 void main() {
+  testWidgets('what was left empty is asked on the page, and at the foot it says how the Spec stands', (tester) async {
+    await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? _withSomethingEmpty() : {}), actions: {'attach'});
+    expect(key('spec-task-fill-in-D3'), findsOneWidget);
+    expect(inside(key('spec-task-fill-in-D3')), findsNothing);
+    expect(inside(find.text('#7 · Delivered')), findsOneWidget);
+  });
+
   for (final (mode, target, navigate) in [('alone', 'current', false), ('alone', 'other', true), ('live', 'current', true)]) {
     testWidgets('C3 stopped dock resumes $mode in $target', (tester) async {
       final opened = <String>[];
@@ -162,9 +149,7 @@ void main() {
   testWidgets('C1 C6 edit over keyboard, attach through picker and change status', (tester) async {
     final tickets = _Tickets();
     final uploads = _Uploads();
-    final original = FilePickerPlatform.instance;
-    addTearDown(() => FilePickerPlatform.instance = original);
-    FilePickerPlatform.instance = _Picker();
+    picksNotes();
     await _open(tester, uploads: uploads, tickets: tickets, actions: {'update', 'attach'});
     await tester.tap(key('dock-edit'));
     await tester.pumpAndSettle();
@@ -197,6 +182,58 @@ void main() {
     expect(tickets.state, 'done');
   });
 
+  testWidgets('with nothing asked, the dock of a Spec says what can be done and not its title again; of one that is over there is none', (tester) async {
+    for (final (phase, has) in [('delivered', true), ('closed', false), ('discarded', false)]) {
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? state(phase) : {}), actions: {'attach'});
+      expect(dock.evaluate().length, has ? 1 : 0, reason: phase);
+      expect(key('dock-attach').evaluate().length, has ? 1 : 0, reason: phase);
+      if (!has) continue;
+      expect(inside(find.text('Attach a photo or file')), findsOneWidget);
+      expect(inside(find.text(recordJson()['title'] as String)), findsNothing);
+    }
+  });
+
+  testWidgets('the title of a Spec that could not be written stays in front of them, to send it again', (tester) async {
+    final tickets = _Tickets()..isCut = true;
+    await _open(tester, tickets: tickets, actions: {'update'});
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'Checkout');
+    await tester.pump();
+    await tester.tap(key('spec-text-done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update failed'), findsOneWidget);
+    expect(tester.widget<TextField>(key('spec-text-field')).controller!.text, 'Checkout');
+    tickets.isCut = false;
+    await tester.tap(key('spec-text-done'));
+    await tester.pumpAndSettle();
+    expect((tickets.name, tester.any(key('spec-text-done'))), ('Checkout', false));
+  });
+
+  testWidgets('a title that they did not wait for is there once it is written', (tester) async {
+    final tickets = _Tickets()..busy = Completer();
+    await _open(tester, tickets: tickets, actions: {'update'});
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'Checkout');
+    await tester.pump();
+    await tester.tap(key('spec-text-done'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    tickets.busy!.complete();
+    await tester.pumpAndSettle();
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(key('spec-text-field')).controller!.text, 'Checkout');
+  });
+
+  testWidgets('what was agreed to keeps the title it was agreed with', (tester) async {
+    await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? state('saved') : {}), tickets: _Tickets(), actions: {'update', 'attach'});
+    expect((tester.any(key('dock-edit')), tester.any(key('dock-attach'))), (false, true));
+  });
+
   testWidgets('C1 an Intent uses the record editor without ticket update permission', (tester) async {
     final mcp = FakeSpecMcp((op, _) => op == 'state' ? state('intent') : {});
     await _open(tester, mcp: mcp);
@@ -212,6 +249,30 @@ void main() {
       'patch': {'title': 'New title'},
     });
     expect(find.byType(SpecStatusControl), findsNothing);
+  });
+
+  testWidgets('the title of an Intent that could not be written is kept, to send it again', (tester) async {
+    var cut = true;
+    final mcp = FakeSpecMcp((op, _) => switch (op) {
+      'state' => state('intent'),
+      'edit' when cut => {'error': {'code': 'offline', 'message': 'There is no link.'}},
+      _ => {},
+    });
+    await _open(tester, mcp: mcp);
+    await tester.tap(key('dock-edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('spec-text-field'), 'New title');
+    await tester.pump();
+    await tester.tap(key('spec-text-done'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('New title'), findsOneWidget);
+    cut = false;
+    await tester.ensureVisible(key('intent-unwritten-again'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('intent-unwritten-again'));
+    await tester.pumpAndSettle();
+    expect(mcp.changes.last['patch'], {'title': 'New title'});
+    expect(key('intent-unwritten-again'), findsNothing);
   });
 
   testWidgets('C1 C5 no writes without the capability or through redacted text', (tester) async {
@@ -248,6 +309,24 @@ void main() {
     now = state(
       'building',
       extra: {
+        'standing': 'working',
+        'usage': {'workedMs': 5000, 'workingSince': '2026-03-03T10:00:00.000Z', 'step': {'number': 1, 'of': 3, 'text': 'Write the test'}},
+        'supervisor': {
+          'log': [
+            {'code': 'started'},
+          ],
+        },
+      },
+    );
+    await tick();
+    expect(inside(find.textContaining('Step 1 of 3: Write the test')), findsWidgets);
+    expect(inside(find.textContaining('first turn')), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(inside(find.text('9 s')), findsOneWidget);
+    now = state(
+      'building',
+      extra: {
         'standing': 'paused-network',
         'usage': {'workedMs': 61000, 'spentUsd': 1.23},
         'supervisor': {
@@ -273,9 +352,9 @@ void main() {
     expect(inside(find.text('Retry')), findsNothing);
   });
 
-  testWidgets('C3 a stop without a reason is explicitly unknown', (tester) async {
+  testWidgets('C3 a stop without a reason says that it stopped, and no more', (tester) async {
     await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? state('stopped') : {}));
-    expect(inside(find.textContaining('unknown')), findsOneWidget);
+    expect(inside(find.textContaining(RegExp(r'· The Spec stopped$'))), findsOneWidget);
     expect(key('mission-retry'), findsNothing);
   });
 
@@ -305,7 +384,147 @@ void main() {
     expect(inside(find.textContaining('Working alone')), findsOneWidget);
   });
 
-  for (final phase in ['saved', 'building', 'stopped', 'decision']) {
+  testWidgets('what goes on takes the place of the words, and with nothing under them it is a line and not a button', (tester) async {
+    final semantics = tester.ensureSemantics(), controller = DockController();
+    addTearDown(controller.dispose);
+    Future<void> show({required bool withMore}) => tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          bottomNavigationBar: ActionDock(
+            controller: controller,
+            tone: Colors.blue,
+            summary: 'Working',
+            live: const Text('Reading…'),
+            embedded: true,
+            child: withMore ? const Text('Queued: 2') : null,
+          ),
+        ),
+      ),
+    );
+    final line = find.byKey(const ValueKey('dock-summary'));
+    await show(withMore: false);
+    expect(find.text('Reading…'), findsOneWidget);
+    expect(find.text('Working'), findsNothing);
+    expect(find.byIcon(Icons.keyboard_arrow_up), findsNothing);
+    expect(tester.getSize(line).height, ActionDock.lineHeight);
+    expect(tester.getSemantics(line).flagsCollection.isButton, isFalse);
+    await show(withMore: true);
+    await tester.pumpAndSettle();
+    expect(find.text('Queued: 2').hitTestable(), findsOneWidget);
+    expect(tester.getSize(line).height, greaterThanOrEqualTo(48));
+    expect(tester.getSemantics(line).flagsCollection.isButton, isTrue);
+    await tester.tap(line);
+    await tester.pumpAndSettle();
+    expect(find.text('Queued: 2').hitTestable(), findsNothing);
+    expect(find.text('Reading…').hitTestable(), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('on its side a row of buttons is seen whole, and the edge of the next one', (tester) async {
+    final controller = DockController();
+    addTearDown(controller.dispose);
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    const answers = ['The price of the shop', 'The price of the customer', 'The lowest of both, and say which one it was'];
+    for (final size in const [Size(844, 390), Size(667, 375)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          // What the bar and the tabs cover.
+          builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.only(top: 57, bottom: 75)), child: child!),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: ActionDock(
+                controller: controller,
+                tone: Colors.amber,
+                summary: 'Decision',
+                embedded: true,
+                child: Wrap(spacing: 8, children: [for (final answer in answers) OutlinedButton(onPressed: () {}, child: Text(answer))]),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Rect button(String answer) => tester.getRect(find.widgetWithText(OutlinedButton, answer));
+      final end = tester.getRect(find.byKey(const ValueKey('dock-summary'))).top;
+      final first = button(answers.first);
+      final next = answers.map(button).firstWhere((one) => one.top > first.top);
+      expect(first.bottom, lessThanOrEqualTo(end), reason: '$size');
+      expect(next.top, lessThan(end - 4), reason: '$size');
+    }
+  });
+
+  // What the bar and the tabs of the page cover, with the notch and the home bar of an app, or in a browser with its own.
+  for (final (size, padding, whole) in const [
+    (Size(390, 844), EdgeInsets.only(top: 104, bottom: 98), 3),
+    (Size(390, 664), EdgeInsets.only(top: 57, bottom: 64), 3),
+    (Size(360, 670), EdgeInsets.only(top: 57, bottom: 64), 3),
+    (Size(320, 568), EdgeInsets.only(top: 57, bottom: 64), 1),
+    (Size(844, 390), EdgeInsets.only(top: 57, bottom: 75), 1),
+  ]) {
+    testWidgets('${size.width.toInt()} × ${size.height.toInt()}: $whole of the answers are whole, and half of the next one says that there are more', (tester) async {
+      final controller = DockController();
+      addTearDown(controller.dispose);
+      addTearDown(tester.view.reset);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      Future<void> show(int answers, {bool led = false}) => tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(padding: padding), child: child!),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: ActionDock(
+                controller: controller,
+                tone: Colors.amber,
+                summary: 'Decision',
+                embedded: true,
+                lead: led ? const Text('It goes to Studio.') : null,
+                child: Column(children: [for (var i = 1; i <= answers; i++) OutlinedButton(onPressed: () {}, child: Text('$i. One of the ways'))]),
+              ),
+            ),
+          ),
+        ),
+      );
+      final scroll = find.descendant(of: find.byType(ActionDock), matching: find.byType(SingleChildScrollView));
+      ScrollPosition position() => tester.state<ScrollableState>(find.descendant(of: scroll, matching: find.byType(Scrollable))).position;
+      Finder content() => find.ancestor(of: scroll, matching: find.byType(CustomPaint)).first;
+      double end() => tester.getRect(find.byKey(const ValueKey('dock-summary'))).top;
+      Rect answer(int at) => tester.getRect(find.widgetWithText(OutlinedButton, '$at. One of the ways'));
+
+      for (final led in [false, true]) {
+        await show(whole, led: led);
+        await tester.pumpAndSettle();
+        expect(position().maxScrollExtent, 0);
+        expect(answer(whole).bottom, lessThanOrEqualTo(end()));
+        expect(content(), isNot(paints..rect()));
+
+        await show(6, led: led);
+        await tester.pumpAndSettle();
+        final next = [for (var i = 1; i <= 6; i++) answer(i)].firstWhere((one) => one.bottom > end());
+        expect(next.center.dy, moreOrLessEquals(end(), epsilon: 1), reason: 'half of it');
+        if (led) expect(tester.getRect(find.text('It goes to Studio.')).bottom, lessThan(answer(1).top));
+      }
+      final box = tester.getSize(content());
+      expect(box.height, lessThan(size.height * .22), reason: 'the conversation goes on being seen');
+      final below = Rect.fromLTRB(0, box.height - 22, box.width, box.height), above = Rect.fromLTRB(0, 0, box.width, 22);
+      expect(content(), paints..rect(rect: below));
+      expect(content(), isNot(paints..rect(rect: above)));
+      position().jumpTo(position().maxScrollExtent);
+      await tester.pump();
+      expect(content(), paints..rect(rect: above));
+      expect(content(), isNot(paints..rect(rect: below)));
+      expect(find.text('It goes to Studio.').hitTestable(), findsOneWidget, reason: 'it does not go with them');
+    });
+  }
+
+  for (final phase in ['building', 'stopped', 'decision']) {
     testWidgets('C6 $phase folds, expands, and leaves room for the end', (tester) async {
       final now = state(
         phase == 'decision' ? 'building' : phase,

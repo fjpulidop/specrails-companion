@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -10,11 +11,15 @@ import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/mission_repository.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
+import 'package:specrails_companion/data/spec_models.dart';
+import 'package:specrails_companion/data/spec_providers.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'package:specrails_companion/features/missions/agent_activity.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/status_pills.dart';
+import 'package:specrails_companion/widgets/action_dock.dart';
 import 'connection_manager_test.dart' show FakeTransport;
+import 'support/test_clock.dart';
 
 /// A Desktop that draws the whole mission screen in one read.
 class _Desktop extends MissionRepository {
@@ -29,16 +34,20 @@ class _Desktop extends MissionRepository {
     'live': {'isStreaming': false},
     'cards': <Map<String, dynamic>>[],
   };
-  bool allowNetwork = false;
+  bool allowNetwork = false, readsSpecs = false;
   List<McpOffer> offers = const [];
   int reads = 0;
   Duration? slow;
   final sends = <String>[];
+
+  /// The message that each one was said to answer.
+  final answered = <String?>[];
   Object? sendError;
 
   @override
   Future<MobileCapabilities> capabilities() async => MobileCapabilities(version: 3, missions: true, control: true, processes: true, mcp: {
     'specrails_missions': {'get', 'card_decide', 'subagents_stop', if (allowNetwork) 'network_wait'},
+    if (readsSpecs) 'specrails_specs': {'record'},
   });
   @override
   Future<List<Mission>> missions(String pid) async => const [Mission(id: 'm', title: 'Checkout')];
@@ -53,8 +62,9 @@ class _Desktop extends MissionRepository {
   }
 
   @override
-  Future<void> send(String pid, String cid, String text, String queueId, {String mode = 'queue', List<String> attachmentIds = const []}) async {
+  Future<void> send(String pid, String cid, String text, String queueId, {String? mode, List<String> attachmentIds = const [], String? questionId}) async {
     sends.add(queueId);
+    answered.add(questionId);
     if (sendError != null) throw sendError!;
   }
 }
@@ -64,9 +74,13 @@ class _Tools extends McpClient {
   _Tools(this.answer) : super(RpcChannel((_) {}), language: () => 'en');
   final Map<String, dynamic> Function(String tool, Map<String, dynamic> args) answer;
   final calls = <Map<String, dynamic>>[];
+
+  /// The answer to what is asked from now on waits for this.
+  Completer<void>? held;
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     calls.add({'tool': tool, ...args});
+    await held?.future;
     return McpEnvelope.fromJson(answer(tool, args), tool: tool);
   }
 }
@@ -78,6 +92,7 @@ Future<(FakeTransport, ConnectionManager)> _open(WidgetTester tester, _Desktop d
   tester.view.physicalSize = const Size(700, 1600);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  useTestClock(tester);
   final transport = FakeTransport(), manager = ConnectionManager();
   manager.adopt(transport);
   addTearDown(manager.dispose);
@@ -132,6 +147,94 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  group('its Spec', () {
+    late String? state;
+    // The one of the mission; none once it is over.
+    final spec = missionSpecProvider.overrideWith((ref, key) async => state == null ? null : SpecSummary.fromJson({'id': 7, 'state': state, 'title': 'Taxes', 'conversationId': 'm'}));
+    Future<void> goesOn(WidgetTester tester, String? to) async {
+      state = to;
+      ProviderScope.containerOf(tester.element(find.byType(MissionsScreen))).invalidate(missionSpecProvider);
+      await _rest(tester);
+    }
+
+    testWidgets('given out and closed from its own screen, what its agent asked about that is asked no more', (tester) async {
+      Map<String, dynamic> asks(bool pending) => {'id': 'a1:options:0', 'kind': 'options', 'messageId': 'a1', 'pending': pending, 'data': {'options': ['Yes, deliver it', 'Not yet']}};
+      final desktop = _Desktop();
+      desktop.json = {
+        ...desktop.json,
+        'messages': [{'id': 'a1', 'role': 'assistant', 'content': 'Shall I deliver it?\n```options\n["Yes, deliver it","Not yet"]\n```'}],
+        'cards': [asks(true)],
+      };
+      state = 'building';
+      await _open(tester, desktop, also: [spec]);
+      expect(find.widgetWithText(OutlinedButton, 'Yes, deliver it'), findsOneWidget);
+      // Nothing is said in the mission of what they do on another screen.
+      desktop.json = {...desktop.json, 'cards': [asks(false)]};
+      await goesOn(tester, null);
+      expect(find.widgetWithText(OutlinedButton, 'Yes, deliver it'), findsNothing);
+      expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('has one way to it: the row that says how it is, or the offer of Desktop once it is not there', (tester) async {
+      final chains = specChainsProvider.overrideWith((ref, pid) async => const <SpecChain>[]), standing = specStandingProvider.overrideWith((ref, key) => Completer<SpecStanding>().future), desktop = _Desktop()
+        ..readsSpecs = true
+        ..offers = const [McpOffer(id: 'spec', label: 'Open its Spec', tool: 'specrails_specs', tier: 'read', args: {'action': 'record', 'ref': 'spec:shop/7', 'options': {'op': 'state'}})];
+      state = 'building';
+      await _open(tester, desktop, also: [spec, chains, standing, specSummariesProvider.overrideWith((ref, pid) async => const <int, SpecSummary>{})]);
+      expect([tester.any(find.byKey(const ValueKey('pill-spec'))), tester.any(find.text('Open its Spec'))], [true, false]);
+      await goesOn(tester, null);
+      expect([tester.any(find.byKey(const ValueKey('pill-spec'))), tester.any(find.text('Open its Spec'))], [false, true]);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  for (final (size, near, far) in const [(Size(390, 844), 180.0, 320.0), (Size(844, 390), 60.0, 160.0)]) {
+    testWidgets('${size.width.toInt()} × ${size.height.toInt()}: what is asked makes room for what is read far from the end, and is back there', (tester) async {
+      final desktop = _Desktop();
+      desktop.json['messages'] = [
+        for (var i = 0; i < 40; i++) {'id': 'u$i', 'role': 'user', 'content': 'What the shop sells, part $i'},
+        {'id': 'a1', 'role': 'assistant', 'content': 'Where is it?\n```options\n["North","South"]\n```'},
+      ];
+      await _open(tester, desktop);
+      tester.view.physicalSize = size;
+      await _rest(tester);
+      final north = find.widgetWithText(OutlinedButton, 'North'), summary = find.byKey(const ValueKey('dock-summary')), asked = find.text('Where is it?');
+      // Through what is seen of the conversation, slowly: it stays where the finger leaves it.
+      Future<void> read(double by) async {
+        await tester.timedDragFrom(Offset(size.width / 2, size.height * .2), Offset(0, by), const Duration(seconds: 1));
+        await _rest(tester);
+      }
+
+      bool isOpen() => north.hitTestable().evaluate().isNotEmpty;
+      expect(isOpen(), isTrue);
+      await read(near);
+      expect(isOpen(), isTrue, reason: 'a little way up');
+      await read(far - near);
+      expect(isOpen(), isFalse, reason: 'far from the end');
+      expect(summary.hitTestable(), findsOneWidget);
+      await read(-far);
+      expect(isOpen(), isTrue, reason: 'back at the end');
+      expect(tester.getRect(asked).bottom, lessThanOrEqualTo(tester.getRect(find.byType(ActionDock)).top));
+      await read(far);
+      expect(isOpen(), isFalse);
+      await tester.tap(find.byKey(const ValueKey('jump-to-latest')));
+      await _rest(tester);
+      expect(isOpen(), isTrue, reason: 'taken to the end');
+      // Folded with a press, it is so until they open it.
+      await tester.tap(summary);
+      await _rest(tester);
+      await read(far);
+      await read(-far * 1.5);
+      expect(isOpen(), isFalse);
+      await tester.tap(summary);
+      await _rest(tester);
+      expect(isOpen(), isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('a timeout keeps the quick reply id only for the same question', (tester) async {
     final desktop = _Desktop()..sendError = MissionRequestException(504, 'timeout');
     Map<String, String> question(String id) => {
@@ -159,6 +262,8 @@ void main() {
     await _rest(tester);
     expect(desktop.sends, hasLength(3));
     expect(desktop.sends.last, isNot(desktop.sends.first));
+    // With another question by then, Desktop would not take it.
+    expect(desktop.answered, ['a1', 'a1', 'a2']);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -192,14 +297,14 @@ void main() {
     final desktop = _Desktop();
     desktop.json['live'] = {'isStreaming':true, 'tool':'Read'};
     final (transport, _) = await _open(tester, desktop);
-    expect(find.textContaining('Working · Reading'), findsOneWidget);
+    expect(find.text('Reading'), findsOneWidget);
     desktop.json['live'] = {};
     desktop.json['messages'] = [
       {'id':'a2','role':'assistant','delivery_status':'failed','content':'Tool unavailable'},
     ];
     transport.emit(_news('agent_done'));
     await _rest(tester);
-    expect(find.textContaining('Working · Reading'), findsNothing);
+    expect(find.text('Reading'), findsNothing);
     expect(find.text('Failed'), findsOneWidget);
     expect(find.text('Tool unavailable'), findsWidgets);
     expect(find.byKey(const ValueKey('mission-retry')), findsNothing);
@@ -264,7 +369,7 @@ void main() {
     await _rest(tester, 500);
     transport.emit(_news('agent_tool', {'tool':'Grep'}));
     await _rest(tester, 1000);
-    expect(find.textContaining('Working · Searching'), findsOneWidget);
+    expect(find.text('Searching'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -353,6 +458,46 @@ void main() {
     expect(find.text('Approve the plan'), findsNothing);
     expect(find.byKey(const ValueKey('mission-retry')), findsNothing);
     expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('what is decided says that it is being done, and what was lost with the link is told only when it still waits', (tester) async {
+    const lost = {'v': 2, 'ok': false, 'summary': 'Desktop is unreachable. Retry when connected.', 'error': {'code': 'offline'}};
+    for (final wasTaken in [true, false]) {
+      final desktop = _Desktop();
+      desktop.json = {...desktop.json, 'cards': [card('workspace-plan', decisions: ['approve', 'dismiss'], data: plan)]};
+      final tools = _Tools((_, args) {
+        if (wasTaken) desktop.json = {...desktop.json, 'cards': [card('workspace-plan', pending: false, decided: 'accepted', data: plan)]};
+        return lost;
+      });
+      await _open(tester, desktop, tools: tools);
+      tools.held = Completer();
+      Finder move(String label) => find.ancestor(of: find.text(label), matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton));
+      expect(tester.widget(move('Approve the plan')), isA<FilledButton>());
+      await tester.tap(find.text('Approve the plan'));
+      await _rest(tester);
+      expect(find.descendant(of: move('Approve the plan'), matching: find.byType(CircularProgressIndicator)), findsOneWidget);
+      expect(find.descendant(of: move('Dismiss'), matching: find.byType(CircularProgressIndicator)), findsNothing);
+      expect(tester.widget<TextButton>(move('Dismiss')).onPressed, isNull);
+      tools.held!.complete();
+      await _rest(tester);
+      expect(find.byType(SnackBar), wasTaken ? findsNothing : findsOneWidget);
+      expect(find.text('Approve the plan'), wasTaken ? findsNothing : findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('why a decision was refused is said whole, for as long as it takes to read', (tester) async {
+    final why = 'This plan cannot be set up as chosen: ${'web is blocked, and nobody knows whether it is public. ' * 5}Untick it.';
+    final desktop = _Desktop();
+    desktop.json = {...desktop.json, 'cards': [card('workspace-plan', decisions: ['approve', 'dismiss'], data: plan)]};
+    final tools = _Tools((_, _) => {'v': 2, 'ok': false, 'summary': 'specrails_missions(card_decide): ${why.substring(0, 199)}…', 'error': {'code': 'conflict', 'message': why}});
+    await _open(tester, desktop, tools: tools);
+    await tester.tap(find.text('Approve the plan'));
+    await _rest(tester);
+    expect(find.text(why), findsOneWidget);
+    expect(tester.widget<SnackBar>(find.byType(SnackBar)).duration.inSeconds, greaterThan(why.length ~/ 40));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -453,6 +598,76 @@ void main() {
   });
 
   group('what the agent is doing', () {
+    testWidgets('with the phone on its side its line and the pills share one, and the conversation has the other', (tester) async {
+      final desktop = _Desktop();
+      desktop.json = {
+        ...desktop.json,
+        'live': {'isStreaming': true, 'tool': 'Bash'},
+        'plan': {'title': 'Ship it', 'steps': [{'content': 'Read the code', 'status': 'completed'}, {'content': 'Write the fix', 'status': 'in_progress'}]},
+      };
+      await _open(tester, desktop);
+      Rect line() => tester.getRect(find.byKey(const ValueKey('dock-summary')));
+      Rect pills() => tester.getRect(find.byKey(const ValueKey('mission-status')));
+      expect(pills().top, greaterThanOrEqualTo(line().bottom));
+      tester.view.physicalSize = const Size(844, 390);
+      await _rest(tester, 500);
+      expect(pills().left, greaterThanOrEqualTo(line().right));
+      expect(pills().center.dy, closeTo(line().center.dy, 4));
+      expect(find.text('1/2').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('nothing of a mission is under the notch of a phone on its side', (tester) async {
+      void turn(double notch) {
+        tester.view.physicalSize = const Size(844, 390);
+        tester.view.padding = tester.view.viewPadding = FakeViewPadding(left: notch, right: notch, bottom: 21);
+      }
+
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      final desktop = _Desktop();
+      desktop.json = {
+        ...desktop.json,
+        'conversation': {'id': 'm', 'title': 'Checkout', 'provider': 'claude', 'elsewhere': {'name': 'Laptop'}},
+        'messages': [{'id': 'a1', 'role': 'assistant', 'content': 'It is done.'}],
+        'live': {'isStreaming': true, 'tool': 'Bash'},
+        'plan': {'title': 'Ship it', 'steps': [{'content': 'Read the code', 'status': 'completed'}]},
+      };
+      final (transport, _) = await _open(tester, desktop);
+      turn(59);
+      await _rest(tester, 500);
+      final strip = find.textContaining('Laptop').first;
+      for (final part in [strip, find.text('It is done.'), find.byKey(const ValueKey('dock-summary')), find.byKey(const ValueKey('mission-status')), find.byKey(const ValueKey('mission-held'))]) {
+        final place = tester.getRect(part);
+        expect(place.left, greaterThanOrEqualTo(59), reason: '$part');
+        expect(place.right, lessThanOrEqualTo(844 - 59), reason: '$part');
+      }
+      // The colour of what is said under the title goes from edge to edge.
+      expect(tester.getRect(find.ancestor(of: strip, matching: find.byType(Material)).first), isA<Rect>().having((r) => (r.left, r.right), 'edges', (0, 844)));
+      desktop.json = {...desktop.json, 'conversation': {'id': 'm', 'title': 'Checkout', 'provider': 'claude'}};
+      transport.emit(_news('updated'));
+      await _rest(tester, 1500);
+      final box = tester.getRect(find.byType(TextField));
+      expect(box.left, greaterThanOrEqualTo(59));
+      expect(box.right, lessThanOrEqualTo(844 - 59));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('on the narrowest phone a pill ends inside its row', (tester) async {
+      final desktop = _Desktop();
+      desktop.json = {
+        ...desktop.json,
+        'plan': {'title': 'Ship it', 'steps': [for (var i = 0; i < 12; i++) {'content': 'Step $i', 'status': 'blocked'}]},
+      };
+      await _open(tester, desktop);
+      tester.view.physicalSize = const Size(320, 568);
+      await _rest(tester, 500);
+      expect(tester.getRect(find.byKey(const ValueKey('pill-plan'))).right, lessThanOrEqualTo(320 - 14));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('the halo and the pills say it while it works, and go when it ends', (tester) async {
       final desktop = _Desktop();
       desktop.json = {
@@ -521,8 +736,8 @@ void main() {
     });
 
     test('tools read as Desktop names them', () {
-      String say(String? tool, {String? agent}) {
-        final a = agentActivity(tool, agent: agent);
+      String say(String? tool, {String? kind, String? agent}) {
+        final a = agentActivity(tool, kind: kind, agent: agent);
         return a.values.entries.fold(a.key, (s, e) => s.replaceAll('{${e.key}}', '${e.value}'));
       }
 
@@ -532,10 +747,16 @@ void main() {
       // Codex's own names.
       expect([for (final t in ['commandExecution', 'fileChange', 'webSearch', 'specrails.specrails_specs']) say(t)], ['Terminal', 'Editing', 'Web', 'Specs']);
       expect(say('Task', agent: 'Check the API'), 'Agent · Check the API');
+      // What Desktop says that a call does comes before what its name says.
+      expect(say('commandExecution', kind: 'search'), 'Searching');
+      expect([for (final t in ['specs', 'runs', 'overview', 'inbox']) say('mcp__specrails__specrails_$t', kind: 'app')], ['Specs', 'Rails', 'Reading', 'Specrails']);
+      expect([say('mcp__notes__search', kind: 'tool'), say('mcp__', kind: 'tool'), say('SomethingNew', kind: 'tool')], ['MCP · search', 'MCP tool', 'Working']);
     });
 
     test('elapsed times read short', () {
       expect([12, 185, 3840].map((s) => shortDuration(Duration(seconds: s))), ['12s', '3m 5s', '1h 4m']);
+      // To the nearest second, as Desktop does.
+      expect([-40, 1499, 1500, 59600, 3599500].map((ms) => shortDuration(Duration(milliseconds: ms))), ['0s', '1s', '2s', '1m 0s', '1h 0m']);
     });
   });
 

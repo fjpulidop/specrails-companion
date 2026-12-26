@@ -30,9 +30,9 @@ String deviceLabel() {
   if (kIsWeb) return BuildInfo.isStaging ? 'Web browser (staging)' : 'Web browser';
   switch (defaultTargetPlatform) {
     case TargetPlatform.iOS:
-      return _isTabletScreen() ? 'iPad' : 'iPhone';
+      return isTabletScreen() ? 'iPad' : 'iPhone';
     case TargetPlatform.android:
-      return _isTabletScreen() ? 'Android tablet' : 'Android device';
+      return isTabletScreen() ? 'Android tablet' : 'Android device';
     case TargetPlatform.macOS:
       return 'Mac';
     default:
@@ -47,7 +47,7 @@ bool get cameraScanSupported =>
 
 /// Tablet by the same rule as the layout (shortest side ≥ 600 logical px),
 /// read without a BuildContext from the first view.
-bool _isTabletScreen() {
+bool isTabletScreen() {
   final views = PlatformDispatcher.instance.views;
   if (views.isEmpty) return false;
   final view = views.first;

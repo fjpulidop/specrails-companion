@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 import 'mission_providers.dart';
+import 'providers.dart';
 import 'spec_models.dart';
 import 'spec_repository.dart';
 
@@ -14,9 +16,12 @@ final specRepositoryProvider = Provider<SpecRepository?>((ref) {
   return SpecRepository(mcp);
 });
 
+/// A Spec or a chain of a project changed. A chain says how each of its Specs stands.
+bool _ofSpecs(String type) => type == 'spec_record_updated' || type == 'spec_chain_updated';
+
 /// One summary per Spec of a project, by spec id. Empty when Desktop serves none.
-/// Re-read when a `spec_record_updated` arrives (see `ProjectLive`).
 final specSummariesProvider = FutureProvider.family<Map<int, SpecSummary>, String>((ref, pid) async {
+  rereadOn(ref, pid, _ofSpecs);
   final repo = ref.watch(specRepositoryProvider);
   if (repo == null) return const {};
   return repo.summaries(pid);
@@ -29,6 +34,17 @@ final missionSpecProvider = FutureProvider.autoDispose.family<SpecSummary?, ({St
   return repo.ofMission(key.pid, key.mission);
 });
 
+/// What a mission has built besides what it goes on with, or builds alone, and is not finished: Desktop says of a
+/// mission what it builds, else what it is defining, and a delivery to merge would not be there.
+final missionBuiltProvider = Provider.autoDispose.family<List<SpecSummary>, ({String pid, String mission})>((ref, key) {
+  final own = ref.watch(missionSpecProvider(key)).value;
+  if (own == null || own.planGone != null) return const [];
+  return [
+    for (final one in ref.watch(specSummariesProvider(key.pid)).value?.values ?? const <SpecSummary>[])
+      if (one.id != own.id && one.conversationId == key.mission && const {'building', 'stopped', 'delivered'}.contains(one.state)) one,
+  ];
+});
+
 /// Everything the panel shows of one Spec.
 final specStandingProvider = FutureProvider.autoDispose.family<SpecStanding, ({String pid, int id})>((ref, key) async {
   final repo = ref.watch(specRepositoryProvider);
@@ -38,6 +54,7 @@ final specStandingProvider = FutureProvider.autoDispose.family<SpecStanding, ({S
 
 /// The Specs of a project that the agent builds with nobody present.
 final specRailsProvider = FutureProvider.family<SpecRails, String>((ref, pid) async {
+  rereadOn(ref, pid, _ofSpecs);
   final repo = ref.watch(specRepositoryProvider);
   if (repo == null) return const SpecRails();
   return repo.rails(pid);
@@ -45,6 +62,7 @@ final specRailsProvider = FutureProvider.family<SpecRails, String>((ref, pid) as
 
 /// The chains of a project: several Specs in order, launched at once.
 final specChainsProvider = FutureProvider.family<List<SpecChain>, String>((ref, pid) async {
+  rereadOn(ref, pid, _ofSpecs);
   final repo = ref.watch(specRepositoryProvider);
   if (repo == null) return const [];
   return repo.chains(pid);
@@ -52,12 +70,15 @@ final specChainsProvider = FutureProvider.family<List<SpecChain>, String>((ref, 
 
 /// A Spec of [pid] changed (Desktop said so, or the person just changed it
 /// here): everything that shows it reads again.
-void refreshSpecs(WidgetRef ref, String pid) {
-  ref.invalidate(specSummariesProvider(pid));
-  ref.invalidate(specRailsProvider(pid));
+void refreshSpecs(WidgetRef ref, String pid) => refreshSpecsWith(ref.invalidate, pid);
+
+/// The same from wherever there is no widget.
+void refreshSpecsWith(void Function(ProviderOrFamily provider) invalidate, String pid) {
+  invalidate(specSummariesProvider(pid));
+  invalidate(specRailsProvider(pid));
   // A chain says how each of its Specs stands.
-  ref.invalidate(specChainsProvider(pid));
+  invalidate(specChainsProvider(pid));
   // One project's Specs are few: every open panel and pill of it reads again.
-  ref.invalidate(specStandingProvider);
-  ref.invalidate(missionSpecProvider);
+  invalidate(specStandingProvider);
+  invalidate(missionSpecProvider);
 }

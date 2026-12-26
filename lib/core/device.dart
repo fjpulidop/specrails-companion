@@ -14,9 +14,10 @@ bool get isInstalledWebApp => BuildInfo.isPageDemo || (kIsWeb && browserStandalo
 /// instead of the companion app: pairing only makes sense from a phone/tablet.
 bool get isDesktopWeb => !BuildInfo.isPageDemo && kIsWeb && browserTouchPoints() == 0;
 
-/// True where a field in focus brings an on-screen keyboard: not in a browser
-/// without a touch screen (the demo on a web page, opened on a computer).
-bool get hasScreenKeyboard => !kIsWeb || browserTouchPoints() > 0;
+/// True where a field in focus brings a keyboard over the bottom of the app: not
+/// in a browser without a touch screen, nor in the demo on a web page, where it
+/// comes over the page and the app keeps its whole height.
+bool get hasScreenKeyboard => !BuildInfo.isPageDemo && (!kIsWeb || browserTouchPoints() > 0);
 
 /// The system whose conventions the app follows: the device's own on native,
 /// and on the web the phone or tablet the browser runs on. The demo on a web
@@ -24,8 +25,16 @@ bool get hasScreenKeyboard => !kIsWeb || browserTouchPoints() > 0;
 TargetPlatform get appPlatform =>
     BuildInfo.isPageDemo ? TargetPlatform.iOS : (kIsWeb ? browserPlatformImpl() : null) ?? defaultTargetPlatform;
 
-/// Opens [url] in a new browser tab (no-op off web).
-void openExternal(String url) => openUrl(url);
+/// Opens [url] in a new browser tab (no-op off web). Some come written in a
+/// project's documents: one that is not a web page is not opened.
+void openExternal(String url) {
+  if (isWebAddress(url)) openUrl(url);
+}
+
+bool isWebAddress(String url) {
+  final uri = Uri.tryParse(url);
+  return uri != null && (uri.isScheme('https') || uri.isScheme('http')) && uri.host.isNotEmpty;
+}
 
 /// False on a web page the browser will not give the camera to (not HTTPS).
 bool get browserCameraAllowed => browserCameraAllowedImpl();

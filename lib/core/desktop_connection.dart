@@ -115,8 +115,9 @@ class DesktopConnectionStore {
 
   /// Makes [conn] the active Desktop and remembers it (replacing an older entry for the same Desktop).
   Future<void> save(DesktopConnection conn) async {
-    await _storage.write(key: _key, value: jsonEncode(conn.toJson()));
+    // Read before the active one changes: what an older build paired is only there.
     final all = await loadAll();
+    await _storage.write(key: _key, value: jsonEncode(conn.toJson()));
     await _writeAll([conn, ...all.where((c) => c.hubInstanceId != conn.hubInstanceId)]);
   }
 
