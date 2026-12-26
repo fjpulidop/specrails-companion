@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/ai_quota_provider.dart';
+import '../../data/cloud/cloud_providers.dart';
 import '../../data/connection_manager.dart';
 import '../../data/mission_models.dart';
 import '../../data/providers.dart';
 import '../../widgets/common.dart';
+import '../cloud/cloud_notice.dart';
 import 'ai_quota_button.dart';
 import 'context_ring.dart';
 import 'usage_pill.dart';
@@ -36,9 +38,12 @@ class MissionHeaderPill extends ConsumerStatefulWidget {
   /// Already there (a screen shown again): no birth from the link's dot.
   final bool born;
 
-  /// The agent is at work: the green halo breathes.
+  /// The agent is at work (see [LinkHalo.working]).
   final bool working;
-  const MissionHeaderPill({super.key, this.quotaScope, required this.usage, this.consumption, required this.context, required this.more, this.working = false, this.moreLabel = 'Mission actions', this.born = false});
+
+  /// What is on the screen may be old, and its words say so: the halo does not call it live.
+  final bool isLost;
+  const MissionHeaderPill({super.key, this.quotaScope, required this.usage, this.consumption, required this.context, required this.more, this.working = false, this.isLost = false, this.moreLabel = 'Mission actions', this.born = false});
   @override
   ConsumerState<MissionHeaderPill> createState() => _HeaderPillState();
 }
@@ -79,13 +84,15 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
   @override
   Widget build(BuildContext ctx) {
     // The link's state, as a halo round the pill (the status dot of the
-    // screens without one); none in the demo.
-    final manager = ref.watch(connectionManagerProvider);
-    final link = ref.watch(demoModeProvider) || manager == null ? null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink);
+    // screens without one); none in the demo, nor in the cloud's copy, which has no link to Desktop.
+    final manager = ref.watch(connectionManagerProvider), cloud = ref.watch(sourceProvider) == DataSource.cloud;
+    final steady = ref.watch(demoModeProvider) || cloud || manager == null ? null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink);
+    final link = widget.isLost && steady == LinkState.online ? LinkState.reconnecting : steady;
     final c = ctx.colors;
     final apple = isApple(ctx);
     final item = apple ? 44.0 : 48.0;
-    final scope = widget.quotaScope;
+    // The plans' quotas are those of a computer.
+    final scope = cloud ? null : widget.quotaScope;
     final usage = widget.usage;
     final consumption = widget.consumption != null && widget.consumption!.shown ? widget.consumption : null;
     final ring = consumption != null
@@ -140,6 +147,7 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
           );
     final count = (ring == null ? 0 : 1) + (dots == null ? 0 : 1);
     if (count == 0 && scope == null) {
+      if (cloud) return const CloudLight();
       return link == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(right: 12), child: LinkIndicator(state: link));
     }
     if (!_born) {
@@ -158,7 +166,7 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
     };
     final target = count * item + 2 * _pad + (scope == null ? 0 : AiQuotaButton.width);
     // The pill widens (or narrows) as the ring comes and goes.
-    return Padding(
+    final pill = Padding(
       padding: const EdgeInsets.only(right: 8),
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: target),
@@ -236,6 +244,8 @@ class _HeaderPillState extends ConsumerState<MissionHeaderPill> with SingleTicke
         ),
       ),
     );
+    // Its figures have the place they have, whatever the size of the text.
+    return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.2, child: cloud ? Row(mainAxisSize: MainAxisSize.min, children: [const CloudLight(), pill]) : pill);
   }
 }
 

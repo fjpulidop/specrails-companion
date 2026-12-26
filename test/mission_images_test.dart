@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/features/missions/mission_images.dart';
@@ -30,6 +33,16 @@ void main() {
     expect(MissionMessage.fromJson({'id': 'm2'}).attachments, isEmpty);
   });
 
+  Future<void> show(WidgetTester tester, List<MissionAttachment> files, MissionImageLoader? load, {Widget child = const MissionImages(), String language = 'en'}) => tester.pumpWidget(MaterialApp(
+    theme: buildAppTheme(),
+    locale: Locale(language),
+    supportedLocales: [for (final code in languageNames.keys) Locale(code)],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    home: Scaffold(
+      body: MessageFiles(scope: 'p/c-${DateTime.now().microsecondsSinceEpoch}', files: files, load: load, child: Align(alignment: Alignment.topLeft, child: child)),
+    ),
+  ));
+
   testWidgets('shows the image, retries a failed load and opens it full screen', (tester) async {
     var calls = 0;
     Future<Uint8List> load(String id) async {
@@ -38,22 +51,14 @@ void main() {
       return _png;
     }
 
-    await tester.pumpWidget(MaterialApp(
-      theme: buildAppTheme(),
-      home: Scaffold(
-        body: MissionImages(
-          cacheScope: 'p/c-${DateTime.now().microsecondsSinceEpoch}',
-          attachments: const [
-            MissionAttachment(id: 'img', name: 'beach.png', mimeType: 'image/png', size: 70),
-            MissionAttachment(id: 'doc', name: 'spec.pdf', mimeType: 'application/pdf', size: 10),
-          ],
-          load: load,
-        ),
-      ),
-    ));
+    await show(tester, const [
+      MissionAttachment(id: 'img', name: 'beach.png', mimeType: 'image/png', size: 70),
+      MissionAttachment(id: 'doc', name: 'spec.pdf', mimeType: 'application/pdf', size: 245760),
+    ], load);
     await tester.pumpAndSettle();
     expect(find.text('Image did not load. Retry'), findsOneWidget);
     expect(find.text('spec.pdf'), findsOneWidget);
+    expect(find.text('240\u00a0KB'), findsOneWidget);
 
     await tester.tap(find.text('Image did not load. Retry'));
     await tester.pumpAndSettle();
@@ -63,8 +68,73 @@ void main() {
     await tester.tap(find.byType(Image));
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(calls, 2, reason: 'it is the same that was seen');
     await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsNothing);
+  });
+
+  testWidgets('nothing under a picture moves when it comes, nor when it does not', (tester) async {
+    final picture = Completer<Uint8List>();
+    const file = MissionAttachment(id: 'img', name: 'beach.png', mimeType: 'image/png', size: 70);
+    double height() => tester.getSize(find.byType(MissionImages)).height;
+    await show(tester, const [file], (_) => picture.future);
+    await tester.pump();
+    final before = height();
+    await tester.runAsync(() async {
+      picture.complete(_png);
+      await tester.pump();
+      await precacheImage(tester.widget<Image>(find.byType(Image)).image, tester.element(find.byType(Image)));
+    });
+    await tester.pump();
+    expect(height(), before);
+    expect(tester.getSize(find.byType(Image)), const Size(64, 64), reason: 'a small one is not made bigger');
+    await show(tester, const [file], (_) => Future.error('offline'));
+    await tester.pump();
+    expect(find.text('Image did not load. Retry'), findsOneWidget);
+    expect(height(), before);
+  });
+
+  testWidgets('what the text shows is not drawn again under it, and opens whole when it is pressed', (tester) async {
+    const shown = MissionAttachment(id: 'img', name: 'a1b2.png', mimeType: 'image/png', size: 1572864, writtenAs: 'docs/sign-in.png');
+    await show(tester, const [shown], (_) => Future.value(_png));
+    expect(tester.getSize(find.byType(MissionImages)).height, 0);
+
+    var calls = 0;
+    Future<Uint8List> load(String id) async {
+      calls++;
+      return calls == 1 ? throw Exception('offline') : _png;
+    }
+
+    await show(tester, const [shown], load, child: const WrittenPicture(path: 'docs/sign-in.png', words: 'Sign in'), language: 'es');
+    expect(find.text('Sign in · sign-in.png'), findsOneWidget);
+    expect(find.text('1,5\u00a0MB'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(calls, 0, reason: 'nothing is asked for until then');
+    await tester.tap(find.text('Sign in · sign-in.png'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsNothing);
+    await tester.tap(find.text('La imagen no se cargó. Reintentar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+  });
+
+  testWidgets('one that is not here, or too big for the phone, is its name and nothing to press', (tester) async {
+    const big = MissionAttachment(id: 'img', name: 'raw.png', mimeType: 'image/png', size: 7 * 1024 * 1024, writtenAs: 'raw.png');
+    for (final (path, size) in [('raw.png', '7\u00a0MB'), ('docs/other.png', null)]) {
+      await show(tester, const [big], (_) => fail('nobody asked'), child: WrittenPicture(path: path, words: ''));
+      expect(find.text(path.split('/').last), findsOneWidget);
+      if (size != null) expect(find.text(size), findsOneWidget);
+      await tester.tap(find.byType(FileName));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+    }
+  });
+
+  testWidgets('its size is written as in each language', (tester) async {
+    for (final (language, words) in [('en', '1.5 MB'), ('es', '1,5 MB'), ('fr', '1,5 Mo'), ('ja', '1.5 MB')]) {
+      await show(tester, const [], null, child: const FileName(name: 'notes.pdf', size: 1572864), language: language);
+      expect(find.text(words.replaceAll(' ', '\u00a0')), findsOneWidget);
+    }
   });
 }

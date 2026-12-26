@@ -4,8 +4,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
+import '../data/cloud/cloud_providers.dart';
 import '../data/connection_manager.dart';
 import '../data/providers.dart';
+import '../features/cloud/cloud_notice.dart';
 
 /// A rail's identity on Desktop. It is NOT its position in the list: Desktop
 /// keeps every other rail's index when one is deleted, so the list has gaps.
@@ -106,10 +108,13 @@ class LinkPill extends ConsumerWidget {
         ),
       );
     }
+    if (ref.watch(sourceProvider) == DataSource.cloud) return const CloudLight();
     final mgr = ref.watch(connectionManagerProvider);
     if (mgr == null) return const SizedBox.shrink();
+    final state = ref.watch(steadyLinkProvider).asData?.value ?? mgr.currentLink;
+    final isSilent = ref.watch(silentLinkProvider).asData?.value ?? mgr.isSilent;
     return LinkIndicator(
-      state: ref.watch(steadyLinkProvider).asData?.value ?? mgr.currentLink,
+      state: isSilent && state == LinkState.online ? LinkState.reconnecting : state,
       onRetry: () => ref.read(reconnectControllerProvider)?.retryNow(verify: true),
     );
   }
@@ -247,15 +252,67 @@ String shortCost(double? usd) =>
     usd == null ? '—' : '\$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';
 
 
-/// Keeps reading content at a comfortable width on tablets (centred, top-aligned).
+/// What goes over something that scrolls: it clears in its first points, and from there it is solid.
+class FadesOut extends CustomPainter {
+  final Color color;
+  const FadesOut(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fade = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withValues(alpha: 0), color]);
+    canvas.drawRect(Offset.zero & size, Paint()..shader = fade.createShader(Rect.fromLTWH(0, 0, size.width, 20)));
+  }
+
+  @override
+  bool shouldRepaint(FadesOut old) => old.color != color;
+}
+
+/// What goes by over something that stays: while there is more of it below, it fades there. [color]: what is behind.
+class GoesBy extends StatefulWidget {
+  final Color color;
+  final Widget child;
+  const GoesBy({super.key, required this.color, required this.child});
+
+  @override
+  State<GoesBy> createState() => _GoesByState();
+}
+
+class _GoesByState extends State<GoesBy> {
+  bool _hasMore = false;
+
+  bool _reads(ScrollMetrics now) {
+    final hasMore = now.extentAfter > 1;
+    if (hasMore != _hasMore) setState(() => _hasMore = hasMore);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (told) => told.depth == 0 && _reads(told.metrics),
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: (told) => told.depth == 0 && _reads(told.metrics),
+            child: SingleChildScrollView(primary: false, child: widget.child),
+          ),
+        ),
+        if (_hasMore) Positioned(left: 0, right: 0, bottom: 0, height: 20, child: IgnorePointer(child: CustomPaint(painter: FadesOut(widget.color)))),
+      ]);
+}
+
+/// Keeps reading content at a comfortable width on tablets (centred, top-aligned),
+/// and clear of the notch of a phone on its side.
 class ReadableWidth extends StatelessWidget {
   final Widget child;
   final double maxWidth;
   const ReadableWidth({super.key, required this.child, this.maxWidth = 760});
   @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
+  Widget build(BuildContext context) => SafeArea(
+        top: false,
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
+        ),
       );
 }
 
@@ -264,6 +321,9 @@ class ReadableWidth extends StatelessWidget {
 String formatUsd(BuildContext context, num value) =>
     NumberFormat.simpleCurrency(name: 'USD', locale: Localizations.localeOf(context).languageCode).format(value);
 
+/// How long something took, in whole seconds as Desktop rounds them: both say the same.
+Duration nearestSecond(int ms) => Duration(seconds: ms < 0 ? 0 : (ms / 1000).round());
+
 /// The link to Desktop as a halo around a capsule (the mission header's
 /// pill): green when live, red when down, and while it connects an amber
 /// light runs round the edge like a spinner. A change of state sends one
@@ -271,8 +331,7 @@ String formatUsd(BuildContext context, num value) =>
 class LinkHalo extends StatefulWidget {
   final LinkState? state;
 
-  /// The agent is at work: a live halo breathes (its light swells and fades),
-  /// so the pill reads as busy, not just connected.
+  /// The agent is at work, which a screen reader hears here; it is seen by the halo of the message box.
   final bool working;
   final Widget child;
   const LinkHalo({super.key, required this.state, this.working = false, required this.child});
@@ -283,16 +342,25 @@ class LinkHalo extends StatefulWidget {
 class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
   late final AnimationController _spin;
   late final AnimationController _pulse;
-  late final AnimationController _breathe;
 
   bool get _busy => widget.state == LinkState.connecting || widget.state == LinkState.reconnecting;
+
+  /// With less motion the light is steady, and no picture is made for nothing.
+  bool? _still;
 
   @override
   void initState() {
     super.initState();
     _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
     _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
-    _breathe = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    if (still == _still) return;
+    _still = still;
     _sync();
   }
 
@@ -300,36 +368,22 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
   void didUpdateWidget(covariant LinkHalo old) {
     super.didUpdateWidget(old);
     if (old.state != widget.state) _sync();
-    if (old.working != widget.working) _syncBreath();
-  }
-
-  bool get _breathing => widget.working && widget.state == LinkState.online;
-
-  void _syncBreath() {
-    if (_breathing) {
-      if (!_breathe.isAnimating) _breathe.repeat(reverse: true);
-    } else {
-      _breathe.stop();
-      _breathe.value = 0;
-    }
   }
 
   void _sync() {
-    if (_busy) {
+    if (_busy && !_still!) {
       if (!_spin.isAnimating) _spin.repeat();
     } else {
       _spin.stop();
     }
     // On arrival too: the status dot of the screen before grows into the halo.
-    if (widget.state != null) _pulse.forward(from: 0);
-    _syncBreath();
+    if (widget.state != null && !_still!) _pulse.forward(from: 0);
   }
 
   @override
   void dispose() {
     _spin.dispose();
     _pulse.dispose();
-    _breathe.dispose();
     super.dispose();
   }
 
@@ -356,15 +410,15 @@ class _LinkHaloState extends State<LinkHalo> with TickerProviderStateMixin {
       child: Tooltip(
         message: context.tr(label),
         triggerMode: TooltipTriggerMode.manual,
+        excludeFromSemantics: true,
         child: AnimatedBuilder(
-          animation: Listenable.merge([_spin, _pulse, _breathe]),
+          animation: Listenable.merge([_spin, _pulse]),
           child: widget.child,
           builder: (context, child) => CustomPaint(
             foregroundPainter: _HaloPainter(
               color: color,
               spin: _busy && !reduce ? _spin.value : null,
               pulse: reduce ? 0 : _pulse.value,
-              breath: _breathing && !reduce ? Curves.easeInOut.transform(_breathe.value) : null,
             ),
             child: child,
           ),
@@ -381,7 +435,7 @@ class _HaloPainter extends CustomPainter {
   final double? spin;
   final double pulse;
 
-  /// 0…1 while the agent works (how swollen the light is); null when still.
+  /// 0…1 while a question is out (how swollen the light is); null when still.
   final double? breath;
 
   /// The outline's corners; null: a capsule.
@@ -403,9 +457,8 @@ class _HaloPainter extends CustomPainter {
       ..shader = shader
       ..maskFilter = blur > 0 ? MaskFilter.blur(BlurStyle.normal, blur) : null;
     if (spin == null && breath != null) {
-      // Working: the light brightens and fades back, like a breath. It stays
-      // within ~6 px of the pill, inside the room the header leaves round it
-      // (the screen's edge, the bar under it), so nothing cuts it.
+      // The light brightens and fades back, like a breath. It stays within
+      // ~6 px of what it goes round, so nothing cuts it.
       final b = breath!;
       canvas.drawRRect(shape, stroke(3 + b, alpha: .12 + .26 * b, blur: 1.8 + .8 * b));
       canvas.drawRRect(shape, stroke(1.2 + .3 * b, alpha: .5 + .25 * b));
@@ -435,8 +488,8 @@ class _HaloPainter extends CustomPainter {
 }
 
 /// A halo round any shape, in one colour: it fades in, breathes while
-/// [breathing] (the same breath as the link's halo while the agent works),
-/// holds still when it stops, and fades out when [visible] turns false.
+/// [breathing], holds still when it stops, and fades out when [visible] turns
+/// false.
 class BreathingHalo extends StatefulWidget {
   final Color color;
   final bool visible, breathing;
@@ -451,11 +504,22 @@ class _BreathingHaloState extends State<BreathingHalo> with TickerProviderStateM
   late final AnimationController _breathe;
   late final AnimationController _fade;
 
+  /// With less motion the light is steady, and no picture is made for nothing.
+  bool? _still;
+
   @override
   void initState() {
     super.initState();
     _breathe = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
     _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 380), value: widget.visible ? 1 : 0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    if (still == _still) return;
+    _still = still;
     _sync();
   }
 
@@ -471,7 +535,11 @@ class _BreathingHaloState extends State<BreathingHalo> with TickerProviderStateM
     } else {
       _fade.reverse();
     }
-    if (widget.visible && widget.breathing) {
+    if (_still!) {
+      _breathe
+        ..stop()
+        ..value = 0;
+    } else if (widget.visible && widget.breathing) {
       if (!_breathe.isAnimating) _breathe.repeat(reverse: true);
     } else {
       // Settle to the steady light rather than stopping mid-breath.

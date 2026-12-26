@@ -18,5 +18,6 @@ void main() {
     final demo = f(StateError('Demo is read-only'));
     expect(demo.retryable, isFalse);
     expect(f(Exception('Something specific from Desktop')).message, 'Something specific from Desktop', reason: 'unknown text keeps its words, without the wrapper');
+    expect(f('specrails_specs(record): invalid-state: The Spec is discarded.').message, 'The Spec is discarded.');
   });
 }

@@ -41,7 +41,7 @@ class DesktopLandingScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     AppText(
-                      'Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, specs and live work.',
+                      'Keep your missions moving from your phone or tablet.\nPair with Specrails Desktop to follow conversations, Specs and live work.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: context.colors.textMuted, fontSize: 16, height: 1.55),
                     ),
@@ -89,7 +89,7 @@ class _Steps extends StatelessWidget {
       (
         Icons.qr_code_2_rounded,
         'Start pairing',
-        'In the desktop: Settings → Mobile companion → “Pair web companion”. A QR appears.',
+        'On Desktop: Settings → Mobile → “Pair web companion”. A QR appears.',
       ),
       (
         Icons.phone_iphone_rounded,

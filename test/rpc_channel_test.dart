@@ -8,6 +8,8 @@ class _FakeCache implements RpcReadCache {
   @override
   void write(String key, String value) => store[key] = value;
   @override
+  void remove(String key) => store.remove(key);
+  @override
   Future<void> clear() async => store.clear();
 }
 

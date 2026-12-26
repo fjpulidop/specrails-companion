@@ -12,11 +12,13 @@ class FriendlyError {
 
 /// Turns what Desktop, the link or the app raised into a sentence the person
 /// can act on. Known causes get their own words; anything else keeps Desktop's
-/// text without its technical wrapping ("Exception: ", "tool(action): ").
+/// text without its technical wrapping ("Exception: ", "tool(action): ",
+/// "invalid-state: ").
 FriendlyError friendlyError(BuildContext context, Object error) {
   final raw = '$error'
       .replaceFirst(RegExp(r'^(Exception|StateError|Bad state|FormatException):\s*'), '')
       .replaceFirst(RegExp(r'^specrails_\w+\(\w+\):\s*'), '')
+      .replaceFirst(RegExp(r'^[a-z]+(-[a-z]+)+:\s*'), '')
       .trim();
   final lower = raw.toLowerCase();
   String t(String key) => context.tr(key);

@@ -11,6 +11,7 @@ import '../../data/mcp_client.dart';
 import '../../data/mission_models.dart' show MobileCapabilities;
 import '../../data/mission_providers.dart';
 import '../../widgets/decision_flow.dart';
+import 'mission_event_cards.dart' show offerHere;
 
 /// A mission card that waits for the person (`specrails_missions(get)`'s
 /// `pendingCards`): its id, kind and the decisions Desktop accepts now.
@@ -268,7 +269,7 @@ class _PendingCardsPanelState extends ConsumerState<PendingCardsPanel> {
                 enabled ? () => _decide(card, decision) : null,
                 primary: i == 0,
               ),
-          for (final offer in _offers)
+          for (final offer in _offers.map((one) => offerHere(context, one)))
             chip(
               ValueKey('mission-offer-${offer.id}'),
               offer.label,

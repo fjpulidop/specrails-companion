@@ -68,6 +68,9 @@ class DesktopRepository {
     return '${env.data['body'] ?? ''}';
   }
 
+  /// Every mission that was not put away, of every project, as rows: the ones at work first, then the newest.
+  Future<List<Map<String, dynamic>>> openMissions() => _all('specrails_missions', {'action': 'list', 'limit': 100}, 'missions', cached: false);
+
   /// Spend over [period]: `7d`, `30d` (default) or `90d`, for one [provider] or all.
   Future<SpendingSummary> spending(String pid, {String? provider, String period = '30d'}) async {
     final env = await _mcp.read('specrails_insights', {

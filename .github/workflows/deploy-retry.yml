@@ -5,7 +5,7 @@ name: Deploy retry
 # connection: anything else stays red for a person (scripts/retry-upload.mjs).
 on:
   workflow_run:
-    workflows: [Release, Publish web app]
+    workflows: [Release, Publish web app, Publish cloud app]
     types: [completed]
 
 permissions:
@@ -32,4 +32,4 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: node scripts/retry-upload.mjs "Check the FTP folder is the live app's" "Upload"
+        run: node scripts/retry-upload.mjs "Check the FTP folder is the live app's" "Check the folder is the one this address serves" "Upload"

@@ -5,12 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/core/theme_preference.dart';
+import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'package:specrails_companion/demo_page/page_app.dart';
 import 'package:specrails_companion/demo_page/page_transport.dart';
+import 'package:specrails_companion/features/settings/settings_screen.dart';
 import 'package:specrails_companion/features/shell/companion_shell.dart';
 import 'package:specrails_companion/main.dart';
 
@@ -83,6 +86,8 @@ void main() {
     expect(container.read(desktopSessionProvider).currentLink, LinkState.online);
     expect(container.read(languageProvider), 'es');
     expect(container.read(themeModeProvider), ThemeMode.light);
+    // Inside a frame of another page there is nobody to sign in to the cloud.
+    expect(container.read(cloudOfferedProvider), isFalse);
     // The visitor's own preferences do not reach the demo, nor the other way round.
     container.read(themeModeProvider.notifier).sync(ThemeMode.dark);
     container.read(languageProvider.notifier).sync('fr');
@@ -100,6 +105,12 @@ void main() {
     await container.read(desktopProvider.notifier).switchTo(PageDesktopNotifier.connection);
     expect(container.read(desktopProvider), PageDesktopNotifier.connection);
     expect((await SharedPreferences.getInstance()).getKeys().where((key) => key.contains('theme') || key == languageKey), isEmpty);
+    // So the settings offer neither to forget it nor to look for another one, which would leave the page.
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: MaterialApp(theme: buildAppTheme(), home: const SettingsScreen())));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('paired-page')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pair-another')), findsNothing);
+    expect(find.text('Unpair this device'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     container.dispose();

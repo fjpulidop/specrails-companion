@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
@@ -24,6 +25,18 @@ Map<String, dynamic> memberJson(int id, String state, {String? title, String? mo
 Map<String, dynamic> chainJson({String id = 'K1', String name = 'Milestone 1', String state = 'draft', String standing = 'ready', int done = 0, int? current, String? conversationId, String? heldReason, List<Map<String, dynamic>>? members}) {
   final list = members ?? [memberJson(11, 'saved', title: 'Export customers'), memberJson(12, 'saved', title: 'Import customers'), memberJson(13, 'saved', title: 'Merge duplicates')];
   return {'id': id, 'name': name, 'state': state, 'standing': standing, 'total': list.length, 'done': done, 'current': ?current, 'conversationId': ?conversationId, 'heldReason': ?heldReason, 'members': list};
+}
+
+/// A Desktop that takes its time to say the rules of the project.
+class _LateRules extends FakeSpecMcp {
+  final come = Completer<void>();
+  _LateRules(super.answer);
+
+  @override
+  Future<McpEnvelope> read(String tool, Map<String, dynamic> args) async {
+    if ((args['options'] as Map?)?['op'] == null) await come.future;
+    return super.read(tool, args);
+  }
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -167,6 +180,8 @@ void main() {
     expect(find.text('Stopped: Limit'), findsOneWidget);
     await show(chainJson(state: 'held', standing: 'held', heldReason: 'Spec #11 could not be started: no checkout.'));
     expect(find.text('Specrails held it: Spec #11 could not be started: no checkout.'), findsOneWidget);
+    await show({...chainJson(state: 'held', standing: 'held', heldReason: 'Spec #11 could not be started: as it came.'), 'heldStart': {'spec': 11, 'reason': 'As it came.', 'code': 'repository_has_no_commits'}});
+    expect(find.text('Specrails held it: #11 could not start. This project’s repository has no commits yet. Make the first one, and build it again.'), findsOneWidget);
     expect(find.byKey(const ValueKey('chain-launch-again-K1')), findsOneWidget);
     // Held by the person: what holding does. A discarded Spec is quiet: no figure, and not the stop it once had.
     await show(chainJson(state: 'held', standing: 'held', current: 12, members: [memberJson(11, 'discarded', stop: {'rule': 'budget', 'reason': 'r'}), memberJson(12, 'building', mode: 'alone', proven: 1)]));
@@ -196,9 +211,10 @@ void main() {
       _ => {'chain': now},
     });
     await tester.pumpWidget(specApp(mcp, SpecChainCard(projectId: 'p1', chain: SpecChain.fromJson(now))));
+    expect(find.text('Build the plan…'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chain-launch-K1')));
     await _settle(tester);
-    expect(find.text('Launch the chain'), findsOneWidget);
+    expect(find.text('Build the plan'), findsNWidgets(2));
     expect(find.text('Who builds its Specs'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const ValueKey('chain-launch-engine-label'))).data, 'Codex · gpt-5 · High');
     // It opens on the project's own limit: launching as it is sets nothing of its own on any Spec.
@@ -207,6 +223,7 @@ void main() {
     await tester.pump();
     expect(tester.widget<SpecButton>(find.byKey(const ValueKey('chain-launch-confirm'))).onPressed, isNull);
     await tester.enterText(find.byKey(const ValueKey('spec-rule-minutes')), '20');
+    await tester.ensureVisible(find.byKey(const ValueKey('spec-rule-spend-none')));
     await tester.tap(find.byKey(const ValueKey('spec-rule-spend-none')));
     await tester.pump();
     await tester.enterText(find.byKey(const ValueKey('spec-rule-spend')), '3');
@@ -214,7 +231,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('chain-launch-confirm')));
     await tester.tap(find.byKey(const ValueKey('chain-launch-confirm')));
     await _settle(tester);
-    expect(find.text('Launch the chain'), findsNothing);
+    expect(find.byKey(const ValueKey('chain-launch-sheet')), findsNothing);
     expect(mcp.changes.last, {'op': 'launch_chain', 'chain': 'K1', 'rules': {'budget': {'minutes': 20.0, 'spendUsd': 3.0}}, 'engine': {'provider': 'codex', 'model': 'gpt-5', 'effort': 'high'}});
 
     now = chainJson(state: 'running', standing: 'working', current: 11);
@@ -244,7 +261,21 @@ void main() {
     await _settle(tester);
     expect(mcp.changes.last, {'op': 'launch_chain', 'chain': 'K1', 'rules': {'budget': null}});
     expect(find.byKey(const ValueKey('chain-launch-failure')), findsOneWidget);
-    expect(find.text('Launch the chain'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chain-launch-sheet')), findsOneWidget);
+  });
+
+  testWidgets('a limit written before the project\'s own arrives is the one it is launched with', (tester) async {
+    final mcp = _LateRules((op, _) => op == null ? {'rules': rulesJson} : {'chain': chainJson()});
+    await tester.pumpWidget(specApp(mcp, SpecChainCard(projectId: 'p1', chain: SpecChain.fromJson(chainJson()))));
+    await tester.tap(find.byKey(const ValueKey('chain-launch-K1')));
+    await _settle(tester);
+    await tester.enterText(find.byKey(const ValueKey('spec-rule-minutes')), '20');
+    mcp.come.complete();
+    await _settle(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey('chain-launch-confirm')));
+    await tester.tap(find.byKey(const ValueKey('chain-launch-confirm')));
+    await _settle(tester);
+    expect(mcp.changes.last['rules'], {'budget': {'minutes': 20.0, 'spendUsd': null}});
   });
 
   testWidgets('the pill of a mission that holds a plan says what is left, then how far its chain is', (tester) async {
@@ -258,7 +289,10 @@ void main() {
     }
 
     expect(await words(chainJson(standing: 'plan', members: [memberJson(1, 'saved'), memberJson(2, 'intent'), memberJson(3, 'intent')])), 'Plan of 3 Specs · 2 not saved yet');
-    expect(await words(chainJson(members: [memberJson(1, 'saved')])), 'Plan of 1 Spec · Ready to launch');
+    expect(await words(chainJson(members: [memberJson(1, 'saved')])), 'Plan of 1 Spec · Saved');
+    final read = {'intent': {'stage': 'checking'}};
+    expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read}), 'Plan of 1 Spec · Auto Check is reading it with fresh eyes');
+    expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read, 'kept': {'then': 'alone'}}), 'Leave it to build alone · As soon as it is read');
     expect(await words(chainJson(state: 'running', standing: 'working', done: 1)), 'Milestone 1 · Working · 1/3 finished');
     expect(await words(chainJson(state: 'running', standing: 'stopped', done: 1, current: 12)), 'Milestone 1 · A Spec stopped · 1/3 finished');
   });

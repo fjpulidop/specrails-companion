@@ -11,11 +11,11 @@ void main() {
 
   testWidgets('an automatic turn is a quiet line that opens what the agent was told', (tester) async {
     await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(body: AutomaticTurnLine(label: "Automatic turn · The rail's supervisor", text: 'The checks of the pull request failed.')),
+      home: Scaffold(body: AutomaticTurnLine(label: "Specrails · The rail's supervisor", text: 'The checks of the pull request failed.')),
     ));
-    expect(find.text("Automatic turn · The rail's supervisor"), findsOneWidget);
+    expect(find.text("Specrails · The rail's supervisor"), findsOneWidget);
     expect(find.text('The checks of the pull request failed.'), findsNothing);
-    await tester.tap(find.text("Automatic turn · The rail's supervisor"));
+    await tester.tap(find.text("Specrails · The rail's supervisor"));
     await tester.pumpAndSettle();
     expect(find.text('The checks of the pull request failed.'), findsOneWidget);
   });

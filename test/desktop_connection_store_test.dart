@@ -124,6 +124,13 @@ void main() {
       expect((await DesktopConnectionStore(storage).loadAll()).map((c) => c.hubInstanceId), ['a']);
     });
 
+    test('a pairing from an older build is still there once another computer is paired', () async {
+      final store = DesktopConnectionStore(_FakeSecureStorage({newKey: jsonEncode(desk('a').toJson())}));
+      await store.save(desk('b'));
+      expect((await store.loadAll()).map((c) => c.hubInstanceId), ['b', 'a']);
+      expect((await store.load())!.hubInstanceId, 'b');
+    });
+
     test('several Desktops: saving one makes it active and first; remove forgets only it', () async {
       final store = DesktopConnectionStore(_FakeSecureStorage());
       await store.save(desk('a'));

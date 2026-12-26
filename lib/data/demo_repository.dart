@@ -21,6 +21,9 @@ class DemoRepository implements DesktopRepository {
   Future<List<String>> projectProviders(String pid) async => ['claude', 'codex'];
 
   @override
+  Future<List<Map<String, dynamic>>> openMissions() async => const [];
+
+  @override
   Future<String> specBody(String pid, int id) async =>
       (await tickets(pid)).where((t) => t.id == id).firstOrNull?.description ?? '';
 
@@ -97,6 +100,14 @@ class DemoRepository implements DesktopRepository {
           status: 'todo',
           priority: 'low',
           labels: ['backend'],
+        ),
+        Ticket(
+          id: 20,
+          title: 'Prices in the cart with two decimals',
+          description: 'The cart shows 12.5 where the rest of the shop shows 12.50.',
+          status: 'todo',
+          priority: 'low',
+          labels: ['bug'],
         ),
         Ticket(
           id: 7,

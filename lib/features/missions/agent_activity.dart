@@ -1,9 +1,12 @@
-/// What the agent is doing, as Desktop's activity pill names it ("Terminal",
-/// "Reading", "Specs"…), from the tool it called last. Returns an interface
-/// key and its values, so the pill reads in the app language. [agent]: what
-/// the sub-agent at work was asked, for a tool that starts one.
-({String key, Map<String, Object> values}) agentActivity(String? tool, {String? agent}) {
+/// What the agent is doing, as Desktop names it ("Terminal", "Reading",
+/// "Specs"…), from the tool it called last. Returns an interface key and its
+/// values, so that it reads in the app language. [kind]: what Desktop says
+/// that the call does, whatever its name; null from one that does not.
+/// [agent]: what the sub-agent at work was asked, for a tool that starts one.
+({String key, Map<String, Object> values}) agentActivity(String? tool, {String? kind, String? agent}) {
   ({String key, Map<String, Object> values}) say(String key, [Map<String, Object> values = const {}]) => (key: key, values: values);
+  final word = const {'read': 'Reading', 'search': 'Searching', 'edit': 'Editing', 'run': 'Terminal', 'web': 'Web', 'agent': 'Agent'}[kind];
+  if (word != null) return say(word);
   final name = (tool ?? '').trim();
   if (name.isEmpty || name == '<unnamed>' || name == '<missing>') return say('Thinking…');
 
@@ -14,14 +17,12 @@
       ? name.split('.').last
       : null;
   if (mcp != null) {
-    final area = mcp.replaceFirst('specrails_', '');
-    return switch (area) {
-      '' => say('MCP tool'),
+    if (!mcp.startsWith('specrails_')) return mcp.isEmpty ? say('MCP tool') : say('MCP · {name}', {'name': mcp});
+    return switch (mcp.replaceFirst('specrails_', '')) {
       'specs' => say('Specs'),
-      'overview' || 'integrations' || 'code' || 'context' => say('Reading'),
-      'search' => say('Searching'),
-      'git' => say('Git'),
-      _ => say('MCP · {name}', {'name': area}),
+      'rails' || 'runs' || 'deliveries' => say('Rails'),
+      'overview' || 'integrations' => say('Reading'),
+      _ => say('Specrails'),
     };
   }
 

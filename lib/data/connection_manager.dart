@@ -30,12 +30,15 @@ class ConnectionManager {
     (frame) => _transport?.send(frame),
     cache: _cache,
     connected: () => isOnline,
+    onWaiting: _tellWork,
   );
   RpcChannel get rpc => _rpc;
 
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
   final _link = StreamController<LinkState>.broadcast();
   final _interruptions = StreamController<bool>.broadcast();
+  final _silences = StreamController<bool>.broadcast();
+  final _work = StreamController<bool>.broadcast();
   LinkState _current = LinkState.offline;
 
   Set<String> _projects = {};
@@ -44,7 +47,10 @@ class ConnectionManager {
 
   /// The missions on screen, per screen showing one (two in a split view).
   final _missions = <Object, String>{};
-  bool _interrupted = false;
+  bool _interrupted = false, _silent = false, _answers = false;
+
+  /// The screens where an agent is at work.
+  final _atWork = <Object>{};
 
   Stream<Map<String, dynamic>> get messages => _messages.stream;
   Stream<LinkState> get linkState => _link.stream;
@@ -72,6 +78,43 @@ class ConnectionManager {
   /// When Desktop was last heard from on the current link.
   DateTime? get lastHeard => _transport?.lastHeard;
 
+  /// Desktop was asked for a sign of life and gave none, or the phone has no
+  /// network: news may be missing until this is over. The end of it is told
+  /// too when another link took over, and what was said meanwhile is not in it.
+  bool get isSilent => _silent;
+  Stream<bool> get silences => _silences.stream;
+
+  void markSilent() => _setSilent(isOnline);
+  void markHeard() => _setSilent(false);
+
+  void _setSilent(bool value) {
+    if (_disposed || _silent == value) return;
+    _silent = value;
+    if (!_silences.isClosed) _silences.add(value);
+  }
+
+  /// Asks Desktop for a sign of life, the smallest there is.
+  void ask() => _transport?.send(const {'type': 'ping'});
+
+  /// Whether this Desktop answers [ask]: older ones do not.
+  bool get answers => _answers;
+
+  /// An agent is at work (or no longer) on [screen]: while it is, a link that
+  /// goes silent is noticed sooner.
+  void followWork(Object screen, bool isAtWork) {
+    isAtWork ? _atWork.add(screen) : _atWork.remove(screen);
+    _tellWork();
+  }
+
+  /// So is it while something that the person did waits for its answer.
+  bool get followsWork => _atWork.isNotEmpty || _rpc.hasPendingMutations;
+  bool _follows = false;
+  Stream<bool> get work => _work.stream;
+
+  void _tellWork() {
+    if (followsWork != _follows && !_work.isClosed) _work.add(_follows = followsWork);
+  }
+
   void _setInterrupted(bool value) {
     if (_disposed || _interrupted == value) return;
     _interrupted = value;
@@ -82,12 +125,15 @@ class ConnectionManager {
     if (_disposed || _current == s) return;
     _current = s;
     if (!_link.isClosed) _link.add(s);
+    // Without a link there is nobody to be silent.
+    if (s != LinkState.online) markHeard();
   }
 
   /// Adopt a freshly-established transport. Wires its frame + state streams,
   /// flips online when the channel is open, and (re)sends active subscriptions.
   /// Over a link that is still up (it was failing its health checks), the new
-  /// one takes its place without the app ever going offline.
+  /// one takes its place without the app ever going offline: it is told that it
+  /// is online again, for what was said while the other did not answer.
   void adopt(PeerTransport transport) {
     if (_disposed) {
       transport.dispose();
@@ -96,6 +142,7 @@ class ConnectionManager {
     final replacing = _transport != null && isOnline && transport.isOpen;
     _detach(keepReads: replacing);
     _transport = transport;
+    _answers = false;
     _setLink(transport.isOpen ? LinkState.online : LinkState.connecting);
     _msgSub = transport.messages.listen(_onFrame);
     _stateSub = transport.state.listen((s) {
@@ -117,11 +164,20 @@ class ConnectionManager {
       }
     });
     if (transport.isOpen) _resubscribe();
-    if (replacing) _rpc.migrate();
+    markHeard();
+    if (replacing) {
+      _rpc.migrate();
+      if (!_link.isClosed) _link.add(LinkState.online);
+    }
   }
 
   void _onFrame(Map<String, dynamic> m) {
     final type = m['type'];
+    markHeard();
+    if (type == 'pong') {
+      _answers = true;
+      return;
+    }
     if (type == 'rpc_result') {
       _rpc.complete(m);
       return;
@@ -172,7 +228,7 @@ class ConnectionManager {
   }
 
   /// Topics the app follows for every project, whatever screen is open.
-  static const appWideTopics = {'inbox', 'rails'};
+  static const appWideTopics = {'inbox', 'rails', 'missions'};
 
   void subscribe(Set<String> projects, Set<String> topics) {
     _projects = projects;
@@ -181,9 +237,10 @@ class ConnectionManager {
   }
 
   /// Keep the app-level topics flowing for [projects] whatever a project screen
-  /// subscribes to: the inbox nudge (`inbox.changed`) and the Specs and chains
-  /// (`rails`, for the delivered/stopped notifications) span every project, so
-  /// they are merged into, never replaced by, the per-project subscription.
+  /// subscribes to: the inbox nudge (`inbox.changed`), the Specs and chains
+  /// (`rails`, for the delivered/stopped notifications) and the missions (the
+  /// menu lists them) span every project, so they are merged into, never
+  /// replaced by, the per-project subscription.
   void subscribeInbox(Set<String> projects) {
     _inboxProjects = projects;
     _resubscribe();
@@ -215,13 +272,15 @@ class ConnectionManager {
       'projects': {..._projects, ..._inboxProjects}.toList()..sort(),
       'topics': {..._topics, if (_inboxProjects.isNotEmpty) ...appWideTopics}.toList()..sort(),
     };
+    final isNewLink = !identical(_subscribedOn, t);
+    // Also when there is none on screen: to a phone that does not say, Desktop sends the words of them all.
+    if (isNewLink) _sendWatchedMissions();
     // Screens subscribe as they open; only a change is worth a frame.
-    if (!identical(_subscribedOn, t) || jsonEncode(subscription) != jsonEncode(_lastSubscription)) {
+    if (isNewLink || jsonEncode(subscription) != jsonEncode(_lastSubscription)) {
       _subscribedOn = t;
       _lastSubscription = subscription;
       t.send(subscription);
     }
-    if (_missions.isNotEmpty) _sendWatchedMissions();
   }
 
   void dispose() {
@@ -230,5 +289,7 @@ class ConnectionManager {
     if (!_messages.isClosed) _messages.close();
     if (!_link.isClosed) _link.close();
     if (!_interruptions.isClosed) _interruptions.close();
+    if (!_silences.isClosed) _silences.close();
+    if (!_work.isClosed) _work.close();
   }
 }

@@ -40,7 +40,7 @@ void main() {
       expect(item.kind, InboxKind.stopped);
       expect(item.version, 'abc123');
       expect(item.why, 'Stopped: the limit ran out.', reason: 'Desktop\'s own reason, over the short detail');
-      expect(item.rule, 'budget');
+      expect((item.stop!.rule, item.stop!.reason), ('budget', 'The limit ran out.'));
       expect(item.specId, 12);
       expect(item.mission, 'm7', reason: 'the mission building its Spec');
       expect(item.offers.map((o) => o.id), ['build.alone', 'limit.raise', 'open']);
@@ -51,8 +51,8 @@ void main() {
 
     test('every kind Desktop sends is read; a mission row is about its mission, a limit row carries its limit', () {
       InboxKind kindOf(String kind) => InboxItem.fromMcp({'ref': 'inbox:p:$kind:x', 'kind': kind})!.kind;
-      expect(['stopped', 'amendment', 'delivery', 'chain', 'limit', 'jira', 'mission'].map(kindOf), [
-        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.chain, InboxKind.limit, InboxKind.jira, InboxKind.mission,
+      expect(['stopped', 'amendment', 'delivery', 'intent', 'start', 'chain', 'finished', 'abandoned', 'limit', 'jira', 'mission'].map(kindOf), [
+        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.intent, InboxKind.start, InboxKind.chain, InboxKind.finished, InboxKind.abandoned, InboxKind.limit, InboxKind.jira, InboxKind.mission,
       ]);
       final mission = InboxItem.fromMcp({
         'ref': 'inbox:p1:mission:m:network-wait:0', 'kind': 'mission', 'title': 'Overnight importer', 'subject': 'mission:m',
@@ -73,6 +73,31 @@ void main() {
       expect(inboxAnnouncementBody(item, 'es'), 'Conexión perdida · Overnight importer');
       expect(inboxAnnouncementBody(item, 'xx'), 'Connection lost · Overnight importer');
       expect(inboxAnnouncementBody(inboxItem('p1:stopped:12', title: 'Dark mode'), 'es'), 'Dark mode');
+    });
+
+    test('what nobody builds any more is announced as such', () {
+      final left = inboxItem('p1:abandoned:3', kind: InboxKind.abandoned, title: 'Dark theme', why: 'Studio had it and is not in the account any more.');
+      expect(inboxAnnouncementBody(left, 'es'), 'Ya no la construye nadie · Dark theme');
+    });
+
+    test('an Intent is announced with what it waits for', () {
+      final ready = inboxItem('p1:intent:7', kind: InboxKind.intent, title: 'Cancel a booking', why: 'It is ready and waits for your yes.');
+      expect(inboxAnnouncementBody(ready, 'en'), 'Cancel a booking · It is ready and waits for your yes.');
+      final asks = inboxItem('p1:intent:7', kind: InboxKind.intent, title: 'Cancel a booking', detail: 'Who else is told?', why: 'One question only you can answer holds it back.');
+      expect(inboxAnnouncementBody(asks, 'en'), 'Cancel a booking · Who else is told?');
+    });
+
+    test('a yes that did not go ahead, and a plan that ended, are announced as that', () {
+      InboxItem read(Map<String, dynamic> row) => InboxItem.fromMcp({'ref': 'inbox:p1:x', 'title': 'Cancel a booking', 'state': {'hold': {'kind': 'intent', 'reason': 'As Desktop says it.'}}, ...row})!;
+      final lapsed = read({'kind': 'intent', 'subject': 'spec:shop/7', 'intent': {'asks': 0, 'lapsed': {'then': 'live', 'at': '2030-01-01T10:00:00Z', 'why': 'marks'}}});
+      expect(inboxAnnouncementBody(lapsed, 'es'), 'Tu sí no ha seguido adelante · Cancel a booking');
+      expect(inboxAnnouncementBody(read({'kind': 'finished', 'subject': 'chain:shop/K1', 'chain': {'id': 'K1', 'standing': 'done', 'done': 3, 'total': 3}}), 'es'), 'Plan terminado · Cancel a booking');
+      expect(inboxAnnouncementBody(read({'kind': 'mission', 'title': 'Untitled mission', 'untitled': true, 'subject': 'mission:m1'}), 'es'), 'Conexión perdida · Misión sin título');
+    });
+
+    test('what could not start is announced with why', () {
+      final saved = inboxItem('p1:start:7', kind: InboxKind.start, title: 'Cancel a booking', why: 'It is saved, but it could not start: every rail is busy.');
+      expect(inboxAnnouncementBody(saved, 'en'), 'Cancel a booking · It is saved, but it could not start: every rail is busy.');
     });
 
     test('is tolerant: unknown kinds, missing fields and junk never throw', () {

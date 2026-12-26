@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:specrails_companion/core/theme.dart';
@@ -12,6 +13,9 @@ class FakeSpecMcp extends McpClient {
   /// The data of the answer, or an `error` map to refuse.
   final Map<String, dynamic> Function(String? op, Map<String, dynamic> args) answer;
   final calls = <Map<String, dynamic>>[];
+
+  /// While there is one, what changes something waits for it.
+  Completer<void>? busy;
   FakeSpecMcp(this.answer) : super(RpcChannel((_) {}), language: () => 'en');
 
   /// The calls that change something, as `op` and its options.
@@ -26,6 +30,7 @@ class FakeSpecMcp extends McpClient {
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     calls.add({...args});
+    if (busy case final busy? when !isMcpRead(args)) await busy.future;
     final options = args['options'] is Map ? args['options'] as Map : const {};
     final data = answer(options['op'] as String?, args);
     if (data['error'] is Map) return McpEnvelope.fromJson({'v': 2, 'ok': false, 'summary': '${(data['error'] as Map)['message'] ?? ''}', 'error': data['error']}, tool: tool);

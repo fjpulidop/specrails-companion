@@ -45,7 +45,7 @@ void main() {
     undelivered = true;
     await tester.pumpWidget(specApp(mcp, const SpecPanel(projectId: 'p1', specId: 7, key: ValueKey('again'))));
     await _settle(tester);
-    expect(find.text('There is work since the delivery that is not in the pull request yet.'), findsOneWidget);
+    expect(find.text('There is work since the delivery that is not part of it yet.'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('spec-redeliver')));
     await tester.tap(find.byKey(const ValueKey('spec-redeliver')));
     await _settle(tester);

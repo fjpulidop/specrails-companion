@@ -11,8 +11,11 @@ class CardAction {
 
   /// Leaves the card be (Not now, Dismiss): a plain text button.
   final bool quiet;
+
+  /// It was pressed, and is being done.
+  final bool busy;
   final IconData? icon;
-  const CardAction(this.label, this.onTap, {this.primary = false, this.quiet = false, this.icon});
+  const CardAction(this.label, this.onTap, {this.primary = false, this.quiet = false, this.busy = false, this.icon});
 }
 
 class MissionCard extends StatelessWidget {

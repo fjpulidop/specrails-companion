@@ -7,21 +7,16 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mission_models.dart';
 import '../../widgets/adaptive.dart';
-import 'agent_activity.dart';
+import '../../widgets/common.dart' show nearestSecond;
 import 'model_picker.dart' show providerLabel;
 
-/// What the mission is up to, in one row of pills above the message box: what
-/// the agent is doing now, its sub-agents and its plan of work, as Desktop
-/// shows them. Each is there only when there is something to say; a tap opens
-/// the whole of it.
+/// What the mission is about, its sub-agents and its plan of work, in one row
+/// of pills above the message box, as Desktop shows them. Each is there only
+/// when there is something to say; a tap opens the whole of it.
 class MissionStatusPills extends StatelessWidget {
-  final bool working;
-
-  /// The tool called last (the provider's name); null: thinking.
-  final String? tool;
-
-  /// A turn the agent started on its own, after its sub-agents finished.
-  final bool background;
+  /// How many things the agent did in this turn, where the conversation does
+  /// not say them.
+  final int activity;
   final List<MissionSubagent> agents;
   final MissionPlan? plan;
   final VoidCallback? onActivity, onAgents, onPlan;
@@ -32,7 +27,10 @@ class MissionStatusPills extends StatelessWidget {
   /// Pills before these: what the mission is about (its Spec), which must be
   /// in sight on the narrowest phone without sliding the row.
   final List<Widget> lead;
-  const MissionStatusPills({super.key, required this.working, this.tool, this.background = false, this.agents = const [], this.plan, this.onActivity, this.onAgents, this.onPlan, this.more = const [], this.lead = const []});
+  const MissionStatusPills({super.key, this.activity = 0, this.agents = const [], this.plan, this.onActivity, this.onAgents, this.onPlan, this.more = const [], this.lead = const []});
+
+  /// Without any, the row takes no room.
+  bool get isEmpty => lead.isEmpty && activity == 0 && agents.isEmpty && plan == null && more.isEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -40,16 +38,18 @@ class MissionStatusPills extends StatelessWidget {
     final plan = this.plan;
     final pills = [
       ...lead,
-      if (working || background)
-        ActivityPill(
+      if (activity > 0)
+        MissionPill(
           key: const ValueKey('pill-activity'),
-          label: () {
-            // A turn of the agent's own accord says what it is for until it calls a tool.
-            if (background && !working && tool == null) return context.tr('Agent is reviewing background results…');
-            final a = agentActivity(tool, agent: running.lastOrNull?.description);
-            return context.trf(a.key, a.values);
-          }(),
+          semantics: '${context.tr('Activity')}: $activity',
           onTap: onActivity,
+          children: [
+            Icon(isApple(context) ? CupertinoIcons.list_bullet : Icons.format_list_bulleted, size: 14, color: context.colors.textMuted),
+            const SizedBox(width: 6),
+            Text(context.tr('Activity'), style: _pillText(context)),
+            const SizedBox(width: 6),
+            Text('$activity', style: _pillText(context, muted: true).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+          ],
         ),
       if (agents.isNotEmpty) _AgentsPill(key: const ValueKey('pill-agents'), agents: agents, running: running.length, onTap: onAgents),
       if (plan != null) _PlanPill(key: const ValueKey('pill-plan'), plan: plan, onTap: onPlan),
@@ -64,12 +64,15 @@ class MissionStatusPills extends StatelessWidget {
           : SizedBox(
               key: const ValueKey('mission-status'),
               height: 42,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
-                itemCount: pills.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => pills[i],
+              child: LayoutBuilder(
+                builder: (_, row) => ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
+                  itemCount: pills.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  // None is wider than the row: its words end inside it, not at the edge of the screen.
+                  itemBuilder: (_, i) => ConstrainedBox(constraints: BoxConstraints(maxWidth: row.maxWidth - 28), child: pills[i]),
+                ),
               ),
             ),
     );
@@ -118,103 +121,30 @@ class MissionPill extends StatelessWidget {
 TextStyle _pillText(BuildContext context, {bool muted = false}) =>
     TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: muted ? context.colors.textMuted : context.colors.textPrimary);
 
-/// Desktop's live dot: a solid point and a ring leaving it, over and over.
-class LiveDot extends StatefulWidget {
+/// The point of what works now, in the room of the mark that it takes the place
+/// of. It stands still: while an agent works only the halo of the message box
+/// and what is being written move, and a screen without them paints nothing.
+class LiveDot extends StatelessWidget {
   final Color? color;
   final double size;
   const LiveDot({super.key, this.color, this.size = 6});
+
   @override
-  State<LiveDot> createState() => _LiveDotState();
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size * 2.2,
+    child: Center(
+      child: Container(width: size, height: size, decoration: BoxDecoration(color: color ?? context.colors.info, shape: BoxShape.circle)),
+    ),
+  );
 }
 
-class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 2));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.of(context).disableAnimations) {
-      _c.stop();
-      _c.value = 1;
-    } else if (!_c.isAnimating) {
-      _c.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.color ?? context.colors.info;
-    return RepaintBoundary(
-      child: SizedBox.square(
-        dimension: widget.size * 2.2,
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (_, child) {
-            // `lamp-ring`: out to 2.2× by 70 % of the beat, then rest.
-            final t = const Cubic(.16, 1, .3, 1).transform((_c.value / .7).clamp(0.0, 1.0));
-            return Stack(alignment: Alignment.center, children: [
-              Opacity(
-                opacity: .5 * (1 - t),
-                child: Container(width: widget.size * (1 + 1.2 * t), height: widget.size * (1 + 1.2 * t), decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-              ),
-              child!,
-            ]);
-          },
-          child: Container(width: widget.size, height: widget.size, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        ),
-      ),
-    );
-  }
-}
-
-/// "Terminal", "Reading", "Thinking…": a new one slides in over the last.
-class ActivityPill extends StatelessWidget {
-  final String label;
-  final VoidCallback? onTap;
-  const ActivityPill({super.key, required this.label, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final still = MediaQuery.of(context).disableAnimations;
-    return MissionPill(
-      semantics: '${context.tr('Working')}: $label',
-      onTap: onTap,
-      children: [
-        const LiveDot(),
-        const SizedBox(width: 5),
-        AnimatedSize(
-          duration: still ? Duration.zero : const Duration(milliseconds: 160),
-          curve: Curves.easeOut,
-          alignment: Alignment.centerLeft,
-          child: AnimatedSwitcher(
-            duration: still ? Duration.zero : const Duration(milliseconds: 160),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
-            layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-            transitionBuilder: (child, a) {
-              // The new word rises in, the old one leaves upwards.
-              final entering = child.key == ValueKey(label);
-              return FadeTransition(
-                opacity: a,
-                child: SlideTransition(position: Tween(begin: Offset(0, entering ? .25 : -.25), end: Offset.zero).animate(a), child: child),
-              );
-            },
-            child: ConstrainedBox(
-              key: ValueKey(label),
-              constraints: const BoxConstraints(maxWidth: 220),
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _pillText(context)),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+/// How many agents there are, and how many commands they left running.
+String agentsLabel(BuildContext context, List<MissionSubagent> all) {
+  final commands = all.where((a) => a.isCommand).length, agents = all.length - commands;
+  return [
+    if (agents > 0) agents == 1 ? context.tr('1 agent') : context.trf('{n} agents', {'n': agents}),
+    if (commands > 0) context.trf(commands == 1 ? '{n} command in the background' : '{n} commands in the background', {'n': commands}),
+  ].join(' · ');
 }
 
 class _AgentsPill extends StatelessWidget {
@@ -227,17 +157,17 @@ class _AgentsPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final live = running > 0;
-    final count = agents.length == 1 ? context.tr('1 agent') : context.trf('{n} agents', {'n': agents.length});
+    final count = agentsLabel(context, agents);
     final state = live ? context.trf('{n} working', {'n': running}) : null;
     return MissionPill(
       semantics: state == null ? count : '$count, $state',
       tint: live ? c.info : null,
       onTap: onTap,
       children: [
-        if (live) const LiveDot() else Icon(Icons.smart_toy_outlined, size: 15, color: c.textMuted),
+        if (live) const LiveDot() else Icon(agents.every((a) => a.isCommand) ? Icons.terminal : Icons.smart_toy_outlined, size: 15, color: c.textMuted),
         const SizedBox(width: 5),
-        Text(count, style: _pillText(context, muted: !live)),
-        if (state != null) Text(' · $state', style: _pillText(context, muted: true)),
+        Flexible(child: Text(count, maxLines: 1, overflow: TextOverflow.ellipsis, style: _pillText(context, muted: !live))),
+        if (state != null) Flexible(child: Text(' · $state', maxLines: 1, overflow: TextOverflow.ellipsis, style: _pillText(context, muted: true))),
       ],
     );
   }
@@ -272,7 +202,7 @@ class _PlanPill extends StatelessWidget {
         if (extra != null) ...[
           const SizedBox(width: 6),
           if (plan.blocked > 0) ...[Icon(Icons.report_outlined, size: 13, color: c.warning), const SizedBox(width: 3)],
-          Text(extra, style: _pillText(context, muted: plan.blocked == 0).copyWith(color: plan.blocked > 0 ? c.warning : null)),
+          Flexible(child: Text(extra, maxLines: 1, overflow: TextOverflow.ellipsis, style: _pillText(context, muted: plan.blocked == 0).copyWith(color: plan.blocked > 0 ? c.warning : null))),
         ],
       ],
     );
@@ -359,9 +289,9 @@ String subagentPhaseLabel(String phase) => switch (phase) {
   _ => 'Interrupted',
 };
 
-/// `12s`, `3m 5s`, `1h 4m`, as Desktop writes them.
-String shortDuration(Duration d) {
-  if (d.isNegative) return '0s';
+/// `12s`, `3m 5s`, `1h 4m`, as Desktop writes them: to the nearest second.
+String shortDuration(Duration lasted) {
+  final d = nearestSecond(lasted.inMilliseconds);
   if (d.inHours > 0) return '${d.inHours}h ${d.inMinutes % 60}m';
   if (d.inMinutes > 0) return '${d.inMinutes}m ${d.inSeconds % 60}s';
   return '${d.inSeconds}s';
@@ -472,12 +402,12 @@ class _SubagentListState extends State<SubagentList> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(a.description.isEmpty ? context.tr('Agent') : a.description, style: TextStyle(fontSize: 15, height: 1.3, color: a.running ? c.textPrimary : c.textMuted)),
+                      Text(a.description.isEmpty ? context.tr(a.isCommand ? 'Command' : 'Agent') : a.description, style: TextStyle(fontSize: 15, height: 1.3, color: a.running ? c.textPrimary : c.textMuted)),
                       const SizedBox(height: 2),
                       Text(
                         [
                           context.tr(subagentPhaseLabel(a.phase)),
-                          if (a.provider != null) '${providerLabel(a.provider!)}${a.model == null ? '' : ' · ${a.model}'}' else ?a.type,
+                          if (a.isCommand) context.tr('Command') else if (a.provider != null) '${providerLabel(a.provider!)}${a.model == null ? '' : ' · ${a.model}'}' else ?a.type,
                           if (a.startedAt != null && (a.running || a.endedAt != null)) shortDuration((a.endedAt ?? DateTime.now()).difference(a.startedAt!)),
                         ].join(' · '),
                         style: TextStyle(fontSize: 12.5, color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()]),
@@ -502,7 +432,7 @@ class _SubagentListState extends State<SubagentList> {
             child: TextButton(
               key: const ValueKey('stop-all-agents'),
               onPressed: _stopping.isNotEmpty ? null : () => _stop(running),
-              child: AppText('Stop all agents', style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
+              child: AppText('Stop all', style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
             ),
           ),
       ],
