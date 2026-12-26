@@ -2119,8 +2119,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             Expanded(
               child: TurnStatus(key: ObjectKey(_stage), feed: _feed, stage: _stage, style: ActionDock.words(context), stopping: _stopping, away: _away, sentAt: identical(_begun?.feed, _feed) ? _begun?.at : null),
             ),
-            // Until a turn ends nobody knows what the first one costs.
-            if (cost != null && cost > 0)
+            // Until a turn ends nobody knows what the first one costs, and what rounds to nothing says nothing.
+            if (cost != null && cost >= .005)
               Text(formatUsd(context, cost), style: TextStyle(fontSize: 13, color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()])),
           ],
         ),

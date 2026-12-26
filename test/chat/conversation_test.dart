@@ -33,6 +33,7 @@ class _Desktop extends MissionRepository {
   List<MissionProcess> apps = const [];
   Map<String, Object?> live = const {'isStreaming': false, 'turn': null};
   List<McpOffer> offers = const [];
+  double? cost;
   int reads = 0;
   final sent = <String>[];
   Object? refuses;
@@ -56,7 +57,7 @@ class _Desktop extends MissionRepository {
   Future<MissionSnapshot> snapshot(String pid, String cid, {MissionSnapshot? known}) async {
     reads++;
     if (unread-- > 0) throw MissionRequestException(408, 'timeout');
-    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'pendingMessages': pending, 'subagents': subagents, 'live': live}, offers: offers);
+    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'pendingMessages': pending, 'subagents': subagents, 'live': live, if (cost != null) 'usage': {'costUsd': cost}}, offers: offers);
     if (answers case final wait?) await wait.future;
     return said;
   }
@@ -394,6 +395,19 @@ void main() {
     expect(find.textContaining('It did not answer when asked to stop'), findsNothing);
     expect(tester.getTopLeft(line), at);
   });
+
+  for (final (cost, said) in [(null, null), (.0017, null), (.0079, r'$0.01'), (1.2, r'$1.20')]) {
+    testWidgets('beside a turn, what the mission has cost ($cost): $said', (tester) async {
+      final desktop = _Desktop()
+        ..live = _live()
+        ..cost = cost;
+      await open(tester, desktop);
+      expect(find.byType(TurnStatus), findsOneWidget);
+      expect(find.textContaining(r'$'), said == null ? findsNothing : findsOneWidget);
+      if (said != null) expect(find.text(said), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('a failure says what the provider said, and offers to try again', (tester) async {
     final desktop = _Desktop()..live = _live();
