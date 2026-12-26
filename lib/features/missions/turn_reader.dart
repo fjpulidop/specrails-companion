@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:markdown/markdown.dart' as md;
 import '../../core/localization.dart';
+import '../../core/markdown_syntax.dart';
 import 'mission_content.dart' show parseMissionOptions;
 import 'mission_feed.dart';
 import 'mission_protocol.dart';
@@ -68,7 +69,7 @@ String askedIn(String text) {
 String _words(String text) => [
   for (final part in parseMissionProtocol(parseMissionOptions(text).body))
     if (part.kind == 'markdown')
-      for (final node in md.Document(extensionSet: md.ExtensionSet.gitHubFlavored, encodeHtml: false).parse(part.text)) _wordsOf(node),
+      for (final node in md.Document(extensionSet: markdownSyntax, encodeHtml: false).parse(part.text)) _wordsOf(node),
 ].where((one) => one.isNotEmpty).join('\n');
 
 const _holders = {'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'blockquote'};

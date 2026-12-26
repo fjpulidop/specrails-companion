@@ -2,6 +2,7 @@ import '../../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import '../../core/markdown_syntax.dart';
 import '../../core/theme.dart';
 import '../../data/intent_providers.dart' show toIntent;
 import '../../data/models.dart';
@@ -149,7 +150,7 @@ class SpecBodyView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    Widget text(String body) => MarkdownBody(data: body.isEmpty ? '_${context.tr('No description')}_' : body, softLineBreak: softLineBreak);
+    Widget text(String body) => MarkdownBody(data: body.isEmpty ? '_${context.tr('No description')}_' : body, extensionSet: markdownSyntax, softLineBreak: softLineBreak);
     if (ticket.description.isNotEmpty) return text(ticket.description);
     return ref.watch(specBodyProvider((pid: projectId, id: ticket.id))).when(
           data: text,

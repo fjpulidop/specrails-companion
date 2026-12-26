@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
+import 'package:specrails_companion/core/markdown_syntax.dart';
 import 'package:specrails_companion/features/missions/live_markdown.dart';
 
 /// The same cases hold Desktop's.
@@ -13,7 +14,7 @@ const _long = 'The cancellation rules say twenty-four hours, the price list says
     'written down about how a booking can be moved, changed or cancelled by the person who made it, and by whom else.';
 
 /// What the renderer makes of it: what is seen, without how it was written.
-String _drawn(String text) => md.markdownToHtml(text, extensionSet: md.ExtensionSet.gitHubFlavored);
+String _drawn(String text) => md.markdownToHtml(text, extensionSet: markdownSyntax);
 
 /// A text as it grows, a character at a time.
 Iterable<String> _beginnings(String text) sync* {

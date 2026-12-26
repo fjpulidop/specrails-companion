@@ -13,6 +13,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme.dart';
 import '../../core/localization.dart';
+import '../../core/markdown_syntax.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import 'live_markdown.dart';
@@ -381,6 +382,7 @@ class MissionMarkdown extends StatelessWidget {
     return MarkdownBody(
       // The end of a block of code is drawn again even if the text ends there.
       data: codeIsOpen ? text : '$text\n',
+      extensionSet: markdownSyntax,
       // Inside a bubble, a long press opens the copy menu instead.
       selectable: false,
       styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
