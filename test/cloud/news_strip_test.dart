@@ -15,6 +15,7 @@ import 'package:specrails_companion/data/cloud/notice_opening.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/spec_providers.dart';
 import 'package:specrails_companion/features/inbox/inbox_screen.dart';
+import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/settings/settings_screen.dart';
 import 'package:specrails_companion/features/specs/spec_chain.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
@@ -367,6 +368,23 @@ void main() {
       await _wait(tester);
       expect(_says('Your agent has answered: $_answer'), findsOneWidget);
       expect(app.read(noticeOpeningProvider), isNull);
+    });
+
+    testWidgets('what says on which computer a mission is goes down with it, and the conversation stays', (tester) async {
+      final cloud = _cloud();
+      await _start(tester, cloud);
+      await _go(tester, const MissionsScreen(projectId: 'p-shop', projectName: 'Shop', initialMissionId: 'm-export', detailOnly: true, asPage: true));
+      final band = find.textContaining('Studio').first, home = tester.getRect(band);
+      final said = find.descendant(of: _key('mission-conversation'), matching: find.byType(Text)).first, read = tester.getRect(said);
+      cloud.hears([FakeCloud.newsOf(_ready)]);
+      await _wait(tester);
+      expect(_strip, findsOneWidget);
+      expect(tester.getRect(band).top, greaterThan(tester.getRect(_strip).bottom));
+      expect(tester.getRect(said).top, closeTo(read.top, 1));
+      await tester.tap(_key('strip-close'));
+      await _wait(tester);
+      expect(tester.getRect(band), home);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('the card of the home has what waits, and not what happened', (tester) async {

@@ -17,6 +17,7 @@ import '../cloud/cloud_notice.dart' show CloudNote;
 import '../cloud/cloud_words.dart';
 import '../cloud/order_status.dart';
 import '../cloud/order_words.dart' show orderComputer;
+import '../cloud/waiting_strip.dart' show BelowStrip;
 import '../specs/spec_actions.dart' show confirmSpecAction;
 import '../../widgets/common.dart' show FadesOut, formatUsd;
 import '../../data/mcp_client.dart';
@@ -1798,10 +1799,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               children: [
                 // The conversation shows through the last of the bar, but not over something that is said right under it.
                 if (notices.isEmpty && running.isEmpty) SizedBox(height: _topInset) else ColoredBox(color: context.colors.background, child: SizedBox(width: double.infinity, height: _topInset)),
-                ...notices,
-                // Apps the mission started: a slim live bar (like a call in progress)
-                // instead of cards in the chat; it opens them in a sheet.
-                if (running.isNotEmpty) _ActivityBar(processes: running, onTap: _showProcesses),
+                if (notices.isNotEmpty || running.isNotEmpty)
+                  BelowStrip(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ...notices,
+                        // Apps the mission started: a slim live bar (like a call in progress)
+                        // instead of cards in the chat; it opens them in a sheet.
+                        if (running.isNotEmpty) _ActivityBar(processes: running, onTap: _showProcesses),
+                      ],
+                    ),
+                  ),
               ],
             ),
             conversation: (context, covered) => KeyedSubtree(key: ObjectKey(_follow), child: _conversation(items, covered)),
