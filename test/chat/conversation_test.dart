@@ -361,6 +361,40 @@ void main() {
     expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
   });
 
+  testWidgets('one that is stopped before it has begun leaves only the line that says it', (tester) async {
+    final desktop = _Desktop()..messages = _long;
+    final (transport, _) = await open(tester, desktop);
+    desktop.live = _live();
+    transport.emit(_news('agent_input_started'));
+    await _rest(tester, 1000);
+    await tester.tap(find.byKey(const ValueKey('mission-stop')));
+    await tester.pump();
+    expect(find.text('Stopping…'), findsOneWidget);
+    desktop
+      ..messages = [..._long, _end('stopped', 'stopped')]
+      ..live = _atRest;
+    transport
+      ..emit(_news('agent_system_row'))
+      ..emit(_news('agent_live'));
+    await _rest(tester, 2000);
+    expect(find.textContaining('You stopped it'), findsOneWidget);
+    expect(find.byType(TurnStatus), findsNothing);
+    expect(find.byKey(const ValueKey('composer-halo')), findsNothing);
+  });
+
+  testWidgets('a stop that nobody confirmed says so, and in its place how it ended once that is known', (tester) async {
+    final desktop = _Desktop()..messages = [_asked, _said('m1', 'Two of them contradict', turn: 'turn-1'), _end('failed', 'stop_unconfirmed')];
+    final (transport, _) = await open(tester, desktop);
+    final line = find.byType(TurnEndLine), at = tester.getTopLeft(line);
+    expect(find.descendant(of: line, matching: find.textContaining('It did not answer when asked to stop')), findsOneWidget);
+    desktop.messages = [_asked, _said('m1', 'Two of them contradict', turn: 'turn-1'), _end('stopped', 'stopped')];
+    transport.emit(_news('agent_system_row'));
+    await _rest(tester);
+    expect(find.descendant(of: line, matching: find.textContaining('You stopped it')), findsOneWidget);
+    expect(find.textContaining('It did not answer when asked to stop'), findsNothing);
+    expect(tester.getTopLeft(line), at);
+  });
+
   testWidgets('a failure says what the provider said, and offers to try again', (tester) async {
     final desktop = _Desktop()..live = _live();
     final (transport, _) = await open(tester, desktop);

@@ -40,7 +40,7 @@ class _TechnicalDetailsState extends State<TechnicalDetails> {
               borderRadius: BorderRadius.circular(8),
               onTap: _press,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 36),
+                constraints: const BoxConstraints(minHeight: 44),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
