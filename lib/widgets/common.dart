@@ -111,8 +111,10 @@ class LinkPill extends ConsumerWidget {
     if (ref.watch(sourceProvider) == DataSource.cloud) return const CloudLight();
     final mgr = ref.watch(connectionManagerProvider);
     if (mgr == null) return const SizedBox.shrink();
+    final state = ref.watch(steadyLinkProvider).asData?.value ?? mgr.currentLink;
+    final isSilent = ref.watch(silentLinkProvider).asData?.value ?? mgr.isSilent;
     return LinkIndicator(
-      state: ref.watch(steadyLinkProvider).asData?.value ?? mgr.currentLink,
+      state: isSilent && state == LinkState.online ? LinkState.reconnecting : state,
       onRetry: () => ref.read(reconnectControllerProvider)?.retryNow(verify: true),
     );
   }

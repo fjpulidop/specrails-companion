@@ -282,9 +282,13 @@ void main() {
       },
     );
     transport.emitState(PeerState.interrupted);
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 3));
+    expect(session.isSilent, isFalse, reason: 'most of them are over sooner');
+    await tester.pump(const Duration(seconds: 2));
+    expect(session.isSilent, isTrue);
     transport.emitState(PeerState.connected);
     await tester.pump(const Duration(seconds: 5));
+    expect(session.isSilent, isFalse);
     expect((probes, reconnects), (0, 0));
     expect(transport.disposed, isFalse);
     controller.dispose();
@@ -299,11 +303,12 @@ void main() {
     final states = <LinkState>[];
     session.linkState.listen(states.add);
     final replacement = FakeTransport();
-    final controller = ReconnectController(session: session, cancel: () {}, checkHealth: () async => false, connect: () async => replacement);
+    final controller = ReconnectController(session: session, cancel: () {}, checkHealth: () => fail('Nobody answers there: it is known'), connect: () async => replacement);
     transport.emitState(PeerState.interrupted);
-    await tester.pump(const Duration(seconds: 7));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 2));
     await tester.pump();
-    expect(session.isOnline, isTrue);
+    expect((session.isOnline, session.isSilent), (true, false));
     expect(transport.disposed, isTrue);
     expect(replacement.disposed, isFalse);
     expect(states, [LinkState.online]);
@@ -377,7 +382,7 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('a link that goes silent is noticed in eight seconds, and another takes its place', (tester) async {
+    testWidgets('a link that goes silent is said after four seconds, and another takes its place after seven', (tester) async {
       final other = FakeTransport(), told = <bool>[], states = <LinkState>[];
       begin(Future.value(other));
       session.silences.listen(told.add);
@@ -388,9 +393,12 @@ void main() {
       link.emit({'type': 'pong'});
       link.lastHeard = DateTime(2026);
       await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 6));
-      expect(pings(link), 2, reason: 'it is asked before it is given up');
-      expect(session.isSilent, isFalse);
+      await tester.pump(const Duration(seconds: 3));
+      expect((pings(link), session.isSilent), (2, false), reason: 'it is asked before anything is said');
+      await tester.pump(const Duration(seconds: 1));
+      expect(session.isSilent, isTrue);
+      await tester.pump(const Duration(seconds: 2));
+      expect(link.disposed, isFalse, reason: 'it may be heard yet');
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(told, [true, false]);
@@ -409,7 +417,7 @@ void main() {
       link.emit({'type': 'pong'});
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 6));
-      expect((session.isSilent, link.disposed), (false, false));
+      expect((session.isSilent, link.disposed), (true, false));
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect((await decided).status, 0);
@@ -426,9 +434,9 @@ void main() {
       final plan = session.rpc.request('POST', '/v1/mcp/specrails_missions', timeout: const Duration(minutes: 20));
       final id = link.sent.last['id'];
       await tester.pump();
-      for (var i = 0; i < 120; i++) {
+      for (var i = 0; i < 200; i++) {
         link.emit({'type': 'pong'});
-        await tester.pump(const Duration(seconds: 5));
+        await tester.pump(const Duration(seconds: 3));
       }
       expect((session.isSilent, link.disposed), (false, false));
       link.emit({'type': 'rpc_result', 'id': id, 'status': 200, 'json': {'ok': true}});

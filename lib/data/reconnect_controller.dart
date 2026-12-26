@@ -21,7 +21,8 @@ class ReconnectController {
   final List<Duration> delays;
   final Duration healthInterval;
 
-  /// How long an interrupted link has to come back by itself.
+  /// How long an interrupted link has to come back by itself. It is said
+  /// after [saidAfter]: most of them are back sooner.
   final Duration grace;
 
   /// How long Desktop may take to answer a health check; [wakeTimeout] when
@@ -32,9 +33,9 @@ class ReconnectController {
 
   /// While an agent is at work on the screen, or something waits for its
   /// answer, silence is looked at every second: after [askAfter] Desktop is
-  /// asked for a sign of life, and after [silentAfter] without one the link is
-  /// taken for lost.
-  static const askAfter = 4, silentAfter = 7;
+  /// asked for a sign of life, after [saidAfter] without one the screen says
+  /// so, and after [lostAfter] another link is made.
+  static const askAfter = 2, saidAfter = 4, lostAfter = 7;
 
   /// How many tries in a row are said. A computer that is off is looked for
   /// all day, and nothing on the screen turns all day for it.
@@ -80,14 +81,25 @@ class ReconnectController {
         _schedule();
       }
     });
-    _interruptions = session.interruptions.listen((on) {
-      _grace?.cancel();
-      _grace = on && _active ? Timer(grace, () => retryNow(verify: true)) : null;
-    });
+    _interruptions = session.interruptions.listen(_followInterruption);
     _work = session.work.listen((_) => _followWork());
     _startHealth();
     _followWork();
     if (!session.isOnline) _schedule(immediate: true);
+  }
+
+  /// The path to Desktop does not answer, or does again: then what was on its
+  /// way comes too. Nobody has to be asked on one that does not.
+  void _followInterruption(bool isInterrupted) {
+    _grace?.cancel();
+    if (!isInterrupted) return session.markHeard();
+    if (!_active) return;
+    final began = DateTime.now();
+    const said = Duration(seconds: saidAfter);
+    _grace = Timer(said, () {
+      if (!_heardSince(began)) session.markSilent();
+      _grace = Timer(grace - said, () => retryNow(verify: true, isSilent: session.isSilent));
+    });
   }
 
   void _followWork() {
@@ -110,9 +122,9 @@ class ReconnectController {
     }
     _quiet++;
     if (_quiet == askAfter) session.ask();
-    if (_quiet < silentAfter || !session.answers) return;
+    if (_quiet < saidAfter || !session.answers) return;
     session.markSilent();
-    retryNow(verify: true, isSilent: true);
+    if (_quiet >= lostAfter) retryNow(verify: true, isSilent: true);
   }
 
   /// The phone lost its network: nothing is heard until Desktop says otherwise.
