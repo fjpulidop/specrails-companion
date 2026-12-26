@@ -145,6 +145,7 @@
           setTimeout(() => { if (step === 'preparing') go('in') }, 6000)
           return 'done'
         },
+        letters: async id => fixture.state.computers.some(one => one.id === id) ? LETTERS : null,
         async refresh() {
           await new Promise(done => setTimeout(done, 300))
           onState(state())
