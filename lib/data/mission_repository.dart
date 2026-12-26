@@ -109,10 +109,11 @@ class MissionRepository {
       'action': 'get',
       'ref': _ref(cid),
       'project': pid,
-      'options': {'view': 'mobile', 'cards': 'all', 'base': ?base},
+      'options': {'view': 'mobile', 'cards': 'all', if (base != null) ...{'base': base, 'state': 'changed'}},
     });
     if (env.data['base'] == null) return MissionSnapshot.fromJson(env.data, offers: env.offers);
-    return known!.updatedBy(env.data, offers: env.offers) ?? await snapshot(pid, cid);
+    // With its next steps only when they are others.
+    return known!.updatedBy(env.data, offers: env.hasState ? env.offers : known.offers) ?? await snapshot(pid, cid);
   }
 
   /// Consumption by agent of mission [cid]: totals, every agent (the main

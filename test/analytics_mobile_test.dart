@@ -66,7 +66,8 @@ void main() {
         final slider = tester.widget<Slider>(find.byType(Slider));
         slider.onChanged!(0);
         await tester.pump();
-        expect(find.text('2026-09-21'), findsOneWidget);
+        expect(find.text('Mon, Sep 21'), findsOneWidget);
+        expect(slider.semanticFormatterCallback!(0), 'Mon, Sep 21: \$5.00');
         expect(find.text('\$5.00'), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('Missions'),

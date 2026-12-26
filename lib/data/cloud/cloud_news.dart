@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'cloud_door.dart';
@@ -14,7 +15,12 @@ class CloudNewsList extends Notifier<List<CloudNews>?> {
 
   @override
   List<CloudNews>? build() {
-    final isRead = ref.watch(sourceProvider) == DataSource.cloud, news = ref.watch(cloudProvider.select((view) => view.state.readable ? view.state.news : null));
+    final all = cloudProvider.select((view) => view.state.readable ? view.state.news : null);
+    // Each look at the cloud brings them all again, and most of them bring nothing else.
+    ref.listen(all, (before, now) {
+      if (!listEquals(before, now)) ref.invalidateSelf();
+    });
+    final isRead = ref.watch(sourceProvider) == DataSource.cloud, news = ref.read(all);
     // Whoever comes in next starts with nothing of this one.
     _told.retainWhere((key) => news?.any((one) => one.key == key && !one.seen) ?? false);
     _counted.retainWhere((key) => news?.any((one) => one.key == key) ?? false);

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +24,7 @@ import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/specs/spec_ui.dart';
 import 'package:specrails_companion/features/welcome/welcome_flow.dart';
 import 'package:specrails_companion/main.dart';
+import 'package:specrails_companion/widgets/action_dock.dart';
 
 import '../support/said_twice.dart';
 import 'fake_cloud.dart';
@@ -87,6 +90,9 @@ Future<void> _yes(WidgetTester tester) => _tap(tester, find.descendant(of: find.
 bool _on(WidgetTester tester, String key) => tester.widget<SpecButton>(_key(key)).onPressed != null;
 
 void main() {
+  // What fits is measured with letters as wide as a phone's, and not with the square ones of the tests.
+  setUpAll(() => (FontLoader('Roboto')..addFont(rootBundle.load('assets/fonts/inter/Inter-Regular.ttf'))).load());
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('a Spec another computer builds', () {
@@ -676,6 +682,21 @@ void main() {
       expect(cloud.sent, isEmpty);
     });
 
+    testWidgets('asking whether to interrupt its agent goes when it ends by itself', (tester) async {
+      final cloud = _cloud(), question = find.text('Interrupt its agent on Studio?');
+      await _start(tester, cloud);
+      await _mission(tester, 'm-export');
+      await _tap(tester, _key('mission-stop'));
+      there(cloud, works: true, said: [('assistant', 'I look at the list.')]);
+      await _wait(tester, 14);
+      expect(question, findsOneWidget);
+      there(cloud, said: [('assistant', 'It is ready.')]);
+      await _wait(tester, 14);
+      expect(question, findsNothing);
+      expect(find.text('It is ready.'), findsOneWidget);
+      expect(cloud.sent, isEmpty);
+    });
+
     testWidgets('it goes round from the moment a message is sent until its agent has answered', (tester) async {
       final cloud = _cloud();
       there(cloud);
@@ -896,6 +917,34 @@ void main() {
       await _tap(tester, _key('order-answer-dismiss'));
       expect(cloud.sent.last['answer'], 'dismiss');
     });
+
+    testWidgets('its three answers are whole under who gets them, in the order and the place that they have there', (tester) async {
+      final cloud = _cloud();
+      (cloud.abouts['mission/m-prices']!['can'] as List).cast<Map>().firstWhere((one) => one['kind'] == 'mission.card')
+        ..['options'] = ['1. The price of the shop', '2. The price of the customer', '3. The lowest of both']
+        ..['dismiss'] = false;
+      await _start(tester, cloud);
+      await _mission(tester, 'm-prices');
+      final end = tester.getRect(_key('dock-summary')).top, who = tester.getRect(_key('order-goes-to'));
+      final answers = [for (var i = 0; i < 3; i++) tester.getRect(_key('order-answer-$i'))];
+      expect(answers.last.bottom, lessThanOrEqualTo(end));
+      expect({for (final one in answers) one.left}, hasLength(1));
+      expect(who.bottom, lessThan(answers.first.top));
+    });
+
+    for (final isThere in [true, false]) {
+      testWidgets('on its side, who gets them is said over the conversation ${isThere ? 'and nowhere else' : 'and, away, over them that they wait'}', (tester) async {
+        final cloud = _cloud(), about = cloud.abouts['mission/m-prices']!;
+        if (!isThere) (about['at'] as Map)['lastSeenAt'] = DateTime.now().subtract(const Duration(minutes: 40)).toUtc().toIso8601String();
+        await _start(tester, cloud, size: const Size(844, 390));
+        await _mission(tester, 'm-prices');
+        final strip = find.textContaining('Studio').first, dock = find.byType(ActionDock);
+        expect(tester.getRect(strip).bottom, lessThan(tester.getRect(dock).top));
+        expect(find.descendant(of: dock, matching: find.textContaining('Studio')), isThere ? findsNothing : findsOneWidget);
+        expect(tester.getRect(_key('order-answer-0')).bottom, lessThanOrEqualTo(tester.getRect(_key('dock-summary')).top));
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('one on a computer that cannot be asked has no box, and says why', (tester) async {
       final cloud = _cloud();
@@ -1122,6 +1171,12 @@ void main() {
         await _wait(tester);
         await _mission(tester, 'm-prices');
         expect(_key('order-answer-0'), findsOneWidget);
+        // What the box says is whole, also where the name of the computer has no room.
+        Navigator.of(tester.element(find.byType(MissionsScreen))).pop();
+        await _wait(tester);
+        await _mission(tester, 'm-export');
+        final hint = find.descendant(of: _key('mission-composer'), matching: find.byWidgetPredicate((widget) => widget is Text && widget.data == tester.widget<TextField>(_key('mission-composer')).decoration!.hintText));
+        expect(tester.renderObject<RenderParagraph>(find.descendant(of: hint, matching: find.byType(RichText))).didExceedMaxLines, isFalse);
         expect(tester.takeException(), isNull);
       });
     }

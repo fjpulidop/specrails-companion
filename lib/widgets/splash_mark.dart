@@ -3,8 +3,10 @@ import '../core/theme.dart';
 
 /// The animated Specrails mark: the flat white pill with its negative-space
 /// chevron cut, a real hole that shows what is behind (brand/specrails-mark.svg). The cut shoots off to
-/// the right, re-enters from the left and settles back at ~2/3 of the pill, on a
-/// 3.4s loop — the same motion as the animated app tile (specrails-icon-animated.svg).
+/// the right, re-enters from the left and settles back at ~2/3 of the pill, in 3.4s
+/// — the same motion as the animated app tile (specrails-icon-animated.svg). It does so a few
+/// times and rests: a page that nobody touches draws nothing. It moves again when it is
+/// touched, or when somebody comes back to it.
 class SplashMark extends StatefulWidget {
   /// Width of the mark's box; height derives from [aspectRatio]. The pill spans
   /// 352/384 of the width, centred.
@@ -24,11 +26,21 @@ class SplashMark extends StatefulWidget {
 }
 
 class _SplashMarkState extends State<SplashMark> with SingleTickerProviderStateMixin {
+  static const _times = 3;
   late final AnimationController _t =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 3400));
+  late final AppLifecycleListener _lifecycle;
 
-  // Loops only when asked to and when the system allows motion: under "reduce
-  // motion" (MediaQuery.disableAnimations) the cut rests in place.
+  // Moves only when asked to, while it is on the screen and when the system allows
+  // motion: under "reduce motion" (MediaQuery.disableAnimations) the cut rests in place.
+  bool _moves = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onShow: _move);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -42,17 +54,21 @@ class _SplashMarkState extends State<SplashMark> with SingleTickerProviderStateM
   }
 
   void _sync() {
-    final move = widget.animate && !MediaQuery.disableAnimationsOf(context);
-    if (move && !_t.isAnimating) {
-      _t.repeat();
-    } else if (!move && _t.isAnimating) {
-      _t.stop();
-      _t.value = 0;
-    }
+    final moves = widget.animate && !MediaQuery.disableAnimationsOf(context) && TickerMode.valuesOf(context).enabled;
+    if (moves == _moves) return;
+    _moves = moves;
+    if (moves) return _move();
+    _t.stop();
+    _t.value = 0;
+  }
+
+  void _move() {
+    if (_moves && !_t.isAnimating) _t.repeat(count: _times);
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _t.dispose();
     super.dispose();
   }
@@ -67,9 +83,13 @@ class _SplashMarkState extends State<SplashMark> with SingleTickerProviderStateM
       child: SizedBox(
         width: widget.width,
         height: widget.width / SplashMark.aspectRatio,
-        child: AnimatedBuilder(
-          animation: _t,
-          builder: (_, _) => CustomPaint(painter: MarkPainter(cutOffset: _cutOffset(_t.value), color: color)),
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (_) => _move(),
+          child: AnimatedBuilder(
+            animation: _t,
+            builder: (_, _) => CustomPaint(painter: MarkPainter(cutOffset: _cutOffset(_t.value), color: color)),
+          ),
         ),
       ),
     );

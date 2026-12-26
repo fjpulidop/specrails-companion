@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert' show jsonEncode;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,8 +28,11 @@ class CloudSettingsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors, apple = isApple(context);
-    final state = ref.watch(cloudProvider.select((view) => view.state));
+    ref.watch(cloudProvider.select((view) => _said(view.state)));
+    final state = ref.read(cloudProvider).state;
     final paired = ref.watch(desktopProvider) != null, shown = ref.watch(sourceProvider) == DataSource.cloud;
+    // A computer that is still to compare them sends the person here for its letters.
+    final spells = ref.read(cloudProvider.notifier).spellsAgain;
     // Changing the source closes what is open; already there, the step that is missing is under this screen.
     void show() {
       if (shown) return Navigator.of(context).popUntil((route) => route.isFirst);
@@ -83,11 +89,11 @@ class CloudSettingsSection extends ConsumerWidget {
         for (final computer in state.computers)
           AppListTile(
             key: ValueKey('settings-cloud-computer-${computer.id}'),
-            navigates: computer.letters != null,
+            navigates: computer.letters != null || spells,
             leading: Icon(apple ? CupertinoIcons.desktopcomputer : Icons.computer, color: c.textMuted),
             title: Text(computerName(context, computer), maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(_about(context, computer)),
-            onTap: computer.letters == null ? null : () => pushScreen(context, (_) => CloudComputerScreen(id: computer.id)),
+            onTap: computer.letters != null || spells ? () => pushScreen(context, (_) => CloudComputerScreen(id: computer.id)) : null,
           ),
         if (ref.watch(cloudOrdersProvider) != null)
           AppListTile(
@@ -116,6 +122,12 @@ class CloudSettingsSection extends ConsumerWidget {
     );
   }
 
+  /// What is said here of [state]: each look at the cloud brings another one, and most of them say the same.
+  static String _said(CloudState state) => jsonEncode([
+    [state.signedIn, state.account, state.readable, state.needsUpdate, '${cloudAge(state)}', state.notices?.on, state.notices?.problem],
+    for (final one in state.computers) [one.id, one.name, one.platform, one.letters, one.compared, minutesSince(one.lastSeen)],
+  ]);
+
   static String _about(BuildContext context, CloudComputer computer) => [
     ?switch (computer.platform) {
       'darwin' => 'macOS',
@@ -128,14 +140,43 @@ class CloudSettingsSection extends ConsumerWidget {
   ].join(' · ');
 }
 
-/// The letters of one computer, compared after this phone is in.
-class CloudComputerScreen extends ConsumerWidget {
+/// The letters of one computer, compared after this phone is in, or read again
+/// because they are still to be compared on that computer.
+class CloudComputerScreen extends ConsumerStatefulWidget {
   final String id;
   const CloudComputerScreen({super.key, required this.id});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final computer = ref.watch(cloudProvider.select((view) => view.state.computers.where((c) => c.id == id).firstOrNull));
+  ConsumerState<CloudComputerScreen> createState() => _CloudComputerScreenState();
+}
+
+class _CloudComputerScreenState extends ConsumerState<CloudComputerScreen> {
+  /// It had been compared, and its letters are being spelled, which takes a while, or are here.
+  bool _spelling = false;
+  CloudComputer? _again;
+
+  CloudComputer? _known(CloudView view) => view.state.computers.where((c) => c.id == widget.id).firstOrNull;
+
+  @override
+  void initState() {
+    super.initState();
+    final computer = _known(ref.read(cloudProvider));
+    if (computer != null && computer.letters == null) unawaited(_spell(computer));
+  }
+
+  Future<void> _spell(CloudComputer computer) async {
+    _spelling = true;
+    final again = await ref.read(cloudProvider.notifier).spelled(computer);
+    if (!mounted) return;
+    setState(() {
+      _spelling = false;
+      _again = again;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final known = ref.watch(cloudProvider.select(_known)), computer = known == null || known.letters != null ? known : _again ?? known;
     return Scaffold(
       appBar: AppNavBar(floating: true, title: Text(computer == null ? context.tr('Compare the letters') : computerName(context, computer))),
       body: ReadableWidth(
@@ -143,14 +184,16 @@ class CloudComputerScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            if (computer == null || computer.letters == null)
+            if (computer != null && _spelling)
+              const Padding(key: ValueKey('cloud-computer-spelling'), padding: EdgeInsets.symmetric(vertical: 80), child: Center(child: CircularProgressIndicator.adaptive()))
+            else if (computer == null || computer.letters == null)
               EmptyState(
                 key: const ValueKey('cloud-computer-done'),
                 icon: computer == null ? Icons.computer : Icons.task_alt,
                 message: computer == null ? 'That computer is no longer there. Look for it again in a moment.' : 'Letters checked',
               )
             else
-              CloudCompare(computers: [computer]),
+              CloudCompare(computers: [computer], onSame: () => setState(() => _again = null)),
           ],
         ),
       ),

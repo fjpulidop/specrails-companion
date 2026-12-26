@@ -20,7 +20,7 @@ In Desktop, `npm run build:companion-cloud -- <folder>` leaves the script there 
 node scripts/cloud-files.mjs script <folder>/companion-cloud.js
 ```
 
-Commit both files. Never edit the script by hand: the tests and the build compare its hash. A new `contract` needs a change of the app too (`lib/data/cloud/cloud_host_web.dart`).
+Commit both files. Never edit the script by hand: the tests and the build compare its hash. A new `contract` needs a change of the app too (`lib/data/cloud/cloud_host_web.dart`). What a script had not always done is looked for before it is used: without `letters`, for one, the letters of a computer that was compared cannot be read again.
 
 ## Bring the libraries
 

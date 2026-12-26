@@ -23,14 +23,17 @@ import 'package:specrails_companion/widgets/common.dart' show LinkHalo;
 
 import '../connection_manager_test.dart' show FakeTransport;
 import '../support/said_twice.dart';
+import '../support/test_clock.dart';
 import 'mission_feed_test.dart' show recordedTurns, Recorded;
 
 /// A Desktop with one mission, that says what each test puts in it.
 class _Desktop extends MissionRepository {
   _Desktop() : super(RpcChannel((_) {}));
-  List<Object?> messages = const [_asked], pending = const [];
+  List<Object?> messages = const [_asked], pending = const [], subagents = const [];
+  List<MissionProcess> apps = const [];
   Map<String, Object?> live = const {'isStreaming': false, 'turn': null};
   List<McpOffer> offers = const [];
+  double? cost;
   int reads = 0;
   final sent = <String>[];
   Object? refuses;
@@ -43,18 +46,18 @@ class _Desktop extends MissionRepository {
   @override
   Future<MobileCapabilities> capabilities() async => isAway
       ? throw MissionRequestException(0, 'offline')
-      : const MobileCapabilities(version: 3, missions: true, control: true, mcp: {
+      : MobileCapabilities(version: 3, missions: true, control: true, processes: apps.isNotEmpty, mcp: const {
           'specrails_missions': {'get', 'branch', 'retry'},
         });
   @override
   Future<List<Mission>> missions(String pid) async => const [Mission(id: 'mission-1', title: 'Cancellations')];
   @override
-  Future<List<MissionProcess>> processes(String pid, String cid) async => const [];
+  Future<List<MissionProcess>> processes(String pid, String cid) async => apps;
   @override
   Future<MissionSnapshot> snapshot(String pid, String cid, {MissionSnapshot? known}) async {
     reads++;
     if (unread-- > 0) throw MissionRequestException(408, 'timeout');
-    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'pendingMessages': pending, 'live': live}, offers: offers);
+    final said = MissionSnapshot.fromJson({'conversation': const {'id': 'mission-1', 'title': 'Cancellations'}, 'cards': const <Object>[], 'messages': messages, 'pendingMessages': pending, 'subagents': subagents, 'live': live, if (cost != null) 'usage': {'costUsd': cost}}, offers: offers);
     if (answers case final wait?) await wait.future;
     return said;
   }
@@ -79,6 +82,7 @@ Map<String, Object?> _end(String status, String code, {String? detail}) => {
   'id': 'end', 'role': 'system', 'content': '', 'created_at': '2026-12-25 01:00:00.000', 'core_turn_id': 'turn-1',
   'card': {'kind': 'turn-end', 'status': status, 'code': code, 'turnId': 'turn-1', 'provider': 'claude', 'detail': ?detail},
 };
+Map<String, Object?> _workOf(String id, {required int read}) => {'id': id, 'role': 'system', 'content': '', 'created_at': '2026-12-25 00:00:03.000', 'core_turn_id': 'turn-1', 'card': {..._done(read: read), 'endedAt': '2026-12-25T00:01:03.000Z'}};
 Map<String, Object?> _live({Map<String, Object?>? piece, String text = ''}) => {
   'isStreaming': true, 'streamingText': text, 'background': null,
   'turn': {'id': 'turn-1', 'origin': 'user', 'startedAt': '2026-12-25T00:00:59.000Z', 'piece': piece},
@@ -117,6 +121,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.reset);
+    useTestClock(tester);
     final transport = FakeTransport(), manager = ConnectionManager();
     if (!desktop.isAway) manager.adopt(transport);
     addTearDown(manager.dispose);
@@ -357,6 +362,53 @@ void main() {
     expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
   });
 
+  testWidgets('one that is stopped before it has begun leaves only the line that says it', (tester) async {
+    final desktop = _Desktop()..messages = _long;
+    final (transport, _) = await open(tester, desktop);
+    desktop.live = _live();
+    transport.emit(_news('agent_input_started'));
+    await _rest(tester, 1000);
+    await tester.tap(find.byKey(const ValueKey('mission-stop')));
+    await tester.pump();
+    expect(find.text('Stopping…'), findsOneWidget);
+    desktop
+      ..messages = [..._long, _end('stopped', 'stopped')]
+      ..live = _atRest;
+    transport
+      ..emit(_news('agent_system_row'))
+      ..emit(_news('agent_live'));
+    await _rest(tester, 2000);
+    expect(find.textContaining('You stopped it'), findsOneWidget);
+    expect(find.byType(TurnStatus), findsNothing);
+    expect(find.byKey(const ValueKey('composer-halo')), findsNothing);
+  });
+
+  testWidgets('a stop that nobody confirmed says so, and in its place how it ended once that is known', (tester) async {
+    final desktop = _Desktop()..messages = [_asked, _said('m1', 'Two of them contradict', turn: 'turn-1'), _end('failed', 'stop_unconfirmed')];
+    final (transport, _) = await open(tester, desktop);
+    final line = find.byType(TurnEndLine), at = tester.getTopLeft(line);
+    expect(find.descendant(of: line, matching: find.textContaining('It did not answer when asked to stop')), findsOneWidget);
+    desktop.messages = [_asked, _said('m1', 'Two of them contradict', turn: 'turn-1'), _end('stopped', 'stopped')];
+    transport.emit(_news('agent_system_row'));
+    await _rest(tester);
+    expect(find.descendant(of: line, matching: find.textContaining('You stopped it')), findsOneWidget);
+    expect(find.textContaining('It did not answer when asked to stop'), findsNothing);
+    expect(tester.getTopLeft(line), at);
+  });
+
+  for (final (cost, said) in [(null, null), (.0017, null), (.0079, r'$0.01'), (1.2, r'$1.20')]) {
+    testWidgets('beside a turn, what the mission has cost ($cost): $said', (tester) async {
+      final desktop = _Desktop()
+        ..live = _live()
+        ..cost = cost;
+      await open(tester, desktop);
+      expect(find.byType(TurnStatus), findsOneWidget);
+      expect(find.textContaining(r'$'), said == null ? findsNothing : findsOneWidget);
+      if (said != null) expect(find.text(said), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('a failure says what the provider said, and offers to try again', (tester) async {
     final desktop = _Desktop()..live = _live();
     final (transport, _) = await open(tester, desktop);
@@ -366,13 +418,72 @@ void main() {
       ..offers = const [McpOffer(id: 'retry', label: 'Try again', tool: 'specrails_missions', args: {'action': 'retry', 'ref': 'mission:mission-1'})];
     transport.emit(_news('agent_done'));
     await _rest(tester);
-    expect(find.descendant(of: find.byType(TurnEndLine), matching: find.text('The servers are overloaded')), findsOneWidget);
+    final said = find.descendant(of: find.byType(TurnEndLine), matching: find.text('The servers are overloaded'));
+    expect(said, findsNothing);
+    await tester.tap(find.text('Technical details'));
+    await _rest(tester, 300);
+    expect(said, findsOneWidget);
+    expect(find.byKey(const ValueKey('jump-to-latest')).hitTestable(), findsNothing, reason: 'the end is in view');
     expect(find.descendant(of: find.byKey(const ValueKey('dock-summary')), matching: find.textContaining('The agent turn failed.')), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Try again').hitTestable(), findsOneWidget);
   });
 
+  for (final (name, rest) in [
+    ('work', [_workOf('w1', read: 2)]),
+    ('a stop', [_end('stopped', 'stopped')]),
+    ('work and a failure', [_workOf('w1', read: 2), _end('failed', 'other', detail: 'The servers are overloaded')]),
+  ]) {
+    testWidgets('what can be done with a turn that ends in $name is under all of it', (tester) async {
+      final desktop = _Desktop()..messages = [_asked, _said('m1', 'First I read the rules.', turn: 'turn-1'), _said('m2', 'Two of them contradict each other.', at: '00:00:02.000', turn: 'turn-1'), ...rest];
+      await open(tester, desktop);
+      final copy = find.byKey(const ValueKey('copy-m2'));
+      expect(find.byType(CopyTurnButton), findsOneWidget);
+      expect(find.byKey(const ValueKey('branch-m2')), findsOneWidget);
+      final last = rest.last['id'] == 'end' ? find.byType(TurnEndLine) : find.byType(WorkLine);
+      expect(tester.getRect(copy).top, greaterThanOrEqualTo(tester.getRect(last).bottom));
+    });
+  }
+
+  testWidgets('what is copied of a conversation is what was said in it, without the day or the times', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await open(tester, _Desktop()..messages = [_asked, _said('m1', 'Two of them contradict each other.', turn: 'turn-1'), _end('stopped', 'stopped')]);
+    final region = tester.state<SelectableRegionState>(find.byType(SelectableRegion));
+    region.selectAll();
+    await _rest(tester, 300);
+    region.selectAll(SelectionChangedCause.toolbar);
+    await _rest(tester, 300);
+    await tester.tap(find.text('Copy'));
+    await _rest(tester, 300);
+    expect(copied, 'Which rules contradict each other?\n\nTwo of them contradict each other.');
+  });
+
+  testWidgets('what Specrails has to say to the agent waits in one quiet line, and is not the person\'s to change', (tester) async {
+    final desktop = _Desktop()
+      ..pending = const [
+        {'queueId': 'q1', 'text': 'The checks of its pull request failed: lint', 'deliveryMode': 'queue', 'automatic': 'checks'},
+        {'queueId': 'q2', 'text': 'And the tests', 'deliveryMode': 'queue'},
+      ]
+      ..live = _live();
+    await open(tester, desktop, still: true);
+    final line = find.text('Specrails · The checks failed'), words = find.text('The checks of its pull request failed: lint');
+    expect(line, findsOneWidget);
+    expect(words, findsNothing);
+    await tester.tap(line);
+    await _rest(tester, 300);
+    expect(words, findsOneWidget);
+    expect(find.text('Edit'), findsNothing);
+    await tester.tap(find.text('And the tests', findRichText: true));
+    await _rest(tester, 600);
+    expect(find.text('Edit'), findsWidgets);
+  });
+
   group('a failure with nothing to press', () {
-    final bar = find.byKey(const ValueKey('dock-summary')), line = find.descendant(of: find.byType(TurnEndLine), matching: find.text('The servers are overloaded'));
+    final bar = find.byKey(const ValueKey('dock-summary')), line = find.descendant(of: find.byType(TurnEndLine), matching: find.textContaining('The agent turn failed.'));
     late _Desktop desktop;
     late FakeTransport transport;
     Future<void> working(WidgetTester tester) async {
@@ -677,6 +788,8 @@ void main() {
       ..live = _live();
     final (transport, _) = await open(tester, desktop, still: true);
     expect(tester.binding.hasScheduledFrame, isFalse, reason: 'it works and says nothing: there is nothing to draw');
+    // What it says of itself has been read by now.
+    await _rest(tester, 200);
     transport.emit(_grows('m1', 0, 'Two of them contradict each other.'));
     // It comes, and the next frame has it.
     await tester.pump();
@@ -684,6 +797,32 @@ void main() {
     expect(find.text('Two of them contradict each other.', findRichText: true), findsOneWidget);
     expect(find.text('Writing…'), findsOneWidget);
     await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('while it works and says nothing only the halo of the message box moves, and at rest nothing does', (tester) async {
+    final desktop = _Desktop()
+      ..messages = _long
+      ..live = _live()
+      ..subagents = [{'id': 'x', 'description': 'Check the prices', 'phase': 'running'}]
+      ..apps = const [MissionProcess(id: 'r1', pid: 1, status: 'running', command: 'npm run dev')];
+    final (transport, _) = await open(tester, desktop);
+    transport.emit(_works('w1'));
+    await _rest(tester, 1500);
+    expect(find.byKey(const ValueKey('pill-agents')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mission-activity')), findsOneWidget);
+    expect(find.byType(WorkLine), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-halo')), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 1);
+
+    desktop
+      ..live = _atRest
+      ..subagents = const []
+      ..messages = [..._long, _workOf('w1', read: 1), _said('2x', 'Nothing contradicts them.', at: '00:01:04.000', turn: 'turn-1')];
+    transport.emit(_news('agent_done'));
+    await _rest(tester, 4000);
+    expect(find.byKey(const ValueKey('composer-halo')), findsNothing);
+    expect(find.byKey(const ValueKey('mission-activity')), findsOneWidget, reason: 'its app goes on');
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 

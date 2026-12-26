@@ -74,7 +74,10 @@ class _View {
 class _Recent {
   final String id, title, projectId, projectName;
   final bool running;
-  const _Recent(this.id, this.title, this.projectId, this.projectName, this.running);
+
+  /// When something last happened in it, if it is known.
+  final DateTime? at;
+  const _Recent(this.id, this.title, this.projectId, this.projectName, this.running, {this.at});
 }
 
 /// The app after pairing, shaped like a chat app: the conversation fills the
@@ -264,7 +267,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     super.dispose();
   }
 
-  /// Recent missions across projects: working ones first, then by project.
+  /// Recent missions across projects: the ones at work, and then the last ones that something happened in.
   /// Those of [moved] alone, when it is said and nothing else is being read.
   Future<void> _loadRecents([Set<String>? moved]) async {
     final repo = ref.read(missionRepositoryProvider);
@@ -277,11 +280,18 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       final all = (await Future.wait([
         for (final p in projects)
           if (only?.contains(p.id) ?? true)
-            repo.missions(p.id).then((ms) => [for (final m in ms) _Recent(m.id, m.title, p.id, p.name, m.running)], onError: (_) => had(p))
+            repo.missions(p.id).then((ms) => [for (final m in ms) _Recent(m.id, m.title, p.id, p.name, m.running, at: parseDesktopTime(m.updatedAt))], onError: (_) => had(p))
           else
             Future.value(had(p)),
-      ])).expand((missions) => missions);
-      if (mounted && epoch == _recentsEpoch) setState(() => _recents = [...all.where((r) => r.running), ...all.where((r) => !r.running)]);
+      ])).expand((missions) => missions).toList();
+      // Without a date they go last, as their project has them.
+      final came = {for (final (i, r) in all.indexed) r: i}, never = DateTime(0);
+      all.sort((a, b) {
+        if (a.running != b.running) return a.running ? -1 : 1;
+        final later = (b.at ?? never).compareTo(a.at ?? never);
+        return later != 0 ? later : came[a]! - came[b]!;
+      });
+      if (mounted && epoch == _recentsEpoch) setState(() => _recents = all);
     } catch (_) {
       /* offline: the menu keeps what it had */
     } finally {
@@ -556,13 +566,16 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       _show(_View(_Kind.mission, projectId: projectId, projectName: projectName, missionId: missionId));
 
   Widget _menuButton({bool wide = false}) {
-    // What waits on the person shows on the way in, wherever they are.
-    final waiting = ref.watch(inboxCountProvider);
+    // What waits on the person shows on the way in, wherever they are. With the menu beside it, its own Inbox row already says it.
+    final waiting = wide && _sidebar ? 0 : ref.watch(inboxCountProvider), counted = waiting > 99 ? '99+' : '$waiting';
     final apple = isApple(context);
+    final name = context.tr(!wide ? 'Menu' : _sidebar ? 'Hide sidebar' : 'Show sidebar');
+    final says = waiting == 0 ? null : [name, context.tr('Needs you'), counted].join(', ');
     final button = wide
         ? _RoundButton(
             key: const ValueKey('toggle-sidebar'),
-            tooltip: context.tr(_sidebar ? 'Hide sidebar' : 'Show sidebar'),
+            tooltip: name,
+            says: says,
             onTap: () {
               HapticFeedback.selectionClick();
               _setSidebar(!_sidebar);
@@ -571,24 +584,29 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
           )
         : _RoundButton(
       key: const ValueKey('open-menu'),
-      tooltip: context.tr('Menu'),
+      tooltip: name,
+      says: says,
       onTap: _openMenu,
       icon: apple ? CupertinoIcons.line_horizontal_3 : Icons.menu,
       // During a swipe back the menu's lines fold into Back with the finger.
       morph: _morph,
       chevron: apple,
     );
+    // As big, and in the middle of the bar, with a number on it as without.
+    final place = SizedBox.square(dimension: 48, child: button);
     return Padding(
       padding: const EdgeInsets.only(left: 8),
-      // With the menu beside it, its own Inbox row already says what waits.
-      child: waiting == 0 || (wide && _sidebar)
-          ? button
-          : Badge(
-              key: const ValueKey('menu-badge'),
-              label: Text(waiting > 99 ? '99+' : '$waiting'),
-              offset: const Offset(-2, 2),
-              child: button,
-            ),
+      child: Center(
+        widthFactor: 1,
+        child: waiting == 0
+            ? place
+            : Badge(
+                key: const ValueKey('menu-badge'),
+                label: ExcludeSemantics(child: Text(counted)),
+                offset: const Offset(-2, 2),
+                child: place,
+              ),
+      ),
     );
   }
 
@@ -986,7 +1004,10 @@ class _RoundButton extends StatelessWidget {
   /// The menu button only: drawn as lines that fold into Back with [morph].
   final Animation<double>? morph;
   final bool chevron;
-  const _RoundButton({super.key, required this.icon, required this.tooltip, this.onTap, this.filled = false, this.size = 44, this.morph, this.chevron = true});
+
+  /// What a reader is told instead of [tooltip].
+  final String? says;
+  const _RoundButton({super.key, required this.icon, required this.tooltip, this.onTap, this.filled = false, this.size = 44, this.morph, this.chevron = true, this.says});
 
   @override
   Widget build(BuildContext context) {
@@ -997,7 +1018,7 @@ class _RoundButton extends StatelessWidget {
       excludeFromSemantics: true,
       child: Semantics(
         button: true,
-        label: tooltip,
+        label: says ?? tooltip,
         child: Pressable(
           onTap: onTap,
           child: Container(
@@ -1150,8 +1171,12 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                 // The pill around it is the field's shape.
                 filled: false,
                 border: InputBorder.none,
-                hintText: context.tr('Search'),
-                hintStyle: TextStyle(color: c.textMuted, fontSize: 17),
+                // Smaller before it is cut: one word, on a small phone with large letters.
+                hint: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AppText('Search', style: TextStyle(color: c.textMuted, fontSize: 17)),
+                ),
               ),
             ),
           ),
@@ -1392,7 +1417,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       selected: widget.view.kind == _Kind.inbox,
                       onTap: widget.onInbox,
                       trailing: inbox > 0 ? Badge(label: Text(inbox > 99 ? '99+' : '$inbox')) : chevron,
-                      child: const AppText('Needs you'),
+                      child: const AppText('Needs you', maxLines: 4),
                     ),
                   ),
                   header(

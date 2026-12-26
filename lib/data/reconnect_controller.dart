@@ -21,7 +21,8 @@ class ReconnectController {
   final List<Duration> delays;
   final Duration healthInterval;
 
-  /// How long an interrupted link has to come back by itself.
+  /// How long an interrupted link has to come back by itself. It is said
+  /// after [saidAfter]: most of them are back sooner.
   final Duration grace;
 
   /// How long Desktop may take to answer a health check; [wakeTimeout] when
@@ -30,10 +31,15 @@ class ReconnectController {
   final Duration probeTimeout, wakeTimeout;
   final Future<bool> Function()? checkHealth;
 
-  /// While an agent is at work on the screen its silence is looked at every
-  /// second: after [askAfter] Desktop is asked for a sign of life, and after
-  /// [silentAfter] without one the link is taken for lost.
-  static const askAfter = 4, silentAfter = 7;
+  /// While an agent is at work on the screen, or something waits for its
+  /// answer, silence is looked at every second: after [askAfter] Desktop is
+  /// asked for a sign of life, after [saidAfter] without one the screen says
+  /// so, and after [lostAfter] another link is made.
+  static const askAfter = 2, saidAfter = 4, lostAfter = 7;
+
+  /// How many tries in a row are said. A computer that is off is looked for
+  /// all day, and nothing on the screen turns all day for it.
+  static const saidTries = 4;
   StreamSubscription<LinkState>? _subscription;
   StreamSubscription<bool>? _interruptions, _work;
   Timer? _retry, _health, _grace, _look;
@@ -75,14 +81,25 @@ class ReconnectController {
         _schedule();
       }
     });
-    _interruptions = session.interruptions.listen((on) {
-      _grace?.cancel();
-      _grace = on && _active ? Timer(grace, () => retryNow(verify: true)) : null;
-    });
+    _interruptions = session.interruptions.listen(_followInterruption);
     _work = session.work.listen((_) => _followWork());
     _startHealth();
     _followWork();
     if (!session.isOnline) _schedule(immediate: true);
+  }
+
+  /// The path to Desktop does not answer, or does again: then what was on its
+  /// way comes too. Nobody has to be asked on one that does not.
+  void _followInterruption(bool isInterrupted) {
+    _grace?.cancel();
+    if (!isInterrupted) return session.markHeard();
+    if (!_active) return;
+    final began = DateTime.now();
+    const said = Duration(seconds: saidAfter);
+    _grace = Timer(said, () {
+      if (!_heardSince(began)) session.markSilent();
+      _grace = Timer(grace - said, () => retryNow(verify: true, isSilent: session.isSilent));
+    });
   }
 
   void _followWork() {
@@ -105,9 +122,9 @@ class ReconnectController {
     }
     _quiet++;
     if (_quiet == askAfter) session.ask();
-    if (_quiet < silentAfter || !session.answers) return;
+    if (_quiet < saidAfter || !session.answers) return;
     session.markSilent();
-    retryNow(verify: true, isSilent: true);
+    if (_quiet >= lostAfter) retryNow(verify: true, isSilent: true);
   }
 
   /// The phone lost its network: nothing is heard until Desktop says otherwise.
@@ -145,25 +162,33 @@ class ReconnectController {
         : delays[(_failures - 1).clamp(0, delays.length - 1)];
     _retry = Timer(delay, () {
       _retry = null;
-      retryNow();
+      _try(isSaid: _failures < saidTries);
     });
   }
 
   /// Connects when the link is down; with [verify], also checks one that looks
   /// up and replaces it if it does not answer. [waking]: the app just came
   /// back on screen. [isSilent]: it was asked already, and does not answer.
-  Future<void> retryNow({bool verify = false, bool waking = false, bool isSilent = false}) async {
+  Future<void> retryNow({bool verify = false, bool waking = false, bool isSilent = false}) =>
+      _try(verify: verify, waking: waking, isSilent: isSilent, isSaid: true);
+
+  Future<void> _try({bool verify = false, bool waking = false, bool isSilent = false, required bool isSaid}) async {
     if (!_active ||
         _disposed ||
-        _busy ||
         session.currentLink == LinkState.revoked) {
+      return;
+    }
+    if (_busy) {
+      // Whoever asks sees the one that is under way.
+      if (isSaid) session.markReconnecting();
       return;
     }
     _retry?.cancel();
     _retry = null;
     // A write in flight waits for its answer: replacing the link would lose
-    // it. Not on waking: a link that slept with the phone answers nobody.
-    if (session.isOnline && (!verify || (!waking && session.rpc.hasPendingMutations))) {
+    // it. Not on waking, when the link slept with the phone, nor when it is
+    // silent: neither answers anybody.
+    if (session.isOnline && (!verify || (!waking && !isSilent && session.rpc.hasPendingMutations))) {
       return;
     }
     final epoch = _epoch;
@@ -173,7 +198,7 @@ class ReconnectController {
     try {
       final replacing = session.isOnline;
       if (!replacing) {
-        session.markReconnecting();
+        if (isSaid) session.markReconnecting();
       } else if (!isSilent) {
         // One slow answer is not a dead link (a rail starting up holds one
         // back): ask twice, unless the person is waiting on a waking app.
@@ -188,11 +213,7 @@ class ReconnectController {
         await transport?.dispose();
         return;
       }
-      // The old link came back while the new one was being made: keep it.
-      if (replacing && session.isOnline && !session.interrupted && _heardSince(started)) {
-        await transport?.dispose();
-        return;
-      }
+      // Also when the old link was heard again meanwhile: Desktop closed it as it greeted this one.
       if (transport != null) {
         session.adopt(transport);
         _failures = 0;
@@ -252,6 +273,8 @@ class ReconnectController {
   void resume() {
     if (_disposed || session.currentLink == LinkState.revoked) return;
     _active = true;
+    // What failed before says nothing about now, and somebody is looking.
+    _failures = 0;
     _startHealth();
     _followWork();
     retryNow(verify: true, waking: true);

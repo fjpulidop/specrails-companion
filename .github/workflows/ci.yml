@@ -90,6 +90,8 @@ jobs:
       - run: flutter test --no-pub --coverage --test-randomize-ordering-seed=random
       - name: Keep line coverage above the floor
         run: node scripts/coverage-floor.mjs coverage/lcov.info 70
+      # What the page does by itself is only there in a browser.
+      - run: flutter test --no-pub --platform chrome test/cursor_web_test.dart
 
   web:
     name: Build the web app

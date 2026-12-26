@@ -61,6 +61,12 @@ class FakeCloud implements CloudHost, CloudDoor {
   void Function(String brought)? tap;
   String changed = 'done', tested = 'asked';
 
+  /// The letters of the computers that were compared, by their ids. Null: a script from before it could say them again.
+  Map<String, String>? again;
+
+  /// While it is not complete, they are being spelled.
+  Completer<void>? spelling;
+
   /// While it is not complete, a look at the cloud goes on.
   Completer<void>? looking;
 
@@ -164,6 +170,15 @@ class FakeCloud implements CloudHost, CloudDoor {
   Future<String> confirm(String computerId, String letters) async {
     calls.add('confirm $computerId $letters');
     return confirmed;
+  }
+
+  @override
+  bool get spellsAgain => again != null;
+  @override
+  Future<String?> letters(String computerId) async {
+    calls.add('letters $computerId');
+    await spelling?.future;
+    return again?[computerId];
   }
 
   @override

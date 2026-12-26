@@ -59,7 +59,10 @@ class CloudLetters extends StatelessWidget {
 /// they see; nothing is taken for granted if they do not answer.
 class CloudCompare extends ConsumerStatefulWidget {
   final List<CloudComputer> computers;
-  const CloudCompare({super.key, required this.computers});
+
+  /// The person said that they are the same, and so it was.
+  final VoidCallback? onSame;
+  const CloudCompare({super.key, required this.computers, this.onSame});
 
   @override
   ConsumerState<CloudCompare> createState() => _CloudCompareState();
@@ -98,6 +101,7 @@ class _CloudCompareState extends ConsumerState<CloudCompare> {
     setState(() => _busy = true);
     final outcome = await ref.read(cloudProvider.notifier).confirm(computer);
     if (!mounted) return;
+    if (outcome == 'done') widget.onSame?.call();
     setState(() {
       _busy = false;
       _trouble = switch (outcome) {

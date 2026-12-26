@@ -188,6 +188,40 @@ void main() {
       expect(sent.last['path'], '/v1/projects/project/missions/mission/attachments/img');
     },
   );
+  test('a mission that is known is asked for what is new, and keeps the rest', () async {
+    final sent = <Map<String, dynamic>>[];
+    Map<String, dynamic> offer(String id) => {'id': id, 'label': id, 'call': {'tool': 'specrails_missions', 'args': {'action': id, 'ref': 'mission:c'}}};
+    final answers = <Map<String, dynamic>>[
+      {
+        'data': {'snapshotId': 's1', 'conversation': {'id': 'c'}, 'messages': [{'id': 'm1', 'role': 'user', 'content': 'Hi'}], 'usage': {'costUsd': 1.5}, 'limitContinueAt': '2026-12-26T10:00:00.000Z'},
+        'state': {'offers': [offer('retry')]},
+      },
+      {'data': {'snapshotId': 's2', 'base': 's1', 'drop': 0, 'messages': [{'id': 'm2', 'role': 'assistant', 'content': 'Hello'}]}},
+      {'data': {'snapshotId': 's3', 'base': 's2', 'drop': 0, 'messages': const [], 'usage': null, 'limitContinueAt': null}, 'state': {'offers': const []}},
+      // What it had is not what Desktop had: all of it is read again.
+      {'data': {'snapshotId': 's9', 'base': 'other', 'drop': 0, 'messages': const []}},
+      {'data': {'snapshotId': 's5', 'conversation': {'id': 'c'}, 'messages': const []}, 'state': {'offers': [offer('open')]}},
+    ];
+    late RpcChannel rpc;
+    rpc = RpcChannel((frame) {
+      sent.add(Map<String, dynamic>.from((frame['body'] as Map)['options'] as Map));
+      scheduleMicrotask(() => rpc.complete({'id': frame['id'], 'status': 200, 'json': {'v': 2, 'ok': true, 'summary': '', ...answers.removeAt(0)}}));
+    });
+    final repository = MissionRepository(rpc);
+    final first = await repository.snapshot('p', 'c');
+    expect(sent.single, {'view': 'mobile', 'cards': 'all'});
+    final second = await repository.snapshot('p', 'c', known: first);
+    expect(sent.last, {'view': 'mobile', 'cards': 'all', 'base': 's1', 'state': 'changed'});
+    expect([for (final m in second.messages) m.id], ['m1', 'm2']);
+    expect([for (final o in second.offers) o.id], ['retry'], reason: 'they are as they were');
+    expect((second.usage?.costUsd, second.source['limitContinueAt']), (1.5, '2026-12-26T10:00:00.000Z'));
+    final third = await repository.snapshot('p', 'c', known: second);
+    expect(third.offers, isEmpty, reason: 'there is nothing to do any more');
+    expect((third.usage, third.source['limitContinueAt']), (null, null));
+    final last = await repository.snapshot('p', 'c', known: third);
+    expect(sent.last, {'view': 'mobile', 'cards': 'all'});
+    expect([for (final o in last.offers) o.id], ['open']);
+  });
   test('the conversation screen reads Desktop\'s mobile view and maps every row', () async {
     final sent = <Map<String, dynamic>>[];
     late RpcChannel rpc;
@@ -199,6 +233,7 @@ void main() {
               ],
               'pendingMessages': [
                 {'queueId': 'q1', 'text': 'Next', 'deliveryMode': 'steer'},
+                {'queueId': 'q2', 'text': 'The checks failed: lint', 'deliveryMode': 'queue', 'automatic': 'checks'},
               ],
               'live': {'isStreaming': true, 'streamingText': 'Work'},
               'truncated': false,
@@ -239,7 +274,7 @@ void main() {
     expect(snapshot.mission.context?.percent, 10);
     expect(snapshot.messages.single.receipt, 'read');
     expect(snapshot.messages.single.automatic, 'opening');
-    expect(snapshot.pending.single.mode, 'steer');
+    expect([for (final one in snapshot.pending) (one.mode, one.automatic)], [('steer', null), ('queue', 'checks')]);
     expect(snapshot.running, isTrue);
     expect(snapshot.streamingText, 'Work');
     final missions = await repository.missions('p1');

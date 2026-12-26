@@ -89,6 +89,8 @@ class OrderAboutNotifier extends AsyncNotifier<OrderAbout?> {
     } on OrdersUnread catch (error) {
       return error.passing && shown != null ? shown : OrderAbout.unread;
     }
+    // Each look at the cloud asks for it again, and most of them say the same.
+    if (next.saysAs(shown, DateTime.now())) return shown!;
     if (!ref.mounted || next.asksAs(shown)) return next;
     try {
       await _readShown();

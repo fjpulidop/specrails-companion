@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
+import '../../core/clock.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import 'agent_activity.dart';
@@ -13,19 +15,25 @@ import 'turn_lines.dart' show EverySecond;
 typedef TurnSays = ({String key, Map<String, Object> values, Duration? until});
 
 /// What is said of a turn while it runs: the truth of now, and not the last
-/// tool that was called.
+/// tool that was called, each word for long enough to be read. (The same as
+/// Desktop's, held by the same cases.)
 class TurnWatch {
-  static const _lingers = Duration(milliseconds: 500), _quiet = Duration(seconds: 45), _arrives = Duration(seconds: 2);
+  /// After a call it goes on working, and after a text writing: a model takes most of a second to begin what comes next.
+  static const _lingers = Duration(seconds: 1), _quiet = Duration(seconds: 45), _arrives = Duration(seconds: 2);
 
   /// What it was at when it was last asked, and the last of the two that is over.
   bool _writing = false, _working = false;
   ({String key, DateTime at})? _over;
+  final _said = ReadableWord();
 
   /// Some words came, and were seen at once.
   void wrote(DateTime at) => _over = (key: 'Writing…', at: at);
 
   /// [sentAt]: when the message that it answers left, while nobody has said that it arrived.
-  TurnSays says(MissionFeed feed, {required bool writing, bool stopping = false, bool away = false, DateTime? sentAt, required DateTime now}) {
+  TurnSays says(MissionFeed feed, {required bool writing, bool stopping = false, bool away = false, DateTime? sentAt, required DateTime now}) =>
+      _said.after(_now(feed, writing: writing, stopping: stopping, away: away, sentAt: sentAt, now: now), now);
+
+  TurnSays _now(MissionFeed feed, {required bool writing, required bool stopping, required bool away, required DateTime? sentAt, required DateTime now}) {
     TurnSays say(String key, [Duration? until, Map<String, Object> values = const {}]) => (key: key, values: values, until: until);
     final turn = feed.turn, works = turn?.works ?? false;
     if (_writing && !writing) _over = (key: 'Writing…', at: now);
@@ -51,6 +59,28 @@ class TurnWatch {
     if (_over case (:final key, :final at)? when now.difference(at) < _lingers) return say(key, _lingers - now.difference(at));
     // Nobody asked it anything: its sub-agents finished, and it looks at what they bring.
     return say(turn == null || turn.mine ? 'Thinking…' : 'Agent is reviewing background results…', quiet);
+  }
+}
+
+/// What comes and goes before the word that is there could be read is not said.
+class ReadableWord {
+  static const _read = Duration(milliseconds: 700);
+
+  /// What the person has just asked for, or has to know at once.
+  static const _atOnce = {'Stopping…', 'Connection lost. Trying again…'};
+  ({TurnSays word, DateTime since})? _there;
+
+  /// What is said at [at], when [now] is what is true.
+  TurnSays after(TurnSays now, DateTime at) {
+    final there = _there;
+    if (there != null && there.word.key == now.key && mapEquals(there.word.values, now.values)) return now;
+    final left = there == null ? Duration.zero : there.since.add(_read).difference(at);
+    if (left <= Duration.zero || _atOnce.contains(now.key)) {
+      _there = (word: now, since: at);
+      return now;
+    }
+    final until = now.until;
+    return (key: there!.word.key, values: there.word.values, until: until == null || until > left ? left : until);
   }
 }
 
@@ -81,14 +111,14 @@ class _TurnStatusState extends State<TurnStatus> {
   @override
   void initState() {
     super.initState();
-    widget.stage.cameWhole.addListener(_wrote);
+    widget.stage.cameAtOnce.addListener(_wrote);
   }
 
-  void _wrote() => setState(() => _watch.wrote(DateTime.now()));
+  void _wrote() => setState(() => _watch.wrote(timeNow()));
 
   @override
   void dispose() {
-    widget.stage.cameWhole.removeListener(_wrote);
+    widget.stage.cameAtOnce.removeListener(_wrote);
     _next?.cancel();
     super.dispose();
   }
@@ -98,7 +128,7 @@ class _TurnStatusState extends State<TurnStatus> {
 
   Widget _line(BuildContext context, {required bool writing}) {
     _since = widget.feed.turn?.since ?? _since;
-    final says = _watch.says(widget.feed, writing: writing, stopping: widget.stopping, away: widget.away, sentAt: widget.sentAt, now: DateTime.now());
+    final says = _watch.says(widget.feed, writing: writing, stopping: widget.stopping, away: widget.away, sentAt: widget.sentAt, now: timeNow());
     _next?.cancel();
     _next = says.until == null
         ? null

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -15,6 +16,7 @@ import 'package:specrails_companion/features/missions/agent_activity.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/status_pills.dart';
 import 'connection_manager_test.dart' show FakeTransport;
+import 'support/test_clock.dart';
 
 /// A Desktop that draws the whole mission screen in one read.
 class _Desktop extends MissionRepository {
@@ -68,9 +70,13 @@ class _Tools extends McpClient {
   _Tools(this.answer) : super(RpcChannel((_) {}), language: () => 'en');
   final Map<String, dynamic> Function(String tool, Map<String, dynamic> args) answer;
   final calls = <Map<String, dynamic>>[];
+
+  /// The answer to what is asked from now on waits for this.
+  Completer<void>? held;
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
     calls.add({'tool': tool, ...args});
+    await held?.future;
     return McpEnvelope.fromJson(answer(tool, args), tool: tool);
   }
 }
@@ -82,6 +88,7 @@ Future<(FakeTransport, ConnectionManager)> _open(WidgetTester tester, _Desktop d
   tester.view.physicalSize = const Size(700, 1600);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  useTestClock(tester);
   final transport = FakeTransport(), manager = ConnectionManager();
   manager.adopt(transport);
   addTearDown(manager.dispose);
@@ -359,6 +366,46 @@ void main() {
     expect(find.text('Approve the plan'), findsNothing);
     expect(find.byKey(const ValueKey('mission-retry')), findsNothing);
     expect(find.byKey(const ValueKey('dock-summary')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('what is decided says that it is being done, and what was lost with the link is told only when it still waits', (tester) async {
+    const lost = {'v': 2, 'ok': false, 'summary': 'Desktop is unreachable. Retry when connected.', 'error': {'code': 'offline'}};
+    for (final wasTaken in [true, false]) {
+      final desktop = _Desktop();
+      desktop.json = {...desktop.json, 'cards': [card('workspace-plan', decisions: ['approve', 'dismiss'], data: plan)]};
+      final tools = _Tools((_, args) {
+        if (wasTaken) desktop.json = {...desktop.json, 'cards': [card('workspace-plan', pending: false, decided: 'accepted', data: plan)]};
+        return lost;
+      });
+      await _open(tester, desktop, tools: tools);
+      tools.held = Completer();
+      Finder move(String label) => find.ancestor(of: find.text(label), matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton));
+      expect(tester.widget(move('Approve the plan')), isA<FilledButton>());
+      await tester.tap(find.text('Approve the plan'));
+      await _rest(tester);
+      expect(find.descendant(of: move('Approve the plan'), matching: find.byType(CircularProgressIndicator)), findsOneWidget);
+      expect(find.descendant(of: move('Dismiss'), matching: find.byType(CircularProgressIndicator)), findsNothing);
+      expect(tester.widget<TextButton>(move('Dismiss')).onPressed, isNull);
+      tools.held!.complete();
+      await _rest(tester);
+      expect(find.byType(SnackBar), wasTaken ? findsNothing : findsOneWidget);
+      expect(find.text('Approve the plan'), wasTaken ? findsNothing : findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('why a decision was refused is said whole, for as long as it takes to read', (tester) async {
+    final why = 'This plan cannot be set up as chosen: ${'web is blocked, and nobody knows whether it is public. ' * 5}Untick it.';
+    final desktop = _Desktop();
+    desktop.json = {...desktop.json, 'cards': [card('workspace-plan', decisions: ['approve', 'dismiss'], data: plan)]};
+    final tools = _Tools((_, _) => {'v': 2, 'ok': false, 'summary': 'specrails_missions(card_decide): ${why.substring(0, 199)}…', 'error': {'code': 'conflict', 'message': why}});
+    await _open(tester, desktop, tools: tools);
+    await tester.tap(find.text('Approve the plan'));
+    await _rest(tester);
+    expect(find.text(why), findsOneWidget);
+    expect(tester.widget<SnackBar>(find.byType(SnackBar)).duration.inSeconds, greaterThan(why.length ~/ 40));
     await tester.pumpWidget(const SizedBox());
   });
 

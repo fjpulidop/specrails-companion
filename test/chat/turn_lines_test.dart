@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/features/missions/turn_lines.dart';
+import 'package:specrails_companion/widgets/opening.dart';
 
 import 'page.dart';
 
@@ -155,37 +156,81 @@ void main() {
     TurnEnd end(String status, String code, {String? provider, String? detail}) =>
         TurnEnd(status: status, code: code, provider: provider, detail: detail, startedAt: _start, endedAt: _start.add(const Duration(seconds: 41)));
 
-    testWidgets('says who ended it and after how long, with what the provider said', (tester) async {
-      await showOnPhone(tester, TurnEndLine(end: end('stopped', 'stopped')));
-      expect(wordsSeen(tester), endsWith('You stopped it · 41s'));
-      await showOnPhone(tester, TurnEndLine(end: end('failed', 'not_started', provider: 'codex', detail: 'spawn codex ENOENT')));
-      expect(wordsSeen(tester), contains('Codex could not be started · 41s'));
-      expect(wordsSeen(tester), endsWith('spawn codex ENOENT'));
-      await showOnPhone(tester, TurnEndLine(end: end('stopped', 'other_computer')));
-      expect(wordsSeen(tester), endsWith('Another computer went on with it · 41s'));
-      // A newer Desktop has more reasons to stop: neither the person nor a failure is to blame for them.
-      await showOnPhone(tester, TurnEndLine(end: end('stopped', 'something-new')));
-      expect(wordsSeen(tester), endsWith('Stopped · 41s'));
+    testWidgets('says who ended it and after how long', (tester) async {
+      for (final (status, code, words) in [
+        ('stopped', 'stopped', 'You stopped it · 41s'),
+        ('stopped', 'other_computer', 'Another computer went on with it · 41s'),
+        ('failed', 'not_started', 'Codex could not be started · 41s'),
+        ('failed', 'no_network', 'Connection to Codex lost · 41s'),
+        ('failed', 'stop_unconfirmed', 'It did not answer when asked to stop, and may have gone on · 41s'),
+        // A newer Desktop has more ways of ending: neither the person nor the agent is to blame for them.
+        ('stopped', 'something-new', 'Stopped · 41s'),
+        ('failed', 'something-new', 'The agent could not finish · 41s'),
+        // After a full stop there is nothing but a space.
+        ('failed', 'other', 'The agent turn failed. 41s'),
+        ('failed', 'service_down', 'Codex’s service failed. Try again in a while. 41s'),
+      ]) {
+        await showOnPhone(tester, TurnEndLine(end: end(status, code, provider: 'codex')), width: 780);
+        expect(wordsSeen(tester), endsWith(words));
+      }
+      await showOnPhone(tester, TurnEndLine(end: end('failed', 'other')), language: 'ja');
+      expect(wordsSeen(tester), isNot(contains('·')));
+    });
+
+    testWidgets('keeps the words of the program folded until somebody wants them', (tester) async {
+      var opened = 0;
+      final said = find.text('spawn codex ENOENT'), summary = find.text('Technical details');
+      final line = NotificationListener<Opening>(
+        onNotification: (opening) {
+          if (opening.isOver) opened++;
+          return true;
+        },
+        child: TurnEndLine(end: end('failed', 'not_started', provider: 'codex', detail: 'spawn codex ENOENT')),
+      );
+      await showOnPhone(tester, line, still: true);
+      expect(said, findsNothing);
+      expect(tester.getSize(find.ancestor(of: summary, matching: find.byType(InkWell))).height, greaterThanOrEqualTo(36), reason: 'a finger finds it');
+      await tester.tap(summary);
+      await tester.pump();
+      expect(said, findsOneWidget);
+      expect(opened, 1);
+      await tester.tap(summary);
+      await tester.pump();
+      expect(said, findsNothing);
+      expect(opened, 1);
+      await showOnPhone(tester, TurnEndLine(end: end('failed', 'not_started', provider: 'codex')));
+      expect(summary, findsNothing);
     });
 
     testWidgets('has words for every way of ending in every language, also for one it does not know', (tester) async {
       for (final language in languageNames.keys) {
         final said = <String>{};
-        for (final code in ['stopped', 'budget', 'specrails_failure', 'other_computer', 'other_mission', 'something-newer', 'closed', 'not_started', 'no_answer', 'provider_inactivity', 'tool_inactivity', 'policy_unenforceable', 'other', 'something-new']) {
-          const cut = {'stopped', 'budget', 'specrails_failure', 'other_computer', 'other_mission', 'something-newer'};
+        const cut = {'stopped', 'budget', 'specrails_failure', 'other_computer', 'other_mission', 'something-newer'};
+        const all = {
+          ...cut, 'closed', 'stop_unconfirmed', 'not_installed', 'not_started', 'exited', 'no_network', 'service_down', 'signed_out', 'limit', 'refused', //
+          'provider_inactivity', 'tool_inactivity', 'policy_unenforceable', 'no_answer', 'other', 'something-new',
+        };
+        for (final code in all) {
           await showOnPhone(tester, TurnEndLine(end: end(cut.contains(code) ? 'stopped' : 'failed', code, provider: 'claude')), language: language);
           final words = wordsSeen(tester);
           expect(words, isNot(contains('{')), reason: '$language $code');
           said.add(words.substring(words.indexOf(RegExp(r'[^\u0000-\u001f\ue000-\uf8ff ]'))));
         }
-        expect(said.length, 13, reason: 'only a failure it does not know is said as another: $language');
+        expect(said.length, all.length, reason: 'each one is told from the others: $language');
       }
     });
 
-    testWidgets('a screen reader hears it whole', (tester) async {
+    testWidgets('a screen reader hears it whole, and what it can open', (tester) async {
       final semantics = tester.ensureSemantics();
-      await showOnPhone(tester, TurnEndLine(end: end('failed', 'other', detail: 'exit 1')));
-      expect(find.bySemanticsLabel('The agent turn failed. · 41s. exit 1'), findsOneWidget);
+      await showOnPhone(tester, TurnEndLine(end: end('failed', 'other', detail: 'exit 1')), still: true);
+      expect(find.bySemanticsLabel('The agent turn failed. 41s'), findsOneWidget);
+      final more = tester.getSemantics(find.text('Technical details'));
+      expect(more, isSemantics(label: 'Technical details', isButton: true, hasExpandedState: true, isExpanded: false, hasTapAction: true));
+      tester.semantics.tap(find.semantics.byLabel('Technical details'));
+      await tester.pump();
+      expect(find.bySemanticsLabel('exit 1'), findsOneWidget);
+      await showOnPhone(tester, TurnEndLine(end: end('stopped', 'stopped')));
+      expect(find.bySemanticsLabel('You stopped it, 41s'), findsOneWidget);
       semantics.dispose();
     });
   });

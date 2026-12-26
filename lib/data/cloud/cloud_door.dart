@@ -34,6 +34,13 @@ abstract class CloudDoor {
 
   /// `done`, `letters_differ` or `not_found`.
   Future<String> confirm(String computerId, String letters);
+
+  /// It can say again the letters that were compared here. A script from before it could does not.
+  bool get spellsAgain;
+
+  /// The letters of that computer and this phone: once compared here, on the computer they may still have to be.
+  /// Null: it is not in the account.
+  Future<String?> letters(String computerId);
   Future<void> refresh();
   void send(String frame);
 
@@ -221,6 +228,13 @@ class CloudNews {
 
   /// The same, once the person has had it in front.
   CloudNews get had => CloudNews(key: key, kind: kind, at: at, where: where, projectName: projectName, title: title, seen: true);
+
+  @override
+  bool operator ==(Object other) =>
+      other is CloudNews && other.key == key && other.kind == kind && other.at == at && other.where == where && other.projectName == projectName && other.title == title && other.seen == seen;
+
+  @override
+  int get hashCode => Object.hash(key, kind, at, where, projectName, title, seen);
 
   /// Null: a script from before it said them, or nothing has been read yet. One that this app has no words or no screen for is left out.
   static List<CloudNews>? parse(Object? raw) {

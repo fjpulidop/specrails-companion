@@ -311,6 +311,11 @@ class _DailyChartState extends State<_DailyChart> {
     if (oldWidget.daily != widget.daily) selected = null;
   }
 
+  static String _day(BuildContext context, DailyPoint point) => switch (DateTime.tryParse(point.date)) {
+    final day? => MaterialLocalizations.of(context).formatMediumDate(day),
+    null => point.date,
+  };
+
   @override
   Widget build(BuildContext context) {
     final pts = widget.daily.length > 90
@@ -340,7 +345,7 @@ class _DailyChartState extends State<_DailyChart> {
             Row(
               children: [
                 Expanded(
-                  child: Text(point.date, style: TextStyle(color: c.textMuted)),
+                  child: Text(_day(context, point), style: TextStyle(color: c.textMuted)),
                 ),
                 Text(
                   formatUsd(context, point.costUsd),
@@ -405,9 +410,9 @@ class _DailyChartState extends State<_DailyChart> {
                 min: 0,
                 max: (pts.length - 1).toDouble(),
                 divisions: pts.length - 1,
-                label: '${point.date} · ${formatUsd(context, point.costUsd)}',
+                label: '${_day(context, point)} · ${formatUsd(context, point.costUsd)}',
                 semanticFormatterCallback: (v) =>
-                    '${pts[v.round()].date}: ${pts[v.round()].costUsd.toStringAsFixed(2)} USD',
+                    '${_day(context, pts[v.round()])}: ${formatUsd(context, pts[v.round()].costUsd)}',
                 onChanged: (v) => setState(() => selected = v.round()),
               ),
           ],

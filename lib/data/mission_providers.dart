@@ -105,14 +105,23 @@ final orderKindsProvider = Provider<Set<String>>((ref) => ref.watch(sourceProvid
 
 /// Whether something of the cloud cannot be read here yet: a profile whose key
 /// no computer has given to this phone, or one that is still being prepared.
-final cloudMissesProvider = FutureProvider.autoDispose<bool>((ref) async {
-  final mcp = ref.watch(mcpClientProvider);
-  if (mcp == null || ref.watch(sourceProvider) != DataSource.cloud) return false;
-  // The list is told again when a profile opens; one that is new and has not opened, only by a look.
-  ref.watch(projectsProvider);
-  ref.watch(cloudProvider.select((view) => view.state.syncedAt));
-  return await cloudMisses(mcp) ?? false;
-});
+class CloudMisses extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() async {
+    final ref = this.ref, mcp = ref.watch(mcpClientProvider);
+    if (mcp == null || ref.watch(sourceProvider) != DataSource.cloud) return false;
+    // The list is told again when a profile opens; one that is new and has not opened, only by a look. Most of them find the same.
+    ref.watch(projectsProvider);
+    ref.listen(cloudProvider.select((view) => view.state.syncedAt), (_, at) async {
+      // Signed out: there is nobody to ask.
+      final misses = at == null ? null : await cloudMisses(mcp);
+      if (misses != null && ref.mounted && misses != state.value) state = AsyncData(misses);
+    });
+    return await cloudMisses(mcp) ?? false;
+  }
+}
+
+final cloudMissesProvider = AsyncNotifierProvider.autoDispose<CloudMisses, bool>(CloudMisses.new);
 
 /// The same, asked once. Null: there was no answer.
 Future<bool?> cloudMisses(McpClient mcp) async {

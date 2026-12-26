@@ -9,6 +9,7 @@ import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/mission_repository.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
+import 'package:specrails_companion/features/missions/mission_event_cards.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 
 import 'connection_manager_test.dart' show FakeTransport;
@@ -20,7 +21,7 @@ class _Desktop extends MissionRepository {
   List<McpOffer> offers;
   @override
   Future<MobileCapabilities> capabilities() async => const MobileCapabilities(version: 3, missions: true, control: true, processes: true, mcp: {
-    'specrails_missions': {'get', 'card_decide', 'network_wait'},
+    'specrails_missions': {'get', 'card_decide', 'network_wait', 'limit_continue'},
   });
   @override
   Future<List<Mission>> missions(String pid) async => const [Mission(id: 'm', title: 'Importer')];
@@ -99,14 +100,42 @@ void main() {
     expect(find.text('Connection to Claude lost'), findsOneWidget);
     expect(find.textContaining('The mission continues by itself when the network is back. Next check'), findsOneWidget);
     expect(find.text('2 messages held until it continues'), findsOneWidget);
+    // Over the message box, why it asks: not the last thing that was said.
+    expect(find.text('Decision · Connection to Claude lost'), findsOneWidget);
     // Desktop's moves sit on the card, once (not again among the mission's next steps).
     expect(find.text('Continue now'), findsOneWidget);
     expect(find.text('Pause the wait'), findsOneWidget);
+    // The provider's own words, for whoever wants them.
+    final reason = find.descendant(of: find.byType(MissionEventCard), matching: find.text(_unreachable));
+    expect(reason, findsNothing);
+    await tester.tap(find.text('Technical details'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(reason, findsOneWidget);
     await tester.tap(find.text('Continue now'));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(tools.calls.where((c) => c['action'] == 'network_wait').map((c) => (c['options'] as Map)['op']), ['resume']);
+  });
+
+  testWidgets('a usage limit asks how to go on, and says when at the hour of this phone', (tester) async {
+    final at = DateTime.now().toUtc().add(const Duration(days: 1)), kept = at.toIso8601String(), tools = _Tools();
+    final desktop = _Desktop(
+      _mission(more: [
+        {'id': 'u2', 'role': 'user', 'content': 'What do the rules lack?'},
+        {'id': 'a2', 'role': 'assistant', 'content': 'I will read them first.'},
+        _row('l1', {'kind': 'usage-limit', 'provider': 'claude', 'resumeAt': kept, 'message': 'You have hit your limit'}),
+      ]),
+      offers: [McpOffer(id: 'limit.continue', label: 'Continue at $kept', tool: 'specrails_missions', args: {'action': 'limit_continue', 'ref': 'mission:m', 'options': {'at': kept}})],
+    );
+    await _open(tester, desktop, tools);
+    expect(find.text('Decision · Claude usage limit reached'), findsOneWidget);
+    final hour = cardTime(tester.element(find.byType(MissionEventCard)), at.toLocal());
+    await tester.tap(find.widgetWithText(FilledButton, 'Continue at $hour'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tools.calls.singleWhere((c) => c['action'] == 'limit_continue')['options'], containsPair('at', kept));
   });
 
   testWidgets('a resume that failed the same way moves the card after its turn, where it asks the person', (tester) async {
@@ -127,7 +156,7 @@ void main() {
     // The first loss is a line now; the live card comes after the turn that failed again.
     expect(find.text('Connection to Claude lost'), findsNWidgets(2));
     final card = tester.getTopLeft(find.text('Waiting ended. Retry when the network is back.')).dy;
-    expect(card, greaterThan(tester.getTopLeft(find.text('Automatic turn · Resumes after the outage')).dy));
+    expect(card, greaterThan(tester.getTopLeft(find.text('Specrails · Resumes after the outage')).dy));
   });
 
   testWidgets('once nothing waits, the history says how the wait went and names the turn it continued with', (tester) async {
@@ -142,13 +171,13 @@ void main() {
         {'id': 'u3', 'role': 'user', 'content': 'Build this Spec alone…', 'automatic': 'rail'},
       ]));
     await _open(tester, desktop, _Tools());
-    expect(find.text("Automatic turn · The rail's supervisor"), findsOneWidget);
-    expect(find.text('Automatic turn · Back to Intent'), findsNothing);
+    expect(find.text("Specrails · The rail's supervisor"), findsOneWidget);
+    expect(find.text('Specrails · Back to Intent'), findsNothing);
     expect(find.text('Connection to Claude lost'), findsOneWidget);
     expect(find.text('Connection back · continued'), findsOneWidget);
     expect(find.text('Continued on its own (1 of 6 today)'), findsOneWidget);
     expect(find.text('Delivered waiting messages'), findsOneWidget);
-    expect(find.text('Automatic turn · Resumes after the outage'), findsOneWidget);
+    expect(find.text('Specrails · Resumes after the outage'), findsOneWidget);
     expect(find.text('Continue now'), findsNothing);
   });
 

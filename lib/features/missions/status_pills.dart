@@ -121,59 +121,21 @@ class MissionPill extends StatelessWidget {
 TextStyle _pillText(BuildContext context, {bool muted = false}) =>
     TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: muted ? context.colors.textMuted : context.colors.textPrimary);
 
-/// Desktop's live dot: a solid point and a ring leaving it, over and over.
-class LiveDot extends StatefulWidget {
+/// The point of what works now, in the room of the mark that it takes the place
+/// of. It stands still: while an agent works only the halo of the message box
+/// and what is being written move, and a screen without them paints nothing.
+class LiveDot extends StatelessWidget {
   final Color? color;
   final double size;
   const LiveDot({super.key, this.color, this.size = 6});
-  @override
-  State<LiveDot> createState() => _LiveDotState();
-}
-
-class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 2));
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.of(context).disableAnimations) {
-      _c.stop();
-      _c.value = 1;
-    } else if (!_c.isAnimating) {
-      _c.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.color ?? context.colors.info;
-    return RepaintBoundary(
-      child: SizedBox.square(
-        dimension: widget.size * 2.2,
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (_, child) {
-            // `lamp-ring`: out to 2.2× by 70 % of the beat, then rest.
-            final t = const Cubic(.16, 1, .3, 1).transform((_c.value / .7).clamp(0.0, 1.0));
-            return Stack(alignment: Alignment.center, children: [
-              Opacity(
-                opacity: .5 * (1 - t),
-                child: Container(width: widget.size * (1 + 1.2 * t), height: widget.size * (1 + 1.2 * t), decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-              ),
-              child!,
-            ]);
-          },
-          child: Container(width: widget.size, height: widget.size, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size * 2.2,
+    child: Center(
+      child: Container(width: size, height: size, decoration: BoxDecoration(color: color ?? context.colors.info, shape: BoxShape.circle)),
+    ),
+  );
 }
 
 class _AgentsPill extends StatelessWidget {

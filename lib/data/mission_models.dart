@@ -357,12 +357,16 @@ class Mission {
 class MissionAttachment {
   final String id, name, mimeType;
   final int size;
-  const MissionAttachment({required this.id, required this.name, required this.mimeType, this.size = 0});
+
+  /// The path that the text of its message says it by, if it is shown there.
+  final String? writtenAs;
+  const MissionAttachment({required this.id, required this.name, required this.mimeType, this.size = 0, this.writtenAs});
   factory MissionAttachment.fromJson(Map<String, dynamic> json) => MissionAttachment(
     id: '${json['id'] ?? ''}',
     name: '${json['name'] ?? ''}',
     mimeType: '${json['mimeType'] ?? ''}',
     size: json['size'] is num ? (json['size'] as num).toInt() : 0,
+    writtenAs: json['writtenAs'] is String ? json['writtenAs'] as String : null,
   );
 
   /// The images Desktop serves to the phone (`/attachments/:aid`, ≤ 6 MB).
@@ -377,11 +381,9 @@ class MissionMessage {
   final List<Map<String, dynamic>> intents;
   final List<MissionAttachment> attachments;
 
-  /// A user turn Desktop wrote, not the person: `opening` (the Intent's first
-  /// turn), `automatic` (Back to Intent), `network` (it continued once its
-  /// provider could be reached again), `continued` (it continued on its own
-  /// after a limit), `rail` (the supervisor of a rail spoke to the agent) or
-  /// `briefing` (a run failed).
+  /// A user turn Desktop wrote, not the person, and what it is about: `opening`
+  /// (the Intent's first turn), `build` (a build starts), `checks` (those of its
+  /// pull request failed)… (`automaticTurnLabel` has them all.)
   final String? automatic;
 
   /// When it was written (local time); null when Desktop did not say.
@@ -504,8 +506,7 @@ class TurnEnd {
   /// `stopped`, `interrupted` or `failed`.
   final String status;
 
-  /// `stopped`, `closed`, `not_started`, `no_answer`, `provider_inactivity`,
-  /// `tool_inactivity`, `policy_unenforceable` or `other`.
+  /// `stopped`, `closed`, `not_started`, `limit`… (`turnEndWords` has them all); `other` when Desktop does not know why.
   final String code;
   final String? provider;
 
@@ -534,11 +535,15 @@ class TurnEnd {
 class PendingMissionMessage {
   final String id, text, mode;
   final bool truncated;
+
+  /// It is Specrails who says it to the agent, and what it is about: as [MissionMessage.automatic].
+  final String? automatic;
   const PendingMissionMessage({
     required this.id,
     required this.text,
     this.mode = 'queue',
     this.truncated = false,
+    this.automatic,
   });
   factory PendingMissionMessage.fromJson(Map<String, dynamic> json) =>
       PendingMissionMessage(
@@ -546,6 +551,7 @@ class PendingMissionMessage {
         text: '${json['text'] ?? ''}',
         mode: '${json['deliveryMode'] ?? 'queue'}',
         truncated: json['textTruncated'] == true,
+        automatic: json['automatic'] is String && (json['automatic'] as String).isNotEmpty ? json['automatic'] as String : null,
       );
 }
 

@@ -2,13 +2,16 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/clock.dart';
+import 'follow_scroll.dart' show Arrivals;
 import 'mission_feed.dart';
 import 'reveal.dart';
 
 /// Something the agent says, as much of it as is out. Whoever draws it listens
 /// to it: a text that grows draws its own bubble again and nothing else.
 class SaidText extends ChangeNotifier {
-  SaidText._(this._text, this._ended, {required bool whole, double at = 0}) : _reveal = whole ? Reveal.whole(_text.length) : null, _end = whole ? _text.length : 0, _cameAt = at;
+  SaidText._(this._text, this._ended, {required bool whole, double at = 0})
+    : _reveal = whole ? Reveal.whole(_text.length) : null, _end = whole ? _text.length : 0, _beganAt = at, _saidAt = at, _cameAt = at;
 
   /// All of [text], as in a message that has been there for long.
   SaidText.whole(String text) : this._(text, true, whole: true);
@@ -19,6 +22,11 @@ class SaidText extends ChangeNotifier {
 
   /// Null while it waits for what goes before it.
   Reveal? _reveal;
+
+  /// When its first words came and when its last ones did. The last word of a
+  /// piece may come after it, which says nothing of how fast it is written.
+  final double _beganAt;
+  double _saidAt;
 
   /// When its last piece came, and how far apart the last ones were, in ms.
   double _cameAt;
@@ -35,6 +43,12 @@ class SaidText extends ChangeNotifier {
     return _gaps.fold(0.0, max) * 1.2;
   }
 
+  /// All that has come of it was seen in its place.
+  bool _hasPlace = false;
+
+  /// It has come faster than it is written out here: all at once, or nearly.
+  bool get hasComeWhole => cameWhole(_text.length, _saidAt - _beganAt);
+
   /// What is seen of it.
   String get seen => _end >= _text.length ? _text : _text.substring(0, _end);
 
@@ -45,6 +59,10 @@ class SaidText extends ChangeNotifier {
   void _arrive(String text, {required bool ended, required double at}) {
     if (text == _text && ended == _ended) return;
     final goesOn = text.length >= _end && text.startsWith(seen);
+    if (text.length > _text.length) {
+      _hasPlace = false;
+      if (endsAWord(text.substring(_text.length))) _saidAt = at;
+    }
     _text = text;
     _ended = ended;
     // Another text, or this one without what goes after it: it takes its place at once.
@@ -69,20 +87,41 @@ class SaidText extends ChangeNotifier {
   }
 }
 
+/// What has come while the end of the conversation was followed, until it is
+/// all in its place.
+class _Came implements Arrivals {
+  final _texts = <String, SaidText>{};
+
+  @override
+  Iterable<String> get whole => [
+    for (final MapEntry(:key, :value) in _texts.entries)
+      if (value.hasComeWhole && !value._hasPlace) key,
+  ];
+
+  /// What is out was seen: only if more of it comes does it count again, and
+  /// not because there is less room now, as with a keyboard.
+  @override
+  void settled() {
+    _texts.removeWhere((_, text) => text.isWhole);
+    for (final text in _texts.values) {
+      if (text.isOut) text._hasPlace = true;
+    }
+  }
+
+  @override
+  void forget() => _texts.clear();
+}
+
 /// What is seen now of a conversation. Each thing the agent says comes out at
 /// its own rhythm, and what comes after it in its turn waits until it is out:
 /// first what it said, then the work that followed. Nothing waits more than a
 /// second, and what is on the screen never leaves it.
 class MissionStage {
   /// [now]: the time in ms, counted from any moment.
-  MissionStage({double Function()? now}) : _now = now ?? _watch();
+  MissionStage({this._now = _ms});
   static const _patienceMs = 1000.0;
   final double Function() _now;
-
-  static double Function() _watch() {
-    final watch = Stopwatch()..start();
-    return () => watch.elapsedMicroseconds / 1000;
-  }
+  static double _ms() => timeNow().microsecondsSinceEpoch / 1000;
 
   List<FeedRow> _rows = const [], _shown = const [];
   final _said = <String, SaidText>{};
@@ -108,7 +147,11 @@ class MissionStage {
   final writing = ValueNotifier(false);
 
   /// How many times some came and were seen at once: with less motion none come out little by little.
-  final cameWhole = ValueNotifier(0);
+  final cameAtOnce = ValueNotifier(0);
+
+  /// What comes, for whoever follows the end.
+  Arrivals get arrivals => _came;
+  final _came = _Came();
 
   SaidText said(FeedRow row) => _said[row.element]!;
 
@@ -118,7 +161,7 @@ class MissionStage {
 
   void dispose() {
     writing.dispose();
-    cameWhole.dispose();
+    cameAtOnce.dispose();
   }
 
   static String _turnOf(FeedRow row) => row.message.turnId ?? row.element;
@@ -126,9 +169,11 @@ class MissionStage {
   /// Takes in what is known now. [whole]: it is all seen at once, because
   /// nobody saw it being written: the conversation is opened or comes back
   /// after a cut, its page is hidden, or the person asked for less motion.
-  /// Whether the list has to be drawn again.
-  bool take(List<FeedRow> rows, {bool whole = false}) {
+  /// [follows]: the end is in view, and followed. Whether the list has to be
+  /// drawn again.
+  bool take(List<FeedRow> rows, {bool whole = false, bool follows = false}) {
     final sees = _opened, elements = <String>{}, now = _now();
+    if (!follows) _came.forget();
     whole = whole || !_opened;
     _opened = true;
     var came = false;
@@ -138,7 +183,8 @@ class MissionStage {
       final said = _said[row.element];
       if (sees && whole && row.open != null && row.text.length > (said?._text.length ?? 0)) came = true;
       if (said == null) {
-        _said[row.element] = SaidText._(row.text, row.open == null, whole: whole, at: now);
+        final one = _said[row.element] = SaidText._(row.text, row.open == null, whole: whole, at: now);
+        if (sees && follows) _came._texts[row.element] = one;
       } else {
         said._arrive(row.text, ended: row.open == null, at: now);
         if (whole) said._showAll();
@@ -146,10 +192,11 @@ class MissionStage {
     }
     if (_onScreen.length + _waitingSince.length > elements.length || _said.length > elements.length) {
       _said.removeWhere((element, _) => !elements.contains(element));
+      _came._texts.removeWhere((element, _) => !elements.contains(element));
       _waitingSince.removeWhere((element, _) => !elements.contains(element));
       _onScreen.removeWhere((element) => !elements.contains(element));
     }
-    if (came) cameWhole.value++;
+    if (came) cameAtOnce.value++;
     final other = !identical(rows, _rows);
     _rows = rows;
     return _settle() || other;
@@ -169,6 +216,7 @@ class MissionStage {
 
   /// What was coming out is seen whole: the person has something to say.
   bool showAll() {
+    _came.forget();
     for (final said in _said.values) {
       said._showAll();
     }

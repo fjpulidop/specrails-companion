@@ -9,6 +9,7 @@ import 'package:specrails_companion/widgets/adaptive.dart' show AppNavBar;
 import 'package:specrails_companion/widgets/menu_back_icon.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/core/translations.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
@@ -46,6 +47,14 @@ class _Missions extends DemoMissionRepository {
     read.add(pid);
     return [for (final title in titles[pid]!) Mission(id: title, title: title, running: title == titles[pid]!.last)];
   }
+}
+
+/// The missions of each project, as they are.
+class _Dated extends DemoMissionRepository {
+  _Dated(this.of);
+  final Map<String, List<Mission>> of;
+  @override
+  Future<List<Mission>> missions(String pid) async => of[pid]!;
 }
 
 Future<void> _phone(WidgetTester tester) async {
@@ -101,9 +110,14 @@ void main() {
     // The sidebar button folds the menu away and brings it back.
     final sidebar = find.byKey(const ValueKey('shell-sidebar'));
     expect(tester.getSize(sidebar).width, greaterThan(300));
+    final reader = tester.ensureSemantics();
+    expect(find.byKey(const ValueKey('menu-badge')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('toggle-sidebar')).first);
     await _wait(tester);
     expect(tester.getSize(sidebar).width, 0);
+    // Without it, its button says what waits.
+    expect(find.bySemanticsLabel(RegExp(r'^Show sidebar, Needs you, \d+$')), findsOneWidget);
+    reader.dispose();
     await tester.tap(find.byKey(const ValueKey('toggle-sidebar')).first);
     await _wait(tester);
     expect(tester.getSize(sidebar).width, greaterThan(300));
@@ -163,7 +177,16 @@ void main() {
       await _wait(tester);
       // A fresh chat first: what waits on the person, then the question and the composer.
       expect(find.byKey(const ValueKey('needs-you')), findsOneWidget);
-      expect(find.byKey(const ValueKey('menu-badge')), findsOneWidget);
+      // The number on its button moves nothing, and is said with it.
+      final reader = tester.ensureSemantics(), menu = find.byKey(const ValueKey('open-menu'));
+      void isInItsPlace({double bar = 56}) {
+        final number = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('menu-badge')), matching: find.byType(Text))).data;
+        expect(tester.getRect(menu), Rect.fromLTWH(8, (bar - 48) / 2, 48, 48));
+        expect(find.bySemanticsLabel('Menu, Needs you, $number'), findsOneWidget);
+        expect(find.bySemanticsLabel('$number'), findsNothing);
+      }
+
+      isInItsPlace();
       expect(find.text('What shall we work on?'), findsOneWidget);
       expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
 
@@ -176,6 +199,7 @@ void main() {
 
       // The chat owns the screen: its title bar, the conversation, the composer.
       expect(find.byKey(const ValueKey('mission-conversation')), findsOneWidget);
+      isInItsPlace(bar: 64);
       expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
       // The project's places sit under the composer; Board opens the project there.
       expect(find.byKey(const ValueKey('project-sections')), findsOneWidget);
@@ -186,7 +210,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('section-missions')));
       await _wait(tester);
       expect(find.byKey(const ValueKey('new-mission')), findsOneWidget);
+      isInItsPlace();
       expect(tester.takeException(), isNull);
+      reader.dispose();
     });
   }
 
@@ -437,6 +463,34 @@ void main() {
     expect(tester.widget<InputDecorator>(find.descendant(of: field, matching: find.byType(InputDecorator))).decoration.filled, isFalse);
   });
 
+  for (final language in languageNames.keys) {
+    testWidgets('on a small phone with large letters no word of the menu itself is cut ($language)', (tester) async {
+      await (FontLoader('Inter')..addFont(rootBundle.load('assets/fonts/inter/Inter-Regular.ttf'))).load();
+      await _size(tester, const Size(320, 568));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+        child: MaterialApp(
+          locale: Locale(language),
+          supportedLocales: languageNames.keys.map(Locale.new).toList(),
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: buildAppTheme(platform: TargetPlatform.iOS, web: true),
+          home: const CompanionShell(),
+        ),
+      ));
+      await _wait(tester);
+      await tester.tap(find.byKey(const ValueKey('open-menu')));
+      await _wait(tester);
+      for (final (place, said) in [('menu-inbox', 'Needs you'), ('menu-search-field', 'Search')]) {
+        final box = find.byKey(ValueKey(place)), word = find.descendant(of: find.descendant(of: box, matching: find.text(translations[language]![said]!)), matching: find.byType(RichText));
+        expect(tester.renderObject<RenderParagraph>(word).didExceedMaxLines, isFalse, reason: said);
+        expect(tester.getRect(box).inflate(1).intersect(tester.getRect(word)), tester.getRect(word), reason: said);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('the menu searches in place: results by kind replace the menu, Clear brings it back', (tester) async {
     await _phone(tester);
     await tester.pumpWidget(ProviderScope(
@@ -490,6 +544,31 @@ void main() {
       expect(tester.getRect(find.text('What shall we work on?')).bottom, lessThanOrEqualTo(tester.getRect(scroll).bottom), reason: '$size');
       expect(find.byKey(const ValueKey('compose-field')).hitTestable(), findsOneWidget);
     }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the recents of the menu are the last ones of any project, after the ones at work', (tester) async {
+    await _size(tester, const Size(1366, 1024));
+    final computer = _Dated({
+      'shop': [
+        for (var day = 9; day > 0; day--) Mission(id: 's$day', title: 'Shop $day', updatedAt: '2026-12-0$day 10:00:00'),
+      ],
+      'blog': const [
+        Mission(id: 'b1', title: 'Blog, just ended', updatedAt: '2026-12-10T08:00:00.000Z'),
+        Mission(id: 'b2', title: 'Blog at work', updatedAt: '2026-12-01 10:00:00', running: true),
+        Mission(id: 'b3', title: 'Blog, nobody knows when'),
+      ],
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        missionRepositoryProvider.overrideWithValue(computer),
+        projectsProvider.overrideWith((ref) async => [Project(id: 'shop', name: 'Shop', providers: const ['claude']), Project(id: 'blog', name: 'Blog', providers: const ['claude'])]),
+      ],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    final rows = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('menu-mission-'));
+    expect([for (final row in rows.evaluate()) (row.widget.key! as ValueKey<String>).value.substring(13)], ['b2', 'b1', 's9', 's8', 's7', 's6', 's5', 's4']);
     await tester.pumpWidget(const SizedBox());
   });
 

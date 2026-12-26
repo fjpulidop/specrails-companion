@@ -26,6 +26,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('SplashMark moves a few times and rests, until it is touched or somebody comes back to it', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(navigatorKey: navigator, home: const Center(child: SplashMark())));
+    Future<void> rests() async {
+      await tester.pump();
+      expect(tester.hasRunningAnimations, isTrue);
+      await tester.pump(const Duration(milliseconds: 3 * 3400));
+      await tester.pump();
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    }
+
+    await rests();
+    await tester.tap(find.byType(SplashMark));
+    await rests();
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await rests();
+    navigator.currentState!.push(PageRouteBuilder<void>(transitionDuration: Duration.zero, reverseTransitionDuration: Duration.zero, pageBuilder: (_, _, _) => const Placeholder()));
+    await tester.pumpAndSettle();
+    navigator.currentState!.pop();
+    await tester.pump();
+    await rests();
+  });
+
   testWidgets('SplashMark is static when animate is false', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: Center(child: SplashMark(animate: false))));
     await tester.pump(const Duration(seconds: 1));

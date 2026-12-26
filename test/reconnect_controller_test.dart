@@ -69,6 +69,49 @@ void main() {
     },
   );
 
+  testWidgets('a computer that is off is looked for without a sign after a while, and with one for whoever asks', (tester) async {
+    const wait = Duration(milliseconds: 10);
+    final session = ConnectionManager(), tries = <Completer<PeerTransport?>>[];
+    final controller = ReconnectController(
+      session: session,
+      cancel: () {},
+      firstDelay: wait,
+      delays: const [wait],
+      connect: () {
+        tries.add(Completer());
+        return tries.last.future;
+      },
+    );
+    for (var i = 1; i <= ReconnectController.saidTries; i++) {
+      await tester.pump(wait);
+      expect((tries.length, session.currentLink), (i, LinkState.reconnecting));
+      tries.last.complete(null);
+      await tester.pump();
+      expect(session.currentLink, LinkState.offline);
+    }
+    await tester.pump(wait);
+    expect((tries.length, session.currentLink), (ReconnectController.saidTries + 1, LinkState.offline));
+    // It is under way already: a tap only says so.
+    unawaited(controller.retryNow());
+    expect((tries.length, session.currentLink), (ReconnectController.saidTries + 1, LinkState.reconnecting));
+    tries.last.complete(null);
+    await tester.pump();
+    // Back on the screen, it begins again.
+    controller
+      ..suspend()
+      ..resume();
+    tries.last.complete(null);
+    await tester.pump();
+    await tester.pump(wait);
+    expect(session.currentLink, LinkState.reconnecting);
+    tries.last.complete(FakeTransport());
+    await tester.pump();
+    expect(session.isOnline, isTrue);
+    controller.dispose();
+    session.dispose();
+    await tester.pump();
+  });
+
   testWidgets(
     'foreground probes bypass a stale online state before reconnecting',
     (tester) async {
@@ -205,7 +248,7 @@ void main() {
     await checking;
     expect(reconnects, 0);
     expect(transport.disposed, isFalse);
-    final frame = transport.sent.last;
+    final frame = transport.sent.lastWhere((frame) => frame['type'] == 'rpc');
     transport.emit({
       'type': 'rpc_result',
       'id': frame['id'],
@@ -239,9 +282,13 @@ void main() {
       },
     );
     transport.emitState(PeerState.interrupted);
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 3));
+    expect(session.isSilent, isFalse, reason: 'most of them are over sooner');
+    await tester.pump(const Duration(seconds: 2));
+    expect(session.isSilent, isTrue);
     transport.emitState(PeerState.connected);
     await tester.pump(const Duration(seconds: 5));
+    expect(session.isSilent, isFalse);
     expect((probes, reconnects), (0, 0));
     expect(transport.disposed, isFalse);
     controller.dispose();
@@ -256,11 +303,12 @@ void main() {
     final states = <LinkState>[];
     session.linkState.listen(states.add);
     final replacement = FakeTransport();
-    final controller = ReconnectController(session: session, cancel: () {}, checkHealth: () async => false, connect: () async => replacement);
+    final controller = ReconnectController(session: session, cancel: () {}, checkHealth: () => fail('Nobody answers there: it is known'), connect: () async => replacement);
     transport.emitState(PeerState.interrupted);
-    await tester.pump(const Duration(seconds: 7));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 2));
     await tester.pump();
-    expect(session.isOnline, isTrue);
+    expect((session.isOnline, session.isSilent), (true, false));
     expect(transport.disposed, isTrue);
     expect(replacement.disposed, isFalse);
     expect(states, [LinkState.online]);
@@ -269,20 +317,34 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('a link that speaks while its replacement is made is kept', (tester) async {
+  testWidgets('a link that is heard again while another is made gives it its place, as Desktop does', (tester) async {
     final session = ConnectionManager();
     final transport = FakeTransport();
     session.adopt(transport);
-    final pending = Completer<PeerTransport?>();
-    final controller = ReconnectController(session: session, cancel: () {}, checkHealth: () async => false, connect: () => pending.future);
+    final states = <LinkState>[];
+    session.linkState.listen(states.add);
+    final welcomed = Completer<PeerTransport?>(), other = FakeTransport();
+    var attempts = 0;
+    final controller = ReconnectController(
+      session: session,
+      cancel: () {},
+      checkHealth: () async => false,
+      connect: () {
+        attempts++;
+        return welcomed.future;
+      },
+    );
     final checking = controller.retryNow(verify: true);
     await tester.pump();
     transport.lastHeard = DateTime.now().add(const Duration(seconds: 1));
-    final spare = FakeTransport();
-    pending.complete(spare);
+    // The greeting of the new one is the end of the old one on the other side.
+    welcomed.complete(other);
     await checking;
-    expect(transport.disposed, isFalse);
-    expect(spare.disposed, isTrue);
+    transport.emitState(PeerState.closed);
+    await tester.pump(const Duration(seconds: 5));
+    expect((transport.disposed, other.disposed, session.isOnline), (true, false, true));
+    expect(attempts, 1, reason: 'one more link is enough');
+    expect(states, [LinkState.online], reason: 'and it was never without one');
     controller.dispose();
     session.dispose();
     await tester.pump();
@@ -320,7 +382,7 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('a link that goes silent is noticed in eight seconds, and another takes its place', (tester) async {
+    testWidgets('a link that goes silent is said after four seconds, and another takes its place after seven', (tester) async {
       final other = FakeTransport(), told = <bool>[], states = <LinkState>[];
       begin(Future.value(other));
       session.silences.listen(told.add);
@@ -331,9 +393,12 @@ void main() {
       link.emit({'type': 'pong'});
       link.lastHeard = DateTime(2026);
       await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 6));
-      expect(pings(link), 2, reason: 'it is asked before it is given up');
-      expect(session.isSilent, isFalse);
+      await tester.pump(const Duration(seconds: 3));
+      expect((pings(link), session.isSilent), (2, false), reason: 'it is asked before anything is said');
+      await tester.pump(const Duration(seconds: 1));
+      expect(session.isSilent, isTrue);
+      await tester.pump(const Duration(seconds: 2));
+      expect(link.disposed, isFalse, reason: 'it may be heard yet');
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(told, [true, false]);
@@ -343,9 +408,47 @@ void main() {
       await end(tester);
     });
 
-    testWidgets('one that answers late is kept', (tester) async {
-      final spare = FakeTransport(), slow = Completer<PeerTransport?>();
+    testWidgets('while something waits for its answer the link is followed too, and a silent one is not kept for it', (tester) async {
+      final other = FakeTransport();
+      begin(Future.value(other));
+      final decided = session.rpc.request('POST', '/v1/mcp/specrails_missions', timeout: const Duration(minutes: 20));
+      await tester.pump();
+      expect(pings(link), 1);
+      link.emit({'type': 'pong'});
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 6));
+      expect((session.isSilent, link.disposed), (true, false));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect((await decided).status, 0);
+      expect((link.disposed, session.isOnline), (true, true));
+      expect(other.sent.where((frame) => frame['type'] == 'rpc'), isEmpty, reason: 'nobody knows here whether it was done');
+      final asked = pings(other);
+      await tester.pump(const Duration(minutes: 1));
+      expect(pings(other), asked, reason: 'nothing waits any more');
+      await end(tester);
+    });
+
+    testWidgets('a long one is waited for as long as Desktop is heard', (tester) async {
+      begin(Future.value(FakeTransport()));
+      final plan = session.rpc.request('POST', '/v1/mcp/specrails_missions', timeout: const Duration(minutes: 20));
+      final id = link.sent.last['id'];
+      await tester.pump();
+      for (var i = 0; i < 200; i++) {
+        link.emit({'type': 'pong'});
+        await tester.pump(const Duration(seconds: 3));
+      }
+      expect((session.isSilent, link.disposed), (false, false));
+      link.emit({'type': 'rpc_result', 'id': id, 'status': 200, 'json': {'ok': true}});
+      await tester.pump();
+      expect((await plan).status, 200);
+      await end(tester);
+    });
+
+    testWidgets('one that answers late is heard until the other is there', (tester) async {
+      final other = FakeTransport(), slow = Completer<PeerTransport?>(), states = <LinkState>[];
       begin(slow.future);
+      session.linkState.listen(states.add);
       session.followWork('screen', true);
       await tester.pump();
       link.emit({'type': 'pong'});
@@ -355,10 +458,27 @@ void main() {
         ..lastHeard = DateTime.now().add(const Duration(seconds: 1))
         ..emit({'type': 'pong'});
       await tester.pump();
-      expect(session.isSilent, isFalse);
-      slow.complete(spare);
+      expect((session.isSilent, link.disposed), (false, false));
+      slow.complete(other);
       await tester.pump();
-      expect((link.disposed, spare.disposed), (false, true));
+      expect((link.disposed, other.disposed), (true, false));
+      expect(states, [LinkState.online]);
+      await end(tester);
+    });
+
+    testWidgets('one that answers late is kept when no other could be made', (tester) async {
+      final none = Completer<PeerTransport?>();
+      begin(none.future);
+      session.followWork('screen', true);
+      await tester.pump();
+      link.emit({'type': 'pong'});
+      await tester.pump(const Duration(seconds: 8));
+      link
+        ..lastHeard = DateTime.now().add(const Duration(seconds: 1))
+        ..emit({'type': 'pong'});
+      none.complete(null);
+      await tester.pump();
+      expect((session.isSilent, link.disposed, session.isOnline), (false, false, true));
       await end(tester);
     });
 

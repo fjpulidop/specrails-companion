@@ -2,7 +2,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mcp_client.dart' show McpOffer;
 import '../../data/mission_models.dart';
+import '../../widgets/technical_details.dart';
 import 'mission_cards.dart';
 import 'mission_content.dart' show MissionMarkdown;
 import 'mission_protocol.dart';
@@ -40,6 +42,11 @@ class MissionEventCard extends StatelessWidget {
       body.add(Text(text, style: TextStyle(fontSize: 13, height: 1.4, color: c.textMuted)));
     }
 
+    // What the provider said, in its words.
+    void details(String text) {
+      if (text.trim().isNotEmpty) body.add(TechnicalDetails(text: text.trim()));
+    }
+
     void bullet(String text, {IconData icon = Icons.circle, Color? color, double size = 6}) {
       gap(8);
       body.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -57,17 +64,17 @@ class MissionEventCard extends StatelessWidget {
         icon = Icons.speed_outlined;
         tone = c.warning;
         final provider = providerLabel('${d['provider'] ?? ''}');
-        title = context.trf('{provider} usage limit reached', {'provider': provider});
+        title = whyItWaits(context, d)!;
         final at = parseDesktopTime(d['resumeAt']);
         prose(at == null
             ? context.trf('{provider} refuses requests until its limit resets.', {'provider': provider})
             : context.trf('{provider} refuses requests until {time}.', {'provider': provider, 'time': cardTime(context, at)}));
+        details(cardString(d['message']));
       case 'mission-network-wait':
         // The mission waits for its provider's network: `live` is the wait as it stands now.
         icon = Icons.wifi_off_rounded;
         tone = c.warning;
-        final provider = providerLabel('${d['provider'] ?? ''}');
-        title = context.trf('Connection to {provider} lost', {'provider': provider});
+        title = whyItWaits(context, d)!;
         final live = d['live'] is Map ? d['live'] as Map : const {};
         final next = parseDesktopTime(live['nextProbeAt']);
         final mode = '${live['mode'] ?? 'manual'}';
@@ -80,6 +87,7 @@ class MissionEventCard extends StatelessWidget {
             : (next == null ? context.tr('It retries once when the network is back.') : context.trf('It retries once when the network is back. Next check {time}.', {'time': cardTime(context, next)})));
         final held = live['queued'] is num ? (live['queued'] as num).toInt() : 0;
         if (held > 0) muted(context.trf(held == 1 ? '{n} message held until it continues' : '{n} messages held until it continues', {'n': held}));
+        details(cardString(live['reason']));
       case 'mobile-tests':
         icon = Icons.phone_iphone;
         final suites = d['suites'] is List ? (d['suites'] as List).whereType<Map>().toList() : const <Map>[];
@@ -128,6 +136,23 @@ class MissionEventCard extends StatelessWidget {
       child: body.isEmpty ? null : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body),
     );
   }
+}
+
+/// What keeps the agent from going on, when [card] is about that.
+String? whyItWaits(BuildContext context, Map<String, dynamic>? card) {
+  final provider = {'provider': providerLabel('${card?['provider'] ?? ''}')};
+  return switch (card?['kind']) {
+    'usage-limit' => context.trf('{provider} usage limit reached', provider),
+    'mission-network-wait' => context.trf('Connection to {provider} lost', provider),
+    _ => null,
+  };
+}
+
+/// [offer] with its moment said as this phone says it: Desktop names the one of
+/// going on after a limit as it keeps it.
+McpOffer offerHere(BuildContext context, McpOffer offer) {
+  final options = offer.args['options'], at = options is Map ? options['at'] : null, moment = parseDesktopTime(at);
+  return moment == null ? offer : offer.named(offer.label.replaceAll('$at', cardTime(context, moment)));
 }
 
 /// A moment as the person reads it: the time today, the day too otherwise.

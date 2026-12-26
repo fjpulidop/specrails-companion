@@ -58,6 +58,22 @@ const _at = {'id': 'c1', 'name': 'Studio', 'accepts': true, 'compared': true, 'p
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('what can be asked is the same while it says the same, of computers that are as they were', () {
+    final now = DateTime.now();
+    Map<String, dynamic> seen(int minutes) => {..._at, 'lastSeenAt': now.subtract(Duration(minutes: minutes, seconds: 30)).toUtc().toIso8601String()};
+    OrderAbout read(int at, {int other = 0, String title = 'Export', int later = 0}) =>
+        OrderAbout.fromJson({'title': title, 'at': seen(at), 'places': [seen(other)]}, orderKinds, now: now.add(Duration(minutes: later)));
+    expect(read(0).saysAs(read(1), now), isTrue);
+    expect(read(0, title: 'Import').saysAs(read(0), now), isFalse);
+    expect(read(12, other: 90).saysAs(read(12, other: 90), now), isTrue);
+    expect(read(12).saysAs(read(9), now), isFalse, reason: 'it is not there any more');
+    expect(read(13).saysAs(read(12), now), isFalse, reason: 'how long ago is said');
+    expect(read(12, later: 1).saysAs(read(12), now), isFalse, reason: 'and it is a minute more');
+    expect(read(0).saysAs(read(6), now), isFalse, reason: 'kept, it would soon say that nobody is there');
+    expect(read(0).saysAs(null, now), isFalse);
+    expect(OrderAbout.unread.saysAs(OrderAbout.unread, now), isFalse);
+  });
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});

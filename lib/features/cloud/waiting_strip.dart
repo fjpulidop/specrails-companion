@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../data/cloud/cloud_strip.dart';
 import '../../data/cloud/notice_opening.dart';
 import '../../data/inbox_models.dart';
+import '../../data/newer_page.dart';
 import '../inbox/inbox_format.dart';
 import '../inbox/news_format.dart';
 import '../inbox/what_waits_in_view.dart';
@@ -83,9 +84,24 @@ class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
     );
   }
 
+  /// There is a newer page at this address. What waits for the person is said before.
+  Widget? _newer() {
+    if (!ref.watch(newerPageProvider)) return null;
+    final page = ref.read(newerPageProvider.notifier);
+    return _Strip(
+      key: const ValueKey('newer-page'),
+      icon: Icons.refresh_rounded,
+      color: context.colors.info,
+      text: context.tr('There is a new version of Companion.'),
+      action: 'Reload',
+      onAction: page.load,
+      onClose: page.close,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final strip = _news() ?? _waiting();
+    final strip = _news() ?? _waiting() ?? _newer();
     final reduce = MediaQuery.disableAnimationsOf(context);
     // Beside the menu of a wide screen, never over it.
     final side = MediaQuery.sizeOf(context).width >= 900 ? Alignment.topRight : Alignment.topCenter;

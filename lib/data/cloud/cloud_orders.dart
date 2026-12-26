@@ -1,3 +1,5 @@
+import 'dart:convert' show jsonEncode;
+
 import '../connection_manager.dart';
 import '../rpc_channel.dart';
 import '../spec_models.dart' show PersonTask, SpecAmendment, SpecStanding;
@@ -89,7 +91,7 @@ class OrderPlace {
       : null;
 
   /// It has said something in the last minutes.
-  bool isThere(DateTime now) => lastSeen != null && now.difference(lastSeen!) < const Duration(minutes: 10);
+  bool isThere(DateTime now, {Duration within = const Duration(minutes: 10)}) => lastSeen != null && now.difference(lastSeen!) < within;
 }
 
 /// One thing that can be asked now, with what it was offered with.
@@ -296,13 +298,17 @@ class OrderAbout {
   /// Where it could be launched.
   final List<OrderPlace> places;
   final List<CloudOrder> orders;
-  const OrderAbout({this.title = '', this.at, this.can = const [], this.places = const [], this.orders = const [], this.known = true});
+
+  /// All that the script said, with the moment in which each computer was last
+  /// there as it is said: that it is there now, or how many minutes ago it was.
+  final String? told;
+  const OrderAbout({this.title = '', this.at, this.can = const [], this.places = const [], this.orders = const [], this.known = true, this.told});
 
   static const unread = OrderAbout(known: false);
 
-  /// [kinds]: what the script says that it can carry.
-  factory OrderAbout.fromJson(Map<String, dynamic> json, Set<String> kinds) {
-    final at = OrderPlace.fromJson(json['at']);
+  /// [kinds]: what the script says that it can carry. [now]: when it is read.
+  factory OrderAbout.fromJson(Map<String, dynamic> json, Set<String> kinds, {DateTime? now}) {
+    final at = OrderPlace.fromJson(json['at']), read = now ?? DateTime.now();
     return OrderAbout(
       title: plainText(json['title']),
       at: at,
@@ -312,7 +318,13 @@ class OrderAbout {
       ],
       places: [for (final row in json['places'] is List ? json['places'] as List : const []) ?OrderPlace.fromJson(row)],
       orders: readOrders(json['orders']),
+      told: jsonEncode({...json, 'at': _asSaid(_map(json['at']), read), 'places': [for (final row in _maps(json['places'])) _asSaid(row, read)]}),
     );
+  }
+
+  static Map<String, dynamic> _asSaid(Map<String, dynamic> row, DateTime now) {
+    final place = OrderPlace.fromJson(row), seen = place?.lastSeen;
+    return {...row, 'lastSeenAt': seen == null ? null : place!.isThere(now) ? 'there' : now.difference(seen).inMinutes};
   }
 
   /// A launch goes where the person says; everything else, to who has it.
@@ -320,6 +332,14 @@ class OrderAbout {
 
   OrderCan? of(String kind) => can.where((one) => one.kind == kind).firstOrNull;
   OrderCan? answerTo(String change) => can.where((one) => one.change?.id == change).firstOrNull;
+
+  /// It says what [other], read before, does: nothing of it on screen would
+  /// change. Of one kept for long no computer would be there any more.
+  bool saysAs(OrderAbout? other, DateTime now) {
+    if (other == null || told == null || told != other.told) return false;
+    final before = [other.at, ...other.places];
+    return [at, ...places].indexed.every((one) => !(one.$2?.isThere(now) ?? false) || before[one.$1]!.isThere(now, within: const Duration(minutes: 5)));
+  }
 
   /// The same questions as [other], asked over the same: what is on screen still goes with them.
   bool asksAs(OrderAbout? other) => other != null && other.known == known && other.can.length == can.length && [for (final (index, one) in can.indexed) one.key == other.can[index].key && one.seen == other.can[index].seen].every((same) => same);

@@ -8,7 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/data/cloud/cloud_news.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
+import 'package:specrails_companion/data/mission_providers.dart' show cloudMissesProvider;
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/board/specs_zone.dart';
 import 'package:specrails_companion/features/cloud/cloud_settings.dart';
@@ -107,6 +109,47 @@ void main() {
     expect(_key('cloud-home'), findsOneWidget);
     expect(find.textContaining('Up to date'), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a look at the cloud that brings nothing new draws nothing again', (tester) async {
+    final cloud = FakeCloud(carries: true, opened: true, state: FakeCloud.inside({'news': FakeCloud.news()}));
+    final container = await _start(tester, cloud);
+    var heard = 0;
+    container.listen(cloudNewsProvider, (_, _) => heard++);
+    container.listen(cloudMissesProvider, (_, _) => heard++);
+    await _wait(tester);
+    heard = 0;
+    Future<Set<String>> drawn(Map<String, dynamic> state) async {
+      await _wait(tester, 30);
+      final drawn = <String>{};
+      debugOnRebuildDirtyWidget = (element, _) => drawn.add('${element.widget.runtimeType}');
+      cloud.say({...state, 'syncedAt': DateTime.now().toUtc().toIso8601String()});
+      await _wait(tester);
+      debugOnRebuildDirtyWidget = null;
+      // What a provider does in debug to be able to tell of its own changes.
+      return drawn..removeWhere((widget) => widget.contains('ProviderScope'));
+    }
+
+    final same = jsonEncode(cloud.now);
+    expect(await drawn(jsonDecode(same) as Map<String, dynamic>), isEmpty, reason: 'the first screen');
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(_key('menu-project-p-shop'));
+    expect(await drawn(jsonDecode(same) as Map<String, dynamic>), isEmpty, reason: 'a project');
+    await tester.tap(find.text('Export the customer list as CSV').hitTestable().first);
+    expect(await drawn(jsonDecode(same) as Map<String, dynamic>), isEmpty, reason: 'a mission');
+    final navigator = Navigator.of(tester.element(_key('open-menu')))..push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    await tester.scrollUntilVisible(_key('settings-cloud-sign-out'), 200, scrollable: find.byType(Scrollable).last);
+    expect(await drawn(jsonDecode(same) as Map<String, dynamic>), isEmpty, reason: 'the settings');
+    navigator.pop();
+    await _wait(tester);
+    expect(heard, 0);
+    // The one that brings something is heard.
+    final [first as Map<String, dynamic>, ...rest] = cloud.now['news'] as List;
+    expect(await drawn({...cloud.now, 'news': [{...first, 'title': 'Export the orders'}, ...rest]}), isNot(contains('CloudLight')));
+    expect(heard, 1);
+    expect(await drawn({...cloud.now, 'offline': true}), contains('CloudLight'));
   });
 
   for (final (name, size) in [('phone', const Size(390, 844)), ('tablet', const Size(1100, 900)), ('wide', const Size(1366, 1024))]) {
@@ -454,6 +497,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the letters of a computer that was compared can be read again, for when it is still to compare them', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside())
+      ..again = {'c1': '4TRC-9KJM-2XWP-6HDB'}
+      ..spelling = Completer();
+    await _start(tester, cloud);
+    Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    await tester.scrollUntilVisible(_key('settings-cloud-computer-c1'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('Letters checked'), findsOneWidget);
+    await tester.tap(_key('settings-cloud-computer-c1'));
+    await _wait(tester);
+    // They take a while, and that is seen.
+    expect(_key('cloud-computer-spelling'), findsOneWidget);
+    expect(_key('cloud-computer-done'), findsNothing);
+    cloud.spelling!.complete();
+    await _wait(tester);
+    expect(find.bySemanticsLabel(RegExp('Letters: 4, T, R, C, 9, K, J, M, 2, X, W, P, 6, H, D, B')), findsOneWidget);
+    await tester.tap(_key('cloud-not-same'));
+    await _wait(tester);
+    expect(_key('cloud-differ'), findsOneWidget);
+    await tester.tap(_key('cloud-look-again'));
+    await _wait(tester);
+    await tester.tap(_key('cloud-same'));
+    await _wait(tester);
+    expect(cloud.calls.last, 'confirm c1 4TRC-9KJM-2XWP-6HDB');
+    expect(_key('cloud-computer-done'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a script from before the letters could be read again leaves that computer as it was', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside());
+    await _start(tester, cloud);
+    Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    await tester.scrollUntilVisible(_key('settings-cloud-computer-c1'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(_key('settings-cloud-computer-c1'));
+    await _wait(tester);
+    expect(find.byType(CloudComputerScreen), findsNothing);
+    expect(cloud.calls.where((call) => call.startsWith('letters')), isEmpty);
+  });
+
   testWidgets('signing out is out on screen before the cloud knows, and that it could not be told is said wherever one is', (tester) async {
     final cloud = FakeCloud(state: FakeCloud.inside())..telling = Completer()..told = 'not_told';
     await _start(tester, cloud);
@@ -583,6 +667,12 @@ void main() {
     cloud.push({'type': 'hub.projects'});
     await _wait(tester);
     expect(_key('cloud-missing'), findsNothing);
+
+    // Nobody says that there is a new one: the next look finds it.
+    waits = true;
+    cloud.say({...cloud.now, 'syncedAt': DateTime.now().toUtc().toIso8601String()});
+    await _wait(tester);
+    expect(_key('cloud-missing'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../core/clock.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mission_models.dart';
+import '../../widgets/technical_details.dart';
 import 'agent_activity.dart';
 import 'model_picker.dart' show providerLabel;
 import 'status_pills.dart' show LiveDot, shortDuration;
@@ -28,7 +30,7 @@ class _EverySecondState extends State<EverySecond> with WidgetsBindingObserver {
   Duration? get _gone {
     final since = widget.since;
     if (since == null) return null;
-    final gone = DateTime.now().difference(since);
+    final gone = timeNow().difference(since);
     return gone.isNegative ? Duration.zero : gone;
   }
 
@@ -215,12 +217,21 @@ String _capital(String text) => text.isEmpty ? text : text[0].toUpperCase() + te
 TextStyle _lineStyle(BuildContext context) => TextStyle(fontSize: 13, height: 1.35, color: context.colors.textMuted, fontFeatures: const [FontFeature.tabularFigures()]);
 
 /// How a turn ended, in words: `You stopped it`, `Claude could not be started`…
+/// A way of ending that this app does not know yet is told by what is sure of it.
 String turnEndWords(BuildContext context, TurnEnd end) {
-  final provider = {'provider': providerLabel(end.provider ?? '')};
+  final isNamed = end.provider != null, provider = {'provider': providerLabel(end.provider ?? '')};
   return switch (end.code) {
     'stopped' => context.tr('You stopped it'),
+    'stop_unconfirmed' => context.tr('It did not answer when asked to stop, and may have gone on'),
     'closed' => context.tr('Specrails was closed while the agent was answering'),
-    'not_started' when end.provider != null => context.trf('{provider} could not be started', provider),
+    'not_installed' when isNamed => context.trf('{provider} is not installed', provider),
+    'not_started' when isNamed => context.trf('{provider} could not be started', provider),
+    'exited' when isNamed => context.trf('{provider} closed before it finished', provider),
+    'no_network' when isNamed => context.trf('Connection to {provider} lost', provider),
+    'service_down' when isNamed => context.trf('{provider}’s service failed. Try again in a while.', provider),
+    'signed_out' when isNamed => context.trf('{provider} asks you to sign in', provider),
+    'limit' when isNamed => context.trf('{provider} usage limit reached', provider),
+    'refused' when isNamed => context.trf('{provider} declined to answer this', provider),
     'no_answer' => context.tr('It ended without an answer'),
     'budget' => context.tr('The time or the spend set for this Spec was used up'),
     'specrails_failure' => context.tr('Specrails itself kept failing'),
@@ -228,55 +239,59 @@ String turnEndWords(BuildContext context, TurnEnd end) {
     'other_mission' => context.tr('Another mission went on with it'),
     'provider_inactivity' => context.tr('The provider stopped responding for too long, so the turn ended. Send your message again to continue.'),
     'tool_inactivity' => context.tr('A tool ran too long without any provider activity, so the turn ended. Send your message again to continue, or ask the agent to split the step.'),
-    'policy_unenforceable' when end.provider != null => context.trf('{provider} can’t turn sub-agents off. Enable “Allow sub-agents” in this project’s settings, or use another provider for this mission.', provider),
+    'policy_unenforceable' when isNamed => context.trf('{provider} can’t turn sub-agents off. Enable “Allow sub-agents” in this project’s settings, or use another provider for this mission.', provider),
+    // Desktop does not know why either.
+    'other' when end.failed => context.tr('The agent turn failed.'),
     _ when !end.failed => context.tr('Stopped'),
-    _ => context.tr('The agent turn failed.'),
+    _ => context.tr('The agent could not finish'),
   };
 }
 
-/// The end of a turn that did not end by itself, with the provider's own words under it.
+/// The end of a turn that did not end by itself, with the provider's own words under it, folded.
 class TurnEndLine extends StatelessWidget {
   final TurnEnd end;
   const TurnEndLine({super.key, required this.end});
 
+  /// Some of them are whole sentences, with their full stop.
+  static final _isSentence = RegExp(r'[.。]$');
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors, apple = isApple(context), lasted = end.lasted;
-    final words = [turnEndWords(context, end), if (lasted != null && lasted.inSeconds >= 1) shortDuration(lasted)].join(' · ');
+    final words = turnEndWords(context, end), isSentence = _isSentence.hasMatch(words);
+    final time = lasted != null && lasted.inSeconds >= 1 ? shortDuration(lasted) : null;
     final tone = end.failed ? c.danger : c.textMuted;
-    return Semantics(
-      label: [words, ?end.detail].join('. '),
-      excludeSemantics: true,
-      child: SelectionContainer.disabled(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _Mark(
-                // As far from the words as the marks of the other lines, which are smaller.
-                Transform.translate(
-                  offset: const Offset(-3.5, 0),
-                  child: Icon(
-                    end.failed ? (apple ? CupertinoIcons.exclamationmark_circle : Icons.error_outline) : (apple ? CupertinoIcons.stop_circle : Icons.stop_circle_outlined),
-                    size: 13,
-                    color: tone,
-                  ),
-                ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Mark(
+            // As far from the words as the marks of the other lines, which are smaller.
+            Transform.translate(
+              offset: const Offset(-3.5, 0),
+              child: Icon(
+                end.failed ? (apple ? CupertinoIcons.exclamationmark_circle : Icons.error_outline) : (apple ? CupertinoIcons.stop_circle : Icons.stop_circle_outlined),
+                size: 13,
+                color: tone,
               ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(words, style: _lineStyle(context).copyWith(color: tone)),
-                    if (end.detail case final detail?)
-                      Padding(padding: const EdgeInsets.only(top: 2), child: Text(detail, style: TextStyle(fontSize: 12, height: 1.35, color: c.textMuted))),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  label: [words, ?time].join(isSentence ? ' ' : ', '),
+                  excludeSemantics: true,
+                  // What is copied of a conversation is what was said in it.
+                  child: SelectionContainer.disabled(child: Text([words, ?time].join(isSentence ? ' ' : ' · '), style: _lineStyle(context).copyWith(color: tone))),
+                ),
+                if (end.detail case final detail?) TechnicalDetails(text: detail),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

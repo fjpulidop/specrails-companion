@@ -17,8 +17,10 @@ import '../cloud/cloud_notice.dart' show CloudNote;
 import '../cloud/cloud_words.dart';
 import '../cloud/order_status.dart';
 import '../cloud/order_words.dart' show orderComputer;
+import '../cloud/waiting_strip.dart' show BelowStrip;
 import '../specs/spec_actions.dart' show confirmSpecAction;
 import '../../widgets/common.dart' show FadesOut, formatUsd;
+import '../../widgets/opening.dart';
 import '../../data/mcp_client.dart';
 import '../../data/demo_mcp_client.dart';
 import '../../widgets/edge_navigation.dart';
@@ -40,6 +42,7 @@ import 'header_pill.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
 import '../../core/breakpoints.dart';
+import '../../core/clock.dart';
 import '../../core/localization.dart';
 import 'dart:async';
 import 'dart:math';
@@ -189,7 +192,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // Another screen may have it too, and each goes on by itself.
     _feed = known == null ? MissionFeed() : (MissionFeed.like(known)..missed());
     _stage = MissionStage()..take(_feed.rows);
-    _follow = FollowController(center: place?.center, at: place?.at ?? 0, following: place?.following ?? true)
+    _follow = FollowController(center: place?.center, at: place?.at ?? 0, following: place?.following ?? true, arrivals: _stage.arrivals)
       ..still = _still
       ..following.addListener(_followed);
     _reader = null;
@@ -227,7 +230,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// Brings what is known to the screen, at its rhythm, and to who listens to
   /// it. Whether the screen has to be drawn again. [read]: it was just read.
   bool _show({bool read = false}) {
-    final other = _stage.take(_feed.rows, whole: _missed || _still || _hidden);
+    final sees = !_missed && !_hidden, other = _stage.take(_feed.rows, whole: !sees || _still, follows: sees && _follow.following.value);
     if (_stage.moving && !_ticker.isActive) {
       _ticked = Duration.zero;
       _rests = false;
@@ -235,6 +238,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
     if (!_feed.answers) _stopping = false;
     _manager?.followWork(this, _feed.working);
+    if (_asksToInterrupt && _snapshot?.mission.elsewhere?.workingSince == null) {
+      _asksToInterrupt = false;
+      Navigator.of(context, rootNavigator: true).pop(false);
+    }
     _say(read: read);
     return other;
   }
@@ -334,7 +341,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   MissionCardState? _card(String messageId, String kind, int index) =>
       _cards.where((c) => c.messageId == messageId && c.kind == kind && c.index == index).firstOrNull;
-  String? _deciding;
+
+  /// What the person decided on a card, until it is known what became of it.
+  ({String card, String decision})? _deciding;
 
   Timer? _resyncTimer;
 
@@ -442,8 +451,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (sent && cid != null) drafts.left(cid, written);
   }
 
+  /// The question of interrupting an agent that works is on the screen. It goes when that agent ends.
+  bool _asksToInterrupt = false;
+
   Future<void> _askToInterrupt(OrderCan can, OrderPlace at) async {
     final cid = _selected;
+    _asksToInterrupt = _snapshot?.mission.elsewhere?.workingSince != null;
     final yes = await confirmSpecAction(
       context,
       title: context.trf('Interrupt its agent on {computer}?', {'computer': orderComputer(context, at.name)}),
@@ -451,6 +464,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       action: context.tr('Interrupt'),
       danger: true,
     );
+    _asksToInterrupt = false;
     if (yes && mounted && _selected == cid) await _askIt(can, at);
   }
 
@@ -1107,6 +1121,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           _canControl && _deciding == null ? () => _decideCard(card, decision) : null,
           primary: i == 0,
           quiet: decision == 'dismiss',
+          busy: _deciding == (card: card.id, decision: decision),
         ),
     ];
   }
@@ -1127,9 +1142,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Future<void> _decideCard(PendingCard card, String decision) async {
     HapticFeedback.selectionClick();
     setState(() {
-      _deciding = card.id;
+      _deciding = (card: card.id, decision: decision);
       _inline = null;
     });
+    String? failure;
     try {
       final env = await runMcpOffer(
         context,
@@ -1142,9 +1158,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           args: {'action': 'card_decide', 'ref': 'mission:$_selected', 'cardId': card.id, 'decision': decision, 'options': {'waitMs': 0}},
         ),
         quiet: true,
-        onFailure: (message, retry) {
-          _decisionFailure(message);
-        },
+        onFailure: (message, retry) => failure = message,
       );
       if (env?.ok == true && mounted) {
         setState(() {
@@ -1153,6 +1167,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         });
       }
       await _refresh();
+      // Only the answer may have been lost, with the link: the card says whether it was decided.
+      if (failure case final message? when _pending.containsKey(card.id) || _cards.any((one) => one.id == card.id && one.pending)) _decisionFailure(message);
     } finally {
       if (mounted) setState(() => _deciding = null);
     }
@@ -1283,7 +1299,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (error is MissionRequestException && error.revokesAccess) return _forgetMission('$error');
     if (message.mission != _selected) return;
     // The agent has it as soon as it leaves, as far as the person is concerned.
-    if (message.leaving && !message.waiting && _online && _feed.begin()) _begun = (message: message.id, feed: _feed, at: DateTime.now());
+    if (message.leaving && !message.waiting && _online && _feed.begin()) _begun = (message: message.id, feed: _feed, at: timeNow());
     if (error != null) {
       _feed.forget(message.id);
       // A quick reply belongs to one assistant turn: nothing may send it
@@ -1419,8 +1435,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final manager = ref.watch(connectionManagerProvider);
     // A drop the app is about to mend is not worth a word (nor a jump of the page).
     final away = manager == null ? _repo == null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink) != LinkState.online;
-    final cloud = ref.watch(sourceProvider) == DataSource.cloud ? ref.watch(cloudProvider.select((view) => view.state)) : null;
-    final copy = cloud != null && cloud.offline, elsewhere = _snapshot?.mission.elsewhere;
+    final isCloud = ref.watch(sourceProvider) == DataSource.cloud;
+    final elsewhere = _snapshot?.mission.elsewhere;
+    // Of when this is, and for how long its agent has been at work there.
+    if (isCloud) ref.watch(cloudProvider.select((view) => (cloudAge(view.state), minutesSince(elsewhere?.workingSince))));
+    final cloud = isCloud ? ref.read(cloudProvider).state : null, copy = cloud != null && cloud.offline;
     // Back on line, what is on the screen is still of before the cut until it has been read again.
     // Of the cloud it is known when it is a copy, and that is said.
     final isBehind = _missed && _selected != null, isOld = away || isBehind && cloud == null && _late?.isActive == false;
@@ -1784,10 +1803,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               children: [
                 // The conversation shows through the last of the bar, but not over something that is said right under it.
                 if (notices.isEmpty && running.isEmpty) SizedBox(height: _topInset) else ColoredBox(color: context.colors.background, child: SizedBox(width: double.infinity, height: _topInset)),
-                ...notices,
-                // Apps the mission started: a slim live bar (like a call in progress)
-                // instead of cards in the chat; it opens them in a sheet.
-                if (running.isNotEmpty) _ActivityBar(processes: running, onTap: _showProcesses),
+                if (notices.isNotEmpty || running.isNotEmpty)
+                  BelowStrip(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ...notices,
+                        // Apps the mission started: a slim live bar (like a call in progress)
+                        // instead of cards in the chat; it opens them in a sheet.
+                        if (running.isNotEmpty) _ActivityBar(processes: running, onTap: _showProcesses),
+                      ],
+                    ),
+                  ),
               ],
             ),
             conversation: (context, covered) => KeyedSubtree(key: ObjectKey(_follow), child: _conversation(items, covered)),
@@ -1811,6 +1838,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 key: const ValueKey('mission-conversation'),
                 controller: _follow,
                 padding: EdgeInsets.fromLTRB(16, 16 + covered.top, 16, 16 + covered.bottom) + Breakpoints.sides(context),
+                covered: covered,
                 items: items,
               ),
             ),
@@ -1820,10 +1848,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       Positioned(
         right: 14 + Breakpoints.sides(context).right,
         bottom: 12 + covered.bottom,
-        child: ValueListenableBuilder(
-          valueListenable: _follow.following,
-          builder: (context, following, _) => _ToEnd(
-            isShown: !following,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_follow.following, _follow.goesOn]),
+          builder: (context, _) => _ToEnd(
+            isShown: !_follow.following.value && _follow.goesOn.value,
             news: _newSince,
             onPressed: () {
               HapticFeedback.selectionClick();
@@ -1940,7 +1968,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ConversationItem(
           message.id,
           gap: _betweenTurns,
-          (_) => _QueuedBubble(
+          // What Specrails has to say to the agent waits too, and is not the person's to change.
+          (_) => message.automatic != null
+              ? Opacity(opacity: .6, child: AutomaticTurnLine(key: ValueKey('queued-${message.id}'), label: automaticTurnLabel(message.automatic), text: message.text))
+              : _QueuedBubble(
             key: ValueKey('queued-${message.id}'),
             text: message.text,
             label: context.tr(message.mode == 'steer' ? 'Pending steering' : 'Queued for the next turn'),
@@ -2002,9 +2033,15 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final retry = stopped && _canControl
         ? enabled.where((o) => o.id == 'retry' && o.args['ref'] == 'mission:$_selected').firstOrNull
         : null;
-    final continuations = _onlyReads ? const <McpOffer>[] : enabled.where((o) => (o.id == 'network.resume' && snapshot.networkWait != null || o.id == 'limit.continue'));
+    final continuations = [
+      if (!_onlyReads)
+        for (final offer in enabled)
+          if (offer.id == 'network.resume' && snapshot.networkWait != null || offer.id == 'limit.continue') offerHere(context, offer),
+    ];
     final at = _about?.at;
     final cards = at == null ? const <OrderCan>[] : [for (final can in _about!.can) if (can.kind == 'mission.card') can];
+    // On its side there is little height, and the strip over the conversation says it already of a computer that is there.
+    final isToldWho = Breakpoints.isLow(context) && snapshot.mission.elsewhere != null && at != null && at.isThere(DateTime.now());
     final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty || cards.isNotEmpty;
     final asked = decisions.isEmpty ? last?.id : plan?.id ?? older?.id;
     // How it ended is told in the conversation: the bar is for what can be pressed, or for whoever is not there.
@@ -2040,13 +2077,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               ),
       );
     } else if (pending) {
-      final asks = decisions.isNotEmpty || last == null ? '' : askedIn(last.content);
+      // Of a turn that was cut nothing is asked: what is decided is how it goes on.
+      final cut = options.isEmpty && continuations.isNotEmpty ? snapshot.messages.map((m) => whyItWaits(context, m.card)).nonNulls.lastOrNull : null;
+      final asks = cut ?? (last == null ? '' : askedIn(last.content));
       dock = ActionDock(
         controller: _dock,
         embedded: true,
         summary: "${context.tr('Decision')} · ${decisions.isNotEmpty ? context.tr('Workspace plan') : asks.isEmpty ? snapshot.mission.title : asks}",
         tone: c.warning,
         icon: Icons.question_answer_outlined,
+        lead: cards.isEmpty || isToldWho ? null : GoesTo(at!),
         child: _JustCame(
           key: ValueKey('asks-$asked'),
           child: Column(
@@ -2058,7 +2098,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 children: [
                   for (final offer in continuations)
                     FilledButton(onPressed: _canControl ? () => _runOffer(offer) : null, child: Text(offer.label)),
-                  for (final decision in decisions) TextButton(onPressed: decision.onTap, child: Text(decision.label)),
+                  for (final decision in decisions) _decisionButton(decision),
                   for (final option in options)
                     OutlinedButton(onPressed: _canControl ? () => _sendChoice(option, last!.id) : null, child: Text(option)),
                 ],
@@ -2080,8 +2120,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             Expanded(
               child: TurnStatus(key: ObjectKey(_stage), feed: _feed, stage: _stage, style: ActionDock.words(context), stopping: _stopping, away: _away, sentAt: identical(_begun?.feed, _feed) ? _begun?.at : null),
             ),
-            // Until a turn ends nobody knows what the first one costs.
-            if (cost != null && cost > 0)
+            // Until a turn ends nobody knows what the first one costs, and what rounds to nothing says nothing.
+            if (cost != null && cost >= .005)
               Text(formatUsd(context, cost), style: TextStyle(fontSize: 13, color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()])),
           ],
         ),
@@ -2103,6 +2143,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     );
   }
 
+  Widget _decisionButton(CardAction decision) {
+    final icon = decision.busy ? const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)) : null, label = Text(decision.label);
+    return decision.primary && !decision.quiet
+        ? FilledButton.icon(onPressed: decision.onTap, icon: icon, label: label)
+        : TextButton.icon(onPressed: decision.onTap, icon: icon, label: label);
+  }
+
   /// A question of the agent, answered on the computer that has the mission.
   Widget _askedCard(OrderCan card, OrderPlace at) {
     final open = !ref.watch(ordersAskedProvider).holds(_missionItem, card, _offered ?? _about!);
@@ -2119,11 +2166,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         Text(context.trf('It can only be approved on {computer}. From here you can reject it.', {'computer': orderComputer(context, at.name)}), key: const ValueKey('order-card-only-there'), style: TextStyle(fontSize: 13, height: 1.35, color: context.colors.textMuted)),
         const SizedBox(height: 6),
       ],
-      GoesTo(at),
-      const SizedBox(height: 6),
-      Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
+      Wrap(spacing: 8, children: [
         for (final (index, option) in card.options.indexed)
-          OutlinedButton(key: ValueKey('order-answer-$index'), onPressed: open ? () => answer(index) : null, child: Text(option, textAlign: TextAlign.center)),
+          OutlinedButton(key: ValueKey('order-answer-$index'), onPressed: open ? () => answer(index) : null, child: Text(option)),
         if (card.dismiss) TextButton(key: const ValueKey('order-answer-dismiss'), onPressed: open ? () => answer('dismiss') : null, child: Text(context.tr(only ? 'Reject' : 'None of these'))),
       ]),
     ]);
@@ -2208,6 +2253,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   final _dock = DockController();
 
+  /// Whose agent gets what is written, when its computer's name fits in the
+  /// box. When it does not, what says where the mission is has the name.
+  String _hint(BuildContext context, OrderPlace at, TextStyle style, double room) {
+    final whole = context.trf('Message for its agent on {computer}', {'computer': orderComputer(context, at.name)});
+    final line = TextPainter(
+      text: TextSpan(text: whole, style: Theme.of(context).textTheme.bodyLarge?.merge(style)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final fits = line.width <= room;
+    line.dispose();
+    return fits ? whole : context.tr('Message the mission…');
+  }
+
   /// The message bar, as in any messaging app: attach on the left, a rounded
   /// field, and one round button that sends — or, while the agent works and
   /// nothing is typed, stops it.
@@ -2227,6 +2287,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
 
     final canAttach = _capabilities?.canMcp('specrails_missions', 'attach') ?? false;
+    final written = TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0);
     // Part of the conversation, as in the chat apps: the chat's own
     // background, no box or hairline around the bar.
     return ColoredBox(
@@ -2319,7 +2380,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                       child: Container(
                         constraints: BoxConstraints(minHeight: _composerLineOf(context)),
                         alignment: Alignment.centerLeft,
-                        child: TextField(
+                        child: LayoutBuilder(builder: (context, room) => TextField(
                         key: const ValueKey('mission-composer'),
                         controller: _draft,
                         focusNode: _writing,
@@ -2328,9 +2389,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                         // Nothing is cut: too long is said, and does not go.
                         maxLines: 6,
                         textCapitalization: TextCapitalization.sentences,
-                        style: TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0),
+                        style: written,
                         decoration: InputDecoration(
-                          hintText: asksToWrite == null ? context.tr('Message the mission…') : context.trf('Message for its agent on {computer}', {'computer': orderComputer(context, asksToWrite.at.name)}),
+                          hintText: asksToWrite == null ? context.tr('Message the mission…') : _hint(context, asksToWrite.at, written, room.maxWidth - 12),
                           hintMaxLines: _onlyReads ? 1 : null,
                           counterText: '',
                           isDense: true,
@@ -2343,7 +2404,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                           disabledBorder: InputBorder.none,
                         ),
                         onChanged: (_) => setState(() {}),
-                      ),
+                      )),
                       ),
                     ),
                   ),
@@ -2628,10 +2689,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     );
   }
 
-  /// Loads a message image of [cid], fixed at build time so a later mission
-  /// switch cannot point the request at another mission.
-  MissionImageLoader _imageLoader(MissionRepository repo, String cid) =>
-      (aid) => repo.attachmentImage(widget.projectId, cid, aid);
+  /// Loads the pictures of the open mission: the one that is open now, so a
+  /// later switch cannot point the request at another.
+  MissionImageLoader? get _loadsPictures => switch ((_repo, _selected)) {
+    (final repo?, final cid?) => (id) => repo.attachmentImage(widget.projectId, cid, id),
+    _ => null,
+  };
 
   /// The reply whose options are read with it: the last one, where nobody can choose from here. Elsewhere they are buttons of the dock.
   String? get _asksInWords {
@@ -2639,9 +2702,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return _isRead && last?.role == 'assistant' && last?.status != 'failed' && !_worksThere(_snapshot!) && (_held != null || nothingToAsk(ref, _missionItem)) ? last!.id : null;
   }
 
-  /// [row], with the time and what can be done with it if it [ends] what was
-  /// said in its turn. [options]: what it lets choose is read with it.
-  Widget _message(FeedRow row, {bool ends = false, bool options = false}) {
+  /// [row]. [options]: what it lets choose is read with it.
+  Widget _message(FeedRow row, {bool options = false}) {
     final message = row.message;
     if (row.work case final work?) return work.calls == 0 ? const SizedBox.shrink() : WorkLine(work: work, now: row.open?.now);
     if (message.end case final end?) return TurnEndLine(end: end);
@@ -2649,13 +2711,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       final card = message.card;
       if (card == null) return const SizedBox.shrink();
       if (card['kind'] == 'session-summary') {
-        return AutomaticTurnLine(key: ValueKey('summary-${message.id}'), label: 'Session renewed · summary', text: cardString(card['summary']), onOpen: _follow.letGo);
+        return AutomaticTurnLine(key: ValueKey('summary-${message.id}'), label: 'Session renewed · summary', text: cardString(card['summary']));
       }
       // The mission waits for its provider's network now: this outage's card, live, with its actions,
       // on its last "lost" row (a resume that failed the same way leaves another after its turn).
       final wait = _snapshot?.networkWait;
       if (card['kind'] == 'mission-network-wait' && card['status'] == 'lost' && wait != null && wait.key == card['key'] && _lastLostRow(wait.key) == message.id) {
-        return _eventCard(message, {...card, 'live': {'mode': wait.mode, 'paused': wait.paused, 'nextProbeAt': wait.nextProbeAt?.toUtc().toIso8601String(), 'queued': wait.queued}});
+        return _eventCard(message, {...card, 'live': {'mode': wait.mode, 'paused': wait.paused, 'nextProbeAt': wait.nextProbeAt?.toUtc().toIso8601String(), 'queued': wait.queued, 'reason': wait.reason}});
       }
       if (missionEventLine(context, card) case final line?) {
         return _SystemLine(
@@ -2674,15 +2736,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (message.automatic == 'opening') return const SizedBox.shrink();
       return AutomaticTurnLine(
         key: ValueKey('automatic-${message.id}'),
-        label: switch (message.automatic) {
-          'briefing' => 'Briefing from Specrails',
-          'network' => 'Automatic turn · Resumes after the outage',
-          'continued' => 'Automatic turn · Continued on its own',
-          'rail' => "Automatic turn · The rail's supervisor",
-          _ => 'Automatic turn',
-        },
+        label: automaticTurnLabel(message.automatic),
         text: message.content,
-        onOpen: _follow.letGo,
       );
     }
     return Column(
@@ -2703,41 +2758,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           )
         else
           _bubble(message.content, user: message.role == 'user', message: message, element: row.element),
-        if (message.attachments.isNotEmpty && _repo != null && _selected != null)
-          MissionImages(
-            cacheScope: '${widget.projectId}/$_selected',
-            attachments: message.attachments,
-            alignEnd: message.role == 'user',
-            load: _imageLoader(_repo!, _selected!),
-          ),
+        if (message.attachments.isNotEmpty) MissionImages(alignEnd: message.role == 'user'),
         ..._detachedCards(message),
-        // Under the last thing said in a turn: copy it, and when it was said. As
-        // tall as the line of the turn over the message box, whose place it takes.
-        if (ends)
-          Container(
-            height: ActionDock.lineHeight + ActionDock.bottomGap,
-            padding: const EdgeInsets.only(left: 2, top: ActionDock.bottomGap),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (message.content.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-${message.id}'), text: message.content),
-              // A new mission from this turn, as in the chat apps.
-              if (_canBranch)
-                Semantics(
-                  button: true,
-                  label: context.tr('Branch from here'),
-                  excludeSemantics: true,
-                  child: Pressable(
-                    key: ValueKey('branch-${message.id}'),
-                    onTap: () => _branch(message.id),
-                    child: SizedBox(width: 36, height: 32, child: Center(child: Icon(Icons.call_split, size: 17, color: context.colors.textMuted))),
-                  ),
-                ),
-              if (message.at != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
-                ),
-            ]),
-          ),
         if (message.role == 'user')
           _UnderMine(
             children: [
@@ -2772,6 +2794,35 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       ],
     );
   }
+
+  /// Under a turn that is over: copy the last thing [said] in it, and when it
+  /// was. As tall as the line of the turn over the message box, whose place it takes.
+  Widget _underTurn(MissionMessage said) => Container(
+    height: ActionDock.lineHeight + ActionDock.bottomGap,
+    padding: const EdgeInsets.only(left: 2, top: ActionDock.bottomGap),
+    child: Row(
+      children: [
+        if (said.content.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-${said.id}'), text: said.content),
+        // A new mission from this turn, as in the chat apps.
+        if (_canBranch)
+          Semantics(
+            button: true,
+            label: context.tr('Branch from here'),
+            excludeSemantics: true,
+            child: Pressable(
+              key: ValueKey('branch-${said.id}'),
+              onTap: () => _branch(said.id),
+              child: SizedBox(width: 36, height: 32, child: Center(child: Icon(Icons.call_split, size: 17, color: context.colors.textMuted))),
+            ),
+          ),
+        if (said.at case final at?)
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: SelectionContainer.disabled(child: Text(_clock(at), style: TextStyle(fontSize: 11, color: context.colors.textMuted))),
+          ),
+      ],
+    ),
+  );
 
   /// A card Desktop wrote into the mission on its own, with its decisions.
   /// The id of the last "lost" row of the outage [key]: the one its live card sits on.
@@ -2816,7 +2867,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   // offer another attempt, never a callback captured by an earlier error.
   void _decisionFailure(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    // There for as long as it takes to read.
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), duration: Duration(seconds: 4 + message.length ~/ 30)));
   }
 
   Future<void> _runOffer(McpOffer offer) async {
@@ -2908,13 +2960,14 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // The turn that goes on in another computer is known by its rows alone.
     final newest = _snapshot?.mission.elsewhere?.workingSince == null ? null : rows.lastOrNull?.message;
     final there = newest?.role == 'user' || newest?.end != null ? null : newest?.turnId;
-    // The last thing the agent said in each turn that is over, once all of it is out.
-    final ends = <String>{}, told = <String>{}, elements = <String>{};
+    // Under the last row of each turn that is over, the last thing that the agent said in it, once all of it is out.
+    final under = <String, MissionMessage>{}, lastOf = <String, String>{}, told = <String>{}, elements = <String>{};
     for (final row in rows.reversed) {
       elements.add(row.element);
-      final turn = row.message.turnId;
-      if (!row.isSaid || !told.add(turn ?? row.element)) continue;
-      if (row.open == null && !_feed.isLive(turn) && (turn == null || turn != there) && _stage.isOut(row)) ends.add(row.element);
+      final message = row.message, turn = message.turnId, key = turn ?? row.element;
+      if (row.isSaid || row.work != null || message.end != null) lastOf.putIfAbsent(key, () => row.element);
+      if (!row.isSaid || !told.add(key)) continue;
+      if (row.open == null && !_feed.isLive(turn) && (turn == null || turn != there) && _stage.isOut(row)) under[lastOf[key]!] = message;
     }
     sendAfter((after) => after == '');
     for (final row in rows) {
@@ -2922,7 +2975,24 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       sayDay(m.at);
       final previous = before?.message;
       final goesOn = previous != null && previous.role != 'user' && m.role != 'user' && m.turnId != null && previous.turnId == m.turnId;
-      add(row.element, () => _message(row, ends: ends.contains(row.element), options: m.id == asks), gap: goesOn || previous == null ? _withinTurn : _betweenTurns);
+      add(
+        row.element,
+        gap: goesOn || previous == null ? _withinTurn : _betweenTurns,
+        () => MessageFiles(
+          scope: '${widget.projectId}/$_selected',
+          files: row.open == null ? m.attachments : null,
+          load: _loadsPictures,
+          // The message stays the first of the two: it is not made again when its turn ends.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _message(row, options: m.id == asks),
+              if (under[row.element] case final said?) _underTurn(said),
+            ],
+          ),
+        ),
+      );
       before = row;
       // A branch: where the copied history ends and this mission begins.
       final origin = _snapshot?.forkedFrom;
@@ -3342,7 +3412,7 @@ class _ActivityBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7) + Breakpoints.sides(context),
           child: Row(
             children: [
-              const _Pulse(),
+              Container(width: 8, height: 8, decoration: BoxDecoration(color: c.info, shape: BoxShape.circle)),
               const SizedBox(width: 8),
               Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.info)),
               if (url != null) ...[
@@ -3359,50 +3429,28 @@ class _ActivityBar extends StatelessWidget {
   }
 }
 
-/// A breathing dot: something is live (still under Reduce Motion).
-class _Pulse extends StatefulWidget {
-  const _Pulse();
-  @override
-  State<_Pulse> createState() => _PulseState();
-}
+/// What a turn is about that Desktop sent the agent on its own (an interface key).
+String automaticTurnLabel(String? automatic) => switch (automatic) {
+  'briefing' => 'Briefing from Specrails',
+  'build' => 'Specrails · Starts building the Spec',
+  'checks' => 'Specrails · The checks failed',
+  'merge' => 'Specrails · The pull request needs updating',
+  'delivery' => 'Specrails · How the delivery ended',
+  'intent' => 'Specrails · News on the Intent',
+  'agreement' => 'Specrails · About what you agreed to',
+  'workspace' => 'Specrails · The workspace is ready',
+  'session' => 'Specrails · Goes on in a fresh session',
+  'network' => 'Specrails · Resumes after the outage',
+  'continued' => 'Specrails · Continued on its own',
+  'rail' => "Specrails · The rail's supervisor",
+  _ => 'Specrails wrote to the agent',
+};
 
-class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.of(context).disableAnimations) {
-      _c.stop();
-      _c.value = 1;
-    } else if (!_c.isAnimating) {
-      _c.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: Tween(begin: .35, end: 1.0).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
-    child: Container(width: 8, height: 8, decoration: BoxDecoration(color: context.colors.info, shape: BoxShape.circle)),
-  );
-}
-
-/// A centred system line in the chat ("npm run dev · Storefront"), like a
-/// messaging app's event row; tapping opens what it is about.
 /// A turn Desktop sent the agent on its own: a centred line like the Intent
 /// lines; tapping it shows what the agent was told.
 class AutomaticTurnLine extends StatefulWidget {
   final String label, text;
-
-  /// Told when it is opened: what is under it moves down.
-  final VoidCallback? onOpen;
-  const AutomaticTurnLine({super.key, required this.label, required this.text, this.onOpen});
+  const AutomaticTurnLine({super.key, required this.label, required this.text});
   @override
   State<AutomaticTurnLine> createState() => _AutomaticTurnLineState();
 }
@@ -3412,7 +3460,20 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final apple = isApple(context);
+    final apple = isApple(context), isStill = MediaQuery.disableAnimationsOf(context);
+    final words = !_open
+        ? null
+        : Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(24, 2, 24, 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: c.surfaceAlt.withValues(alpha: .5),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.textMuted.withValues(alpha: .18)),
+            ),
+            child: MissionMarkdown(text: widget.text, muted: true),
+          );
     return Column(
       children: [
         Semantics(
@@ -3423,29 +3484,23 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
             onTap: widget.text.trim().isEmpty
                 ? null
                 : () {
-                    if (!_open) widget.onOpen?.call();
                     setState(() => _open = !_open);
+                    if (_open) isStill ? Opening.atOnce(this) : Opening.begins(this);
                   },
           ),
         ),
-        AnimatedSize(
-          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: !_open
-              ? const SizedBox(width: double.infinity)
-              : Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.fromLTRB(24, 2, 24, 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: c.surfaceAlt.withValues(alpha: .5),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: c.textMuted.withValues(alpha: .18)),
-                  ),
-                  child: MissionMarkdown(text: widget.text, muted: true),
-                ),
-        ),
+        if (isStill)
+          ?words
+        else
+          AnimatedSize(
+            onEnd: () {
+              if (_open) Opening.ends(this);
+            },
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: words ?? const SizedBox(width: double.infinity),
+          ),
       ],
     );
   }
@@ -3491,7 +3546,7 @@ class _SystemLine extends StatelessWidget {
 }
 
 /// What goes under a message of the person: as tall while it waits as when it
-/// has its time and its receipt.
+/// has its time and its receipt. It is not copied with what was said.
 class _UnderMine extends StatelessWidget {
   final List<Widget> children;
   const _UnderMine({required this.children});
@@ -3499,7 +3554,7 @@ class _UnderMine extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 18),
     padding: const EdgeInsets.only(top: 2, right: 8),
-    child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    child: SelectionContainer.disabled(child: Row(mainAxisSize: MainAxisSize.min, children: children)),
   );
 }
 
@@ -3824,7 +3879,7 @@ class _DayLine extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(10)),
-          child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted)),
+          child: SelectionContainer.disabled(child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted))),
         ),
       ),
     );

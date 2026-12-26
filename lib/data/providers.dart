@@ -253,6 +253,9 @@ final steadyLinkProvider = StreamProvider<LinkState>((ref) {
   return steadyLink(mgr.linkState, mgr.currentLink);
 });
 
+/// The link is up, and nobody answers on it.
+final silentLinkProvider = StreamProvider<bool>((ref) => ref.watch(connectionManagerProvider)?.silences ?? const Stream<bool>.empty());
+
 /// Nobody answers, and what is on the screen is what was last received.
 final outOfReachProvider = Provider<bool>((ref) {
   final mgr = ref.watch(connectionManagerProvider);

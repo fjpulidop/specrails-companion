@@ -418,6 +418,72 @@ void main() {
     }
   });
 
+  // What the bar and the tabs of the page cover, with the notch and the home bar of an app, or in a browser with its own.
+  for (final (size, padding, whole) in const [
+    (Size(390, 844), EdgeInsets.only(top: 104, bottom: 98), 3),
+    (Size(390, 664), EdgeInsets.only(top: 57, bottom: 64), 3),
+    (Size(360, 670), EdgeInsets.only(top: 57, bottom: 64), 3),
+    (Size(320, 568), EdgeInsets.only(top: 57, bottom: 64), 1),
+    (Size(844, 390), EdgeInsets.only(top: 57, bottom: 75), 1),
+  ]) {
+    testWidgets('${size.width.toInt()} × ${size.height.toInt()}: $whole of the answers are whole, and half of the next one says that there are more', (tester) async {
+      final controller = DockController();
+      addTearDown(controller.dispose);
+      addTearDown(tester.view.reset);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      Future<void> show(int answers, {bool led = false}) => tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(padding: padding), child: child!),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: ActionDock(
+                controller: controller,
+                tone: Colors.amber,
+                summary: 'Decision',
+                embedded: true,
+                lead: led ? const Text('It goes to Studio.') : null,
+                child: Column(children: [for (var i = 1; i <= answers; i++) OutlinedButton(onPressed: () {}, child: Text('$i. One of the ways'))]),
+              ),
+            ),
+          ),
+        ),
+      );
+      final scroll = find.descendant(of: find.byType(ActionDock), matching: find.byType(SingleChildScrollView));
+      ScrollPosition position() => tester.state<ScrollableState>(find.descendant(of: scroll, matching: find.byType(Scrollable))).position;
+      Finder content() => find.ancestor(of: scroll, matching: find.byType(CustomPaint)).first;
+      double end() => tester.getRect(find.byKey(const ValueKey('dock-summary'))).top;
+      Rect answer(int at) => tester.getRect(find.widgetWithText(OutlinedButton, '$at. One of the ways'));
+
+      for (final led in [false, true]) {
+        await show(whole, led: led);
+        await tester.pumpAndSettle();
+        expect(position().maxScrollExtent, 0);
+        expect(answer(whole).bottom, lessThanOrEqualTo(end()));
+        expect(content(), isNot(paints..rect()));
+
+        await show(6, led: led);
+        await tester.pumpAndSettle();
+        final next = [for (var i = 1; i <= 6; i++) answer(i)].firstWhere((one) => one.bottom > end());
+        expect(next.center.dy, moreOrLessEquals(end(), epsilon: 1), reason: 'half of it');
+        if (led) expect(tester.getRect(find.text('It goes to Studio.')).bottom, lessThan(answer(1).top));
+      }
+      final box = tester.getSize(content());
+      expect(box.height, lessThan(size.height * .22), reason: 'the conversation goes on being seen');
+      final below = Rect.fromLTRB(0, box.height - 22, box.width, box.height), above = Rect.fromLTRB(0, 0, box.width, 22);
+      expect(content(), paints..rect(rect: below));
+      expect(content(), isNot(paints..rect(rect: above)));
+      position().jumpTo(position().maxScrollExtent);
+      await tester.pump();
+      expect(content(), paints..rect(rect: above));
+      expect(content(), isNot(paints..rect(rect: below)));
+      expect(find.text('It goes to Studio.').hitTestable(), findsOneWidget, reason: 'it does not go with them');
+    });
+  }
+
   for (final phase in ['building', 'stopped', 'decision']) {
     testWidgets('C6 $phase folds, expands, and leaves room for the end', (tester) async {
       final now = state(
