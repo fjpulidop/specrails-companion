@@ -444,6 +444,24 @@ void main() {
     });
   }
 
+  testWidgets('what is copied of a conversation is what was said in it, without the day or the times', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await open(tester, _Desktop()..messages = [_asked, _said('m1', 'Two of them contradict each other.', turn: 'turn-1'), _end('stopped', 'stopped')]);
+    final region = tester.state<SelectableRegionState>(find.byType(SelectableRegion));
+    region.selectAll();
+    await _rest(tester, 300);
+    region.selectAll(SelectionChangedCause.toolbar);
+    await _rest(tester, 300);
+    await tester.tap(find.text('Copy'));
+    await _rest(tester, 300);
+    expect(copied, 'Which rules contradict each other?\n\nTwo of them contradict each other.');
+  });
+
   testWidgets('what Specrails has to say to the agent waits in one quiet line, and is not the person\'s to change', (tester) async {
     final desktop = _Desktop()
       ..pending = const [

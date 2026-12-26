@@ -2816,7 +2816,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         if (said.at case final at?)
           Padding(
             padding: const EdgeInsets.only(left: 4),
-            child: Text(_clock(at), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+            child: SelectionContainer.disabled(child: Text(_clock(at), style: TextStyle(fontSize: 11, color: context.colors.textMuted))),
           ),
       ],
     ),
@@ -3544,7 +3544,7 @@ class _SystemLine extends StatelessWidget {
 }
 
 /// What goes under a message of the person: as tall while it waits as when it
-/// has its time and its receipt.
+/// has its time and its receipt. It is not copied with what was said.
 class _UnderMine extends StatelessWidget {
   final List<Widget> children;
   const _UnderMine({required this.children});
@@ -3552,7 +3552,7 @@ class _UnderMine extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 18),
     padding: const EdgeInsets.only(top: 2, right: 8),
-    child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    child: SelectionContainer.disabled(child: Row(mainAxisSize: MainAxisSize.min, children: children)),
   );
 }
 
@@ -3877,7 +3877,7 @@ class _DayLine extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(10)),
-          child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted)),
+          child: SelectionContainer.disabled(child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted))),
         ),
       ),
     );

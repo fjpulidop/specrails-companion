@@ -141,8 +141,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // In front, and held by a finger: from then on, the text loses its selection with the focus.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final region = tester.state<SelectableRegionState>(find.byType(SelectableRegion));
-    region.selectAll();
+    await tester.longPress(find.textContaining('rules contradict', findRichText: true));
     await tester.pumpAndSettle();
     region.selectAll(SelectionChangedCause.toolbar);
     await tester.pumpAndSettle();
