@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/features/missions/follow_scroll.dart';
 import 'package:specrails_companion/widgets/common.dart' show textSelectionActive;
+import 'package:specrails_companion/widgets/opening.dart';
 
 /// What a test says that has come whole.
 class _Arrivals implements Arrivals {
@@ -17,6 +18,26 @@ class _Arrivals implements Arrivals {
   void settled() => settles++;
   @override
   void forget() => whole = [];
+}
+
+/// Something that the person opens, [tall] then.
+class _Details extends StatefulWidget {
+  final double tall;
+  const _Details({required this.tall});
+  @override
+  State<_Details> createState() => _DetailsState();
+}
+
+class _DetailsState extends State<_Details> {
+  bool _isOpen = false;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: () {
+      setState(() => _isOpen = true);
+      Opening.atOnce(this);
+    },
+    child: SizedBox(height: _isOpen ? 50 + widget.tall : 50, width: double.infinity, child: const Align(alignment: Alignment.topLeft, child: Text('Details'))),
+  );
 }
 
 void main() {
@@ -436,10 +457,75 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('selecting something in it lets go', (tester) async {
+  testWidgets('selecting something in it lets go, until nothing is selected and the end is still there', (tester) async {
+    addTearDown(() => textSelectionActive.value = false);
     await show(tester, long(80));
     textSelectionActive.value = true;
-    addTearDown(() => textSelectionActive.value = false);
     expect(controller.following.value, isFalse);
+    textSelectionActive.value = false;
+    expect(controller.following.value, isTrue);
+    textSelectionActive.value = true;
+    await show(tester, [...long(80), ('more', 300)]);
+    textSelectionActive.value = false;
+    expect(controller.following.value, isFalse, reason: 'something came meanwhile, and it was not gone after');
+  });
+
+  group('what is opened in it', () {
+    /// Details of [tall], in the item [at] of [count] that are 50 high each.
+    Future<void> opens(WidgetTester tester, {required int at, required int count, required double tall}) async {
+      tester.view
+        ..physicalSize = const Size(400, 600)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(
+            child: ConversationView(
+              controller: controller,
+              padding: const EdgeInsets.only(top: 116, bottom: 88),
+              covered: const EdgeInsets.only(top: 100, bottom: 72),
+              items: [
+                for (var i = 0; i < count; i++) ConversationItem('m$i', (_) => i == at ? _Details(tall: tall) : SizedBox(height: 50, child: Text('m$i'))),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+    }
+
+    double end(WidgetTester tester) => tester.getBottomLeft(find.byType(_Details)).dy;
+
+    testWidgets('at its end is brought into view, and the end is followed as before', (tester) async {
+      await opens(tester, at: 39, count: 40, tall: 200);
+      expect(end(tester), 600 - 88);
+      expect((controller.following.value, controller.goesOn.value), (true, false));
+    });
+
+    testWidgets('in the middle moves nothing if it fits, and there is more under it', (tester) async {
+      await opens(tester, at: 34, count: 40, tall: 100);
+      expect(tester.getTopLeft(find.text('Details')).dy, 600 - 88 - 6 * 50, reason: 'it is where it was pressed');
+      expect((controller.following.value, controller.goesOn.value), (false, true));
+      // And only as much as it takes if it does not.
+      await tester.pumpWidget(const SizedBox());
+      renew(FollowController());
+      await opens(tester, at: 34, count: 40, tall: 300);
+      expect(end(tester), 600 - 72 - 12);
+      expect((controller.following.value, controller.goesOn.value), (false, true));
+    });
+
+    testWidgets('and is taller than what is seen is read from its beginning', (tester) async {
+      await opens(tester, at: 39, count: 40, tall: 900);
+      expect(tester.getTopLeft(find.text('Details')).dy, 100);
+      expect((controller.following.value, controller.goesOn.value), (false, true));
+    });
+
+    testWidgets('with all of it still in view lets go of nothing', (tester) async {
+      await opens(tester, at: 1, count: 3, tall: 100);
+      expect(tester.getTopLeft(find.text('Details')).dy, 116 + 50);
+      expect((controller.following.value, controller.goesOn.value), (true, false));
+    });
   });
 }

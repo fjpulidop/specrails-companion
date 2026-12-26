@@ -20,6 +20,7 @@ import '../cloud/order_words.dart' show orderComputer;
 import '../cloud/waiting_strip.dart' show BelowStrip;
 import '../specs/spec_actions.dart' show confirmSpecAction;
 import '../../widgets/common.dart' show FadesOut, formatUsd;
+import '../../widgets/opening.dart';
 import '../../data/mcp_client.dart';
 import '../../data/demo_mcp_client.dart';
 import '../../widgets/edge_navigation.dart';
@@ -1844,10 +1845,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       Positioned(
         right: 14 + Breakpoints.sides(context).right,
         bottom: 12 + covered.bottom,
-        child: ValueListenableBuilder(
-          valueListenable: _follow.following,
-          builder: (context, following, _) => _ToEnd(
-            isShown: !following,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_follow.following, _follow.goesOn]),
+          builder: (context, _) => _ToEnd(
+            isShown: !_follow.following.value && _follow.goesOn.value,
             news: _newSince,
             onPressed: () {
               HapticFeedback.selectionClick();
@@ -1966,7 +1967,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           gap: _betweenTurns,
           // What Specrails has to say to the agent waits too, and is not the person's to change.
           (_) => message.automatic != null
-              ? Opacity(opacity: .6, child: AutomaticTurnLine(key: ValueKey('queued-${message.id}'), label: automaticTurnLabel(message.automatic), text: message.text, onOpen: _follow.letGo))
+              ? Opacity(opacity: .6, child: AutomaticTurnLine(key: ValueKey('queued-${message.id}'), label: automaticTurnLabel(message.automatic), text: message.text))
               : _QueuedBubble(
             key: ValueKey('queued-${message.id}'),
             text: message.text,
@@ -2699,12 +2700,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Widget _message(FeedRow row, {bool options = false}) {
     final message = row.message;
     if (row.work case final work?) return work.calls == 0 ? const SizedBox.shrink() : WorkLine(work: work, now: row.open?.now);
-    if (message.end case final end?) return TurnEndLine(end: end, onOpen: _follow.letGo);
+    if (message.end case final end?) return TurnEndLine(end: end);
     if (message.role == 'system') {
       final card = message.card;
       if (card == null) return const SizedBox.shrink();
       if (card['kind'] == 'session-summary') {
-        return AutomaticTurnLine(key: ValueKey('summary-${message.id}'), label: 'Session renewed · summary', text: cardString(card['summary']), onOpen: _follow.letGo);
+        return AutomaticTurnLine(key: ValueKey('summary-${message.id}'), label: 'Session renewed · summary', text: cardString(card['summary']));
       }
       // The mission waits for its provider's network now: this outage's card, live, with its actions,
       // on its last "lost" row (a resume that failed the same way leaves another after its turn).
@@ -2731,7 +2732,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         key: ValueKey('automatic-${message.id}'),
         label: automaticTurnLabel(message.automatic),
         text: message.content,
-        onOpen: _follow.letGo,
       );
     }
     return Column(
@@ -2834,7 +2834,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return MissionEventCard(
       key: ValueKey('event-${message.id}'),
       card: card,
-      onOpen: _follow.letGo,
       actions: [
         if (!_isRead) ...[
         // Waiting for the network: continue now, pause or wait again, stop waiting (Desktop's own moves).
@@ -3444,10 +3443,7 @@ String automaticTurnLabel(String? automatic) => switch (automatic) {
 /// lines; tapping it shows what the agent was told.
 class AutomaticTurnLine extends StatefulWidget {
   final String label, text;
-
-  /// Told when it is opened: what is under it moves down.
-  final VoidCallback? onOpen;
-  const AutomaticTurnLine({super.key, required this.label, required this.text, this.onOpen});
+  const AutomaticTurnLine({super.key, required this.label, required this.text});
   @override
   State<AutomaticTurnLine> createState() => _AutomaticTurnLineState();
 }
@@ -3457,7 +3453,7 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final apple = isApple(context);
+    final apple = isApple(context), isStill = MediaQuery.disableAnimationsOf(context);
     final words = !_open
         ? null
         : Container(
@@ -3481,15 +3477,18 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
             onTap: widget.text.trim().isEmpty
                 ? null
                 : () {
-                    if (!_open) widget.onOpen?.call();
                     setState(() => _open = !_open);
+                    if (_open) isStill ? Opening.atOnce(this) : Opening.begins(this);
                   },
           ),
         ),
-        if (MediaQuery.disableAnimationsOf(context))
+        if (isStill)
           ?words
         else
           AnimatedSize(
+            onEnd: () {
+              if (_open) Opening.ends(this);
+            },
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,

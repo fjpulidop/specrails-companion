@@ -19,10 +19,7 @@ class MissionEventCard extends StatelessWidget {
 
   /// The decisions it takes now, as buttons.
   final List<CardAction> actions;
-
-  /// Told when the provider's own words are opened: what is under them moves down.
-  final VoidCallback? onOpen;
-  const MissionEventCard({super.key, required this.card, this.actions = const [], this.onOpen});
+  const MissionEventCard({super.key, required this.card, this.actions = const []});
 
   /// The kinds this draws as a card (the others are lines, or nothing).
   static const kinds = {'usage-limit', 'mobile-tests', 'mission-network-wait'};
@@ -47,7 +44,7 @@ class MissionEventCard extends StatelessWidget {
 
     // What the provider said, in its words.
     void details(String text) {
-      if (text.trim().isNotEmpty) body.add(TechnicalDetails(text: text.trim(), onOpen: onOpen));
+      if (text.trim().isNotEmpty) body.add(TechnicalDetails(text: text.trim()));
     }
 
     void bullet(String text, {IconData icon = Icons.circle, Color? color, double size = 6}) {

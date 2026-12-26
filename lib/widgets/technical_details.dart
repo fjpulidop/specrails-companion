@@ -3,15 +3,13 @@ import 'package:flutter/material.dart';
 
 import '../core/localization.dart';
 import '../core/theme.dart';
+import 'opening.dart';
 
 /// The words of a program behind what is said of it: closed until somebody
 /// wants them, and then they can be selected.
 class TechnicalDetails extends StatefulWidget {
   final String text;
-
-  /// Told when they are opened: what is under them moves down.
-  final VoidCallback? onOpen;
-  const TechnicalDetails({super.key, required this.text, this.onOpen});
+  const TechnicalDetails({super.key, required this.text});
   @override
   State<TechnicalDetails> createState() => _TechnicalDetailsState();
 }
@@ -20,8 +18,8 @@ class _TechnicalDetailsState extends State<TechnicalDetails> {
   bool _isOpen = false;
 
   void _press() {
-    if (!_isOpen) widget.onOpen?.call();
     setState(() => _isOpen = !_isOpen);
+    if (_isOpen) Opening.atOnce(this);
   }
 
   @override

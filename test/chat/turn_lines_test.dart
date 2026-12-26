@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/features/missions/turn_lines.dart';
+import 'package:specrails_companion/widgets/opening.dart';
 
 import 'page.dart';
 
@@ -179,7 +180,14 @@ void main() {
     testWidgets('keeps the words of the program folded until somebody wants them', (tester) async {
       var opened = 0;
       final said = find.text('spawn codex ENOENT'), summary = find.text('Technical details');
-      await showOnPhone(tester, TurnEndLine(end: end('failed', 'not_started', provider: 'codex', detail: 'spawn codex ENOENT'), onOpen: () => opened++), still: true);
+      final line = NotificationListener<Opening>(
+        onNotification: (opening) {
+          if (opening.isOver) opened++;
+          return true;
+        },
+        child: TurnEndLine(end: end('failed', 'not_started', provider: 'codex', detail: 'spawn codex ENOENT')),
+      );
+      await showOnPhone(tester, line, still: true);
       expect(said, findsNothing);
       expect(tester.getSize(find.ancestor(of: summary, matching: find.byType(InkWell))).height, greaterThanOrEqualTo(36), reason: 'a finger finds it');
       await tester.tap(summary);

@@ -250,10 +250,7 @@ String turnEndWords(BuildContext context, TurnEnd end) {
 /// The end of a turn that did not end by itself, with the provider's own words under it, folded.
 class TurnEndLine extends StatelessWidget {
   final TurnEnd end;
-
-  /// Told when they are opened: what is under them moves down.
-  final VoidCallback? onOpen;
-  const TurnEndLine({super.key, required this.end, this.onOpen});
+  const TurnEndLine({super.key, required this.end});
 
   /// Some of them are whole sentences, with their full stop.
   static final _isSentence = RegExp(r'[.。]$');
@@ -290,7 +287,7 @@ class TurnEndLine extends StatelessWidget {
                   // What is copied of a conversation is what was said in it.
                   child: SelectionContainer.disabled(child: Text([words, ?time].join(isSentence ? ' ' : ' · '), style: _lineStyle(context).copyWith(color: tone))),
                 ),
-                if (end.detail case final detail?) TechnicalDetails(text: detail, onOpen: onOpen),
+                if (end.detail case final detail?) TechnicalDetails(text: detail),
               ],
             ),
           ),

@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 import '../../widgets/common.dart' show textSelectionActive;
+import '../../widgets/opening.dart';
 
 /// From its first line to where the next thing begins, or to the end of the
 /// conversation if it is the last one.
@@ -60,6 +61,9 @@ class FollowController extends ScrollController {
   /// Whether the end is kept in view.
   final ValueNotifier<bool> following;
 
+  /// Whether there is more of it under what is seen.
+  final goesOn = ValueNotifier(false);
+
   /// Where it is, also when what it moved is gone.
   double get at => hasClients && position.hasPixels ? position.pixels : _at;
   double _at;
@@ -84,6 +88,24 @@ class FollowController extends ScrollController {
   EdgeInsets _covered = EdgeInsets.zero;
 
   void letGo() => following.value = false;
+
+  /// Follows the end again if it is still in view: what it was let go of for
+  /// did not take it away.
+  void _holdIfThere() {
+    if (hasClients && position.haveDimensions && position.maxScrollExtent - position.pixels < .5 && !textSelectionActive.value) following.value = true;
+  }
+
+  /// Brings [what] into view, moving as little as that takes. It is read from
+  /// its first line if it does not fit.
+  void _show(BuildContext what) {
+    final box = what.findRenderObject()! as RenderBox;
+    box.showOnScreen(
+      rect: (_covered + const EdgeInsets.only(bottom: 12)).inflateRect(Offset.zero & box.size),
+      duration: still ? Duration.zero : const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+    );
+    _holdIfThere();
+  }
 
   /// Goes to the end and follows it from there.
   void toEnd() {
@@ -111,6 +133,7 @@ class FollowController extends ScrollController {
   @override
   void dispose() {
     following.dispose();
+    goesOn.dispose();
     super.dispose();
   }
 }
@@ -237,6 +260,12 @@ class _FollowPosition extends ScrollPositionWithSingleContext {
     _settleSoon();
   }
 
+  @override
+  void didUpdateScrollMetrics() {
+    super.didUpdateScrollMetrics();
+    if (!_gone) _owner.goesOn.value = extentAfter > .5;
+  }
+
   void _toEnd() {
     _whole = const [];
     _further = null;
@@ -350,7 +379,7 @@ class _ConversationViewState extends State<ConversationView> {
   });
 
   void _selects() {
-    if (textSelectionActive.value) widget.controller.letGo();
+    textSelectionActive.value ? widget.controller.letGo() : widget.controller._holdIfThere();
   }
 
   @override
@@ -365,26 +394,32 @@ class _ConversationViewState extends State<ConversationView> {
     controller
       .._covered = widget.covered
       .._last = items.length - 1 - middle;
-    return Listener(
-      onPointerDown: controller._press,
-      onPointerUp: controller._lift,
-      onPointerCancel: controller._lift,
-      child: _FollowScrollView(
-        controller: controller,
-        center: key,
-        // Measured anew it is another list: the one there was would draw all that is between.
-        slivers: [
-          SliverPadding(
-            key: ValueKey(('before', center, _times)),
-            padding: sides.copyWith(top: padding.top),
-            sliver: _part(middle - 1, middle, step: -1),
-          ),
-          SliverPadding(
-            key: key,
-            padding: sides.copyWith(bottom: padding.bottom),
-            sliver: _part(middle, items.length - middle, step: 1),
-          ),
-        ],
+    return NotificationListener<Opening>(
+      onNotification: (opening) {
+        opening.isOver ? controller._show(opening.what) : controller.letGo();
+        return true;
+      },
+      child: Listener(
+        onPointerDown: controller._press,
+        onPointerUp: controller._lift,
+        onPointerCancel: controller._lift,
+        child: _FollowScrollView(
+          controller: controller,
+          center: key,
+          // Measured anew it is another list: the one there was would draw all that is between.
+          slivers: [
+            SliverPadding(
+              key: ValueKey(('before', center, _times)),
+              padding: sides.copyWith(top: padding.top),
+              sliver: _part(middle - 1, middle, step: -1),
+            ),
+            SliverPadding(
+              key: key,
+              padding: sides.copyWith(bottom: padding.bottom),
+              sliver: _part(middle, items.length - middle, step: 1),
+            ),
+          ],
+        ),
       ),
     );
   }

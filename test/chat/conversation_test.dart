@@ -409,6 +409,7 @@ void main() {
     await tester.tap(find.text('Technical details'));
     await _rest(tester, 300);
     expect(said, findsOneWidget);
+    expect(find.byKey(const ValueKey('jump-to-latest')).hitTestable(), findsNothing, reason: 'the end is in view');
     expect(find.descendant(of: find.byKey(const ValueKey('dock-summary')), matching: find.textContaining('The agent turn failed.')), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Try again').hitTestable(), findsOneWidget);
   });
