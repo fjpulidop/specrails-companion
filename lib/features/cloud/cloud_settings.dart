@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -27,7 +28,8 @@ class CloudSettingsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors, apple = isApple(context);
-    final state = ref.watch(cloudProvider.select((view) => view.state));
+    ref.watch(cloudProvider.select((view) => _said(view.state)));
+    final state = ref.read(cloudProvider).state;
     final paired = ref.watch(desktopProvider) != null, shown = ref.watch(sourceProvider) == DataSource.cloud;
     // A computer that is still to compare them sends the person here for its letters.
     final spells = ref.read(cloudProvider.notifier).spellsAgain;
@@ -119,6 +121,12 @@ class CloudSettingsSection extends ConsumerWidget {
       ],
     );
   }
+
+  /// What is said here of [state]: each look at the cloud brings another one, and most of them say the same.
+  static String _said(CloudState state) => jsonEncode([
+    [state.signedIn, state.account, state.readable, state.needsUpdate, '${cloudAge(state)}', state.notices?.on, state.notices?.problem],
+    for (final one in state.computers) [one.id, one.name, one.platform, one.letters, one.compared, minutesSince(one.lastSeen)],
+  ]);
 
   static String _about(BuildContext context, CloudComputer computer) => [
     ?switch (computer.platform) {

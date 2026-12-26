@@ -10,6 +10,7 @@ import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/data/cloud/cloud_news.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
+import 'package:specrails_companion/data/mission_providers.dart' show cloudMissesProvider;
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/board/specs_zone.dart';
 import 'package:specrails_companion/features/cloud/cloud_settings.dart';
@@ -115,6 +116,9 @@ void main() {
     final container = await _start(tester, cloud);
     var heard = 0;
     container.listen(cloudNewsProvider, (_, _) => heard++);
+    container.listen(cloudMissesProvider, (_, _) => heard++);
+    await _wait(tester);
+    heard = 0;
     Future<Set<String>> drawn(Map<String, dynamic> state) async {
       await _wait(tester, 30);
       final drawn = <String>{};
@@ -134,6 +138,12 @@ void main() {
     expect(await drawn(jsonDecode(same) as Map<String, dynamic>), isEmpty, reason: 'a project');
     await tester.tap(find.text('Export the customer list as CSV').hitTestable().first);
     expect(await drawn(jsonDecode(same) as Map<String, dynamic>), isEmpty, reason: 'a mission');
+    final navigator = Navigator.of(tester.element(_key('open-menu')))..push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    await _wait(tester);
+    await tester.scrollUntilVisible(_key('settings-cloud-sign-out'), 200, scrollable: find.byType(Scrollable).last);
+    expect(await drawn(jsonDecode(same) as Map<String, dynamic>), isEmpty, reason: 'the settings');
+    navigator.pop();
+    await _wait(tester);
     expect(heard, 0);
     // The one that brings something is heard.
     final [first as Map<String, dynamic>, ...rest] = cloud.now['news'] as List;
@@ -657,6 +667,12 @@ void main() {
     cloud.push({'type': 'hub.projects'});
     await _wait(tester);
     expect(_key('cloud-missing'), findsNothing);
+
+    // Nobody says that there is a new one: the next look finds it.
+    waits = true;
+    cloud.say({...cloud.now, 'syncedAt': DateTime.now().toUtc().toIso8601String()});
+    await _wait(tester);
+    expect(_key('cloud-missing'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
