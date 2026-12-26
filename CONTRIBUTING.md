@@ -20,6 +20,7 @@ Without a Desktop, use the demo on the welcome screen.
 ```bash
 flutter analyze
 flutter test
+flutter test --platform chrome test/cursor_web_test.dart
 node --test scripts/*.test.mjs
 ```
 
