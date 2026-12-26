@@ -21,7 +21,7 @@ class _Desktop extends MissionRepository {
   List<McpOffer> offers;
   @override
   Future<MobileCapabilities> capabilities() async => const MobileCapabilities(version: 3, missions: true, control: true, processes: true, mcp: {
-    'specrails_missions': {'get', 'card_decide', 'network_wait'},
+    'specrails_missions': {'get', 'card_decide', 'network_wait', 'limit_continue'},
   });
   @override
   Future<List<Mission>> missions(String pid) async => const [Mission(id: 'm', title: 'Importer')];
@@ -100,6 +100,8 @@ void main() {
     expect(find.text('Connection to Claude lost'), findsOneWidget);
     expect(find.textContaining('The mission continues by itself when the network is back. Next check'), findsOneWidget);
     expect(find.text('2 messages held until it continues'), findsOneWidget);
+    // Over the message box, why it asks: not the last thing that was said.
+    expect(find.text('Decision · Connection to Claude lost'), findsOneWidget);
     // Desktop's moves sit on the card, once (not again among the mission's next steps).
     expect(find.text('Continue now'), findsOneWidget);
     expect(find.text('Pause the wait'), findsOneWidget);
@@ -114,6 +116,26 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(tools.calls.where((c) => c['action'] == 'network_wait').map((c) => (c['options'] as Map)['op']), ['resume']);
+  });
+
+  testWidgets('a usage limit asks how to go on, and says when at the hour of this phone', (tester) async {
+    final at = DateTime.now().toUtc().add(const Duration(days: 1)), kept = at.toIso8601String(), tools = _Tools();
+    final desktop = _Desktop(
+      _mission(more: [
+        {'id': 'u2', 'role': 'user', 'content': 'What do the rules lack?'},
+        {'id': 'a2', 'role': 'assistant', 'content': 'I will read them first.'},
+        _row('l1', {'kind': 'usage-limit', 'provider': 'claude', 'resumeAt': kept, 'message': 'You have hit your limit'}),
+      ]),
+      offers: [McpOffer(id: 'limit.continue', label: 'Continue at $kept', tool: 'specrails_missions', args: {'action': 'limit_continue', 'ref': 'mission:m', 'options': {'at': kept}})],
+    );
+    await _open(tester, desktop, tools);
+    expect(find.text('Decision · Claude usage limit reached'), findsOneWidget);
+    final hour = cardTime(tester.element(find.byType(MissionEventCard)), at.toLocal());
+    await tester.tap(find.widgetWithText(FilledButton, 'Continue at $hour'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tools.calls.singleWhere((c) => c['action'] == 'limit_continue')['options'], containsPair('at', kept));
   });
 
   testWidgets('a resume that failed the same way moves the card after its turn, where it asks the person', (tester) async {

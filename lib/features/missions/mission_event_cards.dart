@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/mcp_client.dart' show McpOffer;
 import '../../data/mission_models.dart';
 import '../../widgets/technical_details.dart';
 import 'mission_cards.dart';
@@ -66,7 +67,7 @@ class MissionEventCard extends StatelessWidget {
         icon = Icons.speed_outlined;
         tone = c.warning;
         final provider = providerLabel('${d['provider'] ?? ''}');
-        title = context.trf('{provider} usage limit reached', {'provider': provider});
+        title = whyItWaits(context, d)!;
         final at = parseDesktopTime(d['resumeAt']);
         prose(at == null
             ? context.trf('{provider} refuses requests until its limit resets.', {'provider': provider})
@@ -76,8 +77,7 @@ class MissionEventCard extends StatelessWidget {
         // The mission waits for its provider's network: `live` is the wait as it stands now.
         icon = Icons.wifi_off_rounded;
         tone = c.warning;
-        final provider = providerLabel('${d['provider'] ?? ''}');
-        title = context.trf('Connection to {provider} lost', {'provider': provider});
+        title = whyItWaits(context, d)!;
         final live = d['live'] is Map ? d['live'] as Map : const {};
         final next = parseDesktopTime(live['nextProbeAt']);
         final mode = '${live['mode'] ?? 'manual'}';
@@ -139,6 +139,23 @@ class MissionEventCard extends StatelessWidget {
       child: body.isEmpty ? null : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body),
     );
   }
+}
+
+/// What keeps the agent from going on, when [card] is about that.
+String? whyItWaits(BuildContext context, Map<String, dynamic>? card) {
+  final provider = {'provider': providerLabel('${card?['provider'] ?? ''}')};
+  return switch (card?['kind']) {
+    'usage-limit' => context.trf('{provider} usage limit reached', provider),
+    'mission-network-wait' => context.trf('Connection to {provider} lost', provider),
+    _ => null,
+  };
+}
+
+/// [offer] with its moment said as this phone says it: Desktop names the one of
+/// going on after a limit as it keeps it.
+McpOffer offerHere(BuildContext context, McpOffer offer) {
+  final options = offer.args['options'], at = options is Map ? options['at'] : null, moment = parseDesktopTime(at);
+  return moment == null ? offer : offer.named(offer.label.replaceAll('$at', cardTime(context, moment)));
 }
 
 /// A moment as the person reads it: the time today, the day too otherwise.

@@ -2029,7 +2029,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final retry = stopped && _canControl
         ? enabled.where((o) => o.id == 'retry' && o.args['ref'] == 'mission:$_selected').firstOrNull
         : null;
-    final continuations = _onlyReads ? const <McpOffer>[] : enabled.where((o) => (o.id == 'network.resume' && snapshot.networkWait != null || o.id == 'limit.continue'));
+    final continuations = [
+      if (!_onlyReads)
+        for (final offer in enabled)
+          if (offer.id == 'network.resume' && snapshot.networkWait != null || offer.id == 'limit.continue') offerHere(context, offer),
+    ];
     final at = _about?.at;
     final cards = at == null ? const <OrderCan>[] : [for (final can in _about!.can) if (can.kind == 'mission.card') can];
     final pending = decisions.isNotEmpty || options.isNotEmpty || continuations.isNotEmpty || cards.isNotEmpty;
@@ -2067,7 +2071,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               ),
       );
     } else if (pending) {
-      final asks = decisions.isNotEmpty || last == null ? '' : askedIn(last.content);
+      // Of a turn that was cut nothing is asked: what is decided is how it goes on.
+      final cut = options.isEmpty && continuations.isNotEmpty ? snapshot.messages.map((m) => whyItWaits(context, m.card)).nonNulls.lastOrNull : null;
+      final asks = cut ?? (last == null ? '' : askedIn(last.content));
       dock = ActionDock(
         controller: _dock,
         embedded: true,

@@ -13,6 +13,7 @@ import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
 import 'package:specrails_companion/features/missions/all_missions_screen.dart';
 import 'package:specrails_companion/features/missions/mission_actions.dart';
+import 'package:specrails_companion/features/missions/mission_event_cards.dart' show cardTime;
 import 'package:specrails_companion/features/missions/pending_cards.dart';
 
 import 'connection_manager_test.dart' show FakeTransport;
@@ -45,7 +46,7 @@ class _FakeMcp extends McpClient {
             'offers': [
               {'id': 'send', 'label': 'Send', 'needs': ['message'], 'call': {'tool': 'specrails_missions', 'args': {'action': 'send', 'ref': 'mission:m1'}}},
               {'id': 'abort', 'label': 'Stop', 'call': {'tool': 'specrails_missions', 'args': {'action': 'abort', 'ref': 'mission:m1'}}},
-              {'id': 'limit.continue', 'label': 'Continue at 15:00', 'call': {'tool': 'specrails_missions', 'args': {'action': 'limit_continue', 'ref': 'mission:m1', 'options': {'at': '2026-12-06T15:00:00Z'}}}},
+              {'id': 'limit.continue', 'label': 'Continue at 2026-12-06T15:00:00Z', 'call': {'tool': 'specrails_missions', 'args': {'action': 'limit_continue', 'ref': 'mission:m1', 'options': {'at': '2026-12-06T15:00:00Z'}}}},
               {'id': 'network.wait', 'label': 'Wait for the network', 'call': {'tool': 'specrails_missions', 'args': {'action': 'network_wait', 'ref': 'mission:m1', 'options': {'op': 'wait'}}}},
               // A move this phone may not make.
               {'id': 'renew', 'label': 'Start fresh', 'call': {'tool': 'specrails_missions', 'args': {'action': 'renew', 'ref': 'mission:m1'}}},
@@ -184,13 +185,15 @@ void main() {
     final mcp = _FakeMcp();
     await tester.pumpWidget(_app(mcp, const PendingCardsPanel(missionId: 'm1', revision: 1)));
     await tester.pumpAndSettle();
-    expect(find.text('Continue at 15:00'), findsOneWidget);
+    // Desktop keeps the moment: here it is the hour of this phone.
+    final goesOn = find.text('Continue at ${cardTime(tester.element(find.byType(PendingCardsPanel)), DateTime.utc(2026, 12, 6, 15).toLocal())}');
+    expect(goesOn, findsOneWidget);
     expect(find.text('Wait for the network'), findsOneWidget);
     expect(find.text('Start fresh'), findsNothing, reason: 'renew is not on this phone\'s list');
     expect(mcp.calls.map((c) => c['action']).toSet(), {'get'}, reason: 'the moves come with get: nothing else is asked');
     expect(find.text('Send'), findsNothing);
     expect(find.text('Stop'), findsNothing);
-    await tester.tap(find.text('Continue at 15:00'));
+    await tester.tap(goesOn);
     await tester.pumpAndSettle();
     expect(mcp.calls.where((c) => c['action'] == 'limit_continue'), hasLength(1));
   });
