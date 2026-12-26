@@ -95,16 +95,22 @@ class FollowController extends ScrollController {
     if (hasClients && position.haveDimensions && position.maxScrollExtent - position.pixels < .5 && !textSelectionActive.value) following.value = true;
   }
 
-  /// Brings [what] into view, moving as little as that takes. It is read from
-  /// its first line if it does not fit.
+  /// Brings [what] into view with the rest of its item, moving as little as
+  /// that takes, and the end with it when it is as good as there. It is read
+  /// from its first line if it does not fit.
   void _show(BuildContext what) {
-    final box = what.findRenderObject()! as RenderBox;
-    box.showOnScreen(
-      rect: (_covered + const EdgeInsets.only(bottom: 12)).inflateRect(Offset.zero & box.size),
-      duration: still ? Duration.zero : const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
-    );
-    _holdIfThere();
+    final view = RenderAbstractViewport.of(what.findRenderObject()), position = this.position as _FollowPosition, end = position.maxScrollExtent;
+    final whole = view.getOffsetToReveal(what.findAncestorRenderObjectOfType<_RenderBelow>()!, 1).offset + _covered.bottom + 12, first = view.getOffsetToReveal(what.findRenderObject()!, 0).offset - _covered.top;
+    final rest = math.max(position.pixels, whole), to = math.min(end - rest <= _FollowPosition._near ? end : rest, first);
+    if (to > end - .5) return toEnd();
+    if (to - position.pixels < .5) return;
+    _ours = true;
+    if (still) {
+      position.jumpTo(to);
+      _ours = false;
+    } else {
+      position.animateTo(to, duration: const Duration(milliseconds: 180), curve: Curves.easeOutCubic).whenComplete(() => _ours = false);
+    }
   }
 
   /// Goes to the end and follows it from there.

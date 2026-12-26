@@ -471,8 +471,8 @@ void main() {
   });
 
   group('what is opened in it', () {
-    /// Details of [tall], in the item [at] of [count] that are 50 high each.
-    Future<void> opens(WidgetTester tester, {required int at, required int count, required double tall}) async {
+    /// Details of [tall], in the item [at] of [count] that are 50 high each, with [foot] under them in it.
+    Future<void> opens(WidgetTester tester, {required int at, required int count, required double tall, double foot = 0}) async {
       tester.view
         ..physicalSize = const Size(400, 600)
         ..devicePixelRatio = 1;
@@ -485,7 +485,8 @@ void main() {
               padding: const EdgeInsets.only(top: 116, bottom: 88),
               covered: const EdgeInsets.only(top: 100, bottom: 72),
               items: [
-                for (var i = 0; i < count; i++) ConversationItem('m$i', (_) => i == at ? _Details(tall: tall) : SizedBox(height: 50, child: Text('m$i'))),
+                for (var i = 0; i < count; i++)
+                  ConversationItem('m$i', (_) => i == at ? Column(mainAxisSize: MainAxisSize.min, children: [_Details(tall: tall), SizedBox(height: foot)]) : SizedBox(height: 50, child: Text('m$i'))),
               ],
             ),
           ),
@@ -501,6 +502,19 @@ void main() {
     testWidgets('at its end is brought into view, and the end is followed as before', (tester) async {
       await opens(tester, at: 39, count: 40, tall: 200);
       expect(end(tester), 600 - 88);
+      expect((controller.following.value, controller.goesOn.value), (true, false));
+    });
+
+    testWidgets('close to its end takes nothing of the end out of view', (tester) async {
+      // What goes on under it in the same card.
+      await opens(tester, at: 39, count: 40, tall: 30, foot: 120);
+      expect(end(tester), 600 - 88 - 120);
+      expect((controller.following.value, controller.goesOn.value), (true, false));
+      // And something small after it.
+      await tester.pumpWidget(const SizedBox());
+      renew(FollowController());
+      await opens(tester, at: 38, count: 40, tall: 30);
+      expect(end(tester), 600 - 88 - 50);
       expect((controller.following.value, controller.goesOn.value), (true, false));
     });
 
