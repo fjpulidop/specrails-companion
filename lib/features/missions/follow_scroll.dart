@@ -400,6 +400,8 @@ class _ConversationViewState extends State<ConversationView> {
           return _Below(key: ValueKey(item.id), gap: item.gap, child: item.build(context));
         },
         childCount: count,
+        // Each one is drawn by itself: [_Below] sees to it.
+        addRepaintBoundaries: false,
         addSemanticIndexes: false,
         findChildIndexCallback: (key) {
           final place = places[(key as ValueKey<String>).value], index = place == null ? -1 : (place - first) * step;
@@ -418,6 +420,7 @@ class _ConversationViewState extends State<ConversationView> {
 }
 
 /// Leaves [gap] above something, and nothing while there is nothing to see.
+/// What is drawn again in it is drawn alone.
 class _Below extends SingleChildRenderObjectWidget {
   final double gap;
   const _Below({super.key, required this.gap, required super.child});
@@ -436,6 +439,9 @@ class _RenderBelow extends RenderShiftedBox {
     _gap = gap;
     markNeedsLayout();
   }
+
+  @override
+  bool get isRepaintBoundary => true;
 
   /// What it measures, for who looks at it from outside its list.
   double _height = 0;

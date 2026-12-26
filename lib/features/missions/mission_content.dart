@@ -179,7 +179,11 @@ class _MissionContentState extends State<MissionContent> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       for (final (index, part) in parts.indexed)
-        Padding(key: ValueKey(index), padding: EdgeInsets.only(top: index == 0 ? 0 : MissionMarkdown.blockSpacing), child: _blocks[part]!),
+        Padding(
+          key: ValueKey(index),
+          padding: EdgeInsets.only(top: index == 0 ? 0 : MissionMarkdown.blockSpacing),
+          child: parts.length == 1 ? _blocks[part]! : _Block(child: _blocks[part]!),
+        ),
     ],
   );
 
@@ -253,6 +257,29 @@ class _MissionContentState extends State<MissionContent> {
       ],
     );
   }
+}
+
+/// A block of a long message, apart from the others: the one that is being
+/// written is made again at each step, and neither puts the texts of the rest
+/// in order again, for selecting them, nor paints them.
+class _Block extends StatefulWidget {
+  final Widget child;
+  const _Block({required this.child});
+  @override
+  State<_Block> createState() => _BlockState();
+}
+
+class _BlockState extends State<_Block> {
+  final _texts = StaticSelectionContainerDelegate();
+
+  @override
+  void dispose() {
+    _texts.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SelectionContainer(delegate: _texts, child: RepaintBoundary(child: widget.child));
 }
 
 class MissionMarkdown extends StatelessWidget {
