@@ -17,6 +17,7 @@ import '../../data/pairing_service.dart';
 import '../../data/cloud/cloud_providers.dart';
 import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
+import '../../widgets/technical_details.dart';
 
 /// The pairing flow has three steps, driven by the serverless double-QR
 /// handshake: scan the desktop's offer, show our answer back, then connect.
@@ -556,9 +557,15 @@ class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBind
   }
 }
 
-/// Shown when the camera fails to start — surfaces the real error code (a
-/// generic message hides whether it's a denied permission, no camera, or the
-/// camera being held by another app) and offers a retry.
+/// Why the camera shows nothing: there is no permission, there is none, or it
+/// did not open.
+String cameraMessage(MobileScannerErrorCode code) => switch (code) {
+  MobileScannerErrorCode.permissionDenied => 'Camera permission is off. Allow it for this site, then tap Retry — or use "Pair with a code" below.',
+  MobileScannerErrorCode.unsupported => 'There is no camera here. Use "Pair with a code" below.',
+  _ => 'The camera did not open. Another app may be using it: close it and tap Retry — or use "Pair with a code" below.',
+};
+
+/// Shown when the camera fails to start, with a retry if it can go otherwise.
 class _CameraError extends StatelessWidget {
   final MobileScannerException error;
   final Future<void> Function() onRetry;
@@ -566,10 +573,8 @@ class _CameraError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
-    final message = denied
-        ? context.tr('Camera permission is off. Allow it for this site, then tap Retry — or use "Pair with a code" below.')
-        : context.trf('Camera unavailable ({code}). Tap Retry, or use "Pair with a code" below.', {'code': error.errorCode.name});
+    final code = error.errorCode, isKnown = code == MobileScannerErrorCode.permissionDenied || code == MobileScannerErrorCode.unsupported;
+    final words = error.errorDetails?.message ?? '';
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -578,21 +583,16 @@ class _CameraError extends StatelessWidget {
           children: [
             Icon(Icons.no_photography_outlined, color: context.colors.textMuted, size: 40),
             const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center, style: TextStyle(color: context.colors.textMuted)),
-            if ((error.errorDetails?.message ?? '').isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                error.errorDetails!.message!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.colors.textMuted, fontSize: 11),
+            Text(context.tr(cameraMessage(code)), textAlign: TextAlign.center, style: TextStyle(color: context.colors.textMuted)),
+            if (!isKnown) TechnicalDetails(text: words.isEmpty ? code.name : words),
+            if (code != MobileScannerErrorCode.unsupported) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const AppText('Retry'),
               ),
             ],
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const AppText('Retry'),
-            ),
           ],
         ),
       ),

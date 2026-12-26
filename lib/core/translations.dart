@@ -1477,6 +1477,8 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · The workspace is ready": "Automatic turn · The workspace is ready",
     "Automatic turn · Goes on in a fresh session": "Automatic turn · Goes on in a fresh session",
     "There is a new version of Companion.": "There is a new version of Companion.",
+    "There is no camera here. Use \"Pair with a code\" below.": "There is no camera here. Use \"Pair with a code\" below.",
+    "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.",
   },
   "es": {
     "Amendment asked": "Enmienda pedida",
@@ -2955,6 +2957,8 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · The workspace is ready": "Turno automático · El espacio de trabajo está listo",
     "Automatic turn · Goes on in a fresh session": "Turno automático · Sigue en una sesión nueva",
     "There is a new version of Companion.": "Hay una versión nueva de Companion.",
+    "There is no camera here. Use \"Pair with a code\" below.": "Aquí no hay ninguna cámara. Usa «Emparejar con un código» abajo.",
+    "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "La cámara no se ha abierto. Puede que otra app la esté usando: ciérrala y toca Reintentar, o usa «Emparejar con un código» abajo.",
   },
   "fr": {
     "Amendment asked": "Amendement demandé",
@@ -4433,6 +4437,8 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · The workspace is ready": "Tour automatique · L’espace de travail est prêt",
     "Automatic turn · Goes on in a fresh session": "Tour automatique · Suite dans une nouvelle session",
     "There is a new version of Companion.": "Une nouvelle version de Companion est disponible.",
+    "There is no camera here. Use \"Pair with a code\" below.": "Il n’y a pas de caméra ici. Utilisez « Appairer avec un code » ci-dessous.",
+    "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "La caméra ne s’est pas ouverte. Une autre app l’utilise peut-être : fermez-la et touchez Réessayer, ou utilisez « Appairer avec un code » ci-dessous.",
   },
   "de": {
     "Amendment asked": "Änderung erbeten",
@@ -5912,6 +5918,8 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · The workspace is ready": "Automatischer Zug · Der Arbeitsbereich ist bereit",
     "Automatic turn · Goes on in a fresh session": "Automatischer Zug · Weiter in einer neuen Sitzung",
     "There is a new version of Companion.": "Es gibt eine neue Version von Companion.",
+    "There is no camera here. Use \"Pair with a code\" below.": "Hier gibt es keine Kamera. Nutze unten „Mit einem Code koppeln“.",
+    "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "Die Kamera ließ sich nicht öffnen. Vielleicht nutzt sie gerade eine andere App: Schließe sie und tippe auf „Erneut versuchen“ – oder nutze unten „Mit einem Code koppeln“.",
   },
   "pt": {
     "Amendment asked": "Emenda pedida",
@@ -7390,6 +7398,8 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · The workspace is ready": "Turno automático · O espaço de trabalho está pronto",
     "Automatic turn · Goes on in a fresh session": "Turno automático · Continua numa nova sessão",
     "There is a new version of Companion.": "Há uma nova versão do Companion.",
+    "There is no camera here. Use \"Pair with a code\" below.": "Não há nenhuma câmara aqui. Use «Emparelhar com um código» abaixo.",
+    "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "A câmara não abriu. Outra app pode estar a usá-la: feche-a e toque em Tentar novamente, ou use «Emparelhar com um código» abaixo.",
   },
   "it": {
     "Amendment asked": "Emendamento richiesto",
@@ -8868,6 +8878,8 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · The workspace is ready": "Turno automatico · Lo spazio di lavoro è pronto",
     "Automatic turn · Goes on in a fresh session": "Turno automatico · Prosegue in una nuova sessione",
     "There is a new version of Companion.": "È disponibile una nuova versione di Companion.",
+    "There is no camera here. Use \"Pair with a code\" below.": "Qui non c’è nessuna fotocamera. Usa «Associa con un codice» qui sotto.",
+    "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "La fotocamera non si è aperta. Forse la sta usando un’altra app: chiudila e tocca Riprova, oppure usa «Associa con un codice» qui sotto.",
   },
   "zh": {
     "Amendment asked": "请求修订",
@@ -10336,6 +10348,8 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · The workspace is ready": "自动轮次 · 工作区已就绪",
     "Automatic turn · Goes on in a fresh session": "自动轮次 · 在新会话中继续",
     "There is a new version of Companion.": "Companion 有新版本。",
+    "There is no camera here. Use \"Pair with a code\" below.": "此设备没有相机。请使用下方的“用代码配对”。",
+    "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "相机没有打开。可能有其他应用正在使用它：请关闭该应用并点按“重试”，或使用下方的“用代码配对”。",
   },
   "ja": {
     "Amendment asked": "修正の依頼",
@@ -11806,5 +11820,7 @@ const translations = <String, Map<String, String>>{
     "Automatic turn · The workspace is ready": "自動ターン · ワークスペースの準備完了",
     "Automatic turn · Goes on in a fresh session": "自動ターン · 新しいセッションで続行",
     "There is a new version of Companion.": "Companion の新しいバージョンがあります。",
+    "There is no camera here. Use \"Pair with a code\" below.": "ここにはカメラがありません。下の「コードでペアリング」を使ってください。",
+    "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "カメラを開けませんでした。別のアプリが使っている可能性があります。そのアプリを閉じて「再試行」をタップするか、下の「コードでペアリング」を使ってください。",
   },
 };

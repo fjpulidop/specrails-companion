@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mobile_scanner/mobile_scanner.dart' show MobileScannerErrorCode;
 import 'package:specrails_companion/core/pair_code.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/core/translations.dart';
 import 'package:specrails_companion/data/code_pairing_service.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'package:specrails_companion/features/pairing/pairing_screen.dart';
@@ -265,6 +267,15 @@ void main() {
       }
       expect(codePairingMessage(StateError('x')), contains('x'));
     });
+  });
+
+  test('why the camera shows nothing is said in every language, without a word of the browser', () {
+    final said = {for (final code in MobileScannerErrorCode.values) cameraMessage(code)};
+    expect(said, hasLength(3));
+    for (final language in translations.keys) {
+      expect(said.map((words) => translations[language]![words]).toSet(), allOf(hasLength(3), isNot(contains(null))), reason: language);
+    }
+    expect(cameraMessage(MobileScannerErrorCode.unsupported), isNot(contains('Retry')));
   });
 
   testWidgets('on its side the page has none of its words under the notch, nor where the system draws', (tester) async {
