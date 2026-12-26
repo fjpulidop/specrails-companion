@@ -917,6 +917,20 @@ void main() {
       expect(cloud.sent.last['answer'], 'dismiss');
     });
 
+    testWidgets('its three answers are whole under who gets them, in the order and the place that they have there', (tester) async {
+      final cloud = _cloud();
+      (cloud.abouts['mission/m-prices']!['can'] as List).cast<Map>().firstWhere((one) => one['kind'] == 'mission.card')
+        ..['options'] = ['1. The price of the shop', '2. The price of the customer', '3. The lowest of both']
+        ..['dismiss'] = false;
+      await _start(tester, cloud);
+      await _mission(tester, 'm-prices');
+      final end = tester.getRect(_key('dock-summary')).top, who = tester.getRect(_key('order-goes-to'));
+      final answers = [for (var i = 0; i < 3; i++) tester.getRect(_key('order-answer-$i'))];
+      expect(answers.last.bottom, lessThanOrEqualTo(end));
+      expect({for (final one in answers) one.left}, hasLength(1));
+      expect(who.bottom, lessThan(answers.first.top));
+    });
+
     testWidgets('one on a computer that cannot be asked has no box, and says why', (tester) async {
       final cloud = _cloud();
       await _start(tester, cloud);

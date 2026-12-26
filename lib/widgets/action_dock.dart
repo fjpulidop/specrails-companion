@@ -41,6 +41,9 @@ class ActionDock extends StatelessWidget {
   /// What goes on now, in place of the icon and the summary.
   final Widget? live;
 
+  /// Said over [child], and always in view with it.
+  final Widget? lead;
+
   /// Null: the summary is all there is.
   final Widget? child;
   final bool embedded;
@@ -52,6 +55,7 @@ class ActionDock extends StatelessWidget {
     this.icon = Icons.bolt,
     required this.tone,
     this.live,
+    this.lead,
     required this.child,
     this.embedded = false,
   });
@@ -61,6 +65,18 @@ class ActionDock extends StatelessWidget {
   static double keyboardOf(BuildContext context) {
     final view = View.of(context);
     return view.viewInsets.bottom / view.devicePixelRatio;
+  }
+
+  /// A row of buttons, and what there is over the first one.
+  static const _row = 48.0, _over = 10.0;
+
+  /// How much is seen of what does not fit in the [room] there is. Under a
+  /// conversation, whole rows of buttons and half of the next one, which says
+  /// that there is more. Three answers fit on any phone held upright but the smallest.
+  double _most(double room) {
+    if (!embedded) return (room * .34).clamp((room * .3).clamp(0, 72), 340);
+    final most = math.max(room * .19, math.min(room * .25, _over + _row * 2.5));
+    return _over + _row * (math.max(((most - _over) / _row - .5).floor(), 1) + .5);
   }
 
   @override
@@ -153,16 +169,23 @@ class ActionDock extends StatelessWidget {
             },
             child: child == null
                 ? null
-                : _Content(
-                    // A phone on its side leaves little: a row of buttons is seen whole
-                    // all the same, and the edge of the next one says that there is more.
-                    most: (room * (embedded ? .19 : .34)).clamp((room * .3).clamp(0, 72), 340),
-                    fill: fill,
-                    // The outline as it comes is lost over the tint.
-                    child: OutlinedButtonTheme(
-                      data: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(side: BorderSide(color: tone.withValues(alpha: .4)))),
-                      child: child!,
-                    ),
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (lead case final lead?) Padding(padding: const EdgeInsets.fromLTRB(12, _over, 12, 0), child: lead),
+                      Flexible(
+                        child: _Content(
+                          most: _most(room),
+                          fill: fill,
+                          // The outline as it comes is lost over the tint.
+                          child: OutlinedButtonTheme(
+                            data: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(side: BorderSide(color: tone.withValues(alpha: .4)))),
+                            child: child!,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
           ),
         ),
@@ -199,7 +222,7 @@ class _ContentState extends State<_Content> {
       child: SingleChildScrollView(
         controller: _scroll,
         primary: false,
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+        padding: const EdgeInsets.fromLTRB(12, ActionDock._over, 12, 0),
         child: widget.child,
       ),
     ),
@@ -243,8 +266,8 @@ class _AboutAsTall extends SingleChildRenderObjectWidget {
 class _RenderAboutAsTall extends RenderProxyBox {
   _RenderAboutAsTall(this._most);
 
-  /// Less than half a button.
-  static const _little = 24.0;
+  /// The other half of a row of buttons.
+  static const _little = 25.0;
 
   double _most;
   set most(double most) {

@@ -2084,6 +2084,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         summary: "${context.tr('Decision')} · ${decisions.isNotEmpty ? context.tr('Workspace plan') : asks.isEmpty ? snapshot.mission.title : asks}",
         tone: c.warning,
         icon: Icons.question_answer_outlined,
+        lead: cards.isEmpty ? null : GoesTo(at!),
         child: _JustCame(
           key: ValueKey('asks-$asked'),
           child: Column(
@@ -2163,11 +2164,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         Text(context.trf('It can only be approved on {computer}. From here you can reject it.', {'computer': orderComputer(context, at.name)}), key: const ValueKey('order-card-only-there'), style: TextStyle(fontSize: 13, height: 1.35, color: context.colors.textMuted)),
         const SizedBox(height: 6),
       ],
-      GoesTo(at),
-      const SizedBox(height: 6),
-      Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
+      Wrap(spacing: 8, children: [
         for (final (index, option) in card.options.indexed)
-          OutlinedButton(key: ValueKey('order-answer-$index'), onPressed: open ? () => answer(index) : null, child: Text(option, textAlign: TextAlign.center)),
+          OutlinedButton(key: ValueKey('order-answer-$index'), onPressed: open ? () => answer(index) : null, child: Text(option)),
         if (card.dismiss) TextButton(key: const ValueKey('order-answer-dismiss'), onPressed: open ? () => answer('dismiss') : null, child: Text(context.tr(only ? 'Reject' : 'None of these'))),
       ]),
     ]);
