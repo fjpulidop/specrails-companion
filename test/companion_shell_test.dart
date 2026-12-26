@@ -9,6 +9,7 @@ import 'package:specrails_companion/widgets/adaptive.dart' show AppNavBar;
 import 'package:specrails_companion/widgets/menu_back_icon.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/theme.dart';
+import 'package:specrails_companion/core/translations.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
@@ -444,6 +445,34 @@ void main() {
     // A colour of its own would be a rectangle, taller than the straight part of the pill.
     expect(tester.widget<InputDecorator>(find.descendant(of: field, matching: find.byType(InputDecorator))).decoration.filled, isFalse);
   });
+
+  for (final language in languageNames.keys) {
+    testWidgets('on a small phone with large letters no word of the menu itself is cut ($language)', (tester) async {
+      await (FontLoader('Inter')..addFont(rootBundle.load('assets/fonts/inter/Inter-Regular.ttf'))).load();
+      await _size(tester, const Size(320, 568));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+        child: MaterialApp(
+          locale: Locale(language),
+          supportedLocales: languageNames.keys.map(Locale.new).toList(),
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: buildAppTheme(platform: TargetPlatform.iOS, web: true),
+          home: const CompanionShell(),
+        ),
+      ));
+      await _wait(tester);
+      await tester.tap(find.byKey(const ValueKey('open-menu')));
+      await _wait(tester);
+      for (final (place, said) in [('menu-inbox', 'Needs you'), ('menu-search-field', 'Search')]) {
+        final box = find.byKey(ValueKey(place)), word = find.descendant(of: find.descendant(of: box, matching: find.text(translations[language]![said]!)), matching: find.byType(RichText));
+        expect(tester.renderObject<RenderParagraph>(word).didExceedMaxLines, isFalse, reason: said);
+        expect(tester.getRect(box).inflate(1).intersect(tester.getRect(word)), tester.getRect(word), reason: said);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('the menu searches in place: results by kind replace the menu, Clear brings it back', (tester) async {
     await _phone(tester);

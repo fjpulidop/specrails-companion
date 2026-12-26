@@ -1160,8 +1160,12 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                 // The pill around it is the field's shape.
                 filled: false,
                 border: InputBorder.none,
-                hintText: context.tr('Search'),
-                hintStyle: TextStyle(color: c.textMuted, fontSize: 17),
+                // Smaller before it is cut: one word, on a small phone with large letters.
+                hint: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AppText('Search', style: TextStyle(color: c.textMuted, fontSize: 17)),
+                ),
               ),
             ),
           ),
@@ -1402,7 +1406,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       selected: widget.view.kind == _Kind.inbox,
                       onTap: widget.onInbox,
                       trailing: inbox > 0 ? Badge(label: Text(inbox > 99 ? '99+' : '$inbox')) : chevron,
-                      child: const AppText('Needs you'),
+                      child: const AppText('Needs you', maxLines: 4),
                     ),
                   ),
                   header(
