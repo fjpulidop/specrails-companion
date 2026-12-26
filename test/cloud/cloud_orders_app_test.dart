@@ -7,6 +7,9 @@ import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+// The picker itself is not a dependency of the app: only the tests take its place.
+// ignore: depend_on_referenced_packages
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
@@ -88,6 +91,14 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 Future<void> _yes(WidgetTester tester) => _tap(tester, find.descendant(of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
 
 bool _on(WidgetTester tester, String key) => tester.widget<SpecButton>(_key(key)).onPressed != null;
+
+const _photo = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+class _Photos extends ImagePickerPlatform {
+  @override
+  Future<XFile?> getImageFromSource({required ImageSource source, ImagePickerOptions options = const ImagePickerOptions()}) async =>
+      XFile.fromData(base64Decode(_photo), name: 'shop.png', path: 'shop.png');
+}
 
 void main() {
   // What fits is measured with letters as wide as a phone's, and not with the square ones of the tests.
@@ -651,6 +662,37 @@ void main() {
       expect(cloud.sent.single, {'to': 'c1', 'project': 'p-shop', 'kind': 'mission.send', 'item': 'mission/m-export', 'seen': '3', 'text': 'Also the phone, please.'});
       expect(tester.widget<TextField>(_key('mission-composer')).controller!.text, isEmpty);
       expect(find.text('“Also the phone, please.”'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('pictures go with a message, as many as its computer takes, and only with words', (tester) async {
+      final picker = ImagePickerPlatform.instance;
+      addTearDown(() => ImagePickerPlatform.instance = picker);
+      ImagePickerPlatform.instance = _Photos();
+      final cloud = _cloud();
+      await _start(tester, cloud);
+      await _mission(tester, 'm-export');
+      Future<void> attach() async {
+        await _tap(tester, _key('mission-attach'));
+        expect(_key('attach-file'), findsNothing);
+        await _tap(tester, _key('attach-photos'));
+        await _wait(tester);
+      }
+
+      await attach();
+      await attach();
+      expect(_key('remove-attachment-cloud:1'), findsOneWidget);
+      await _tap(tester, _key('mission-attach'));
+      expect(_key('attach-photos'), findsNothing, reason: 'no more than two');
+      await _tap(tester, _key('mission-send'));
+      expect(cloud.sent, isEmpty);
+      await _tap(tester, _key('remove-attachment-cloud:1'));
+      await tester.enterText(_key('mission-composer'), 'Like this.');
+      await tester.pump();
+      await _tap(tester, _key('mission-send'));
+      expect(cloud.sent.single['text'], 'Like this.');
+      expect(cloud.sent.single['pictures'], [{'name': 'shop.png', 'base64': _photo}]);
+      expect(_key('pending-attachments'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

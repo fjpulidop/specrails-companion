@@ -120,7 +120,10 @@ class OrderCan {
 
   /// The limits the Spec is saved with.
   final double? minutes, spendUsd;
-  const OrderCan(this.kind, {this.seen, this.from, this.change, this.waits, this.findings = const [], this.card, this.message, this.options = const [], this.dismiss = false, this.minutes, this.spendUsd});
+
+  /// How many pictures may go with a message.
+  final int pictures;
+  const OrderCan(this.kind, {this.seen, this.from, this.change, this.waits, this.findings = const [], this.card, this.message, this.options = const [], this.dismiss = false, this.minutes, this.spendUsd, this.pictures = 0});
 
   /// Null for what this app does not know, and for what is not whole: there is no button for half a question.
   static OrderCan? fromJson(Object? json) {
@@ -147,7 +150,7 @@ class OrderCan {
         return OrderCan(kind, seen: seen, card: card, message: _word(row['message']), options: options, dismiss: dismiss);
       default:
         final rules = _map(row['rules']);
-        return OrderCan(kind, seen: seen, from: from, minutes: _figure(rules['minutes']), spendUsd: _figure(rules['spendUsd']));
+        return OrderCan(kind, seen: seen, from: from, minutes: _figure(rules['minutes']), spendUsd: _figure(rules['spendUsd']), pictures: switch (row['pictures']) { final int most when kind == 'mission.send' && most > 0 => most, _ => 0 });
     }
   }
 

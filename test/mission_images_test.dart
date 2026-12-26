@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/mission_models.dart';
+import 'package:specrails_companion/data/mission_repository.dart' show MissionRequestException;
 import 'package:specrails_companion/features/missions/mission_images.dart';
 
 // A 1×1 transparent PNG.
@@ -33,13 +34,13 @@ void main() {
     expect(MissionMessage.fromJson({'id': 'm2'}).attachments, isEmpty);
   });
 
-  Future<void> show(WidgetTester tester, List<MissionAttachment> files, MissionImageLoader? load, {Widget child = const MissionImages(), String language = 'en'}) => tester.pumpWidget(MaterialApp(
+  Future<void> show(WidgetTester tester, List<MissionAttachment> files, MissionImageLoader? load, {MissionImageLoader? whole, Widget child = const MissionImages(), String language = 'en'}) => tester.pumpWidget(MaterialApp(
     theme: buildAppTheme(),
     locale: Locale(language),
     supportedLocales: [for (final code in languageNames.keys) Locale(code)],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     home: Scaffold(
-      body: MessageFiles(scope: 'p/c-${DateTime.now().microsecondsSinceEpoch}', files: files, load: load, child: Align(alignment: Alignment.topLeft, child: child)),
+      body: MessageFiles(scope: 'p/c-${DateTime.now().microsecondsSinceEpoch}', files: files, load: load, loadWhole: whole, child: Align(alignment: Alignment.topLeft, child: child)),
     ),
   ));
 
@@ -73,6 +74,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsNothing);
   });
+
+  testWidgets('through the cloud the large one is asked for when it is opened, and the small one stays if it does not come', (tester) async {
+    const file = MissionAttachment(id: 'img', name: 'beach.png', mimeType: 'image/png', size: 0);
+    var isOn = false, small = 0, large = 0;
+    await show(tester, const [file], (_) async { small++; return _png; }, whole: (_) async { large++; return isOn ? _png : throw MissionRequestException(409, 'computer_off'); });
+    await tester.pumpAndSettle();
+    expect((small, large), (1, 0));
+    await tester.tap(find.byType(Image));
+    await tester.pumpAndSettle();
+    expect(find.text('It can be seen when its computer is on'), findsOneWidget);
+    expect(find.byType(Image), findsNWidgets(2), reason: 'the small one is seen meanwhile');
+    isOn = true;
+    await tester.tap(find.text('It can be seen when its computer is on'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect((small, large), (1, 2));
+  });
+
+  for (final (code, words) in const [('computer_off', 'Se podrá ver cuando su ordenador esté encendido'), ('not_there', 'Ya no está en su ordenador'), ('older', 'Actualiza Specrails en su ordenador para verla'), ('offline', 'La imagen no se cargó. Reintentar')]) {
+    testWidgets('a picture that does not come says why: $code', (tester) async {
+      await show(tester, const [MissionAttachment(id: 'img', name: 'beach.png', mimeType: 'image/png', size: 0)], (_) => Future.error(MissionRequestException(409, code)), language: 'es');
+      await tester.pumpAndSettle();
+      expect(find.text(words), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('nothing under a picture moves when it comes, nor when it does not', (tester) async {
     final picture = Completer<Uint8List>();

@@ -13,6 +13,9 @@ import '../../widgets/decision_flow.dart';
 /// Desktop's inline attachment limit (MCP `attach` with `options.base64`).
 const maxAttachmentBytes = 5 * 1024 * 1024;
 
+/// What a picture may weigh to go through the cloud.
+const maxCloudPictureBytes = 1024 * 1024;
+
 enum AttachmentSource { camera, photos, file }
 
 const _mime = {
@@ -41,14 +44,16 @@ Future<PendingAttachment?> pickAndAttach(BuildContext context, WidgetRef ref, St
 
 /// Picks a photo or file (photos scaled down, ≤ 5 MB). Null when the person
 /// backed out or it cannot be sent (the reason is shown).
-Future<PickedFile?> pickAttachmentFile(BuildContext context) async {
+/// [forCloud]: only pictures, and smaller: they go sealed, in one piece.
+Future<PickedFile?> pickAttachmentFile(BuildContext context, {bool forCloud = false}) async {
+  final most = forCloud ? maxCloudPictureBytes : maxAttachmentBytes;
   final messenger = ScaffoldMessenger.of(context);
   final source = await showModalBottomSheet<AttachmentSource>(
     context: context,
     backgroundColor: context.colors.surface,
     builder: (ctx) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final s in attachmentSources())
+        for (final s in attachmentSources()) if (!forCloud || s != AttachmentSource.file)
           ListTile(
             key: ValueKey('attach-${s.name}'),
             leading: Icon(switch (s) { AttachmentSource.camera => Icons.photo_camera_outlined, AttachmentSource.photos => Icons.photo_library_outlined, AttachmentSource.file => Icons.attach_file }),
@@ -69,9 +74,9 @@ Future<PickedFile?> pickAttachmentFile(BuildContext context) async {
     } else {
       final image = await ImagePicker().pickImage(
         source: source == AttachmentSource.camera ? ImageSource.camera : ImageSource.gallery,
-        maxWidth: 2400,
-        maxHeight: 2400,
-        imageQuality: 85,
+        maxWidth: forCloud ? 1600 : 2400,
+        maxHeight: forCloud ? 1600 : 2400,
+        imageQuality: forCloud ? 80 : 85,
       );
       bytes = await image?.readAsBytes();
       name = image?.name;
@@ -81,8 +86,8 @@ Future<PickedFile?> pickAttachmentFile(BuildContext context) async {
     return null;
   }
   if (bytes == null || name == null || !context.mounted) return null;
-  if (bytes.length > maxAttachmentBytes) {
-    messenger.showSnackBar(SnackBar(content: Text(context.trf('Files up to {size} MB can be attached from the phone.', {'size': 5}))));
+  if (bytes.length > most) {
+    messenger.showSnackBar(SnackBar(content: Text(context.trf('Files up to {size} MB can be attached from the phone.', {'size': most ~/ (1024 * 1024)}))));
     return null;
   }
   final cleanName = name.replaceAll(RegExp(r'[/\\]'), '_');
