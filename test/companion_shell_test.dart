@@ -48,6 +48,14 @@ class _Missions extends DemoMissionRepository {
   }
 }
 
+/// The missions of each project, as they are.
+class _Dated extends DemoMissionRepository {
+  _Dated(this.of);
+  final Map<String, List<Mission>> of;
+  @override
+  Future<List<Mission>> missions(String pid) async => of[pid]!;
+}
+
 Future<void> _phone(WidgetTester tester) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 844);
@@ -490,6 +498,31 @@ void main() {
       expect(tester.getRect(find.text('What shall we work on?')).bottom, lessThanOrEqualTo(tester.getRect(scroll).bottom), reason: '$size');
       expect(find.byKey(const ValueKey('compose-field')).hitTestable(), findsOneWidget);
     }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the recents of the menu are the last ones of any project, after the ones at work', (tester) async {
+    await _size(tester, const Size(1366, 1024));
+    final computer = _Dated({
+      'shop': [
+        for (var day = 9; day > 0; day--) Mission(id: 's$day', title: 'Shop $day', updatedAt: '2026-12-0$day 10:00:00'),
+      ],
+      'blog': const [
+        Mission(id: 'b1', title: 'Blog, just ended', updatedAt: '2026-12-10T08:00:00.000Z'),
+        Mission(id: 'b2', title: 'Blog at work', updatedAt: '2026-12-01 10:00:00', running: true),
+        Mission(id: 'b3', title: 'Blog, nobody knows when'),
+      ],
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        missionRepositoryProvider.overrideWithValue(computer),
+        projectsProvider.overrideWith((ref) async => [Project(id: 'shop', name: 'Shop', providers: const ['claude']), Project(id: 'blog', name: 'Blog', providers: const ['claude'])]),
+      ],
+      child: MaterialApp(theme: buildAppTheme(platform: TargetPlatform.iOS), home: const CompanionShell()),
+    ));
+    await _wait(tester);
+    final rows = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('menu-mission-'));
+    expect([for (final row in rows.evaluate()) (row.widget.key! as ValueKey<String>).value.substring(13)], ['b2', 'b1', 's9', 's8', 's7', 's6', 's5', 's4']);
     await tester.pumpWidget(const SizedBox());
   });
 

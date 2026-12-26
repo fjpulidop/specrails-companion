@@ -74,7 +74,10 @@ class _View {
 class _Recent {
   final String id, title, projectId, projectName;
   final bool running;
-  const _Recent(this.id, this.title, this.projectId, this.projectName, this.running);
+
+  /// When something last happened in it, if it is known.
+  final DateTime? at;
+  const _Recent(this.id, this.title, this.projectId, this.projectName, this.running, {this.at});
 }
 
 /// The app after pairing, shaped like a chat app: the conversation fills the
@@ -264,7 +267,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     super.dispose();
   }
 
-  /// Recent missions across projects: working ones first, then by project.
+  /// Recent missions across projects: the ones at work, and then the last ones that something happened in.
   /// Those of [moved] alone, when it is said and nothing else is being read.
   Future<void> _loadRecents([Set<String>? moved]) async {
     final repo = ref.read(missionRepositoryProvider);
@@ -277,11 +280,18 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       final all = (await Future.wait([
         for (final p in projects)
           if (only?.contains(p.id) ?? true)
-            repo.missions(p.id).then((ms) => [for (final m in ms) _Recent(m.id, m.title, p.id, p.name, m.running)], onError: (_) => had(p))
+            repo.missions(p.id).then((ms) => [for (final m in ms) _Recent(m.id, m.title, p.id, p.name, m.running, at: parseDesktopTime(m.updatedAt))], onError: (_) => had(p))
           else
             Future.value(had(p)),
-      ])).expand((missions) => missions);
-      if (mounted && epoch == _recentsEpoch) setState(() => _recents = [...all.where((r) => r.running), ...all.where((r) => !r.running)]);
+      ])).expand((missions) => missions).toList();
+      // Without a date they go last, as their project has them.
+      final came = {for (final (i, r) in all.indexed) r: i}, never = DateTime(0);
+      all.sort((a, b) {
+        if (a.running != b.running) return a.running ? -1 : 1;
+        final later = (b.at ?? never).compareTo(a.at ?? never);
+        return later != 0 ? later : came[a]! - came[b]!;
+      });
+      if (mounted && epoch == _recentsEpoch) setState(() => _recents = all);
     } catch (_) {
       /* offline: the menu keeps what it had */
     } finally {
