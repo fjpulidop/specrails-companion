@@ -1132,11 +1132,11 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
         border: Border.all(color: c.border, width: 0.5),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 12, offset: const Offset(0, 4))],
       ),
-      padding: const EdgeInsets.only(left: 16, right: 6),
+      padding: const EdgeInsets.only(left: 14, right: 6),
       child: Row(
         children: [
           Icon(apple ? CupertinoIcons.search : Icons.search, size: 19, color: c.textMuted),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Expanded(
             child: TextField(
               key: const ValueKey('menu-search-field'),
@@ -1144,9 +1144,11 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
               focusNode: _queryFocus,
               onChanged: _onQuery,
               textInputAction: TextInputAction.search,
-              style: TextStyle(fontSize: 17, color: c.textPrimary),
+              style: TextStyle(fontSize: 17, color: c.textPrimary, letterSpacing: apple ? -0.4 : 0),
               decoration: InputDecoration(
                 isCollapsed: true,
+                // The pill around it is the field's shape.
+                filled: false,
                 border: InputBorder.none,
                 hintText: context.tr('Search'),
                 hintStyle: TextStyle(color: c.textMuted, fontSize: 17),

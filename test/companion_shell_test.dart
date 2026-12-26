@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/widgets/adaptive.dart' show AppNavBar;
 import 'package:specrails_companion/widgets/menu_back_icon.dart';
+import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/mission_models.dart';
@@ -408,6 +412,29 @@ void main() {
     await _wait(tester);
     expect(tester.getRect(find.byKey(const ValueKey('menu-all-missions'))).bottom, lessThanOrEqualTo(fade.top));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('on a small phone the word of the search is whole, and with large letters its box keeps its curve', (tester) async {
+    await (FontLoader('Inter')..addFont(rootBundle.load('assets/fonts/inter/Inter-Regular.ttf'))).load();
+    await _size(tester, const Size(320, 568));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [demoModeProvider.overrideWith(_DemoOn.new)],
+      child: MaterialApp(
+        locale: const Locale('de'),
+        supportedLocales: languageNames.keys.map(Locale.new).toList(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: buildAppTheme(platform: TargetPlatform.iOS, web: true),
+        home: const CompanionShell(),
+      ),
+    ));
+    await _wait(tester);
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await _wait(tester);
+    final field = find.byKey(const ValueKey('menu-search-field'));
+    final word = find.descendant(of: find.descendant(of: field, matching: find.text('Suchen')), matching: find.byType(RichText));
+    expect(tester.renderObject<RenderParagraph>(word).didExceedMaxLines, isFalse);
+    // A colour of its own would be a rectangle, taller than the straight part of the pill.
+    expect(tester.widget<InputDecorator>(find.descendant(of: field, matching: find.byType(InputDecorator))).decoration.filled, isFalse);
   });
 
   testWidgets('the menu searches in place: results by kind replace the menu, Clear brings it back', (tester) async {
