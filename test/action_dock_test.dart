@@ -418,6 +418,56 @@ void main() {
     }
   });
 
+  testWidgets('three answers are seen whole on a phone, and what goes on beyond its edge fades into it', (tester) async {
+    final controller = DockController();
+    addTearDown(controller.dispose);
+    addTearDown(tester.view.reset);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(390, 844);
+    Future<void> show(int answers) => tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.only(top: 47, bottom: 34)), child: child!),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: ActionDock(
+              controller: controller,
+              tone: Colors.amber,
+              summary: 'Decision',
+              embedded: true,
+              child: Column(children: [for (var i = 1; i <= answers; i++) OutlinedButton(onPressed: () {}, child: Text('$i. One of the ways'))]),
+            ),
+          ),
+        ),
+      ),
+    );
+    final scroll = find.descendant(of: find.byType(ActionDock), matching: find.byType(SingleChildScrollView));
+    ScrollPosition position() => tester.state<ScrollableState>(find.descendant(of: scroll, matching: find.byType(Scrollable))).position;
+    Finder content() => find.ancestor(of: scroll, matching: find.byType(CustomPaint)).first;
+    double end() => tester.getRect(find.byKey(const ValueKey('dock-summary'))).top;
+
+    await show(3);
+    await tester.pumpAndSettle();
+    expect(position().maxScrollExtent, 0);
+    expect(tester.getRect(find.widgetWithText(OutlinedButton, '3. One of the ways')).bottom, lessThanOrEqualTo(end()));
+    expect(content(), isNot(paints..rect()));
+
+    await show(6);
+    await tester.pumpAndSettle();
+    final size = tester.getSize(content());
+    expect(position().maxScrollExtent, greaterThan(0));
+    expect(size.height, lessThan(844 * .2), reason: 'the conversation goes on being seen');
+    final below = Rect.fromLTRB(0, size.height - 22, size.width, size.height), above = Rect.fromLTRB(0, 0, size.width, 22);
+    expect(content(), paints..rect(rect: below));
+    expect(content(), isNot(paints..rect(rect: above)));
+    position().jumpTo(position().maxScrollExtent);
+    await tester.pump();
+    expect(content(), paints..rect(rect: above));
+    expect(content(), isNot(paints..rect(rect: below)));
+  });
+
   for (final phase in ['building', 'stopped', 'decision']) {
     testWidgets('C6 $phase folds, expands, and leaves room for the end', (tester) async {
       final now = state(
