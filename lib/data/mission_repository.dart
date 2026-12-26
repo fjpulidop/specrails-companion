@@ -125,9 +125,10 @@ class MissionRepository {
 
   /// The bytes of an image a mission message carries (its own route: base64
   /// is not text, and the MCP envelope's redaction would change it).
-  Future<Uint8List> attachmentImage(String pid, String cid, String aid) async {
+  /// [size] only through the cloud: `small` to be seen in its place, `large` when it is opened.
+  Future<Uint8List> attachmentImage(String pid, String cid, String aid, {String? size}) async {
     // Up to 6 MB arrives as ~8 MB of base64 in DataChannel chunks: give it time.
-    final json = await _rest('GET', '/v1/projects/${Uri.encodeComponent(pid)}/missions/${Uri.encodeComponent(cid)}/attachments/${Uri.encodeComponent(aid)}', null, const Duration(seconds: 60));
+    final json = await _rest('GET', '/v1/projects/${Uri.encodeComponent(pid)}/missions/${Uri.encodeComponent(cid)}/attachments/${Uri.encodeComponent(aid)}${size == null ? '' : '?size=$size'}', null, const Duration(seconds: 60));
     return base64Decode('${json['base64'] ?? ''}');
   }
 

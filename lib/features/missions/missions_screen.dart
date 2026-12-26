@@ -45,6 +45,7 @@ import '../../core/breakpoints.dart';
 import '../../core/clock.dart';
 import '../../core/localization.dart';
 import 'dart:async';
+import 'dart:convert' show base64Encode;
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -446,11 +447,33 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   /// Sends what is written to the computer that has the mission. It stays in
   /// the box until it is known to have left, and never goes by itself.
+  /// The pictures that go with the next order of each mission. They are only
+  /// here: what goes through the cloud is not uploaded until it is sent.
+  final _forCloud = <String, List<PickedFile>>{};
+
+  Future<void> _pickForCloud() async {
+    final cid = _selected;
+    if (cid == null) return;
+    setState(() => _attaching = true);
+    try {
+      final file = await pickAttachmentFile(context, forCloud: true);
+      if (file != null) (_forCloud[cid] ??= []).add(file);
+    } finally {
+      if (mounted) setState(() => _attaching = false);
+    }
+  }
+
   Future<void> _askToWrite(OrderCan can, OrderPlace at) async {
+    final pictures = [...?_forCloud[_selected]];
     final cid = _selected, written = _draft.text, drafts = _drafts;
     if (written.trim().isEmpty) return;
-    final sent = await _askIt(can, at, {'text': written.trim()});
-    if (sent && cid != null) drafts.left(cid, written);
+    final sent = await _askIt(can, at, {
+      'text': written.trim(),
+      if (pictures.isNotEmpty) 'pictures': [for (final one in pictures) {'name': one.name, 'base64': base64Encode(one.bytes)}],
+    });
+    if (!sent || cid == null) return;
+    drafts.left(cid, written);
+    if (mounted) setState(() => _forCloud[cid]?.removeWhere(pictures.contains));
   }
 
   /// The question of interrupting an agent that works is on the screen. It goes when that agent ends.
@@ -2259,16 +2282,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// Whose agent gets what is written, when its computer's name fits in the
   /// box. When it does not, what says where the mission is has the name.
   String _hint(BuildContext context, OrderPlace at, TextStyle style, double room) {
-    final whole = context.trf('Message for its agent on {computer}', {'computer': orderComputer(context, at.name)});
-    final line = TextPainter(
-      text: TextSpan(text: whole, style: Theme.of(context).textTheme.bodyLarge?.merge(style)),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final fits = line.width <= room;
-    line.dispose();
-    return fits ? whole : context.tr('Message the mission…');
+    bool fits(String words) {
+      final line = TextPainter(
+        text: TextSpan(text: words, style: Theme.of(context).textTheme.bodyLarge?.merge(style)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final width = line.width;
+      line.dispose();
+      return width <= room;
+    }
+
+    final short = context.tr('Message…');
+    return [context.trf('Message for its agent on {computer}', {'computer': orderComputer(context, at.name)}), context.tr('Message the mission…')].firstWhere(fits, orElse: () => short);
   }
 
   /// The message bar, as in any messaging app: attach on the left, a rounded
@@ -2277,20 +2304,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Widget _composer(MissionSnapshot snapshot) {
     final c = context.colors;
     final apple = isApple(context);
-    final hasText = _draft.text.trim().isNotEmpty || _attachments.isNotEmpty;
+    final forCloud = _onlyReads ? _forCloud[_selected] ?? const <PickedFile>[] : const <PickedFile>[];
+    final hasText = _draft.text.trim().isNotEmpty || _attachments.isNotEmpty || forCloud.isNotEmpty;
     // Through the cloud: what the computer that has it lets be asked, and nothing else.
     final asksToWrite = _onlyReads ? _asks('mission.send') : null, asksToStop = _onlyReads ? _asks('mission.stop') : null;
     final stopping = _onlyReads ? asksToStop != null && (!hasText || asksToWrite == null) : _feed.answers && !hasText;
     final length = _draft.text.trim().length, max = _onlyReads ? orderTextMax : messageTextMax, tooLong = length > max;
     final followUp = _mode ?? (snapshot.offers.any((offer) => offer.id == 'send' && offer.args['options'] is Map && (offer.args['options'] as Map)['deliveryMode'] == 'steer') ? 'steer' : 'queue');
-    final canSend = !tooLong && (_onlyReads ? asksToWrite != null && asksToWrite.open : _canSend);
+    final canSend = !tooLong && (_onlyReads ? asksToWrite != null && asksToWrite.open && length > 0 && forCloud.length <= asksToWrite.can.pictures : _canSend);
     void submit() {
       if (!canSend || !hasText) return;
       HapticFeedback.lightImpact();
       asksToWrite != null ? _askToWrite(asksToWrite.can, asksToWrite.at) : _send();
     }
 
-    final canAttach = _capabilities?.canMcp('specrails_missions', 'attach') ?? false;
+    final canAttach = _capabilities?.canMcp('specrails_missions', 'attach') ?? false, most = asksToWrite?.can.pictures ?? 0;
     final written = TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0);
     // Part of the conversation, as in the chat apps: the chat's own
     // background, no box or hairline around the bar.
@@ -2342,6 +2370,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 items: _attachments,
                 onRemove: (a) => _drafts.keepFiles(_selected!, [for (final one in _attachments) if (!identical(one, a)) one]),
               ),
+              if (forCloud.isNotEmpty)
+                PendingAttachmentsBar(
+                  items: [for (final (at, one) in forCloud.indexed) PendingAttachment(id: 'cloud:$at', name: one.name, type: one.type, size: one.bytes.length, preview: one.bytes)],
+                  onRemove: (a) => setState(() => _forCloud[_selected]!.removeAt(int.parse(a.id.split(':').last))),
+                ),
               // One pill: attach inside on the left,
               // the text in the middle, send (or stop) inside on the right.
               ComposerHalo(
@@ -2361,11 +2394,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (canAttach)
+                  if (canAttach || most > 0)
                     _RoundIconButton(
                       key: const ValueKey('mission-attach'),
-                      tooltip: context.tr('Attach a photo or file'),
-                      onPressed: _canControl && !_attaching ? _attach : null,
+                      tooltip: context.tr(most > 0 ? 'Attach a photo' : 'Attach a photo or file'),
+                      onPressed: most > 0 ? (!_attaching && forCloud.length < most ? _pickForCloud : null) : (_canControl && !_attaching ? _attach : null),
                       child: _attaching
                           ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
                           : Icon(apple ? CupertinoIcons.plus : Icons.add, size: 24, color: c.textMuted),
@@ -2696,7 +2729,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// Loads the pictures of the open mission: the one that is open now, so a
   /// later switch cannot point the request at another.
   MissionImageLoader? get _loadsPictures => switch ((_repo, _selected)) {
-    (final repo?, final cid?) => (id) => repo.attachmentImage(widget.projectId, cid, id),
+    (final repo?, final cid?) => (id) => repo.attachmentImage(widget.projectId, cid, id, size: _onlyReads ? 'small' : null),
+    _ => null,
+  };
+
+  /// Through the cloud a small one comes first, and the large one when it is opened.
+  MissionImageLoader? get _loadsWhole => switch ((_repo, _selected)) {
+    (final repo?, final cid?) when _onlyReads => (id) => repo.attachmentImage(widget.projectId, cid, id, size: 'large'),
     _ => null,
   };
 
@@ -2988,6 +3027,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           scope: '${widget.projectId}/$_selected',
           files: row.open == null ? m.attachments : null,
           load: _loadsPictures,
+          loadWhole: _loadsWhole,
           // The message stays the first of the two: it is not made again when its turn ends.
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
