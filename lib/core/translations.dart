@@ -1481,6 +1481,7 @@ const translations = <String, Map<String, String>>{
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.",
     "{name}: this picture is not here": "{name}: this picture is not here",
     "All|missions": "All",
+    "Opening the camera…": "Opening the camera…",
   },
   "es": {
     "Amendment asked": "Enmienda pedida",
@@ -2963,6 +2964,7 @@ const translations = <String, Map<String, String>>{
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "La cámara no se ha abierto. Puede que otra app la esté usando: ciérrala y toca Reintentar, o usa «Emparejar con un código» abajo.",
     "{name}: this picture is not here": "{name}: esta imagen no está aquí",
     "All|missions": "Todas",
+    "Opening the camera…": "Abriendo la cámara…",
   },
   "fr": {
     "Amendment asked": "Amendement demandé",
@@ -4445,6 +4447,7 @@ const translations = <String, Map<String, String>>{
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "La caméra ne s’est pas ouverte. Une autre app l’utilise peut-être : fermez-la et touchez Réessayer, ou utilisez « Appairer avec un code » ci-dessous.",
     "{name}: this picture is not here": "{name} : cette image n’est pas ici",
     "All|missions": "Toutes",
+    "Opening the camera…": "Ouverture de la caméra…",
   },
   "de": {
     "Amendment asked": "Änderung erbeten",
@@ -5928,6 +5931,7 @@ const translations = <String, Map<String, String>>{
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "Die Kamera ließ sich nicht öffnen. Vielleicht nutzt sie gerade eine andere App: Schließe sie und tippe auf „Erneut versuchen“ – oder nutze unten „Mit einem Code koppeln“.",
     "{name}: this picture is not here": "{name}: Dieses Bild ist hier nicht vorhanden",
     "All|missions": "Alle",
+    "Opening the camera…": "Kamera wird geöffnet…",
   },
   "pt": {
     "Amendment asked": "Emenda pedida",
@@ -7410,6 +7414,7 @@ const translations = <String, Map<String, String>>{
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "A câmara não abriu. Outra app pode estar a usá-la: feche-a e toque em Tentar novamente, ou use «Emparelhar com um código» abaixo.",
     "{name}: this picture is not here": "{name}: esta imagem não está aqui",
     "All|missions": "Todas",
+    "Opening the camera…": "A abrir a câmara…",
   },
   "it": {
     "Amendment asked": "Emendamento richiesto",
@@ -8892,6 +8897,7 @@ const translations = <String, Map<String, String>>{
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "La fotocamera non si è aperta. Forse la sta usando un’altra app: chiudila e tocca Riprova, oppure usa «Associa con un codice» qui sotto.",
     "{name}: this picture is not here": "{name}: questa immagine non è qui",
     "All|missions": "Tutte",
+    "Opening the camera…": "Apertura della fotocamera…",
   },
   "zh": {
     "Amendment asked": "请求修订",
@@ -10364,6 +10370,7 @@ const translations = <String, Map<String, String>>{
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "相机没有打开。可能有其他应用正在使用它：请关闭该应用并点按“重试”，或使用下方的“用代码配对”。",
     "{name}: this picture is not here": "{name}：这张图片不在这里",
     "All|missions": "全部",
+    "Opening the camera…": "正在打开相机…",
   },
   "ja": {
     "Amendment asked": "修正の依頼",
@@ -11838,5 +11845,6 @@ const translations = <String, Map<String, String>>{
     "The camera did not open. Another app may be using it: close it and tap Retry — or use \"Pair with a code\" below.": "カメラを開けませんでした。別のアプリが使っている可能性があります。そのアプリを閉じて「再試行」をタップするか、下の「コードでペアリング」を使ってください。",
     "{name}: this picture is not here": "{name}：この画像はここにありません",
     "All|missions": "すべて",
+    "Opening the camera…": "カメラを開いています…",
   },
 };

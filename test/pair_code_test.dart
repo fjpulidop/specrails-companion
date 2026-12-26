@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mobile_scanner/mobile_scanner.dart' show MobileScannerErrorCode;
+import 'package:mobile_scanner/mobile_scanner.dart' show BarcodeCapture, MobileScannerErrorCode, MobileScannerPlatform, MobileScannerViewAttributes, StartOptions, TorchState;
 import 'package:specrails_companion/core/pair_code.dart';
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/core/translations.dart';
@@ -33,6 +33,22 @@ class Mailbox {
     final value = store.remove(key);
     return value == null ? http.Response('', 204) : http.Response(value, 200);
   });
+}
+
+/// A camera whose permission nobody has answered yet.
+class _SlowCamera extends MobileScannerPlatform {
+  @override
+  Stream<BarcodeCapture?> get barcodesStream => const Stream.empty();
+  @override
+  Stream<TorchState> get torchStateStream => const Stream.empty();
+  @override
+  Stream<double> get zoomScaleStateStream => const Stream.empty();
+  @override
+  Future<MobileScannerViewAttributes> start(StartOptions startOptions) => Completer<MobileScannerViewAttributes>().future;
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> dispose() async {}
 }
 
 /// Desktop on the other end of the channel: answers the commitment with its
@@ -276,6 +292,17 @@ void main() {
       expect(said.map((words) => translations[language]![words]).toSet(), allOf(hasLength(3), isNot(contains(null))), reason: language);
     }
     expect(cameraMessage(MobileScannerErrorCode.unsupported), isNot(contains('Retry')));
+  });
+
+  testWidgets('a camera that takes more than a moment to open says so', (tester) async {
+    final real = MobileScannerPlatform.instance;
+    MobileScannerPlatform.instance = _SlowCamera();
+    addTearDown(() => MobileScannerPlatform.instance = real);
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(theme: buildAppTheme(), home: const PairingScreen())));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.text('Opening the camera…'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Opening the camera…'), findsOneWidget);
   });
 
   testWidgets('on its side the page has none of its words under the notch, nor where the system draws', (tester) async {

@@ -552,9 +552,49 @@ class _ScannerOrFallbackState extends State<_ScannerOrFallback> with WidgetsBind
     return MobileScanner(
       controller: c,
       onDetect: widget.onDetect,
+      placeholderBuilder: (_) => const _OpeningCamera(),
       errorBuilder: (context, error) => _CameraError(error: error, onRetry: _start),
     );
   }
+}
+
+/// Said when the camera takes more than a moment to open, or waits for the
+/// person's permission.
+class _OpeningCamera extends StatefulWidget {
+  const _OpeningCamera();
+  @override
+  State<_OpeningCamera> createState() => _OpeningCameraState();
+}
+
+class _OpeningCameraState extends State<_OpeningCamera> {
+  var _takesLong = false;
+  late final Timer _moment;
+
+  @override
+  void initState() {
+    super.initState();
+    _moment = Timer(const Duration(seconds: 1), () => setState(() => _takesLong = true));
+  }
+
+  @override
+  void dispose() {
+    _moment.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: !_takesLong
+        ? null
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              AppText('Opening the camera…', style: TextStyle(color: context.colors.textMuted)),
+            ],
+          ),
+  );
 }
 
 /// Why the camera shows nothing: there is no permission, there is none, or it
