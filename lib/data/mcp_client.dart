@@ -101,6 +101,10 @@ class McpEnvelope {
   final bool ok;
   final String summary;
   final Map<String, dynamic> data;
+
+  /// Whether it says how the entity stands: Desktop may leave it out of an
+  /// answer when it is as it was.
+  final bool hasState;
   final String? stateLabel;
   final String? stateStatus;
   final String? version;
@@ -138,6 +142,7 @@ class McpEnvelope {
     required this.ok,
     this.summary = '',
     this.data = const {},
+    this.hasState = false,
     this.stateLabel,
     this.stateStatus,
     this.version,
@@ -204,6 +209,7 @@ class McpEnvelope {
       ok: raw['ok'] == true,
       summary: '${raw['summary'] ?? ''}',
       data: data is Map ? Map<String, dynamic>.from(data) : const {},
+      hasState: raw['state'] is Map,
       stateLabel: state['label'] is String ? state['label'] as String : null,
       stateStatus: state['status'] is String ? state['status'] as String : null,
       version: state['version'] is String ? state['version'] as String : null,
