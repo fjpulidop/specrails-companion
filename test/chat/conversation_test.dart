@@ -368,13 +368,17 @@ void main() {
       ..offers = const [McpOffer(id: 'retry', label: 'Try again', tool: 'specrails_missions', args: {'action': 'retry', 'ref': 'mission:mission-1'})];
     transport.emit(_news('agent_done'));
     await _rest(tester);
-    expect(find.descendant(of: find.byType(TurnEndLine), matching: find.text('The servers are overloaded')), findsOneWidget);
+    final said = find.descendant(of: find.byType(TurnEndLine), matching: find.text('The servers are overloaded'));
+    expect(said, findsNothing);
+    await tester.tap(find.text('Technical details'));
+    await _rest(tester, 300);
+    expect(said, findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('dock-summary')), matching: find.textContaining('The agent turn failed.')), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Try again').hitTestable(), findsOneWidget);
   });
 
   group('a failure with nothing to press', () {
-    final bar = find.byKey(const ValueKey('dock-summary')), line = find.descendant(of: find.byType(TurnEndLine), matching: find.text('The servers are overloaded'));
+    final bar = find.byKey(const ValueKey('dock-summary')), line = find.descendant(of: find.byType(TurnEndLine), matching: find.textContaining('The agent turn failed.'));
     late _Desktop desktop;
     late FakeTransport transport;
     Future<void> working(WidgetTester tester) async {

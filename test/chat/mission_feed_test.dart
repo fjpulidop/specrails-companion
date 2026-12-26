@@ -173,6 +173,31 @@ void main() {
       expect(feed.rows.last.text, 'One', reason: 'another length: it stays until it is read');
     });
 
+    test('what was not said by the agent, but by its provider, goes at once and does not come back with a read on its way', () {
+      const error = 'The servers are overloaded.';
+      final feed = MissionFeed(_begun)
+        ..hear(says('1', 0, 'I look at the notes.'))
+        ..hear(closes('1', 20))
+        ..hear(says('2', 0, error));
+      final read = view({
+        'messages': [{'id': '1', 'role': 'assistant', 'content': 'I look at the notes.', 'created_at': '2026-12-25 00:00:01.000', 'core_turn_id': 'turn-1'}],
+        'live': {'isStreaming': true, 'streamingText': error, 'turn': {'id': 'turn-1', 'origin': 'user', 'startedAt': '2026-12-25T00:00:00.000Z', 'piece': {'kind': 'said', 'id': '2', 'startedAt': '2026-12-25T00:00:02.000Z'}}},
+      });
+      feed.asking();
+      expect(feed.hear({'event': 'agent_message_withdrawn', 'messageId': '2'}), AfterNews.asBefore);
+      expect([for (final row in feed.rows) row.text], ['I look at the notes.']);
+      feed.hear({'event': 'agent_done'});
+      expect([for (final row in feed.rows) row.text], ['I look at the notes.'], reason: 'the end of its turn does not keep it');
+      feed.read(read);
+      expect([for (final row in feed.rows) row.text], ['I look at the notes.']);
+      // Of two that write, the other goes on.
+      final both = MissionFeed(_begun)
+        ..hear(says('1', 0, 'Mine'))
+        ..hear({'event': 'agent_stream', 'messageId': 'own', 'offset': 0, 'delta': error, 'turnId': 'turn-own', 'origin': 'subagent', 'startedAt': '2026-12-25T00:00:02.000Z'});
+      expect(both.hear({'event': 'agent_message_withdrawn', 'messageId': 'own'}), AfterNews.asBefore);
+      expect([for (final row in both.rows) row.text], ['Mine']);
+    });
+
     test('what waited begins its turn when it is taken, before anything is said in it', () {
       final feed = MissionFeed(view({'messages': const <Object>[], 'live': const {'isStreaming': false, 'turn': null, 'background': null}}));
       expect(feed.working, isFalse);

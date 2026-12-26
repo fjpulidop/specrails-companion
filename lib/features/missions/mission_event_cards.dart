@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mission_models.dart';
+import '../../widgets/technical_details.dart';
 import 'mission_cards.dart';
 import 'mission_content.dart' show MissionMarkdown;
 import 'mission_protocol.dart';
@@ -17,7 +18,10 @@ class MissionEventCard extends StatelessWidget {
 
   /// The decisions it takes now, as buttons.
   final List<CardAction> actions;
-  const MissionEventCard({super.key, required this.card, this.actions = const []});
+
+  /// Told when the provider's own words are opened: what is under them moves down.
+  final VoidCallback? onOpen;
+  const MissionEventCard({super.key, required this.card, this.actions = const [], this.onOpen});
 
   /// The kinds this draws as a card (the others are lines, or nothing).
   static const kinds = {'usage-limit', 'mobile-tests', 'mission-network-wait'};
@@ -38,6 +42,11 @@ class MissionEventCard extends StatelessWidget {
       if (text.trim().isEmpty) return;
       gap(10);
       body.add(Text(text, style: TextStyle(fontSize: 13, height: 1.4, color: c.textMuted)));
+    }
+
+    // What the provider said, in its words.
+    void details(String text) {
+      if (text.trim().isNotEmpty) body.add(TechnicalDetails(text: text.trim(), onOpen: onOpen));
     }
 
     void bullet(String text, {IconData icon = Icons.circle, Color? color, double size = 6}) {
@@ -62,6 +71,7 @@ class MissionEventCard extends StatelessWidget {
         prose(at == null
             ? context.trf('{provider} refuses requests until its limit resets.', {'provider': provider})
             : context.trf('{provider} refuses requests until {time}.', {'provider': provider, 'time': cardTime(context, at)}));
+        details(cardString(d['message']));
       case 'mission-network-wait':
         // The mission waits for its provider's network: `live` is the wait as it stands now.
         icon = Icons.wifi_off_rounded;
@@ -80,6 +90,7 @@ class MissionEventCard extends StatelessWidget {
             : (next == null ? context.tr('It retries once when the network is back.') : context.trf('It retries once when the network is back. Next check {time}.', {'time': cardTime(context, next)})));
         final held = live['queued'] is num ? (live['queued'] as num).toInt() : 0;
         if (held > 0) muted(context.trf(held == 1 ? '{n} message held until it continues' : '{n} messages held until it continues', {'n': held}));
+        details(cardString(live['reason']));
       case 'mobile-tests':
         icon = Icons.phone_iphone;
         final suites = d['suites'] is List ? (d['suites'] as List).whereType<Map>().toList() : const <Map>[];

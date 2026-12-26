@@ -504,8 +504,7 @@ class TurnEnd {
   /// `stopped`, `interrupted` or `failed`.
   final String status;
 
-  /// `stopped`, `closed`, `not_started`, `no_answer`, `provider_inactivity`,
-  /// `tool_inactivity`, `policy_unenforceable` or `other`.
+  /// `stopped`, `closed`, `not_started`, `limit`… (`turnEndWords` has them all); `other` when Desktop does not know why.
   final String code;
   final String? provider;
 

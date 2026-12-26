@@ -263,6 +263,13 @@ class MissionFeed {
         return _close(MissionMessage.fromJson(Map<String, dynamic>.from(event['message'] as Map)), event);
       case 'agent_text_changed':
         return AfterNews.read;
+      case 'agent_message_withdrawn':
+        // What was being written was the error of its provider: its end says it.
+        for (final turn in _live) {
+          if (turn.piece?.id != event['messageId']) continue;
+          turn.piece = null;
+          _rows = null;
+        }
       case 'agent_system_row' when event['plan'] is Map && (_snapshot?.whole ?? false):
         _snapshot = _snapshot!.withPlan(event['plan']);
         return AfterNews.nothing;

@@ -9,6 +9,7 @@ import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/mission_repository.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/data/rpc_channel.dart';
+import 'package:specrails_companion/features/missions/mission_event_cards.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 
 import 'connection_manager_test.dart' show FakeTransport;
@@ -102,6 +103,12 @@ void main() {
     // Desktop's moves sit on the card, once (not again among the mission's next steps).
     expect(find.text('Continue now'), findsOneWidget);
     expect(find.text('Pause the wait'), findsOneWidget);
+    // The provider's own words, for whoever wants them.
+    final reason = find.descendant(of: find.byType(MissionEventCard), matching: find.text(_unreachable));
+    expect(reason, findsNothing);
+    await tester.tap(find.text('Technical details'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(reason, findsOneWidget);
     await tester.tap(find.text('Continue now'));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));

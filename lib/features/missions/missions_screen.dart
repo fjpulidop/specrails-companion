@@ -2655,7 +2655,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Widget _message(FeedRow row, {bool ends = false, bool options = false}) {
     final message = row.message;
     if (row.work case final work?) return work.calls == 0 ? const SizedBox.shrink() : WorkLine(work: work, now: row.open?.now);
-    if (message.end case final end?) return TurnEndLine(end: end);
+    if (message.end case final end?) return TurnEndLine(end: end, onOpen: _follow.letGo);
     if (message.role == 'system') {
       final card = message.card;
       if (card == null) return const SizedBox.shrink();
@@ -2666,7 +2666,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       // on its last "lost" row (a resume that failed the same way leaves another after its turn).
       final wait = _snapshot?.networkWait;
       if (card['kind'] == 'mission-network-wait' && card['status'] == 'lost' && wait != null && wait.key == card['key'] && _lastLostRow(wait.key) == message.id) {
-        return _eventCard(message, {...card, 'live': {'mode': wait.mode, 'paused': wait.paused, 'nextProbeAt': wait.nextProbeAt?.toUtc().toIso8601String(), 'queued': wait.queued}});
+        return _eventCard(message, {...card, 'live': {'mode': wait.mode, 'paused': wait.paused, 'nextProbeAt': wait.nextProbeAt?.toUtc().toIso8601String(), 'queued': wait.queued, 'reason': wait.reason}});
       }
       if (missionEventLine(context, card) case final line?) {
         return _SystemLine(
@@ -2800,6 +2800,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return MissionEventCard(
       key: ValueKey('event-${message.id}'),
       card: card,
+      onOpen: _follow.letGo,
       actions: [
         if (!_isRead) ...[
         // Waiting for the network: continue now, pause or wait again, stop waiting (Desktop's own moves).
