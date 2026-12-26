@@ -13,6 +13,7 @@ import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/webrtc_transport.dart';
 import 'connection_manager_test.dart' show FakeTransport;
 import 'support/quota_client.dart';
+import 'support/test_clock.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/mission_actions.dart' show missionsGone;
 import 'package:specrails_companion/widgets/adaptive.dart';
@@ -628,6 +629,7 @@ void main() {
     'the reply streams in from agent_stream deltas without re-reading the snapshot, never doubled',
     (tester) async {
       await size(tester, const Size(1280, 900));
+      useTestClock(tester);
       final repository = _Repository(),
           manager = ConnectionManager(),
           transport = FakeTransport();
@@ -669,8 +671,8 @@ void main() {
       // A snapshot that already holds the streamed text replaces it, once.
       repository.streamingText = 'Checking the cart totals';
       transport.emit({'type': 'mission.updated', 'projectId': 'p', 'conversationId': 'a', 'event': 'agent_tool', 'tool': 'Read'});
-      await settle(tester);
-      // The line of the turn says the tool at once; the conversation is read a little later.
+      // The line of the turn says the tool as soon as the word before could be read; the conversation is read a little later.
+      await tester.pump(const Duration(milliseconds: 750));
       expect(find.text('Reading'), findsOneWidget);
       expect(repository.snapshotCalls, calls);
       await tester.pump(const Duration(milliseconds: 2600));

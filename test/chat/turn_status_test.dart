@@ -1,3 +1,7 @@
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:specrails_companion/core/localization.dart';
@@ -28,25 +32,27 @@ void main() {
     String says(int ms, {bool writing = false}) => watch.says(feed, writing: writing, now: start.add(Duration(milliseconds: ms))).key;
     expect(says(0), 'Thinking…');
     feed.hear(_says('1', 'I look at the notes.'));
-    expect(says(100, writing: true), 'Writing…');
+    expect(says(1000, writing: true), 'Writing…');
     feed.hear(_call('2', running: 1));
-    expect(says(200, writing: true), 'Working…', reason: 'a call runs while the last words come out');
-    expect(says(300), 'Working…');
+    expect(says(2000, writing: true), 'Working…', reason: 'a call runs while the last words come out');
+    expect(says(2800), 'Working…');
     feed.hear(_call('2', running: 0));
-    expect(says(400), 'Working…', reason: 'the next one may begin at once');
+    expect(says(2900), 'Working…');
+    expect(says(3800), 'Working…', reason: 'the next one may take most of a second to begin');
     feed.hear(_call('2', running: 1, calls: 2));
-    expect(says(700), 'Working…');
+    expect(says(3850), 'Working…');
     feed.hear(_call('2', running: 0, calls: 2));
-    expect(says(800), 'Working…');
-    expect(says(1299), 'Working…');
-    expect(says(1301), 'Thinking…');
+    expect(says(4000), 'Working…');
+    expect(says(4999), 'Working…');
+    expect(says(5001), 'Thinking…');
   });
 
   test('says in how long it would be another thing', () {
     final feed = MissionFeed(_view({'isStreaming': false}))..begin(), watch = TurnWatch(), now = DateTime.now();
     expect(watch.says(feed, writing: false, now: now).until!.inSeconds, closeTo(45, 1));
-    watch.says(feed, writing: true, now: now);
-    expect(watch.says(feed, writing: false, now: now).until, const Duration(milliseconds: 500));
+    expect(watch.says(feed, writing: true, now: now).until, const Duration(milliseconds: 700), reason: 'the word that is there can be read');
+    expect(watch.says(feed, writing: true, now: now.add(const Duration(milliseconds: 700))).key, 'Writing…');
+    expect(watch.says(feed, writing: false, now: now.add(const Duration(seconds: 1))).until, const Duration(seconds: 1));
     expect(watch.says(feed, writing: false, stopping: true, now: now).until, isNull);
   });
 
@@ -61,7 +67,30 @@ void main() {
     feed.hear({'event': 'agent_session_notice', 'code': 'provider.retrying'});
     expect(watch.says(feed, writing: false, now: later).key, 'Connection lost. Trying again…');
     feed.hear(_says('1', 'Here it is.'));
-    expect(watch.says(feed, writing: true, now: DateTime.now()).key, 'Writing…');
+    expect(watch.says(feed, writing: true, now: later.add(const Duration(seconds: 2))).key, 'Writing…');
+  });
+
+  test('each word stays for long enough to be read', () {
+    final cases = jsonDecode(File('test/chat/status-word-cases.json').readAsStringSync()) as List;
+    const words = {
+      'sending': 'Sending…', 'thinking': 'Thinking…', 'writing': 'Writing…', 'working': 'Working…', //
+      'retrying': 'Connection lost. Trying again…', 'stopping': 'Stopping…',
+    };
+    final start = DateTime(2026);
+    DateTime at(int ms) => start.add(Duration(milliseconds: ms));
+    for (final one in cases.cast<Map<String, dynamic>>()) {
+      final said = ReadableWord(), changes = <List<Object>>[], facts = [for (final [ms, word] in one['is'] as List) (ms as int, words[word]!)];
+      // Asked again each time that something is another thing, and when it said it would be.
+      final asks = SplayTreeSet<int>.of([for (final (ms, _) in facts) ms]);
+      while (asks.isNotEmpty) {
+        final ms = asks.first;
+        asks.remove(ms);
+        final now = facts.lastWhere((word) => word.$1 <= ms).$2, says = said.after((key: now, values: const {}, until: null), at(ms));
+        if (changes.isEmpty || changes.last[1] != says.key) changes.add([ms, says.key]);
+        if (says.until case final until?) asks.add(ms + until.inMilliseconds);
+      }
+      expect(changes, [for (final [ms, word] in one['says'] as List) [ms, words[word]!]], reason: one['of'] as String);
+    }
   });
 
   test('nobody thinks about a message that has not arrived', () {
@@ -121,16 +150,23 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('with less motion it writes while words come, and thinks half a second after the last', (tester) async {
+  testWidgets('with less motion it writes while words come, and thinks a second after the last', (tester) async {
     final feed = MissionFeed(_view({'isStreaming': false}))..begin(), stage = MissionStage()..take(const []);
     await showOnPhone(tester, TurnStatus(feed: feed, stage: stage, style: const TextStyle(fontSize: 13)));
     expect(wordsSeen(tester), startsWith('Thinking…'));
+    Future<void> wait(int ms) async {
+      await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
+      await tester.pump(Duration(milliseconds: ms));
+    }
+
+    await wait(710);
     feed.hear(_says('1', 'I look at the notes.'));
     stage.take(feed.rows, whole: true);
     await tester.pump();
     expect(wordsSeen(tester), startsWith('Writing…'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 510)));
-    await tester.pump(const Duration(milliseconds: 510));
+    await wait(800);
+    expect(wordsSeen(tester), startsWith('Writing…'));
+    await wait(210);
     expect(wordsSeen(tester), startsWith('Thinking…'));
   });
 
@@ -142,8 +178,8 @@ void main() {
     feed.hear(_call('2', running: 0));
     await showOnPhone(tester, status());
     expect(wordsSeen(tester), startsWith('Working…'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 510)));
-    await tester.pump(const Duration(milliseconds: 510));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1010)));
+    await tester.pump(const Duration(milliseconds: 1010));
     expect(wordsSeen(tester), startsWith('Thinking…'));
   });
 }

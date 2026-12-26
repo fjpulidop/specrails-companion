@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../core/clock.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mission_models.dart';
@@ -28,7 +29,7 @@ class _EverySecondState extends State<EverySecond> with WidgetsBindingObserver {
   Duration? get _gone {
     final since = widget.since;
     if (since == null) return null;
-    final gone = DateTime.now().difference(since);
+    final gone = timeNow().difference(since);
     return gone.isNegative ? Duration.zero : gone;
   }
 

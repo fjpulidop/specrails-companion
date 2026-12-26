@@ -40,6 +40,7 @@ import 'header_pill.dart';
 import 'mission_cards.dart';
 import 'mission_protocol.dart';
 import '../../core/breakpoints.dart';
+import '../../core/clock.dart';
 import '../../core/localization.dart';
 import 'dart:async';
 import 'dart:math';
@@ -1287,7 +1288,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     if (error is MissionRequestException && error.revokesAccess) return _forgetMission('$error');
     if (message.mission != _selected) return;
     // The agent has it as soon as it leaves, as far as the person is concerned.
-    if (message.leaving && !message.waiting && _online && _feed.begin()) _begun = (message: message.id, feed: _feed, at: DateTime.now());
+    if (message.leaving && !message.waiting && _online && _feed.begin()) _begun = (message: message.id, feed: _feed, at: timeNow());
     if (error != null) {
       _feed.forget(message.id);
       // A quick reply belongs to one assistant turn: nothing may send it

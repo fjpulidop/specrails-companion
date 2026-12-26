@@ -16,6 +16,7 @@ import 'package:specrails_companion/features/missions/agent_activity.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/status_pills.dart';
 import 'connection_manager_test.dart' show FakeTransport;
+import 'support/test_clock.dart';
 
 /// A Desktop that draws the whole mission screen in one read.
 class _Desktop extends MissionRepository {
@@ -87,6 +88,7 @@ Future<(FakeTransport, ConnectionManager)> _open(WidgetTester tester, _Desktop d
   tester.view.physicalSize = const Size(700, 1600);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  useTestClock(tester);
   final transport = FakeTransport(), manager = ConnectionManager();
   manager.adopt(transport);
   addTearDown(manager.dispose);

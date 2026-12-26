@@ -1,3 +1,4 @@
+import '../../core/clock.dart';
 import '../../data/mission_models.dart';
 import 'mission_protocol.dart' show liveTextAfterSnapshot;
 
@@ -154,7 +155,7 @@ class MissionFeed {
 
   /// [seen]: this is its beginning, and not only the first news of it.
   void _begin({bool mine = true, bool seen = false}) {
-    if (!_live.any((turn) => turn.mine == mine)) _live = [..._live, FeedTurn(mine: mine, seenAt: seen ? DateTime.now() : null)];
+    if (!_live.any((turn) => turn.mine == mine)) _live = [..._live, FeedTurn(mine: mine, seenAt: seen ? timeNow() : null)];
   }
 
   /// News may have been missed, with the connection lost or the page hidden:
@@ -180,7 +181,7 @@ class MissionFeed {
     _since = null;
     _nameTheirs(snapshot, known);
     _snapshot = snapshot;
-    if (snapshot.running || snapshot.live.background != null) lastNews ??= DateTime.now();
+    if (snapshot.running || snapshot.live.background != null) lastNews ??= timeNow();
     retrying = snapshot.live.turns.any((turn) => turn.isRetrying);
     _closed = [...snapshot.messages];
     _rows = null;
@@ -237,7 +238,7 @@ class MissionFeed {
 
   /// Takes in news of the conversation.
   AfterNews hear(Map<String, dynamic> event) {
-    if (_ofTheTurn.contains(event['event'])) lastNews = DateTime.now();
+    if (_ofTheTurn.contains(event['event'])) lastNews = timeNow();
     final ended = switch (event['event']) {
       'agent_done' => _mine ?? (inPieces ? null : turn),
       'agent_turn_done' => _live.where((turn) => !turn.mine).firstOrNull,
@@ -280,7 +281,7 @@ class MissionFeed {
       case 'agent_tool':
         if (turn == null) _begin();
         turn!
-          ..call = MissionCall.fromJson(event, heardAt: DateTime.now())
+          ..call = MissionCall.fromJson(event, heardAt: timeNow())
           ..heardCall = true;
       case 'agent_tool_result':
         turn
@@ -336,7 +337,7 @@ class MissionFeed {
     if (work == null || _isClosed(id)) return AfterNews.nothing;
     final turn = _turnOf(event);
     if (turn == null) return AfterNews.nothing;
-    final call = event['event'] == 'agent_tool' ? MissionCall.fromJson(event, heardAt: DateTime.now()) : null;
+    final call = event['event'] == 'agent_tool' ? MissionCall.fromJson(event, heardAt: timeNow()) : null;
     final piece = turn.piece;
     if (piece?.id != id) return _open(turn, OpenPiece(id: id, startedAt: work.startedAt ?? parseDesktopTime(event['startedAt']), work: work, now: work.running > 0 ? call : null));
     turn.writingCall = false;

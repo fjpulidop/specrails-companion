@@ -23,6 +23,7 @@ import 'package:specrails_companion/widgets/common.dart' show LinkHalo;
 
 import '../connection_manager_test.dart' show FakeTransport;
 import '../support/said_twice.dart';
+import '../support/test_clock.dart';
 import 'mission_feed_test.dart' show recordedTurns, Recorded;
 
 /// A Desktop with one mission, that says what each test puts in it.
@@ -117,6 +118,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.reset);
+    useTestClock(tester);
     final transport = FakeTransport(), manager = ConnectionManager();
     if (!desktop.isAway) manager.adopt(transport);
     addTearDown(manager.dispose);
@@ -677,6 +679,8 @@ void main() {
       ..live = _live();
     final (transport, _) = await open(tester, desktop, still: true);
     expect(tester.binding.hasScheduledFrame, isFalse, reason: 'it works and says nothing: there is nothing to draw');
+    // What it says of itself has been read by now.
+    await _rest(tester, 200);
     transport.emit(_grows('m1', 0, 'Two of them contradict each other.'));
     // It comes, and the next frame has it.
     await tester.pump();
