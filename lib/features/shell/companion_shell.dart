@@ -721,6 +721,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
         );
       case _Kind.compose:
         return _ComposeView(
+          from: v.projectId,
           leading: menu,
           onOpenInbox: _openInbox,
           onMenu: wide && _sidebar ? null : (wide ? () => _setSidebar(true) : _openMenu),
@@ -778,7 +779,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     onOrganize: _organize,
     onAll: () => _show(const _View(_Kind.all)),
     onInbox: () => _openInbox(),
-    onCompose: () => _show(const _View(_Kind.compose)),
+    onCompose: () => _show(_View(_Kind.compose, projectId: _view.projectId, projectName: _view.projectName)),
     onSettings: () {
       _closeMenu();
       pushScreen(context, (_) => const SettingsScreen());
@@ -1547,12 +1548,15 @@ class _ComposeView extends ConsumerStatefulWidget {
 
   /// The project it starts in (a project with no missions yet, wide).
   final String? projectId;
+
+  /// The project they were in: the first one that is offered, unless what they had half written says another.
+  final String? from;
   final void Function(String projectId, String projectName, String missionId) onStarted;
   final void Function([String? focus]) onOpenInbox;
 
   /// Shows the menu; null when it is already beside.
   final VoidCallback? onMenu;
-  const _ComposeView({super.key, required this.leading, required this.onStarted, required this.onOpenInbox, this.projectId, this.onMenu});
+  const _ComposeView({super.key, required this.leading, required this.onStarted, required this.onOpenInbox, this.projectId, this.from, this.onMenu});
   @override
   ConsumerState<_ComposeView> createState() => _ComposeViewState();
 }
@@ -1582,7 +1586,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
       // The same computer, through another link.
       if (identical(before?.drafts, _drafts)) return;
       final fresh = _drafts.fresh;
-      _projectId = widget.projectId ?? fresh?.project;
+      _projectId = widget.projectId ?? fresh?.project ?? widget.from;
       _choice = fresh?.provider == null ? null : ModelChoice(fresh!.provider!, model: fresh.model, effort: fresh.effort);
       _draft.text = fresh?.text ?? '';
     }, fireImmediately: true);
@@ -1950,8 +1954,9 @@ class _HomeScroll extends StatelessWidget {
 /// "Needs you": the decisions waiting on the person, first thing on the
 /// home screen — up to three, oldest wait shown, the rest one tap away.
 ///
-/// A row opens the list at it, which has the buttons that decide. The list of
-/// the cloud has none: there a row opens what it is about.
+/// A row opens the list at it, which has the buttons that decide. What is
+/// decided with all of it in front has none there, nor has the list of the
+/// cloud: a row opens what it is about.
 class _NeedsYou extends ConsumerWidget {
   final void Function([String? focus]) onOpen;
   const _NeedsYou({required this.onOpen});
@@ -2001,7 +2006,7 @@ class _NeedsYou extends ConsumerWidget {
                   key: ValueKey('needs-you-${item.id}'),
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    fromCloud ? ref.read(noticeOpeningProvider.notifier).openRow(item) : onOpen(item.id);
+                    fromCloud || isDoneOnItsScreen(item) ? ref.read(noticeOpeningProvider.notifier).openRow(item) : onOpen(item.id);
                   },
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
@@ -2017,7 +2022,7 @@ class _NeedsYou extends ConsumerWidget {
                               children: [
                                 Text(inboxTitle(context, item), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.textPrimary)),
                                 Text(
-                                  '${inboxKindLabel(context, item.kind)} · ${item.projectName} · ${inboxAge(context, item.at)}',
+                                  '${inboxKindLabel(context, item)} · ${item.projectName} · ${inboxAge(context, item.at)}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 12, color: c.textMuted),

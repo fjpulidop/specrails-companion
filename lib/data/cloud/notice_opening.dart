@@ -156,7 +156,7 @@ class NoticeOpening extends Notifier<Opening?> {
     _end();
     final source = ref.read(sourceProvider);
     // The settings are there whatever is read. Anything else needs something to be read from.
-    if (at.place != NoticePlace.notices && !(source == DataSource.cloud ? ref.read(cloudProvider).state.readable : ref.read(desktopProvider) != null)) return;
+    if (at.place != NoticePlace.notices && !(source == DataSource.cloud ? ref.read(cloudProvider).state.readable : ref.read(demoModeProvider) || ref.read(desktopProvider) != null)) return;
     state = (at: at, projectName: projectName, gone: gone, source: source);
     // If the screen that opens it does not come, it does not wait for ever.
     _timer = Timer(cloudPatience, _end);

@@ -15,8 +15,8 @@ class WhatWaitsLists {
   /// The ones that the person has in front. As of the last frame: to be asked after one, not while the screen is built.
   List<SaysWhatWaits> get inView => [for (final one in _all) if (one._isInView) one.widget];
 
-  /// One of them is a list of what waits.
-  bool get isAnyInView => inView.any((one) => one.counts != null);
+  /// One of them is a list of what waits, or the screen of what [row] is about.
+  bool has(InboxItem row) => inView.any((one) => one.counts != null || one.here == placeOf(row));
 }
 
 final whatWaitsListsProvider = Provider<WhatWaitsLists>((_) => WhatWaitsLists());
@@ -29,13 +29,16 @@ class SaysWhatWaits extends ConsumerStatefulWidget {
   /// For a list: all that it has or leads to, also what is not named on the screen. It is not said over it.
   final bool Function(CloudNews one)? counts;
 
+  /// Of a mission, a Spec or a chain: its own screen.
+  final NoticeAddress? here;
+
   /// Nothing at all is said over it.
   final bool isQuiet;
   final Widget child;
-  const SaysWhatWaits({super.key, this.names, this.counts, this.isQuiet = false, required this.child});
+  const SaysWhatWaits({super.key, this.names, this.counts, this.here, this.isQuiet = false, required this.child});
 
   /// The screen of what is [here]: a mission, a Spec or a chain.
-  SaysWhatWaits.own(NoticeAddress here, {Key? key, required Widget child}) : this(key: key, names: (one) => one.where == here, child: child);
+  SaysWhatWaits.own(NoticeAddress here, {Key? key, required Widget child}) : this(key: key, names: (one) => one.where == here, here: here, child: child);
 
   /// A row of what waits.
   SaysWhatWaits.row(InboxItem row, {Key? key, required Widget child}) : this(key: key, names: (one) => one.waits && one.where == placeOf(row), child: child);

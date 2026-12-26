@@ -15,6 +15,7 @@ import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../cloud/cloud_notice.dart';
 import '../cloud/order_status.dart';
+import '../specs/intent_card_parts.dart' show bringIntoView;
 import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
 import '../today/spend_limits_screen.dart';
@@ -72,7 +73,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   /// Reveal and briefly highlight a row (a tapped notification, a deep link).
   void _reveal(String id) {
     final ctx = _keys[id]?.currentContext;
-    if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 250), alignment: .1);
+    if (ctx != null) bringIntoView(ctx);
     setState(() => _flash = id);
     Future<void>.delayed(const Duration(milliseconds: 1600), () {
       if (mounted && _flash == id) setState(() => _flash = null);
@@ -100,7 +101,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     if (item.kind == InboxKind.abandoned && !ref.read(onlyReadsProvider)) return _options(item);
     final spec = item.specId;
     if (spec != null && item.kind != InboxKind.chain) return go.spec!(spec);
-    if (item.chainId case final chain? when item.kind == InboxKind.intent || item.kind == InboxKind.start || ref.read(onlyReadsProvider)) return openChainScreen(context, projectId: item.projectId, chainId: chain, onOpenMission: go.mission);
+    if (item.chainId case final chain? when const {InboxKind.intent, InboxKind.start, InboxKind.finished}.contains(item.kind) || ref.read(onlyReadsProvider)) return openChainScreen(context, projectId: item.projectId, chainId: chain, onOpenMission: go.mission);
     final mission = item.mission;
     if (mission != null && go.mission != null) return go.mission!(mission);
     await _options(item);
@@ -174,8 +175,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     /// The one-tap move of a row: Desktop's recommendation, when the phone may run it as it is.
     McpOffer? quick(InboxItem item) {
       final offer = item.primary;
-      // Nobody agrees to an Intent from here, where they have not read it: that is done in its card.
-      if (offer == null || caps == null || item.kind == InboxKind.intent) return null;
+      // Nobody agrees to an Intent from here, where they have not read it, nor merges a plan: that is done where all of it is.
+      if (offer == null || caps == null || isDoneOnItsScreen(item)) return null;
       return inboxOfferUse(offer, served: caps.canMcp(offer.tool, '${offer.args['action'] ?? ''}')) == InboxOfferUse.run ? offerReadHere(context, ref, offer) : null;
     }
 
@@ -244,9 +245,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   onPrimary: (offer) => _run(item, offer),
                   onOpen: () => _open(item),
                   onSnooze: snoozes ? (until, label) => _snooze(item, until, label) : null,
-                  onOptions: canOpen && item.kind != InboxKind.intent ? () => _options(item) : null,
+                  onOptions: canOpen && !isDoneOnItsScreen(item) ? () => _options(item) : null,
                   headline: held(item),
-                  leads: onlyReads || item.kind == InboxKind.intent,
+                  leads: onlyReads || isDoneOnItsScreen(item),
+                  // Nobody asks a computer for that yes, nor for those answers. Its screen says how else.
+                  leadsTo: onlyReads && item.kind == InboxKind.intent ? 'It is answered on a computer' : null,
                 )),
               ),
           ],
@@ -333,8 +336,9 @@ class InboxRow extends StatelessWidget {
   /// In place of what the row says of itself.
   final String? headline;
 
-  /// What can be done is in the screen that it opens.
+  /// What can be done is in the screen that it opens. [leadsTo]: where it is done, when it is not there either.
   final bool leads;
+  final String? leadsTo;
   const InboxRow({
     super.key,
     required this.item,
@@ -345,6 +349,7 @@ class InboxRow extends StatelessWidget {
     this.onOptions,
     this.headline,
     this.leads = false,
+    this.leadsTo,
     this.busy = false,
     this.highlighted = false,
   });
@@ -355,12 +360,12 @@ class InboxRow extends StatelessWidget {
     final headline = this.headline ?? inboxHeadline(context, item);
     // What waits and which computer has it: neither of the two is left out.
     final isWhole = item.waits != null || item.kind == InboxKind.abandoned;
-    final move = primary;
+    final move = primary, opens = leads && leadsTo == null ? inboxOpens(context, item) : null;
     return _RowCard(
       id: item.id,
       icon: inboxKindIcon(item.kind),
       color: inboxKindColor(context, item.kind),
-      what: inboxKindLabel(context, item.kind),
+      what: inboxKindLabel(context, item),
       at: item.at,
       title: inboxTitle(context, item),
       isHighlighted: highlighted,
@@ -368,7 +373,7 @@ class InboxRow extends StatelessWidget {
       more: [
         if (headline != null) ...[
           const SizedBox(height: 3),
-          Text(headline, key: ValueKey('inbox-headline-${item.id}'), maxLines: isWhole ? null : 2, overflow: isWhole ? null : TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: colors.textMuted)),
+          Text(headline, key: ValueKey('inbox-headline-${item.id}'), maxLines: isWhole ? null : 3, overflow: isWhole ? null : TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: colors.textMuted)),
         ],
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 6, children: [
@@ -393,9 +398,9 @@ class InboxRow extends StatelessWidget {
             )
           else if (move == null)
             Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(leads ? Icons.arrow_forward : Icons.computer, size: 14, color: colors.textMuted),
+              Icon(opens != null ? Icons.arrow_forward : Icons.computer, size: 14, color: colors.textMuted),
               const SizedBox(width: 6),
-              Flexible(child: AppText(leads ? 'Open it to see what you can do' : 'Decide on Desktop', key: ValueKey('inbox-desktop-only-${item.id}'), style: TextStyle(fontSize: 12, color: colors.textMuted))),
+              Flexible(child: Text(opens ?? context.tr(leadsTo ?? 'Decide on Desktop'), key: ValueKey('inbox-desktop-only-${item.id}'), style: TextStyle(fontSize: 12, color: colors.textMuted))),
             ]),
         ]),
       ],

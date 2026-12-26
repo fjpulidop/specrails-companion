@@ -272,6 +272,35 @@ void main() {
       }
     });
 
+    testWidgets('what can be pressed of a Spec is at the foot of its screen, with how it goes, and so is why an Intent is only read', (tester) async {
+      final cloud = _cloud();
+      await _start(tester, cloud, size: const Size(390, 640));
+      // In sight without going down, there once, and with a third of the screen at least for the Spec.
+      void isAtTheFoot(String key) {
+        expect([_key(key).evaluate().length, tester.getRect(_key(key)).bottom <= 640, find.descendant(of: find.byType(ListView), matching: _key(key)).evaluate()], [1, true, isEmpty], reason: key);
+        expect(tester.getSize(_key('spec-screen')).height, greaterThan(640 / 3), reason: key);
+      }
+
+      await _spec(tester, 5);
+      isAtTheFoot('order-note-unagreed');
+      Navigator.of(tester.element(find.byType(SpecScreen))).pop();
+      await _wait(tester);
+      await _spec(tester, 4);
+      isAtTheFoot('order-start');
+      await _tap(tester, _key('order-start'));
+      await _tap(tester, _key('order-place-c6'));
+      await _tap(tester, _key('order-launch-confirm'));
+      expect(_key('order-start'), findsNothing);
+      isAtTheFoot('order-rows');
+      expect(find.text('One of your computers can build it alone. You choose which.'), findsNothing);
+      // What came of it stays there, and it can be asked again.
+      cloud.moves(cloud.orders.firstWhere((order) => order['kind'] == 'spec.start')['id'] as String, {'state': 'refused', 'code': 'fetch'});
+      await _wait(tester);
+      isAtTheFoot('order-rows');
+      isAtTheFoot('order-start');
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a plan that nobody has agreed to says where that is done', (tester) async {
       final cloud = _cloud()..abouts['chain/K1']!['can'] = <Object>[];
       cloud.answer = (frame) {
@@ -282,6 +311,42 @@ void main() {
       await _chain(tester);
       expect(_key('order-note-unagreed'), findsOneWidget);
       expect(_key('order-note'), findsNothing);
+      expect(find.descendant(of: _key('chain-screen'), matching: _key('order-note-unagreed')), findsNothing);
+    });
+
+    testWidgets('what was delivered says at the foot of its screen where it is merged', (tester) async {
+      final cloud = _cloud()..abouts['chain/K1']!['can'] = <Object>[];
+      await _start(tester, cloud, size: const Size(390, 640));
+      const says = 'To merge it, use the computer that delivered it or connect this phone directly to it.';
+      void isAtTheFoot() {
+        expect([find.text(says).evaluate().length, tester.getRect(_key('order-note-merge')).bottom <= 640, find.descendant(of: find.byType(ListView), matching: _key('order-note-merge')).evaluate(), _key('order-note').evaluate()], [1, true, isEmpty, isEmpty]);
+        expect(tester.getSize(_key('order-note-merge')).height, lessThan(140));
+      }
+
+      await _spec(tester, 1);
+      isAtTheFoot();
+      expect(_key('spec-pull-request-0'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(SpecScreen))).pop();
+      await _wait(tester);
+      // One of a chain at work goes in with it, and the chain once all of it is done.
+      var chain = '"standing":"working"';
+      cloud.answer = (frame) {
+        final told = jsonEncode(cloud.usual(frame).json);
+        return told.contains('"standing":"ready"') ? (status: 200, json: jsonDecode(told.replaceAll('"state":"draft","standing":"ready"', '"state":"running",$chain').replaceFirst('"id":6,', '"id":1,').replaceAll('"state":"saved"', '"state":"delivered"'))) : null;
+      };
+      cloud.push({'type': 'spec_chain_updated', 'projectId': 'p-shop'});
+      await _wait(tester);
+      await _spec(tester, 1);
+      expect(_key('spec-merge-with-chain'), findsOneWidget);
+      expect(_key('order-note-merge'), findsNothing);
+      Navigator.of(tester.element(find.byType(SpecScreen))).pop();
+      await _wait(tester);
+      await _chain(tester);
+      expect(_key('order-note-merge'), findsNothing);
+      chain = '"standing":"done"';
+      cloud.push({'type': 'spec_chain_updated', 'projectId': 'p-shop'});
+      await _wait(tester);
+      isAtTheFoot();
     });
 
     testWidgets('a kind of a later version draws nothing', (tester) async {
@@ -373,6 +438,18 @@ void main() {
       expect(find.text('Build it'), findsOneWidget);
       expect(_key('order-start'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the only computer that can have it is chosen already, and asked what it has', (tester) async {
+      final cloud = _cloud()..becomes = {'state': 'done', 'check': (FakeCloud.fixture['orders'] as Map)['check']};
+      (cloud.abouts['spec/4']!['places'] as List).removeWhere((place) => (place as Map)['id'] == 'c6');
+      await _start(tester, cloud);
+      await _spec(tester, 4);
+      await _tap(tester, _key('order-start'));
+      expect(cloud.checks.single, {'to': 'c1', 'project': 'p-shop', 'kind': 'check', 'item': 'spec/4'});
+      expect([cloud.sent.length, _on(tester, 'order-launch-confirm')], [0, true]);
+      await _tap(tester, _key('order-launch-confirm'));
+      expect(cloud.sent.single['to'], 'c1');
     });
 
     testWidgets('with another agent, only what was chosen goes', (tester) async {
@@ -1022,11 +1099,27 @@ void main() {
       await _wait(tester);
       expect(tester.widget<Text>(_key('inbox-headline-s3')).data, 'It is on Studio.');
       expect(tester.widget<Text>(_key('inbox-headline-s9')).data, startsWith('Attic, another computer, is building it'));
-      expect(tester.widget<Text>(_key('inbox-headline-p-shop:delivery:8')).data, endsWith(' It is on Studio.'));
-      expect(find.text('Open it to see what you can do'), findsNWidgets(4));
+      expect(tester.widget<Text>(_key('inbox-headline-p-shop:delivery:8')).data, 'It is on Studio.');
+      for (final id in ['s3', 's9', 'p-shop:delivery:8']) {
+        expect(find.descendant(of: _key('inbox-open-$id'), matching: find.text('Open Spec')), findsOneWidget, reason: id);
+      }
       expect(find.text('Decide on Desktop'), findsNothing);
       await _tap(tester, _key('inbox-open-s3'));
       expect(_key('spec-elsewhere'), findsOneWidget);
+    });
+
+    testWidgets('an Intent of the tray says where it is answered in few words, and its screen how', (tester) async {
+      final cloud = _cloud();
+      cloud.answer = (frame) => '${frame['path']}'.endsWith('specrails_inbox') ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': [
+        {'ref': 'inbox:i5', 'id': 'i5', 'kind': 'intent', 'project': 'p-shop', 'projectId': 'p-shop', 'projectName': 'Shop', 'title': 'Remember the last search', 'at': '2026-12-23T10:00:00Z', 'subject': 'spec:shop/5'},
+      ], 'total': 1}}) : null;
+      await _start(tester, cloud);
+      Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: InboxScreen())));
+      await _wait(tester);
+      expect(tester.widget<Text>(_key('inbox-desktop-only-i5')).data, 'It is answered on a computer');
+      expect(find.descendant(of: _key('inbox-open-i5'), matching: find.byType(FilledButton)), findsNothing);
+      await _tap(tester, _key('inbox-open-i5'));
+      expect(_key('order-note-unagreed'), findsOneWidget);
     });
 
     testWidgets('a chain of the tray opens its own screen, where it can be asked for, and not what Desktop would offer', (tester) async {

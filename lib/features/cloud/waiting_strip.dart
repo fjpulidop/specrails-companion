@@ -39,9 +39,9 @@ class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _looks = false;
       if (!mounted) return;
-      final hasRow = ref.read(waitingStripProvider) != null, isNews = hasRow && !ref.read(whatWaitsListsProvider).isAnyInView;
+      final row = ref.read(waitingStripProvider), isNews = row != null && !ref.read(whatWaitsListsProvider).has(row);
       if (isNews != _isNews) setState(() => _isNews = isNews);
-      if (hasRow) _look();
+      if (row != null) _look();
     });
   }
 

@@ -130,16 +130,22 @@ final inboxAnnouncerProvider = Provider<void Function(InboxItem item)>(
 
 /// What a new row's notification says: its title, and first what happened to it where the title
 /// alone would not tell why it needs the person: a connection that was lost, a Spec that nobody
-/// builds any more. For an Intent, what it asks or that it is ready; for what could not start, why.
+/// builds any more, a plan that ended, a yes that did not go ahead. For an Intent, what it asks
+/// or that it is ready; for what could not start, why.
 String inboxAnnouncementBody(InboxItem item, String language) {
-  if (item.kind == InboxKind.intent) return [item.title, ?(item.detail ?? item.why)].join(' · ');
-  if (item.kind == InboxKind.start) return [item.title, ?item.why].join(' · ');
+  String says(String words) => translations[language]?[words] ?? words;
+  final title = item.title.isEmpty ? says('Untitled mission') : item.title;
   final happened = switch (item.kind) {
     InboxKind.mission => 'Connection lost',
     InboxKind.abandoned => 'Nobody is building it any more',
+    InboxKind.finished => 'Plan finished',
+    InboxKind.intent when item.lapsed != null => 'Your yes did not go ahead',
     _ => null,
   };
-  return happened == null ? item.title : '${translations[language]?[happened] ?? happened} · ${item.title}';
+  if (happened != null) return '${says(happened)} · $title';
+  if (item.kind == InboxKind.intent) return [title, ?(item.detail ?? item.why)].join(' · ');
+  if (item.kind == InboxKind.start) return [title, ?item.why].join(' · ');
+  return title;
 }
 
 final inboxProvider = NotifierProvider<InboxController, InboxState>(InboxController.new);
