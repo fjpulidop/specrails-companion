@@ -110,9 +110,14 @@ void main() {
     // The sidebar button folds the menu away and brings it back.
     final sidebar = find.byKey(const ValueKey('shell-sidebar'));
     expect(tester.getSize(sidebar).width, greaterThan(300));
+    final reader = tester.ensureSemantics();
+    expect(find.byKey(const ValueKey('menu-badge')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('toggle-sidebar')).first);
     await _wait(tester);
     expect(tester.getSize(sidebar).width, 0);
+    // Without it, its button says what waits.
+    expect(find.bySemanticsLabel(RegExp(r'^Show sidebar, Needs you, \d+$')), findsOneWidget);
+    reader.dispose();
     await tester.tap(find.byKey(const ValueKey('toggle-sidebar')).first);
     await _wait(tester);
     expect(tester.getSize(sidebar).width, greaterThan(300));
@@ -172,7 +177,16 @@ void main() {
       await _wait(tester);
       // A fresh chat first: what waits on the person, then the question and the composer.
       expect(find.byKey(const ValueKey('needs-you')), findsOneWidget);
-      expect(find.byKey(const ValueKey('menu-badge')), findsOneWidget);
+      // The number on its button moves nothing, and is said with it.
+      final reader = tester.ensureSemantics(), menu = find.byKey(const ValueKey('open-menu'));
+      void isInItsPlace({double bar = 56}) {
+        final number = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('menu-badge')), matching: find.byType(Text))).data;
+        expect(tester.getRect(menu), Rect.fromLTWH(8, (bar - 48) / 2, 48, 48));
+        expect(find.bySemanticsLabel('Menu, Needs you, $number'), findsOneWidget);
+        expect(find.bySemanticsLabel('$number'), findsNothing);
+      }
+
+      isInItsPlace();
       expect(find.text('What shall we work on?'), findsOneWidget);
       expect(find.byKey(const ValueKey('compose-field')), findsOneWidget);
 
@@ -185,6 +199,7 @@ void main() {
 
       // The chat owns the screen: its title bar, the conversation, the composer.
       expect(find.byKey(const ValueKey('mission-conversation')), findsOneWidget);
+      isInItsPlace(bar: 64);
       expect(find.byKey(const ValueKey('mission-composer')), findsOneWidget);
       // The project's places sit under the composer; Board opens the project there.
       expect(find.byKey(const ValueKey('project-sections')), findsOneWidget);
@@ -195,7 +210,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('section-missions')));
       await _wait(tester);
       expect(find.byKey(const ValueKey('new-mission')), findsOneWidget);
+      isInItsPlace();
       expect(tester.takeException(), isNull);
+      reader.dispose();
     });
   }
 

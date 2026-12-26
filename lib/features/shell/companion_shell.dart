@@ -566,13 +566,16 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       _show(_View(_Kind.mission, projectId: projectId, projectName: projectName, missionId: missionId));
 
   Widget _menuButton({bool wide = false}) {
-    // What waits on the person shows on the way in, wherever they are.
-    final waiting = ref.watch(inboxCountProvider);
+    // What waits on the person shows on the way in, wherever they are. With the menu beside it, its own Inbox row already says it.
+    final waiting = wide && _sidebar ? 0 : ref.watch(inboxCountProvider), counted = waiting > 99 ? '99+' : '$waiting';
     final apple = isApple(context);
+    final name = context.tr(!wide ? 'Menu' : _sidebar ? 'Hide sidebar' : 'Show sidebar');
+    final says = waiting == 0 ? null : [name, context.tr('Needs you'), counted].join(', ');
     final button = wide
         ? _RoundButton(
             key: const ValueKey('toggle-sidebar'),
-            tooltip: context.tr(_sidebar ? 'Hide sidebar' : 'Show sidebar'),
+            tooltip: name,
+            says: says,
             onTap: () {
               HapticFeedback.selectionClick();
               _setSidebar(!_sidebar);
@@ -581,24 +584,29 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
           )
         : _RoundButton(
       key: const ValueKey('open-menu'),
-      tooltip: context.tr('Menu'),
+      tooltip: name,
+      says: says,
       onTap: _openMenu,
       icon: apple ? CupertinoIcons.line_horizontal_3 : Icons.menu,
       // During a swipe back the menu's lines fold into Back with the finger.
       morph: _morph,
       chevron: apple,
     );
+    // As big, and in the middle of the bar, with a number on it as without.
+    final place = SizedBox.square(dimension: 48, child: button);
     return Padding(
       padding: const EdgeInsets.only(left: 8),
-      // With the menu beside it, its own Inbox row already says what waits.
-      child: waiting == 0 || (wide && _sidebar)
-          ? button
-          : Badge(
-              key: const ValueKey('menu-badge'),
-              label: Text(waiting > 99 ? '99+' : '$waiting'),
-              offset: const Offset(-2, 2),
-              child: button,
-            ),
+      child: Center(
+        widthFactor: 1,
+        child: waiting == 0
+            ? place
+            : Badge(
+                key: const ValueKey('menu-badge'),
+                label: ExcludeSemantics(child: Text(counted)),
+                offset: const Offset(-2, 2),
+                child: place,
+              ),
+      ),
     );
   }
 
@@ -996,7 +1004,10 @@ class _RoundButton extends StatelessWidget {
   /// The menu button only: drawn as lines that fold into Back with [morph].
   final Animation<double>? morph;
   final bool chevron;
-  const _RoundButton({super.key, required this.icon, required this.tooltip, this.onTap, this.filled = false, this.size = 44, this.morph, this.chevron = true});
+
+  /// What a reader is told instead of [tooltip].
+  final String? says;
+  const _RoundButton({super.key, required this.icon, required this.tooltip, this.onTap, this.filled = false, this.size = 44, this.morph, this.chevron = true, this.says});
 
   @override
   Widget build(BuildContext context) {
@@ -1007,7 +1018,7 @@ class _RoundButton extends StatelessWidget {
       excludeFromSemantics: true,
       child: Semantics(
         button: true,
-        label: tooltip,
+        label: says ?? tooltip,
         child: Pressable(
           onTap: onTap,
           child: Container(
