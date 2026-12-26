@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/data/cloud/cloud_news.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/board/specs_zone.dart';
@@ -107,6 +108,38 @@ void main() {
     expect(_key('cloud-home'), findsOneWidget);
     expect(find.textContaining('Up to date'), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a look at the cloud that brings nothing new draws nothing again', (tester) async {
+    final cloud = FakeCloud(carries: true, opened: true, state: FakeCloud.inside({'news': FakeCloud.news()}));
+    final container = await _start(tester, cloud);
+    var heard = 0;
+    container.listen(cloudNewsProvider, (_, _) => heard++);
+    Future<Set<String>> drawn(Map<String, dynamic> state) async {
+      await _wait(tester, 30);
+      final drawn = <String>{};
+      debugOnRebuildDirtyWidget = (element, _) => drawn.add('${element.widget.runtimeType}');
+      cloud.say({...state, 'syncedAt': DateTime.now().toUtc().toIso8601String()});
+      await _wait(tester);
+      debugOnRebuildDirtyWidget = null;
+      // What a provider does in debug to be able to tell of its own changes.
+      return drawn..removeWhere((widget) => widget.contains('ProviderScope'));
+    }
+
+    final same = jsonEncode(cloud.now);
+    expect(await drawn(jsonDecode(same) as Map<String, dynamic>), isEmpty, reason: 'the first screen');
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(_key('menu-project-p-shop'));
+    expect(await drawn(jsonDecode(same) as Map<String, dynamic>), isEmpty, reason: 'a project');
+    await tester.tap(find.text('Export the customer list as CSV').hitTestable().first);
+    expect(await drawn(jsonDecode(same) as Map<String, dynamic>), isEmpty, reason: 'a mission');
+    expect(heard, 0);
+    // The one that brings something is heard.
+    final [first as Map<String, dynamic>, ...rest] = cloud.now['news'] as List;
+    expect(await drawn({...cloud.now, 'news': [{...first, 'title': 'Export the orders'}, ...rest]}), isNot(contains('CloudLight')));
+    expect(heard, 1);
+    expect(await drawn({...cloud.now, 'offline': true}), contains('CloudLight'));
   });
 
   for (final (name, size) in [('phone', const Size(390, 844)), ('tablet', const Size(1100, 900)), ('wide', const Size(1366, 1024))]) {

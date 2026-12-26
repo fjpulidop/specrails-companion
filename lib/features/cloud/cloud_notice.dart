@@ -24,7 +24,8 @@ class CloudLight extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors, apple = isApple(context);
-    final state = ref.watch(cloudProvider.select((view) => view.state));
+    ref.watch(cloudProvider.select((view) => cloudAge(view.state)));
+    final state = ref.read(cloudProvider).state;
     final words = '${context.tr('Cloud')}. ${cloudFreshness(context, state)}';
     final icon = state.offline ? (apple ? CupertinoIcons.cloud_bolt : Icons.cloud_off_outlined) : (apple ? CupertinoIcons.cloud : Icons.cloud_outlined);
     return Semantics(
@@ -57,7 +58,8 @@ class CloudFreshness extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(cloudProvider.select((view) => view.state));
+    ref.watch(cloudProvider.select((view) => cloudAge(view.state)));
+    final state = ref.read(cloudProvider).state;
     return Text(
       cloudFreshness(context, state),
       key: const ValueKey('cloud-freshness'),
@@ -112,7 +114,8 @@ class _CloudMissing extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(cloudProvider.select((view) => view.state));
+    ref.watch(cloudProvider.select((view) => (view.state.needsUpdate, [for (final one in view.state.toCompare) '${one.id} ${one.name}'].join('\n'))));
+    final state = ref.read(cloudProvider).state;
     final notes = [
       if (state.needsUpdate)
         CloudNote(
@@ -120,7 +123,7 @@ class _CloudMissing extends ConsumerWidget {
           text: 'This page is out of date',
           actions: [TextButton(key: const ValueKey('cloud-reload'), onPressed: () => ref.read(cloudHostProvider)?.reload(), child: const AppText('Reload'))],
         ),
-      if (ref.watch(cloudMissesProvider).value ?? false)
+      if (ref.watch(cloudMissesProvider.select((misses) => misses.value ?? false)))
         CloudNote(
           key: const ValueKey('cloud-missing'),
           icon: Icons.hourglass_empty,

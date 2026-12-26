@@ -1,3 +1,5 @@
+import 'dart:convert' show jsonEncode;
+
 import '../connection_manager.dart';
 import '../rpc_channel.dart';
 import '../spec_models.dart' show PersonTask, SpecAmendment, SpecStanding;
@@ -89,7 +91,7 @@ class OrderPlace {
       : null;
 
   /// It has said something in the last minutes.
-  bool isThere(DateTime now) => lastSeen != null && now.difference(lastSeen!) < const Duration(minutes: 10);
+  bool isThere(DateTime now, {Duration within = const Duration(minutes: 10)}) => lastSeen != null && now.difference(lastSeen!) < within;
 }
 
 /// One thing that can be asked now, with what it was offered with.
@@ -296,7 +298,10 @@ class OrderAbout {
   /// Where it could be launched.
   final List<OrderPlace> places;
   final List<CloudOrder> orders;
-  const OrderAbout({this.title = '', this.at, this.can = const [], this.places = const [], this.orders = const [], this.known = true});
+
+  /// All that the script said, but when each computer was last there: that moves by itself.
+  final String? told;
+  const OrderAbout({this.title = '', this.at, this.can = const [], this.places = const [], this.orders = const [], this.known = true, this.told});
 
   static const unread = OrderAbout(known: false);
 
@@ -312,6 +317,11 @@ class OrderAbout {
       ],
       places: [for (final row in json['places'] is List ? json['places'] as List : const []) ?OrderPlace.fromJson(row)],
       orders: readOrders(json['orders']),
+      told: jsonEncode({
+        ...json,
+        'at': {..._map(json['at'])}..remove('lastSeenAt'),
+        'places': [for (final row in _maps(json['places'])) {...row}..remove('lastSeenAt')],
+      }),
     );
   }
 
@@ -320,6 +330,14 @@ class OrderAbout {
 
   OrderCan? of(String kind) => can.where((one) => one.kind == kind).firstOrNull;
   OrderCan? answerTo(String change) => can.where((one) => one.change?.id == change).firstOrNull;
+
+  /// It says what [other] did, of computers that are still there: nothing of it on screen would change.
+  bool saysAs(OrderAbout? other, DateTime now) {
+    if (other == null || told == null || told != other.told) return false;
+    bool isStill(OrderPlace? place) => place?.isThere(now, within: const Duration(minutes: 5)) ?? false;
+    bool isAlike(OrderPlace? one, OrderPlace? before) => one?.lastSeen == before?.lastSeen || isStill(one) && isStill(before);
+    return isAlike(at, other.at) && places.indexed.every((one) => isAlike(one.$2, other.places[one.$1]));
+  }
 
   /// The same questions as [other], asked over the same: what is on screen still goes with them.
   bool asksAs(OrderAbout? other) => other != null && other.known == known && other.can.length == can.length && [for (final (index, one) in can.indexed) one.key == other.can[index].key && one.seen == other.can[index].seen].every((same) => same);
