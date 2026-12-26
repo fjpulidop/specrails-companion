@@ -377,6 +377,26 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Try again').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('what Specrails has to say to the agent waits in one quiet line, and is not the person\'s to change', (tester) async {
+    final desktop = _Desktop()
+      ..pending = const [
+        {'queueId': 'q1', 'text': 'The checks of its pull request failed: lint', 'deliveryMode': 'queue', 'automatic': 'checks'},
+        {'queueId': 'q2', 'text': 'And the tests', 'deliveryMode': 'queue'},
+      ]
+      ..live = _live();
+    await open(tester, desktop, still: true);
+    final line = find.text('Automatic turn · The checks failed'), words = find.text('The checks of its pull request failed: lint');
+    expect(line, findsOneWidget);
+    expect(words, findsNothing);
+    await tester.tap(line);
+    await _rest(tester, 300);
+    expect(words, findsOneWidget);
+    expect(find.text('Edit'), findsNothing);
+    await tester.tap(find.text('And the tests', findRichText: true));
+    await _rest(tester, 600);
+    expect(find.text('Edit'), findsWidgets);
+  });
+
   group('a failure with nothing to press', () {
     final bar = find.byKey(const ValueKey('dock-summary')), line = find.descendant(of: find.byType(TurnEndLine), matching: find.textContaining('The agent turn failed.'));
     late _Desktop desktop;

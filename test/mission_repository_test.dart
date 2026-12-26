@@ -199,6 +199,7 @@ void main() {
               ],
               'pendingMessages': [
                 {'queueId': 'q1', 'text': 'Next', 'deliveryMode': 'steer'},
+                {'queueId': 'q2', 'text': 'The checks failed: lint', 'deliveryMode': 'queue', 'automatic': 'checks'},
               ],
               'live': {'isStreaming': true, 'streamingText': 'Work'},
               'truncated': false,
@@ -239,7 +240,7 @@ void main() {
     expect(snapshot.mission.context?.percent, 10);
     expect(snapshot.messages.single.receipt, 'read');
     expect(snapshot.messages.single.automatic, 'opening');
-    expect(snapshot.pending.single.mode, 'steer');
+    expect([for (final one in snapshot.pending) (one.mode, one.automatic)], [('steer', null), ('queue', 'checks')]);
     expect(snapshot.running, isTrue);
     expect(snapshot.streamingText, 'Work');
     final missions = await repository.missions('p1');

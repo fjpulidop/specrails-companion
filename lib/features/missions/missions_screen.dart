@@ -1946,7 +1946,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         ConversationItem(
           message.id,
           gap: _betweenTurns,
-          (_) => _QueuedBubble(
+          // What Specrails has to say to the agent waits too, and is not the person's to change.
+          (_) => message.automatic != null
+              ? Opacity(opacity: .6, child: AutomaticTurnLine(key: ValueKey('queued-${message.id}'), label: automaticTurnLabel(message.automatic), text: message.text, onOpen: _follow.letGo))
+              : _QueuedBubble(
             key: ValueKey('queued-${message.id}'),
             text: message.text,
             label: context.tr(message.mode == 'steer' ? 'Pending steering' : 'Queued for the next turn'),
@@ -2685,13 +2688,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (message.automatic == 'opening') return const SizedBox.shrink();
       return AutomaticTurnLine(
         key: ValueKey('automatic-${message.id}'),
-        label: switch (message.automatic) {
-          'briefing' => 'Briefing from Specrails',
-          'network' => 'Automatic turn · Resumes after the outage',
-          'continued' => 'Automatic turn · Continued on its own',
-          'rail' => "Automatic turn · The rail's supervisor",
-          _ => 'Automatic turn',
-        },
+        label: automaticTurnLabel(message.automatic),
         text: message.content,
         onOpen: _follow.letGo,
       );
@@ -3405,8 +3402,23 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
   );
 }
 
-/// A centred system line in the chat ("npm run dev · Storefront"), like a
-/// messaging app's event row; tapping opens what it is about.
+/// What a turn is about that Desktop sent the agent on its own (an interface key).
+String automaticTurnLabel(String? automatic) => switch (automatic) {
+  'briefing' => 'Briefing from Specrails',
+  'build' => 'Automatic turn · Starts building the Spec',
+  'checks' => 'Automatic turn · The checks failed',
+  'merge' => 'Automatic turn · The pull request needs updating',
+  'delivery' => 'Automatic turn · How the delivery ended',
+  'intent' => 'Automatic turn · News on the Intent',
+  'agreement' => 'Automatic turn · About what you agreed to',
+  'workspace' => 'Automatic turn · The workspace is ready',
+  'session' => 'Automatic turn · Goes on in a fresh session',
+  'network' => 'Automatic turn · Resumes after the outage',
+  'continued' => 'Automatic turn · Continued on its own',
+  'rail' => "Automatic turn · The rail's supervisor",
+  _ => 'Automatic turn',
+};
+
 /// A turn Desktop sent the agent on its own: a centred line like the Intent
 /// lines; tapping it shows what the agent was told.
 class AutomaticTurnLine extends StatefulWidget {
@@ -3425,6 +3437,19 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final apple = isApple(context);
+    final words = !_open
+        ? null
+        : Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(24, 2, 24, 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: c.surfaceAlt.withValues(alpha: .5),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.textMuted.withValues(alpha: .18)),
+            ),
+            child: MissionMarkdown(text: widget.text, muted: true),
+          );
     return Column(
       children: [
         Semantics(
@@ -3440,24 +3465,15 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
                   },
           ),
         ),
-        AnimatedSize(
-          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: !_open
-              ? const SizedBox(width: double.infinity)
-              : Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.fromLTRB(24, 2, 24, 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: c.surfaceAlt.withValues(alpha: .5),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: c.textMuted.withValues(alpha: .18)),
-                  ),
-                  child: MissionMarkdown(text: widget.text, muted: true),
-                ),
-        ),
+        if (MediaQuery.disableAnimationsOf(context))
+          ?words
+        else
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: words ?? const SizedBox(width: double.infinity),
+          ),
       ],
     );
   }
