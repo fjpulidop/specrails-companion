@@ -299,15 +299,16 @@ class OrderAbout {
   final List<OrderPlace> places;
   final List<CloudOrder> orders;
 
-  /// All that the script said, but when each computer was last there: that moves by itself.
+  /// All that the script said, with the moment in which each computer was last
+  /// there as it is said: that it is there now, or how many minutes ago it was.
   final String? told;
   const OrderAbout({this.title = '', this.at, this.can = const [], this.places = const [], this.orders = const [], this.known = true, this.told});
 
   static const unread = OrderAbout(known: false);
 
-  /// [kinds]: what the script says that it can carry.
-  factory OrderAbout.fromJson(Map<String, dynamic> json, Set<String> kinds) {
-    final at = OrderPlace.fromJson(json['at']);
+  /// [kinds]: what the script says that it can carry. [now]: when it is read.
+  factory OrderAbout.fromJson(Map<String, dynamic> json, Set<String> kinds, {DateTime? now}) {
+    final at = OrderPlace.fromJson(json['at']), read = now ?? DateTime.now();
     return OrderAbout(
       title: plainText(json['title']),
       at: at,
@@ -317,12 +318,13 @@ class OrderAbout {
       ],
       places: [for (final row in json['places'] is List ? json['places'] as List : const []) ?OrderPlace.fromJson(row)],
       orders: readOrders(json['orders']),
-      told: jsonEncode({
-        ...json,
-        'at': {..._map(json['at'])}..remove('lastSeenAt'),
-        'places': [for (final row in _maps(json['places'])) {...row}..remove('lastSeenAt')],
-      }),
+      told: jsonEncode({...json, 'at': _asSaid(_map(json['at']), read), 'places': [for (final row in _maps(json['places'])) _asSaid(row, read)]}),
     );
+  }
+
+  static Map<String, dynamic> _asSaid(Map<String, dynamic> row, DateTime now) {
+    final place = OrderPlace.fromJson(row), seen = place?.lastSeen;
+    return {...row, 'lastSeenAt': seen == null ? null : place!.isThere(now) ? 'there' : now.difference(seen).inMinutes};
   }
 
   /// A launch goes where the person says; everything else, to who has it.
@@ -331,12 +333,12 @@ class OrderAbout {
   OrderCan? of(String kind) => can.where((one) => one.kind == kind).firstOrNull;
   OrderCan? answerTo(String change) => can.where((one) => one.change?.id == change).firstOrNull;
 
-  /// It says what [other] did, of computers that are still there: nothing of it on screen would change.
+  /// It says what [other], read before, does: nothing of it on screen would
+  /// change. Of one kept for long no computer would be there any more.
   bool saysAs(OrderAbout? other, DateTime now) {
     if (other == null || told == null || told != other.told) return false;
-    bool isStill(OrderPlace? place) => place?.isThere(now, within: const Duration(minutes: 5)) ?? false;
-    bool isAlike(OrderPlace? one, OrderPlace? before) => one?.lastSeen == before?.lastSeen || isStill(one) && isStill(before);
-    return isAlike(at, other.at) && places.indexed.every((one) => isAlike(one.$2, other.places[one.$1]));
+    final before = [other.at, ...other.places];
+    return [at, ...places].indexed.every((one) => !(one.$2?.isThere(now) ?? false) || before[one.$1]!.isThere(now, within: const Duration(minutes: 5)));
   }
 
   /// The same questions as [other], asked over the same: what is on screen still goes with them.

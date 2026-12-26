@@ -29,8 +29,11 @@ String? cloudErrorText(BuildContext context, {String? error, String? problem}) {
 /// How a computer is called, also when it has no name.
 String computerName(BuildContext context, CloudComputer computer) => computer.name.isEmpty ? context.tr('Your computer') : computer.name;
 
+/// As [inboxAge] counts them.
+int? minutesSince(DateTime? at) => at == null ? null : DateTime.now().difference(at).inMinutes;
+
 /// What [cloudFreshness] says it of. Whoever shows only that hears of this: each look at the cloud brings a new moment, and the words are the same.
-(bool, int?) cloudAge(CloudState state) => (state.offline, state.syncedAt == null ? null : DateTime.now().difference(state.syncedAt!).inMinutes);
+(bool, int?) cloudAge(CloudState state) => (state.offline, minutesSince(state.syncedAt));
 
 /// How recent what is on screen is.
 String cloudFreshness(BuildContext context, CloudState state) {

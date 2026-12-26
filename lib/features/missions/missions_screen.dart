@@ -1436,9 +1436,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // A drop the app is about to mend is not worth a word (nor a jump of the page).
     final away = manager == null ? _repo == null : (ref.watch(steadyLinkProvider).asData?.value ?? manager.currentLink) != LinkState.online;
     final isCloud = ref.watch(sourceProvider) == DataSource.cloud;
-    if (isCloud) ref.watch(cloudProvider.select((view) => cloudAge(view.state)));
-    final cloud = isCloud ? ref.read(cloudProvider).state : null;
-    final copy = cloud != null && cloud.offline, elsewhere = _snapshot?.mission.elsewhere;
+    final elsewhere = _snapshot?.mission.elsewhere;
+    // Of when this is, and for how long its agent has been at work there.
+    if (isCloud) ref.watch(cloudProvider.select((view) => (cloudAge(view.state), minutesSince(elsewhere?.workingSince))));
+    final cloud = isCloud ? ref.read(cloudProvider).state : null, copy = cloud != null && cloud.offline;
     // Back on line, what is on the screen is still of before the cut until it has been read again.
     // Of the cloud it is known when it is a copy, and that is said.
     final isBehind = _missed && _selected != null, isOld = away || isBehind && cloud == null && _late?.isActive == false;

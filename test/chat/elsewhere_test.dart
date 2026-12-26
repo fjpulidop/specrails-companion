@@ -114,6 +114,30 @@ void main() {
     });
   }
 
+  testWidgets('for how long its agent has been at work there goes on while the page is in view', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final cloud = FakeCloud(state: FakeCloud.inside(), carries: true), began = DateTime.now().subtract(const Duration(minutes: 2, seconds: 59));
+    cloud.answer = (frame) {
+      final usual = '${frame['path']}'.startsWith('/v1/orders') ? null : cloud.usual(frame);
+      if (usual?.json case {'data': {'conversation': {'id': 'm-export'}}}) {
+        final json = usual!.json as Map, data = json['data'] as Map;
+        return (status: 200, json: {...json, 'data': {...data, 'conversation': {...data['conversation'] as Map, 'elsewhere': {'name': 'Studio', 'workingSince': began.toUtc().toIso8601String()}}}});
+      }
+      return null;
+    };
+    await _open(tester, cloud);
+    expect(find.textContaining('Working on Studio'), findsOneWidget);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+    // The next look at the cloud, which brings nothing else.
+    cloud.say({...cloud.now, 'syncedAt': DateTime.now().toUtc().toIso8601String()});
+    await _wait(tester);
+    expect(find.textContaining('Working on Studio · 3 min ago'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await _wait(tester);
+  });
+
   testWidgets('nothing of the conversation is seen between the title and what is said under it', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
