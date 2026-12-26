@@ -35,6 +35,10 @@ class ReconnectController {
   /// asked for a sign of life, and after [silentAfter] without one the link is
   /// taken for lost.
   static const askAfter = 4, silentAfter = 7;
+
+  /// How many tries in a row are said. A computer that is off is looked for
+  /// all day, and nothing on the screen turns all day for it.
+  static const saidTries = 4;
   StreamSubscription<LinkState>? _subscription;
   StreamSubscription<bool>? _interruptions, _work;
   Timer? _retry, _health, _grace, _look;
@@ -146,18 +150,25 @@ class ReconnectController {
         : delays[(_failures - 1).clamp(0, delays.length - 1)];
     _retry = Timer(delay, () {
       _retry = null;
-      retryNow();
+      _try(isSaid: _failures < saidTries);
     });
   }
 
   /// Connects when the link is down; with [verify], also checks one that looks
   /// up and replaces it if it does not answer. [waking]: the app just came
   /// back on screen. [isSilent]: it was asked already, and does not answer.
-  Future<void> retryNow({bool verify = false, bool waking = false, bool isSilent = false}) async {
+  Future<void> retryNow({bool verify = false, bool waking = false, bool isSilent = false}) =>
+      _try(verify: verify, waking: waking, isSilent: isSilent, isSaid: true);
+
+  Future<void> _try({bool verify = false, bool waking = false, bool isSilent = false, required bool isSaid}) async {
     if (!_active ||
         _disposed ||
-        _busy ||
         session.currentLink == LinkState.revoked) {
+      return;
+    }
+    if (_busy) {
+      // Whoever asks sees the one that is under way.
+      if (isSaid) session.markReconnecting();
       return;
     }
     _retry?.cancel();
@@ -175,7 +186,7 @@ class ReconnectController {
     try {
       final replacing = session.isOnline;
       if (!replacing) {
-        session.markReconnecting();
+        if (isSaid) session.markReconnecting();
       } else if (!isSilent) {
         // One slow answer is not a dead link (a rail starting up holds one
         // back): ask twice, unless the person is waiting on a waking app.
@@ -250,6 +261,8 @@ class ReconnectController {
   void resume() {
     if (_disposed || session.currentLink == LinkState.revoked) return;
     _active = true;
+    // What failed before says nothing about now, and somebody is looking.
+    _failures = 0;
     _startHealth();
     _followWork();
     retryNow(verify: true, waking: true);

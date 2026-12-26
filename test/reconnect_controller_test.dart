@@ -69,6 +69,49 @@ void main() {
     },
   );
 
+  testWidgets('a computer that is off is looked for without a sign after a while, and with one for whoever asks', (tester) async {
+    const wait = Duration(milliseconds: 10);
+    final session = ConnectionManager(), tries = <Completer<PeerTransport?>>[];
+    final controller = ReconnectController(
+      session: session,
+      cancel: () {},
+      firstDelay: wait,
+      delays: const [wait],
+      connect: () {
+        tries.add(Completer());
+        return tries.last.future;
+      },
+    );
+    for (var i = 1; i <= ReconnectController.saidTries; i++) {
+      await tester.pump(wait);
+      expect((tries.length, session.currentLink), (i, LinkState.reconnecting));
+      tries.last.complete(null);
+      await tester.pump();
+      expect(session.currentLink, LinkState.offline);
+    }
+    await tester.pump(wait);
+    expect((tries.length, session.currentLink), (ReconnectController.saidTries + 1, LinkState.offline));
+    // It is under way already: a tap only says so.
+    unawaited(controller.retryNow());
+    expect((tries.length, session.currentLink), (ReconnectController.saidTries + 1, LinkState.reconnecting));
+    tries.last.complete(null);
+    await tester.pump();
+    // Back on the screen, it begins again.
+    controller
+      ..suspend()
+      ..resume();
+    tries.last.complete(null);
+    await tester.pump();
+    await tester.pump(wait);
+    expect(session.currentLink, LinkState.reconnecting);
+    tries.last.complete(FakeTransport());
+    await tester.pump();
+    expect(session.isOnline, isTrue);
+    controller.dispose();
+    session.dispose();
+    await tester.pump();
+  });
+
   testWidgets(
     'foreground probes bypass a stale online state before reconnecting',
     (tester) async {
