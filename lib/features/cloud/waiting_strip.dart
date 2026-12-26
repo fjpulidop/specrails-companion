@@ -78,7 +78,7 @@ class _WaitingStripOverState extends ConsumerState<WaitingStripOver> {
       key: ValueKey(row.id),
       icon: inboxKindIcon(row.kind),
       color: inboxKindColor(context, row.kind),
-      text: context.trf('Waiting for you: {title}', {'title': inboxTitle(context, row)}),
+      text: context.trf('Waiting for you: {title}', {'title': row.engine?.needsOf(row.title, context.tr) ?? inboxTitle(context, row)}),
       action: 'Open',
       onAction: () {
         strip.close();

@@ -126,6 +126,32 @@ void main() {
     container.dispose();
   });
 
+  testWidgets('an engine that has to be signed in is announced once, whichever project waits for it', (tester) async {
+    final repo = FakeInboxRepo(), announced = <String>[];
+    final container = ProviderContainer(overrides: [
+      repoProvider.overrideWithValue(repo),
+      inboxAnnouncerProvider.overrideWithValue((item) => announced.add(item.id)),
+    ]);
+    container.listen(inboxProvider, (_, _) {});
+    await tester.pump();
+    Future<void> asks(List<(String, String)> engines) async {
+      repo.items = [for (final (project, of) in engines) inboxItem('$project:engine:$of', projectId: project, kind: InboxKind.engine, engine: InboxEngine(of: of, why: 'signin'))];
+      await container.read(inboxProvider.notifier).refresh();
+    }
+
+    await asks([('p1', 'claude')]);
+    // The Spec that asked for all was stopped: another one does.
+    await asks([('p2', 'claude')]);
+    expect(announced, ['p1:engine:claude']);
+    await asks([('p2', 'claude'), ('p2', 'git')]);
+    expect(announced, ['p1:engine:claude', 'p2:engine:git']);
+    // Signed in, and later signed out again: it is new.
+    await asks([]);
+    await asks([('p2', 'claude')]);
+    expect(announced, ['p1:engine:claude', 'p2:engine:git', 'p2:engine:claude']);
+    container.dispose();
+  });
+
   testWidgets('a snoozed new row is not announced', (tester) async {
     final repo = FakeInboxRepo()..items = [];
     final announced = <String>[];

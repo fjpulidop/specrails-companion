@@ -28,6 +28,7 @@ const orderRefusals = {
   'agent': 'That agent is not installed on {computer}, or it is signed out. Sign it in there, or choose another one when you launch.',
   'repository': 'One of its repositories is not on {computer}. Add it to the project there, or choose another computer.',
   'fetch': '{computer} could not bring its repository up to date. Check its connection and its access to the repository, and ask again.',
+  'no_access': '{computer} has no access to its repository. Sign in to Git there, and ask again.',
   'base_branch': 'The branch it starts from is not in the remote repository. Push it from a computer and ask again.',
   'limit': 'A spending limit of {computer} is used up. Raise it there, or choose another computer.',
   'findings': 'The review found something else that blocks. Look at the findings again before you decide.',

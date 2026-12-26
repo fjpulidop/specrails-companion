@@ -109,12 +109,14 @@ class InboxController extends Notifier<InboxState> {
 
   /// First read seeds the "already seen" set silently; later reads notify about new rows.
   void _announce(InboxSnapshot snapshot) {
-    final ids = snapshot.items.map((i) => i.id).toSet();
+    // An engine is asked for once, whichever projects wait for it.
+    String idOf(InboxItem item) => item.engine == null ? item.id : 'engine:${item.engine!.of}';
+    final byId = {for (final item in snapshot.items) idOf(item): item};
     final seen = _seen;
-    _seen = ids;
+    _seen = byId.keys.toSet();
     // A notification stays in the phone's own list, out of the app's reach: nothing of the cloud goes there.
     if (seen == null || ref.read(demoModeProvider) || ref.read(sourceProvider) == DataSource.cloud) return;
-    final fresh = snapshot.items.where((i) => !seen.contains(i.id) && !snoozeKeys(i).any(ref.read(inboxSnoozeProvider).containsKey)).toList();
+    final fresh = byId.values.where((i) => !seen.contains(idOf(i)) && !snoozeKeys(i).any(ref.read(inboxSnoozeProvider).containsKey)).toList();
     final announce = ref.read(inboxAnnouncerProvider);
     // An Intent waits each time its agent is done with it, also with its card in front: while the app is open, the count says so.
     final isInFront = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -132,12 +134,12 @@ final inboxAnnouncerProvider = Provider<void Function(InboxItem item)>(
 
 /// What a new row's notification says: its title, and for a lost connection that it was
 /// lost (the mission's title alone would not tell why it needs the person). The same for an
-/// Intent: what it asks, or that it is ready.
+/// Intent: what it asks, or that it is ready; and for an engine, what it needs.
 String inboxAnnouncementBody(InboxItem item, String language) {
+  String word(String key) => translations[language]?[key] ?? key;
   if (item.kind == InboxKind.intent) return [item.title, ?(item.detail ?? item.why)].join(' · ');
-  if (item.kind != InboxKind.mission) return item.title;
-  final words = translations[language] ?? const <String, String>{};
-  return '${words['Connection lost'] ?? 'Connection lost'} · ${item.title}';
+  if (item.engine case final engine?) return engine.needsOf(item.title, word);
+  return item.kind == InboxKind.mission ? '${word('Connection lost')} · ${item.title}' : item.title;
 }
 
 final inboxProvider = NotifierProvider<InboxController, InboxState>(InboxController.new);

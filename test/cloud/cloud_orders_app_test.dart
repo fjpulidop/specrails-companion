@@ -1015,6 +1015,28 @@ void main() {
       expect(_key('spec-elsewhere'), findsOneWidget);
     });
 
+    testWidgets('an engine to be signed in names the computer where it is, known or as the cloud says it, and offers nothing', (tester) async {
+      final cloud = _cloud();
+      Map<String, dynamic> asks(String of, String title, int spec, String computer, {String why = 'signin'}) => {
+        'ref': 'inbox:$of', 'id': of, 'kind': 'engine', 'project': 'p-shop', 'projectId': 'p-shop', 'projectName': 'Shop', 'title': title, 'detail': 'API Error: 401.', 'at': '2026-12-23T10:00:00Z', 'subject': 'spec:shop/$spec', //
+        'engine': {'of': of, 'why': why},
+        'state': {'version': '1', 'hold': {'kind': 'elsewhere', 'reason': '$computer, another computer, is building it: here it can only be read.'}},
+      };
+      cloud.answer = (frame) => '${frame['path']}'.endsWith('specrails_inbox') ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': [asks('claude', 'Claude Code', 3, 'Studio'), asks('codex', 'Codex CLI', 9, 'Attic'), asks('git', 'Git', 3, 'Studio')], 'total': 3}}) : null;
+      await _start(tester, cloud);
+      Navigator.of(tester.element(_key('cloud-home'))).push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: InboxScreen())));
+      await _wait(tester);
+      expect(tester.widget<Text>(_key('inbox-headline-claude')).data, 'Sign in to Claude on Studio. The Specs that wait for it go on by themselves.');
+      expect(tester.widget<Text>(_key('inbox-headline-codex')).data, startsWith('API Error: 401. Attic, another computer, is building it'));
+      expect(tester.widget<Text>(_key('inbox-headline-git')).data, 'API Error: 401. It is on Studio.');
+      for (final id in ['claude', 'codex', 'git']) {
+        expect(find.descendant(of: _key('inbox-row-$id'), matching: find.byType(ButtonStyleButton)), findsNothing);
+        expect(find.descendant(of: _key('inbox-row-$id'), matching: find.text('Open it to see what you can do')), findsNothing);
+      }
+      await _tap(tester, _key('inbox-open-claude'));
+      expect(_key('spec-elsewhere'), findsOneWidget);
+    });
+
     testWidgets('a chain of the tray opens its own screen, where it can be asked for, and not what Desktop would offer', (tester) async {
       final cloud = _cloud();
       cloud.answer = (frame) => '${frame['path']}'.endsWith('specrails_inbox') ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': [

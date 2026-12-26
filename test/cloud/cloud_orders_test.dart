@@ -30,7 +30,7 @@ const _export = (project: 'p-shop', item: 'mission/m-export');
 /// The words a computer can refuse an order with, as Desktop has them (`ORDER_REFUSALS`), and the ones of the page's script.
 const _refusals = [
   'not_opened', 'bad_order', 'clock', 'expired', 'out_of_order', 'not_accepted', 'too_many', 'project_closed', 'not_there', 'elsewhere', 'interrupted', //
-  'changed', 'not_to_start', 'more_comes', 'commands', 'agent', 'repository', 'fetch', 'base_branch', 'limit', 'findings', 'only_there', 'built_alone',
+  'changed', 'not_to_start', 'more_comes', 'commands', 'agent', 'repository', 'fetch', 'no_access', 'base_branch', 'limit', 'findings', 'only_there', 'built_alone',
   'not_compared', 'offline', 'not_available', 'too_many_orders', 'slow_down', 'not_yet', 'not_sent', 'no_answer',
 ];
 

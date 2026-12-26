@@ -1961,7 +1961,7 @@ class _NeedsYou extends ConsumerWidget {
                               children: [
                                 Text(inboxTitle(context, item), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.textPrimary)),
                                 Text(
-                                  '${inboxKindLabel(context, item.kind)} · ${item.projectName} · ${inboxAge(context, item.at)}',
+                                  '${inboxKindLabel(context, item)} · ${item.projectName} · ${inboxAge(context, item.at)}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 12, color: c.textMuted),

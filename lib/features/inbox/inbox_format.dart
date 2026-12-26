@@ -14,7 +14,7 @@ String inboxAge(BuildContext context, DateTime at, {DateTime? now}) {
   return context.trf('{n} d ago', {'n': minutes ~/ (60 * 24)});
 }
 
-String inboxKindLabel(BuildContext context, InboxKind kind) => context.tr(switch (kind) {
+String inboxKindLabel(BuildContext context, InboxItem item) => context.tr(item.engine?.needs ?? switch (item.kind) {
       InboxKind.stopped => 'Spec stopped',
       InboxKind.amendment => 'Amendment asked',
       InboxKind.delivery => 'Ready to deliver',
@@ -24,7 +24,7 @@ String inboxKindLabel(BuildContext context, InboxKind kind) => context.tr(switch
       InboxKind.jira => 'Jira sync',
       InboxKind.mission => 'Connection lost',
       InboxKind.question => 'Decision',
-      InboxKind.other => 'Needs you',
+      InboxKind.engine || InboxKind.other => 'Needs you',
     });
 
 String inboxTitle(BuildContext context, InboxItem item) => item.title.isEmpty ? context.tr('Untitled mission') : item.title;
@@ -35,7 +35,7 @@ Color inboxKindColor(BuildContext context, InboxKind kind) {
   return switch (kind) {
     InboxKind.amendment || InboxKind.question || InboxKind.intent => c.primary,
     InboxKind.delivery => c.success,
-    InboxKind.stopped || InboxKind.chain || InboxKind.mission || InboxKind.limit => c.warning,
+    InboxKind.stopped || InboxKind.chain || InboxKind.mission || InboxKind.engine || InboxKind.limit => c.warning,
     InboxKind.jira => c.danger,
     InboxKind.other => c.textMuted,
   };
@@ -50,6 +50,7 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
       InboxKind.limit => Icons.savings_outlined,
       InboxKind.jira => Icons.sync_problem_outlined,
       InboxKind.mission => Icons.wifi_off_rounded,
+      InboxKind.engine => Icons.power_off_outlined,
       InboxKind.question => Icons.question_answer_outlined,
       InboxKind.other => Icons.notifications_none,
     };
@@ -70,6 +71,14 @@ String? inboxHeadline(BuildContext context, InboxItem item) {
     'workspace-plan' => '${context.tr(cardKindTitle(waits))} · $where',
     _ => '${context.tr('The mission asks you something.')} $where',
   };
+}
+
+/// What an engine, or git, asks of the person on [computer]. What it said itself only where nothing says better what to do: one that
+/// fails, a key of git. [where] says who has it when it is not the computer that this phone is connected to.
+String engineWords(BuildContext context, InboxItem item, {String? computer, String? where}) {
+  final engine = item.engine!, isGit = engine.of == 'git';
+  if (computer == null || engine.why != 'signin' || isGit && engine.command == null) return [?item.detail, ?where].join(' ');
+  return context.trf('Sign in to {engine} on {computer}. The Specs that wait for it go on by themselves.', {'engine': isGit ? 'GitHub' : item.title, 'computer': orderComputer(context, computer)});
 }
 
 /// 8:00 tomorrow, local time.

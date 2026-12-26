@@ -132,6 +132,22 @@ void main() {
     expect(_strip, findsNothing);
   });
 
+  testWidgets('of an engine it says what it needs and which one it is, and of git what it needs', (tester) async {
+    final cloud = _cloud({}), asks = <(String, String)>[];
+    final others = cloud.answer!;
+    cloud.answer = (frame) => !'${frame['path']}'.endsWith('specrails_inbox') ? others(frame) : (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'total': asks.length, 'items': [
+      for (final (of, title) in asks)
+        {'ref': 'inbox:p-shop:engine:$of', 'id': 'p-shop:engine:$of', 'kind': 'engine', 'project': 'p-shop', 'projectId': 'p-shop', 'projectName': 'Shop', 'title': title, 'detail': 'API Error: 401.', 'at': '2026-12-23T10:00:00Z', 'subject': 'spec:shop/3', 'engine': {'of': of, 'why': 'signin'}, 'state': {'version': of}},
+    ]}});
+    await _start(tester, cloud);
+    await _goElsewhere(tester);
+    await _comeBack(tester, () => asks.add(('claude', 'Claude Code')));
+    expect(find.descendant(of: _strip, matching: find.text('Waiting for you: Sign-in needed · Claude')), findsOneWidget);
+    await _comeBack(tester, () => asks..clear()..add(('git', 'Git')));
+    expect(find.descendant(of: _strip, matching: find.text('Waiting for you: Git needs you')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('seen again without a connection yet, what is new is said', () {
     final out = FakeCloud.inside({'offline': true});
     void isSaid(String title) => expect(find.descendant(of: _strip, matching: find.text('Waiting for you: $title')), findsOneWidget);
