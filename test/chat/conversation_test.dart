@@ -452,7 +452,7 @@ void main() {
       ]
       ..live = _live();
     await open(tester, desktop, still: true);
-    final line = find.text('Automatic turn · The checks failed'), words = find.text('The checks of its pull request failed: lint');
+    final line = find.text('Specrails · The checks failed'), words = find.text('The checks of its pull request failed: lint');
     expect(line, findsOneWidget);
     expect(words, findsNothing);
     await tester.tap(line);
