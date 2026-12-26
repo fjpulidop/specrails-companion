@@ -8,6 +8,18 @@ import 'package:specrails_companion/features/missions/reveal.dart';
 final _cases = jsonDecode(File('test/chat/written-text-cases.json').readAsStringSync()) as Map<String, dynamic>;
 
 void main() {
+  test('a text comes whole when it comes faster than it is written out', () {
+    final cases = jsonDecode(File('test/chat/followed-cases.json').readAsStringSync()) as Map;
+    for (final Map one in cases['cameWhole'] as List) {
+      expect(cameWhole(one['length'] as int, (one['tookMs'] as num).toDouble()), one['is'], reason: one['of'] as String);
+    }
+  });
+
+  test('a piece with a word that ends in it says how fast it is written, and what is left of one does not', () {
+    expect([for (final piece in [' and it is right', 'free.\n', '予約は']) endsAWord(piece)], everyElement(isTrue));
+    expect([for (final piece in ['free.', ')', 'ings']) endsAWord(piece)], everyElement(isFalse));
+  });
+
   test('what arrives is spread over a short time, longer when it is a lot', () {
     for (final value in _cases['windowMs'] as List) {
       expect(revealWindowMs((value['waiting'] as num).toDouble()).round(), value['ms'], reason: '$value');

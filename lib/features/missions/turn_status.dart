@@ -111,14 +111,14 @@ class _TurnStatusState extends State<TurnStatus> {
   @override
   void initState() {
     super.initState();
-    widget.stage.cameWhole.addListener(_wrote);
+    widget.stage.cameAtOnce.addListener(_wrote);
   }
 
   void _wrote() => setState(() => _watch.wrote(timeNow()));
 
   @override
   void dispose() {
-    widget.stage.cameWhole.removeListener(_wrote);
+    widget.stage.cameAtOnce.removeListener(_wrote);
     _next?.cancel();
     super.dispose();
   }

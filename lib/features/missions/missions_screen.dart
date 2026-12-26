@@ -190,7 +190,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // Another screen may have it too, and each goes on by itself.
     _feed = known == null ? MissionFeed() : (MissionFeed.like(known)..missed());
     _stage = MissionStage()..take(_feed.rows);
-    _follow = FollowController(center: place?.center, at: place?.at ?? 0, following: place?.following ?? true)
+    _follow = FollowController(center: place?.center, at: place?.at ?? 0, following: place?.following ?? true, arrivals: _stage.arrivals)
       ..still = _still
       ..following.addListener(_followed);
     _reader = null;
@@ -228,7 +228,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// Brings what is known to the screen, at its rhythm, and to who listens to
   /// it. Whether the screen has to be drawn again. [read]: it was just read.
   bool _show({bool read = false}) {
-    final other = _stage.take(_feed.rows, whole: _missed || _still || _hidden);
+    final sees = !_missed && !_hidden, other = _stage.take(_feed.rows, whole: !sees || _still, follows: sees && _follow.following.value);
     if (_stage.moving && !_ticker.isActive) {
       _ticked = Duration.zero;
       _rests = false;
@@ -1816,6 +1816,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 key: const ValueKey('mission-conversation'),
                 controller: _follow,
                 padding: EdgeInsets.fromLTRB(16, 16 + covered.top, 16, 16 + covered.bottom) + Breakpoints.sides(context),
+                covered: covered,
                 items: items,
               ),
             ),

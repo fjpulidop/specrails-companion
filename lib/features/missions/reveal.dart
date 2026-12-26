@@ -48,6 +48,13 @@ const _unitsPerMs = 1.0, _slowest = 0.045;
 
 double revealWindowMs(double waiting) => (waiting / _unitsPerMs).clamp(_leastMs, _mostMs);
 
+/// Faster than it is written out here. [tookMs]: from its first words to its
+/// last ones, as they arrived.
+bool cameWhole(int length, double tookMs) => length >= tookMs * _unitsPerMs;
+
+/// Whether [piece] has a word that ends in it, and not only what is left of one.
+bool endsAWord(String piece) => _space.hasMatch(piece) || piece.codeUnits.any(_isIdeograph);
+
 const _longestWord = 24;
 final _space = RegExp(r'\s');
 

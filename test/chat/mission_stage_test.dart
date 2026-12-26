@@ -165,6 +165,76 @@ void main() {
     expect(stage.said(stage.shown.first).seen, 'First.');
   });
 
+  group('what comes while the end is followed', () {
+    late double now;
+    late MissionStage stage;
+    setUp(() {
+      now = 1000;
+      stage = MissionStage(now: () => now)..take([said('old', _words)]);
+    });
+    void take(List<FeedRow> rows, {bool follows = true}) => stage.take([said('old', _words), ...rows], follows: follows);
+
+    test('an answer that is given whole is known as one, and one that flows is not', () {
+      take([said('a', _words)]);
+      expect(stage.arrivals.whole, ['a']);
+      for (var words = 8; words < 80; words += 8) {
+        now += 120;
+        take([said('a', _words), said('b', 'word ' * words, open: true)]);
+      }
+      expect(stage.arrivals.whole, ['a']);
+    });
+
+    test('the last word of an answer may come after it', () {
+      take([said('a', 'It is ${'right ' * 200}and that is a', open: true)]);
+      now += 4000;
+      take([said('a', 'It is ${'right ' * 200}and that is all.')]);
+      expect(stage.arrivals.whole, ['a'], reason: 'it came whole but for its last word');
+      now += 4000;
+      take([said('b', 'It is ${'right ' * 200}and', open: true)]);
+      now += 4000;
+      take([said('b', 'It is ${'right ' * 200}and there is a good deal more', open: true)]);
+      expect(stage.arrivals.whole, isEmpty, reason: 'it goes on');
+    });
+
+    test('nothing counts of what was there, of what comes while one reads further up, and of what is passed', () {
+      expect(stage.arrivals.whole, isEmpty);
+      take([said('a', _words)], follows: false);
+      take([said('a', _words)]);
+      expect(stage.arrivals.whole, isEmpty);
+      take([said('a', _words), said('b', _words, turn: 'turn-2')]);
+      expect(stage.arrivals.whole, ['b']);
+      take([said('a', _words), said('b', _words, turn: 'turn-2')], follows: false);
+      expect(stage.arrivals.whole, isEmpty, reason: 'its end is not followed any more');
+      take([said('a', _words), said('b', _words, turn: 'turn-2'), said('c', _words, turn: 'turn-3')]);
+      expect(stage.arrivals.whole, ['c']);
+      stage.showAll();
+      expect(stage.arrivals.whole, isEmpty, reason: 'the person writes: it goes to the end');
+    });
+
+    test('one that is all out has its place, and the next one is looked at', () {
+      take([said('a', 'It is right.'), said('b', _words, turn: 'turn-2')]);
+      stage.arrivals.settled();
+      expect(stage.arrivals.whole, ['a', 'b'], reason: 'it is still coming out');
+      pass(stage, 300);
+      stage.arrivals.settled();
+      expect(stage.arrivals.whole, ['b']);
+    });
+
+    test('nor is one that has its place looked at again for having less room, until more of it comes', () {
+      take([said('a', 'It is right. ', open: true)]);
+      expect(stage.arrivals.whole, ['a']);
+      pass(stage, 300);
+      stage.arrivals.settled();
+      expect(stage.arrivals.whole, isEmpty);
+      take([said('a', 'It is right. $_words', open: true)]);
+      expect(stage.arrivals.whole, ['a']);
+      take([said('a', 'It is right. $_words')]);
+      pass(stage, 3000);
+      stage.arrivals.settled();
+      expect(stage.arrivals.whole, isEmpty);
+    });
+  });
+
   test('another text takes its place at once', () {
     final stage = opened()..take([said('a', 'The key is one-two-three', open: true)]);
     pass(stage, 300);
