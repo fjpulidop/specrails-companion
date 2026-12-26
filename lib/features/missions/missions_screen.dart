@@ -2622,6 +2622,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (card['kind'] == 'mission-network-wait' && card['status'] == 'lost' && wait != null && wait.key == card['key'] && _lastLostRow(wait.key) == message.id) {
         return _eventCard(message, {...card, 'live': {'mode': wait.mode, 'paused': wait.paused, 'nextProbeAt': wait.nextProbeAt?.toUtc().toIso8601String(), 'queued': wait.queued}});
       }
+      if (railWaitLine(context, card) case final wait?) {
+        // What was said is short: at the end of the conversation it opens in view, and the end stays there.
+        return AutomaticTurnLine(key: ValueKey('rail-wait-${message.id}'), icon: wait.isOver ? Icons.replay_rounded : Icons.pause_circle_outline, label: wait.text, text: wait.why, isPlain: true);
+      }
       if (missionEventLine(context, card) case final line?) {
         return _SystemLine(
           key: ValueKey('event-line-${message.id}'),
@@ -2839,7 +2843,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// "Yesterday", a date), as in any messaging app. [outgoing]: what is on its
   /// way to Desktop, each after what there was when it was sent.
   List<ConversationItem> _messagesWithDays(List<FeedRow> rows, List<OutgoingMessage> outgoing) {
-    final out = <ConversationItem>[], asks = _asksInWords;
+    final out = <ConversationItem>[], asks = _asksInWords, again = toldAgain(rows);
     void add(String id, Widget Function() build, {double gap = _betweenTurns, bool lasts = true}) => out.add(ConversationItem(id, (_) => build(), gap: out.isEmpty ? 0 : gap, lasts: lasts));
     DateTime? last;
     FeedRow? before;
@@ -2884,11 +2888,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     sendAfter((after) => after == '');
     for (final row in rows) {
       final m = row.message;
-      sayDay(m.at);
-      final previous = before?.message;
-      final goesOn = previous != null && previous.role != 'user' && m.role != 'user' && m.turnId != null && previous.turnId == m.turnId;
-      add(row.element, () => _message(row, ends: ends.contains(row.element), options: m.id == asks), gap: goesOn || previous == null ? _withinTurn : _betweenTurns);
-      before = row;
+      if (!again.contains(row.element)) {
+        sayDay(m.at);
+        final previous = before?.message;
+        final goesOn = previous != null && previous.role != 'user' && m.role != 'user' && m.turnId != null && previous.turnId == m.turnId;
+        add(row.element, () => _message(row, ends: ends.contains(row.element), options: m.id == asks), gap: goesOn || previous == null ? _withinTurn : _betweenTurns);
+        before = row;
+      }
       // A branch: where the copied history ends and this mission begins.
       final origin = _snapshot?.forkedFrom;
       if (origin != null && origin.after == m.id) {
@@ -3361,13 +3367,18 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
 /// A centred system line in the chat ("npm run dev · Storefront"), like a
 /// messaging app's event row; tapping opens what it is about.
 /// A turn Desktop sent the agent on its own: a centred line like the Intent
-/// lines; tapping it shows what the agent was told.
+/// lines; tapping it shows what the agent was told. What a Spec that is built
+/// alone waits for is one too, and shows what was said.
 class AutomaticTurnLine extends StatefulWidget {
   final String label, text;
+  final IconData? icon;
+
+  /// The text is what a program said: nothing in it is a mark.
+  final bool isPlain;
 
   /// Told when it is opened: what is under it moves down.
   final VoidCallback? onOpen;
-  const AutomaticTurnLine({super.key, required this.label, required this.text, this.onOpen});
+  const AutomaticTurnLine({super.key, required this.label, required this.text, this.icon, this.isPlain = false, this.onOpen});
   @override
   State<AutomaticTurnLine> createState() => _AutomaticTurnLineState();
 }
@@ -3383,7 +3394,7 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
         Semantics(
           expanded: _open,
           child: _SystemLine(
-            icon: apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined,
+            icon: widget.icon ?? (apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined),
             text: context.tr(widget.label),
             onTap: widget.text.trim().isEmpty
                 ? null
@@ -3408,7 +3419,7 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: c.textMuted.withValues(alpha: .18)),
                   ),
-                  child: MissionMarkdown(text: widget.text, muted: true),
+                  child: widget.isPlain ? Text(widget.text, style: TextStyle(fontSize: 13, height: 1.4, color: c.textMuted)) : MissionMarkdown(text: widget.text, muted: true),
                 ),
         ),
       ],
@@ -3444,7 +3455,7 @@ class _SystemLine extends StatelessWidget {
                 children: [
                   Icon(icon, size: 14, color: alert ? c.danger : c.info),
                   const SizedBox(width: 6),
-                  Flexible(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textMuted))),
+                  Flexible(child: Text(text, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textMuted))),
                 ],
               ),
             ),

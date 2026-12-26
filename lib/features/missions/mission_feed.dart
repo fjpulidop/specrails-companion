@@ -20,6 +20,19 @@ class FeedRow {
   bool get isSaid => message.role == 'assistant';
 }
 
+/// What Specrails told the agent again and again while nobody answered is drawn once, the last time: the elements of the others.
+/// That the Spec waits for something is nothing said in between.
+Set<String> toldAgain(List<FeedRow> rows) {
+  final again = <String>{};
+  var isTold = false;
+  for (final FeedRow(:message, :element) in rows.reversed) {
+    final isAutomatic = message.automatic != null;
+    if (isTold && isAutomatic) again.add(element);
+    if (message.card?['kind'] != 'rail-wait') isTold = isAutomatic;
+  }
+  return again;
+}
+
 /// What a turn has open. Its text grows in place: the row it is of stays.
 class OpenPiece {
   final String id;
