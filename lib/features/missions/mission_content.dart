@@ -669,7 +669,8 @@ Widget _askMenu(BuildContext context, SelectableRegionState region, String text,
       ),
     );
   }
-  return AdaptiveTextSelectionToolbar.buttonItems(anchors: region.contextMenuAnchors, buttonItems: items);
+  // Nothing stays selected once the focus goes somewhere else, and a screen reader takes it to what it presses.
+  return ExcludeFocus(child: AdaptiveTextSelectionToolbar.buttonItems(anchors: region.contextMenuAnchors, buttonItems: items));
 }
 
 /// One selection over a whole conversation, so a passage can run across

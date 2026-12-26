@@ -146,7 +146,10 @@ void main() {
     await tester.pumpAndSettle();
     region.selectAll(SelectionChangedCause.toolbar);
     await tester.pumpAndSettle();
-    region.contextMenuButtonItems.firstWhere((item) => item.type == ContextMenuButtonType.copy).onPressed!();
+    // As a screen reader presses it: the focus goes to it first.
+    Focus.of(tester.element(find.text('Copy'))).requestFocus();
+    await tester.pump();
+    await tester.tap(find.text('Copy'));
     await tester.pump();
     const passage = 'Which rules contradict each other?\n\n'
         'I read three pages.\n1. The rules.\n2. The prices.\n• Holidays, which close a day that is open, and nobody says why.\n\n'
