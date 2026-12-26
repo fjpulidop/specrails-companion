@@ -80,8 +80,8 @@ void main() {
             body: Column(
               children: [
                 AppText('Spend limits'),
-                AppText('Paused: spend limit reached'),
-                AppText('Waiting: a spend limit of the project or the app is used up.'),
+                AppText('Paused: spending limit'),
+                AppText('Waiting for a spending limit to reset or be raised.'),
               ],
             ),
           ),
@@ -89,8 +89,8 @@ void main() {
       );
       for (final key in const [
         'Spend limits',
-        'Paused: spend limit reached',
-        'Waiting: a spend limit of the project or the app is used up.',
+        'Paused: spending limit',
+        'Waiting for a spending limit to reset or be raised.',
       ]) {
         expect(find.text(translations[language]![key]!), findsOneWidget);
       }

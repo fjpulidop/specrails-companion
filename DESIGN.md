@@ -200,6 +200,7 @@ the brand only through the graphite palette and the N-a1 mark.
   17 pt semibold (iOS) / 20 pt (Material). Menu title 28 pt bold.
 - Letters grow as the phone is set to, also on a screen 320 wide: what stands
   beside the name of a row goes under it before a word breaks (`AppChoiceTile`).
+  So does how a Spec, a rail or a chain stands, before it is cut (`NameAndState`).
 - Bars: iOS 44 pt (52 with a status line), translucent `background` at 86 %
   with a 20 px backdrop blur and a 0.5 px hairline; Material 56 / 64.
 - Touch targets ≥ 44 pt (iOS) / 48 dp (Android).

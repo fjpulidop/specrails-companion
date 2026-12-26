@@ -29,7 +29,7 @@ import 'spec_words.dart';
   } else if (summary.state == 'intent') {
     headline = summary.criteria == 0 ? context.tr('Defining the Intent') : countWords(context, summary.criteria, 'Intent with {count} criterion', 'Intent with {count} criteria');
   } else if (summary.state == 'building' || summary.state == 'delivered') {
-    headline = known?.standing != null ? railStandingLabel(context, known!.standing!) : summary.state == 'building' ? context.tr(summary.alone ? 'Working alone' : 'Building it with you') : specStateLabel(context, 'delivered');
+    headline = known?.standing != null ? railStandingLabel(context, known!.standing!) : summary.state == 'building' ? context.tr(summary.alone ? 'On a rail' : 'Building it with you') : specStateLabel(context, 'delivered');
   } else {
     headline = specStateLabel(context, summary.state);
   }

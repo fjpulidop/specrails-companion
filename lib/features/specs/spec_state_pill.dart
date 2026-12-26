@@ -4,8 +4,31 @@ import '../../core/theme.dart';
 import '../../data/spec_models.dart';
 import 'spec_words.dart';
 
-/// Where a Spec stands, as a small chip with its words: one on a rail says
-/// so, a stopped one names the rule that stopped it.
+/// How something stands, in a few words over their own tone. Wider than its row, they take another line: they are never cut.
+class StateChip extends StatelessWidget {
+  final String text;
+  final Color tone;
+  const StateChip(this.text, {super.key, required this.tone});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: tone.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
+    child: Text(text, style: TextStyle(color: tone, fontSize: 11, fontWeight: FontWeight.w600)),
+  );
+}
+
+/// A name and how what it names stands: side by side where both fit, else one under the other, so that neither is cut.
+class NameAndState extends StatelessWidget {
+  final Widget name, state;
+  const NameAndState({super.key, required this.name, required this.state});
+
+  @override
+  Widget build(BuildContext context) => Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 4, children: [name, state]);
+}
+
+/// Where a Spec stands: one on a rail says so, a stopped one names the rule
+/// that stopped it.
 class SpecStatePill extends StatelessWidget {
   final SpecState state;
   final String? mode;
@@ -26,20 +49,6 @@ class SpecStatePill extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final tone = specTone(context, state, standing: standing) ?? context.colors.textMuted;
-    return Container(
-      key: ValueKey('spec-state-$state'),
-      // A long reason ("Stopped: What only a person has") gives way to what sits beside it.
-      constraints: const BoxConstraints(maxWidth: 190),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: tone.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
-      child: Text(
-        label(context, state, mode: mode, stop: stop, standing: standing),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: tone, fontSize: 11, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      StateChip(label(context, state, mode: mode, stop: stop, standing: standing), key: ValueKey('spec-state-$state'), tone: specTone(context, state, standing: standing) ?? context.colors.textMuted);
 }

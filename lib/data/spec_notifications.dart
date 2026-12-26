@@ -19,16 +19,7 @@ import 'spec_providers.dart';
   final body = projectName.isEmpty ? subject : '$projectName · $subject';
   final stop = summary.stop;
   if (summary.state == 'stopped' && previous.state != 'stopped' && stop != null) {
-    final rule = tr(switch (stop.rule) {
-      'budget' => 'Limit',
-      'machine' => 'The machine',
-      'keepTheBar' => 'Keep the bar',
-      'personOnly' => 'What only a person has',
-      'noProgress' => 'No progress',
-      'specrailsFailure' => 'Failure of Specrails',
-      _ => 'your own decision',
-    });
-    return (title: '⚠️ ${tr('Stopped by: {rule}').replaceAll('{rule}', rule)}', body: body);
+    return (title: '⚠️ ${tr('Stopped by: {rule}').replaceAll('{rule}', tr(ruleName(stop.rule)))}', body: body);
   }
   // Delivered by a rail: with the person present they are the one who said "deliver".
   if (summary.state == 'delivered' && previous.state != 'delivered' && summary.alone) return (title: '✅ ${tr('Delivered|spec')}', body: body);

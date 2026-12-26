@@ -121,16 +121,19 @@ class _RailTile extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (working) Padding(padding: const EdgeInsets.only(top: 4, right: 8), child: LiveDot(color: c.info)),
-              Expanded(child: Text('#${rail.id} · ${rail.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textPrimary))),
-              const SizedBox(width: 8),
-              SpecStatePill(state: state, mode: 'alone', stop: rail.stop, standing: rail.standing == 'stopped' ? null : rail.standing),
+              Expanded(
+                child: NameAndState(
+                  name: Text('#${rail.id} · ${rail.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textPrimary)),
+                  state: SpecStatePill(state: state, mode: 'alone', stop: rail.stop, standing: rail.standing == 'stopped' ? null : rail.standing),
+                ),
+              ),
             ]),
             const SizedBox(height: 8),
             if (rail.elsewhere case final where?)
               Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(whereWords(context, where), key: ValueKey('spec-rail-elsewhere-${rail.id}'), style: TextStyle(fontSize: 13, height: 1.35, color: c.info))),
             Text(railFactsText(context, rail), style: TextStyle(fontSize: 13, color: c.textMuted)),
             const SizedBox(height: 4),
-            Text(railLastText(context, rail), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+            for (final line in [railLastText(context, rail), ?railUnderText(context, rail)]) Text(line, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
           ]),
         ),
       ),

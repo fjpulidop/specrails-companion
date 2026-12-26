@@ -133,7 +133,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
       );
     }
     final stopped = record?.state == 'stopped' && (task == null || task.kind == 'stopped');
-    final running = record?.state == 'building' && task == null;
+    final running = record?.state == 'building' && task == null, paused = running && isPaused(s?.standing);
     final stop = record?.stop;
     final reason = stop == null ? '' : stopDetail(context, stop).trim();
     final activity = s?.log.lastOrNull;
@@ -157,12 +157,14 @@ class _SpecDockState extends ConsumerState<SpecDock> {
           ? Icons.error_outline
           : task != null
           ? Icons.question_answer_outlined
+          : paused
+          ? Icons.pause_circle_outline
           : running
           ? Icons.bolt
           : Icons.description_outlined,
       tone: stopped
           ? c.danger
-          : task != null
+          : task != null || paused
           ? c.warning
           : running
           ? c.success

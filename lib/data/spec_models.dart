@@ -270,13 +270,32 @@ class ReviewRound {
   factory ReviewRound.fromJson(Map<String, dynamic> j) => ReviewRound(round: _int(j['round']), at: DateTime.tryParse('${j['at']}'), full: j['kind'] != 'check', approved: j['approved'] == true, summary: '${j['summary'] ?? ''}');
 }
 
+/// Interface key for what a rule is called.
+String ruleName(String rule) => switch (rule) {
+  'budget' => 'Limit',
+  'machine' => 'The machine',
+  'keepTheBar' => 'Keep the bar',
+  'personOnly' => 'What only a person has',
+  'noProgress' => 'No progress',
+  'specrailsFailure' => 'Failure of Specrails',
+  'prClosed' => 'Pull request closed',
+  'missionElsewhere' => 'Its mission is on another computer',
+  'missionArchived' => 'Its mission is archived',
+  'person' => 'your own decision',
+  _ => rule,
+};
+
 /// Why a Spec stopped: the rule (`budget`, `noProgress`, `specrailsFailure`,
-/// `machine`, `keepTheBar`, `personOnly`) or `person`, and what was written.
+/// `machine`, `keepTheBar`, `personOnly`, `prClosed`, `missionElsewhere`,
+/// `missionArchived`) or `person`, and what was written.
 class SpecStop {
   final String rule, reason;
-  const SpecStop({required this.rule, this.reason = ''});
 
-  static SpecStop? fromJson(Object? raw) => raw is Map ? SpecStop(rule: '${raw['rule'] ?? 'person'}', reason: '${raw['reason'] ?? ''}') : null;
+  /// What its engine said when its last turns failed.
+  final String? said;
+  const SpecStop({required this.rule, this.reason = '', this.said});
+
+  static SpecStop? fromJson(Object? raw) => raw is Map ? SpecStop(rule: '${raw['rule'] ?? 'person'}', reason: '${raw['reason'] ?? ''}', said: _text(raw['said'])) : null;
 
   /// The agent and the person write their own reason; the supervisor's are
   /// worded by the app.
@@ -694,13 +713,26 @@ class SpecUsage {
 class RailLogLine {
   /// `started`, `continued`, `warned-budget`, `warned-no-progress`, `woken-ci`,
   /// `woken-conflict`, `stopped`, `finished`, `ended-budget`, `ended-failure`,
-  /// `waiting-quota`, `waiting-network`, `waiting-limit`, `waiting-ci` or `waiting-queue`.
+  /// `ended-mission`, `resumed`, `rejoined`, `slept`, `closed`, or what it waits for:
+  /// `waiting-quota`, `waiting-network`, `waiting-provider`, `waiting-signin`, `waiting-engine`,
+  /// `waiting-limit`, `waiting-delivery`, `waiting-ci` or `waiting-queue`.
   final String code;
   final DateTime? at;
-  const RailLogLine({required this.code, this.at});
 
-  static RailLogLine? fromJson(Object? raw) => raw is! Map ? null : RailLogLine(code: '${raw['code'] ?? ''}', at: DateTime.tryParse('${raw['at'] ?? ''}'));
+  /// Of a wait, what was said; of `slept` and `closed`, from when to when (`<from>/<to>`).
+  final String? detail;
+  const RailLogLine({required this.code, this.at, this.detail});
+
+  static RailLogLine? fromJson(Object? raw) => raw is! Map ? null : RailLogLine(code: '${raw['code'] ?? ''}', at: DateTime.tryParse('${raw['at'] ?? ''}'), detail: _text(raw['detail']));
 }
+
+/// What a paused rail says of its wait: when it is tried again, unless somebody has to do something first, and what was said to it.
+typedef RailWait = ({DateTime? next, String? said});
+
+RailWait? _wait(Object? raw) => raw is! Map ? null : (next: DateTime.tryParse('${raw['next'] ?? ''}'), said: _text(raw['said']));
+
+/// Nothing of the Spec goes on until what its rail waits for is back.
+bool isPaused(String? standing) => standing?.startsWith('paused-') ?? false;
 
 /// What waits for the person on a Spec, in the order it is shown.
 class PersonTask {
@@ -732,10 +764,14 @@ class SpecStanding {
   /// The content as it is now, named: a verification of the same content is current.
   final String? candidateHash;
 
-  /// How its rail stands (`working`, `delivering`, `paused-quota`,
-  /// `paused-network`, `paused-limit`, `queued`, `watching-ci`, `stopped`, `delivered`); null
-  /// when it is not on one.
+  /// How its rail stands: `working`, `delivering`, `queued`, `watching-ci`, `stopped`,
+  /// `delivered`, or paused by what it waits for (`paused-quota`, `paused-network`,
+  /// `paused-provider`, `paused-signin`, `paused-engine`, `paused-limit`). Null when it is not on one.
   final String? standing;
+  final RailWait? wait;
+
+  /// The person wrote to its rail: it is with them, and goes back to it by itself.
+  final bool goesBack;
   final bool delivering;
 
   /// Desktop found work since the last delivery that is not in the pull request.
@@ -772,6 +808,8 @@ class SpecStanding {
     this.lastVerification,
     this.candidateHash,
     this.standing,
+    this.wait,
+    this.goesBack = false,
     this.delivering = false,
     this.undelivered = false,
     this.unread = false,
@@ -797,6 +835,8 @@ class SpecStanding {
       lastVerification: LastVerification.fromJson(j['lastVerification']),
       candidateHash: _text(j['candidateHash']),
       standing: _text(j['standing']),
+      wait: _wait(j['wait']),
+      goesBack: j['goesBack'] == true,
       delivering: j['delivering'] == true,
       undelivered: j['undelivered'] == true,
       unread: j['unread'] == true,
@@ -856,9 +896,9 @@ class RailRow {
   final String? ref;
   final String title;
 
-  /// `stopped`, `working`, `delivering`, `paused-quota`, `paused-network`, `paused-limit`,
-  /// `queued`, `watching-ci` or `delivered`.
+  /// See [SpecStanding.standing].
   final String standing;
+  final RailWait? wait;
   final String? conversationId;
   final SpecStop? stop;
   final int workedMs;
@@ -877,6 +917,7 @@ class RailRow {
     this.ref,
     this.title = '',
     this.standing = 'queued',
+    this.wait,
     this.conversationId,
     this.stop,
     this.workedMs = 0,
@@ -898,6 +939,7 @@ class RailRow {
       ref: _text(j['ref']),
       title: '${j['title'] ?? ''}',
       standing: '${j['standing'] ?? 'queued'}',
+      wait: _wait(j['wait']),
       conversationId: _text(j['conversationId']),
       stop: SpecStop.fromJson(j['stop']),
       workedMs: _int(j['workedMs']),
@@ -1041,6 +1083,12 @@ class SpecChain {
 
   /// Something on it waits for the person: a Spec stopped, or Desktop held it and says why.
   bool get needsPerson => standing == 'stopped' || (standing == 'held' && heldReason != null);
+
+  /// How the Spec it is at stands, when that is paused: nothing of the chain goes on meanwhile.
+  String? get pause {
+    final rail = standing == 'working' || standing == 'checks' ? members.where((m) => m.id == current).firstOrNull?.standing : null;
+    return isPaused(rail) ? rail : null;
+  }
 
   /// Intents of it that are not saved yet.
   int get unsaved => members.where((m) => m.state == 'intent').length;

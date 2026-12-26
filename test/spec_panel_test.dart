@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/features/missions/mission_event_cards.dart' show cardTime;
 import 'package:specrails_companion/features/specs/spec_panel.dart';
 import 'package:specrails_companion/features/specs/spec_ui.dart';
 import 'spec_test_support.dart';
@@ -399,6 +400,51 @@ void main() {
     expect(find.byKey(const ValueKey('spec-go-live')), findsOneWidget);
   });
 
+  testWidgets('a Spec whose rail waits says when it is tried again and what was said, and its log what happened with nobody there', (tester) async {
+    final next = DateTime.now().add(const Duration(minutes: 5));
+    Map<String, dynamic> waits(Map<String, dynamic> wait) => standingJson(recordJson(state: 'building', over: {'mode': 'alone', 'conversationId': 'conv-1'}), over: {
+      'standing': wait['next'] == null ? 'paused-signin' : 'paused-provider',
+      'wait': wait,
+      'supervisor': {'log': [
+        {'at': '2026-12-19T10:00:00Z', 'code': 'slept', 'detail': '2026-03-02T01:10:00Z/2026-03-02T03:40:00Z'},
+        {'at': '2026-12-19T10:20:00Z', 'code': 'waiting-provider', 'detail': 'API Error: 500'},
+      ]},
+    });
+    await _panel(tester, waits({'since': '2026-12-19T10:20:00Z', 'next': next.toUtc().toIso8601String(), 'said': 'API Error: 529 Overloaded'}));
+    final context = tester.element(find.byType(SpecPanel));
+    List<String> line() => [for (final text in tester.widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('spec-wait')), matching: find.byType(Text)))) text.data ?? text.textSpan!.toPlainText()];
+    expect(line(), ['Next try at ${cardTime(context, next)}', 'API Error: 529 Overloaded']);
+    expect(find.text('Paused: service down'), findsOneWidget);
+    // In the log what was said is under its line; the hours that were lost, in it.
+    expect(find.text('API Error: 500'), findsOneWidget);
+    String at(String hour) => cardTime(context, DateTime.parse('2026-03-02T$hour:00Z').toLocal());
+    expect(find.text('The computer slept from ${at('01:10')} to ${at('03:40')}.'), findsOneWidget);
+    // Nothing is tried until the person signs in.
+    await tester.pumpWidget(specApp(_Desk(waits({'since': '2026-12-19T10:20:00Z', 'said': 'API Error: 401'})).mcp, const SpecPanel(key: ValueKey('signin'), projectId: 'p1', specId: 7)));
+    await _settle(tester);
+    expect(line(), ['API Error: 401']);
+    expect(find.text('Paused: sign-in needed'), findsOneWidget);
+    // At work it waits for nothing.
+    await tester.pumpWidget(specApp(_Desk(standingJson(recordJson(state: 'building', over: {'mode': 'alone'}), over: {'standing': 'working'})).mcp, const SpecPanel(key: ValueKey('works'), projectId: 'p1', specId: 7)));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('spec-wait')), findsNothing);
+  });
+
+  testWidgets('a rail that the person wrote to says that it goes back by itself, and can be kept or let go now', (tester) async {
+    final desk = await _panel(tester, standingJson(recordJson(state: 'building', over: {'mode': 'live', 'conversationId': 'conv-1'}), over: {'goesBack': true, 'gaps': [{'kind': 'review'}]}), missionId: 'conv-1');
+    expect(find.text('If nobody writes for half an hour, the agent goes on alone.'), findsOneWidget);
+    expect(find.textContaining('The agent asks you before'), findsNothing);
+    expect(find.byKey(const ValueKey('spec-go-alone')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('spec-go-live')));
+    await _settle(tester);
+    expect(desk.mcp.changes, [{'op': 'start', 'mode': 'live', 'conversation': 'conv-1', 'ref': '7'}]);
+    // One that the person builds with it from the beginning stays theirs.
+    await _panel(tester, standingJson(recordJson(state: 'building', over: {'mode': 'live', 'conversationId': 'conv-1'}), over: {'gaps': [{'kind': 'review'}]}), missionId: 'conv-1');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('spec-go-live')), findsNothing);
+    expect(find.byKey(const ValueKey('spec-go-alone')), findsOneWidget);
+  });
+
   testWidgets('what waits for the person is a card with its decision on it', (tester) async {
     final asked = recordJson(state: 'building', over: {
       'mode': 'live',
@@ -462,6 +508,11 @@ void main() {
     await _settle(tester);
     expect(find.text('Stopped by: What only a person has'), findsOneWidget);
     expect(find.text('I need the API key of the staging account.'), findsOneWidget);
+    // One whose turns kept failing says what was said to the last one.
+    await tester.pumpWidget(specApp(_Desk(standingJson(recordJson(state: 'stopped', over: {'stop': {'rule': 'specrailsFailure', 'reason': 'r', 'at': '', 'said': 'API Error: 400 prompt is too long'}}))).mcp, const SpecPanel(key: ValueKey('failed'), projectId: 'p1', specId: 7)));
+    await _settle(tester);
+    expect(find.text('Specrails itself kept failing. The agent does not work around that.'), findsOneWidget);
+    expect(find.text('Its last turn failed: API Error: 400 prompt is too long'), findsOneWidget);
   });
 
   testWidgets('a saved Spec of a chain keeps the chain\'s order: only the first of a chain not launched offers to start', (tester) async {

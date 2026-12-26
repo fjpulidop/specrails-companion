@@ -339,6 +339,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing))),
               ?more,
             ]),
+          if ([?nextTry(context, standing.wait), ?standing.wait?.said] case [final first, ...final rest])
+            SpecLine(key: const ValueKey('spec-wait'), icon: Icons.pause_circle_outline, color: c.warning, text: first, under: rest),
           if (!card) SpecAgreedLines(to: _key, standing: standing),
           if (standing.elsewhere case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, _item, where)),
           if (standing.branch != null)
@@ -550,7 +552,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
         ),
       if (log.isNotEmpty) ...[
         SpecHeading(context.tr('What the supervisor did')),
-        for (final line in log) SpecLine(icon: Icons.chevron_right, text: logLineText(context, line), trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
+        for (final line in log) SpecLine(icon: Icons.chevron_right, text: logLineText(context, line), under: [?saidUnder(line)], trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
       ],
       ...specFolds(context, _key, record),
       // What the person can do next comes last, after everything it rests on (as on Desktop): no scrolling back up for it.
@@ -575,15 +577,13 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       ],
       if (state == 'building') ...[
         const SizedBox(height: 12),
-        Text(context.tr(record.alone ? (ref.read(onlyReadsProvider) ? 'The agent decides, records each decision and delivers by itself.' : 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.') : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+        // They wrote to its rail: it is with them, and goes back to it by itself unless they keep it.
+        Text(context.tr(standing.goesBack ? 'If nobody writes for half an hour, the agent goes on alone.' : record.alone ? (ref.read(onlyReadsProvider) ? 'The agent decides, records each decision and delivers by itself.' : 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.') : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
         const SizedBox(height: 8),
-        if (record.alone ? _canLive : _can('start'))
-          Align(
-          alignment: Alignment.centerLeft,
-          child: record.alone
-              ? SpecButton(context.tr('Work with it live'), key: const ValueKey('spec-go-live'), busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)
-              : SpecButton(context.tr('Let it go on alone…'), key: const ValueKey('spec-go-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null),
-        ),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          if (_canLive && (record.alone || standing.goesBack)) SpecButton(context.tr('Work with it live'), key: const ValueKey('spec-go-live'), busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null),
+          if (_can('start') && !record.alone) SpecButton(context.tr('Let it go on alone…'), key: const ValueKey('spec-go-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null),
+        ]),
       ],
       ..._stopThere(),
       ..._launchThere(standing),

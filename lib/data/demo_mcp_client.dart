@@ -281,7 +281,7 @@ class DemoMcpClient extends McpClient {
       'current': 15,
       'branch': 'feat/milestone-2',
       'members': [
-        {'id': 15, 'ref': 'spec:demo/15', 'title': 'Fix cart badge not updating after checkout', 'state': 'building', 'mode': 'alone', 'conversationId': 'demo-mission', 'criteria': {'total': 4, 'proven': 2}, 'finished': false},
+        {'id': 15, 'ref': 'spec:demo/15', 'title': 'Fix cart badge not updating after checkout', 'state': 'building', 'mode': 'alone', 'standing': 'working', 'conversationId': 'demo-mission', 'criteria': {'total': 4, 'proven': 2}, 'finished': false},
         {'id': 12, 'ref': 'spec:demo/12', 'title': 'Add dark mode toggle to the settings page', 'state': 'saved', 'criteria': {'total': 2, 'proven': 0}, 'finished': false, 'waitsFor': 15},
       ],
     },
