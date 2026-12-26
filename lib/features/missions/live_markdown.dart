@@ -65,14 +65,17 @@ final _onlyMarks = RegExp(r'^[\s>]*(?:[-+*]|\d{1,3}[.)]?)?\s*(?:\[[ xX]?\]?)?[\s
 final _delimiterRow = RegExp(r'^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$');
 final _startsItem = RegExp(r'^\s*(?:[-+*]\s|\d{1,9}[.)]\s|#{1,6}\s|>)');
 final _blank = RegExp(r'\s'), _letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
-final _endOfAddress = RegExp(r'[)\n]'), _unfinishedEnd = RegExp(r'[`\s]+$');
-const _labelMax = 200, _addressMax = 2000;
+final _unfinishedEnd = RegExp(r'[`\s]+$');
+const _labelMax = 200;
 
 /// From [start] on it is one paragraph, one item or one title.
 String _closeMarks(String text, int start) {
   bool isSpace(int at) => at < 0 || at >= text.length || _blank.hasMatch(text[at]);
   bool isWord(int at) => at >= 0 && at < text.length && _letter.hasMatch(text[at]);
   final open = <String>[];
+
+  // The link that is being written, at the end.
+  var words = '';
   var end = text.length, i = start;
   while (i < end) {
     final character = text[i];
@@ -111,22 +114,20 @@ String _closeMarks(String text, int start) {
         end = i;
         break;
       }
-      if (text[labelEnd + 1] != '(') {
+      final address = labelEnd + 2, close = text[labelEnd + 1] == '(' ? _addressEnd(text, address) : null;
+      if (close == null) {
         i = label + 1;
         continue;
       }
-      final address = text.indexOf(_endOfAddress, labelEnd + 2);
-      if (address < 0 && end - labelEnd <= _addressMax) {
-        end = i;
-        break;
-      }
-      if (address < 0 || text[address] != ')') {
-        i = label + 1;
+      if (close >= 0) {
+        // A whole link is painted as it is; what is open around it stays open.
+        i = close + 1;
         continue;
       }
-      // A whole link is painted as it is; what is open around it stays open.
-      i = address + 1;
-      continue;
+      // Until its address is whole it is a link without one, which is drawn as plain words. A picture waits.
+      if (character == '[' && _showsItsWords(text.substring(address))) words = '${text.substring(i, labelEnd + 1)}()';
+      end = i;
+      break;
     }
     if (character == '*' || character == '_' || character == '~') {
       var size = _runOf(text, i);
@@ -154,7 +155,7 @@ String _closeMarks(String text, int start) {
     }
     i++;
   }
-  final written = text.substring(0, end);
+  final written = text.substring(0, end) + words;
   if (open.isEmpty) return written;
   // What was opened and has nothing in it yet is not painted; a mark is not closed after a space.
   var body = written.trimRight(), rest = written.substring(body.length);
@@ -183,6 +184,45 @@ int _closing(String text, int from, int size) {
   }
   return -1;
 }
+
+/// Where the address of a link that begins at [at] is closed; -1 while it is
+/// not, null if what is there is not one.
+int? _addressEnd(String text, int at) {
+  var depth = 0, quote = '';
+  for (var i = at; i < text.length; i++) {
+    final character = text[i];
+    if (character == '\n') return null;
+    if (character == r'\') {
+      i++;
+    } else if (quote.isNotEmpty) {
+      if (character == quote) quote = '';
+    } else if (i == at && character == '<') {
+      quote = '>';
+    } else if (i > at && _blank.hasMatch(text[i - 1])) {
+      // After the address only its title can come.
+      if (character == '"' || character == "'") {
+        quote = character;
+      } else if (character == '(') {
+        quote = ')';
+      } else if (character == ')') {
+        return i;
+      } else if (!_blank.hasMatch(character)) {
+        return null;
+      }
+    } else if (character == '(') {
+      depth++;
+    } else if (character == ')' && depth-- == 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/// There is enough of an address to know that it is one, and that the link is
+/// seen with the words it is written with. One to a pull request may not be: a
+/// site waits until its host is known, and to its end if it is one of code.
+bool _showsItsWords(String address) => _addressMark.hasMatch(address) && !_mayBeOtherWords.hasMatch(address);
+final _addressMark = RegExp(r'[/.#:]'), _mayBeOtherWords = RegExp(r'^https?:/{0,2}[^/]*(?:$|git)', caseSensitive: false);
 
 int _closingBracket(String text, int at) {
   var depth = 0;

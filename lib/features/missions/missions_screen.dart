@@ -2642,10 +2642,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     );
   }
 
-  /// Loads a message image of [cid], fixed at build time so a later mission
-  /// switch cannot point the request at another mission.
-  MissionImageLoader _imageLoader(MissionRepository repo, String cid) =>
-      (aid) => repo.attachmentImage(widget.projectId, cid, aid);
+  /// Loads the pictures of the open mission: the one that is open now, so a
+  /// later switch cannot point the request at another.
+  MissionImageLoader? get _loadsPictures => switch ((_repo, _selected)) {
+    (final repo?, final cid?) => (id) => repo.attachmentImage(widget.projectId, cid, id),
+    _ => null,
+  };
 
   /// The reply whose options are read with it: the last one, where nobody can choose from here. Elsewhere they are buttons of the dock.
   String? get _asksInWords {
@@ -2710,13 +2712,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           )
         else
           _bubble(message.content, user: message.role == 'user', message: message, element: row.element),
-        if (message.attachments.isNotEmpty && _repo != null && _selected != null)
-          MissionImages(
-            cacheScope: '${widget.projectId}/$_selected',
-            attachments: message.attachments,
-            alignEnd: message.role == 'user',
-            load: _imageLoader(_repo!, _selected!),
-          ),
+        if (message.attachments.isNotEmpty) MissionImages(alignEnd: message.role == 'user'),
         ..._detachedCards(message),
         if (message.role == 'user')
           _UnderMine(
@@ -2936,14 +2932,19 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       add(
         row.element,
         gap: goesOn || previous == null ? _withinTurn : _betweenTurns,
-        // The message stays the first of the two: it is not made again when its turn ends.
-        () => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _message(row, options: m.id == asks),
-            if (under[row.element] case final said?) _underTurn(said),
-          ],
+        () => MessageFiles(
+          scope: '${widget.projectId}/$_selected',
+          files: m.attachments,
+          load: _loadsPictures,
+          // The message stays the first of the two: it is not made again when its turn ends.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _message(row, options: m.id == asks),
+              if (under[row.element] case final said?) _underTurn(said),
+            ],
+          ),
         ),
       );
       before = row;

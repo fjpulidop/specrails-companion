@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
@@ -9,7 +8,7 @@ import '../../data/inbox_models.dart' show openedSpecId;
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../../widgets/decision_flow.dart';
-import 'mission_content.dart' show AskPhase;
+import 'mission_content.dart' show AskPhase, MissionMarkdown, SelectableBubble;
 
 const _tool = 'specrails_missions';
 
@@ -195,7 +194,8 @@ Future<void> askAside(BuildContext context, WidgetRef ref, {required String miss
           if (quote != null) _Quote(text: quote),
           Text(question, style: TextStyle(color: ctx.colors.textMuted)),
           const SizedBox(height: 12),
-          MarkdownBody(key: const ValueKey('mission-ask-answer'), data: '${answer.data['answer'] ?? ''}', selectable: true),
+          // Written as what the agent says in the mission: a picture it names is not asked for by itself here either.
+          SelectableBubble(key: const ValueKey('mission-ask-answer'), child: MissionMarkdown(text: '${answer.data['answer'] ?? ''}')),
         ]),
       ),
     ),

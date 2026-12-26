@@ -1,7 +1,12 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/features/missions/mission_content.dart';
+import 'package:specrails_companion/features/missions/mission_images.dart';
 
 import 'page.dart';
 
@@ -11,6 +16,81 @@ const _long = 'The cancellation rules say twenty-four hours, the price list says
     'It would be asked at the desk, so it is better to settle it here, once, and to say it in the same words.';
 
 void main() {
+  /// The style that [words] are drawn with.
+  TextStyle styleOf(WidgetTester tester, String words) {
+    late TextStyle style;
+    for (final text in tester.widgetList<RichText>(find.byType(RichText))) {
+      text.text.visitChildren((span) {
+        if (span is TextSpan && (span.text ?? '').contains(words)) style = span.style!;
+        return true;
+      });
+    }
+    return style;
+  }
+
+  testWidgets('a link is its words until its address is there, and then nothing moves', (tester) async {
+    const text = 'I read [cancel.ts](/work/shop/src/bookings/cancel.ts) and it is right.', whole = 'I read cancel.ts and it is right.';
+    final address = text.indexOf('/');
+    for (var end = 1; end <= text.length; end++) {
+      final beginning = text.substring(0, end);
+      await showOnPhone(tester, MissionContent(text: beginning, live: end < text.length));
+      final seen = wordsSeen(tester).trim();
+      expect(whole, startsWith(seen), reason: beginning);
+      if (end > address) expect(seen, contains('cancel.ts'), reason: beginning);
+      if (end > address && end < text.indexOf(')')) {
+        expect(styleOf(tester, 'cancel.ts').decoration, isNot(TextDecoration.underline), reason: beginning);
+      }
+    }
+    expect(styleOf(tester, 'cancel.ts').decoration, TextDecoration.underline);
+
+    Future<Rect> place(String text) async {
+      await showOnPhone(tester, MissionContent(text: text, live: true));
+      return tester.getRect(find.textContaining('cancel.ts', findRichText: true));
+    }
+
+    expect(await place('I read [cancel.ts](/work/shop'), await place('I read [cancel.ts](/work/shop/src/bookings/cancel.ts)'));
+  });
+
+  test('the address of a picture as a path of the computer', () {
+    final cases = jsonDecode(File('test/chat/written-picture-cases.json').readAsStringSync()) as Map;
+    for (final Map one in cases['paths'] as List) {
+      expect(writtenPath(one['address'] as String), one['path'], reason: one['of'] as String);
+    }
+  });
+
+  testWidgets('a picture is its name and its size, one of the internet a link, and nothing is asked for by itself', (tester) async {
+    const text = 'It is like this:\n\n![Sign in](docs/sign%20in.png "As it is now")\n\n'
+        '- One that is not here: ![](docs/other.png)\n- ![Logo](https://example.com/logo.png)\n- ![](//example.com/pages/start.png)\n- ![Drawn](data:image/png;base64,iVBORw0KGgo=)\n\n'
+        '[![The page](docs/sign%20in.png)](https://example.com/sign-in) and [![Checks](https://example.com/checks.svg)](https://example.com/checks)';
+    final asked = <String>[];
+    await showOnPhone(
+      tester,
+      MessageFiles(
+        scope: 'shop/mission-1',
+        files: const [MissionAttachment(id: 'a', name: 'a1b2.png', mimeType: 'image/png', size: 245760, writtenAs: 'docs/sign in.png')],
+        load: (id) async {
+          asked.add(id);
+          return base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+        },
+        child: const MissionContent(text: text),
+      ),
+    );
+    expect(find.byType(Image), findsNothing);
+    expect([for (final name in tester.widgetList<FileName>(find.byType(FileName))) (name.name, name.size, name.onOpen != null)], [
+      ('Sign in · sign in.png', 245760, true),
+      ('other.png', 0, false),
+    ]);
+    for (final words in ['Logo', 'start.png', 'The page · sign in.png', 'Checks']) {
+      expect(styleOf(tester, words).decoration, TextDecoration.underline, reason: words);
+    }
+    expect(styleOf(tester, 'Drawn').decoration, isNot(TextDecoration.underline));
+    expect(asked, isEmpty);
+    await tester.tap(find.text('Sign in · sign in.png'));
+    await tester.pumpAndSettle();
+    expect(asked, ['a']);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+  });
+
   testWidgets('of a long message only the block that is being written is made and painted again', (tester) async {
     tester.view
       ..physicalSize = const Size(390, 3000)

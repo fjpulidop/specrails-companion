@@ -16,6 +16,7 @@ import '../../core/localization.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import 'live_markdown.dart';
+import 'mission_images.dart';
 import 'mission_protocol.dart';
 import 'mission_cards.dart';
 
@@ -282,6 +283,75 @@ class _BlockState extends State<_Block> {
   Widget build(BuildContext context) => SelectionContainer(delegate: _texts, child: RepaintBoundary(child: widget.child));
 }
 
+/// What the address of a picture says as a path of the computer; null when it
+/// is on the internet, or is the picture itself. (The same as Desktop's, held
+/// by the same cases.)
+String? writtenPath(String address) {
+  final isFile = address.toLowerCase().startsWith('file:');
+  if (!isFile && _elsewhere.hasMatch(address)) return null;
+  // `file:///C:/a.png` and `file:///a.png`: the path comes after the name of the computer, which is this one.
+  final said = isFile ? address.replaceFirst(_beforeThePath, '') : address;
+  try {
+    // A `%` that nothing follows is only that.
+    return Uri.decodeComponent(said.replaceAll(_plainPercent, '%25'));
+  } catch (_) {
+    return said;
+  }
+}
+
+final _elsewhere = RegExp(r'^(?:[a-z][a-z0-9+.-]+:|//)', caseSensitive: false);
+final _beforeThePath = RegExp(r'^file:(?://(?:localhost)?(?=/))?(?:/(?=[a-z]:))?', caseSensitive: false);
+final _plainPercent = RegExp(r'%(?![0-9a-f]{2})', caseSensitive: false);
+
+/// A picture that a text shows. Nothing is asked for by itself, neither here
+/// nor on the internet: one of the computer is its name, and one of the
+/// internet a link with its words.
+class _Picture extends md.ImageSyntax {
+  static const tag = 'picture';
+
+  /// What is read of it where it cannot be drawn: in a link.
+  static String nameOf(md.Element picture) => switch (picture.attributes) {
+    {'path': final path, 'alt': final words} => WrittenPicture.nameOf(path, words),
+    _ => picture.textContent,
+  };
+
+  @override
+  md.Element createNode(String destination, String? title, {required List<md.Node> Function() getChildren}) {
+    final picture = super.createNode(destination, title, getChildren: getChildren).attributes;
+    final address = picture['src']!, words = picture['alt']!.trim();
+    if (writtenPath(address) case final path? when path.isNotEmpty) return md.Element.empty(tag)..attributes.addAll({'path': path, 'alt': words});
+    final site = Uri.tryParse(address.startsWith('//') ? 'https:$address' : address);
+    if (site == null || !const {'http', 'https'}.contains(site.scheme)) return md.Element(_Link.words, [md.Text(words)]);
+    final file = site.pathSegments.lastWhere((part) => part.isNotEmpty, orElse: () => site.host);
+    return md.Element('a', [md.Text(words.isEmpty ? file : words)])..attributes.addAll({'href': '$site', tag: ''});
+  }
+}
+
+/// A link. While its address is still coming it is only words: without the look
+/// of one, and with nothing to press.
+class _Link extends md.LinkSyntax {
+  static const words = 'words';
+
+  @override
+  md.Node createNode(String destination, String? title, {required List<md.Node> Function() getChildren}) {
+    if (destination.isEmpty) return md.Element(words, getChildren());
+    // A picture in it goes where it goes.
+    List<md.Node> plain() => [
+      for (final node in getChildren())
+        node is md.Element && (node.tag == _Picture.tag || node.attributes.containsKey(_Picture.tag)) ? md.Text(_Picture.nameOf(node)) : node,
+    ];
+    return super.createNode(destination, title, getChildren: plain);
+  }
+}
+
+class _PictureBuilder extends MarkdownElementBuilder {
+  @override
+  Widget? visitElementAfterWithContext(BuildContext context, md.Element element, TextStyle? preferredStyle, TextStyle? parentStyle) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: WrittenPicture(path: element.attributes['path']!, words: element.attributes['alt']!),
+  );
+}
+
 class MissionMarkdown extends StatelessWidget {
   final String text;
 
@@ -348,7 +418,8 @@ class MissionMarkdown extends StatelessWidget {
         tableBorder: TableBorder.all(color: colors.textMuted.withValues(alpha: .2)),
         tableColumnWidth: _ColumnWidth(MediaQuery.textScalerOf(context).scale(200)),
       ),
-      builders: {'pre': _CodeBlockBuilder(isOpen: codeIsOpen)},
+      builders: {'pre': _CodeBlockBuilder(isOpen: codeIsOpen), _Picture.tag: _PictureBuilder()},
+      inlineSyntaxes: [_Link(), _Picture()],
       onTapLink: (_, href, _) async {
         final uri = Uri.tryParse(href ?? '');
         if (uri == null || !['https', 'http', 'mailto'].contains(uri.scheme)) {

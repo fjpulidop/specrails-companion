@@ -29,6 +29,7 @@ class _FakeMcp extends McpClient {
   _FakeMcp() : super(RpcChannel((_) {}), language: () => 'en');
   final calls = <Map<String, dynamic>>[];
   bool favorite = false, begun = false;
+  String answer = '';
 
   @override
   Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
@@ -61,6 +62,8 @@ class _FakeMcp extends McpClient {
             ],
           },
         });
+      case 'ask':
+        return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': '', 'data': {'answer': answer}});
       case 'search':
         return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': '', 'data': {'items': [{'ref': 'mission:m9', 'title': 'Tax rounding', 'snippet': 'round per line'}]}});
       default:
@@ -86,6 +89,22 @@ Widget _actionsButton() => Consumer(
 );
 
 void main() {
+  testWidgets('what is answered aside is written as in the mission, and asks the internet for nothing', (tester) async {
+    final mcp = _FakeMcp()..answer = 'They are **two**.\n\n![A chart](https://example.com/chart.png)';
+    await tester.pumpWidget(_app(mcp, Consumer(builder: (context, ref, _) => TextButton(onPressed: () => askAside(context, ref, missionId: 'm1', quote: 'The rules'), child: const Text('ask')))));
+    await tester.tap(find.text('ask'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('mission-ask-field')), 'How many are there?');
+    await tester.tap(find.byKey(const ValueKey('mission-ask-send')));
+    await tester.pumpAndSettle();
+    expect(mcp.calls.last['message'], '> The rules\n\nHow many are there?');
+    final answer = find.byKey(const ValueKey('mission-ask-answer'));
+    expect(find.descendant(of: answer, matching: find.textContaining('They are two.', findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: answer, matching: find.textContaining('A chart', findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: answer, matching: find.byType(Image)), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('rename sends the new title; an empty name goes back to the automatic title', (tester) async {
     final mcp = _FakeMcp();
     await tester.pumpWidget(_app(mcp, _actionsButton()));

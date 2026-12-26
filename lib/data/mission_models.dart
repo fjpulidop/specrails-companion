@@ -357,12 +357,16 @@ class Mission {
 class MissionAttachment {
   final String id, name, mimeType;
   final int size;
-  const MissionAttachment({required this.id, required this.name, required this.mimeType, this.size = 0});
+
+  /// The path that the text of its message says it by, if it is shown there.
+  final String? writtenAs;
+  const MissionAttachment({required this.id, required this.name, required this.mimeType, this.size = 0, this.writtenAs});
   factory MissionAttachment.fromJson(Map<String, dynamic> json) => MissionAttachment(
     id: '${json['id'] ?? ''}',
     name: '${json['name'] ?? ''}',
     mimeType: '${json['mimeType'] ?? ''}',
     size: json['size'] is num ? (json['size'] as num).toInt() : 0,
+    writtenAs: json['writtenAs'] is String ? json['writtenAs'] as String : null,
   );
 
   /// The images Desktop serves to the phone (`/attachments/:aid`, ≤ 6 MB).
