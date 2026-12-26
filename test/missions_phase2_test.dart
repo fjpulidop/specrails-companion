@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/localization.dart' show languageNames;
 import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/connection_manager.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
@@ -72,13 +74,19 @@ class _FakeMcp extends McpClient {
   }
 }
 
-Widget _app(_FakeMcp mcp, Widget child, {ConnectionManager? link}) => ProviderScope(
+Widget _app(_FakeMcp mcp, Widget child, {ConnectionManager? link, String language = 'en'}) => ProviderScope(
   overrides: [
     if (link != null) connectionManagerProvider.overrideWithValue(link),
     mcpClientProvider.overrideWithValue(mcp),
     mobileCapabilitiesProvider.overrideWith((ref) async => _caps),
   ],
-  child: MaterialApp(theme: buildAppTheme(), home: Scaffold(body: child)),
+  child: MaterialApp(
+    locale: Locale(language),
+    supportedLocales: languageNames.keys.map(Locale.new),
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    theme: buildAppTheme(),
+    home: Scaffold(body: child),
+  ),
 );
 
 Widget _actionsButton() => Consumer(
@@ -202,6 +210,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(mcp.calls.last, allOf(containsPair('action', 'search'), containsPair('query', 'tax')));
     expect(find.text('Tax rounding'), findsOneWidget);
+  });
+
+  testWidgets('all missions: the filter agrees with what it filters', (tester) async {
+    await tester.pumpWidget(_app(_FakeMcp(), const AllMissionsScreen(), language: 'es'));
+    await tester.pumpAndSettle();
+    expect([for (final one in ['Todas', 'Favoritas', 'Archivadas']) find.text(one).evaluate().length], [1, 1, 1]);
   });
 
   testWidgets('all missions: one that begins on the computer comes into the list', (tester) async {
