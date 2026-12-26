@@ -369,6 +369,32 @@ void main() {
     expect(desk.mcp.changes.last['kind'], 'judgement');
   });
 
+  testWidgets('a limit is read whole on any phone, and its two boxes are one under the other', (tester) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final desk = await _panel(tester, standingJson(recordJson(over: {'conversationId': 'conv-1'})), missionId: 'conv-1');
+    for (final (width, letters, isBeside) in [(320.0, 1.0, false), (390.0, 1.0, false), (600.0, 1.0, true), (320.0, 1.5, false)]) {
+      final at = '$width $letters';
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      tester.view.physicalSize = Size(width, 3600);
+      await tester.pumpWidget(specApp(desk.mcp, SpecPanel(key: ValueKey(at), projectId: 'p1', specId: 7, missionId: 'conv-1')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('spec-build-alone')));
+      await _settle(tester);
+      final sheet = find.byType(BottomSheet);
+      for (final words in ['Time', 'Spend', 'No limit']) {
+        for (final text in tester.renderObjectList<RenderParagraph>(find.descendant(of: find.descendant(of: sheet, matching: find.text(words)), matching: find.byType(RichText)))) {
+          expect(text.didExceedMaxLines, isFalse, reason: '$at $words');
+          expect(text.size.width, greaterThanOrEqualTo(text.getMinIntrinsicWidth(double.infinity)), reason: '$at $words');
+        }
+      }
+      final minutes = tester.getRect(find.byKey(const ValueKey('spec-rule-minutes'))), spend = tester.getRect(find.byKey(const ValueKey('spec-rule-spend')));
+      expect(minutes.top < tester.getRect(find.descendant(of: sheet, matching: find.text('Time'))).bottom, isBeside, reason: at);
+      expect((minutes.left, minutes.width), (spend.left, spend.width), reason: at);
+      await tester.tap(find.descendant(of: sheet, matching: find.text('Cancel')));
+      await _settle(tester);
+    }
+  });
+
   testWidgets('a Spec on a rail shows how it goes: criteria, what is left, the verification, the review, rules and the supervisor', (tester) async {
     final record = recordJson(state: 'building', over: {
       'mode': 'alone',
