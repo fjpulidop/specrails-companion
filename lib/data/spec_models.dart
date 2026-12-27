@@ -34,7 +34,11 @@ class ChoiceTook {
 }
 
 /// Why it is only read here: another of the person's computers has it. Null for any other wait, or for none.
-String? _elsewhere(Object? hold) => hold is Map && hold['kind'] == 'elsewhere' ? _text(hold['reason']) : null;
+/// Null too when that one does what is asked from here: see [_at].
+String? _elsewhere(Object? hold) => hold is Map && hold['acts'] == true ? null : _at(hold);
+
+/// Which of the person's other computers has it, in Desktop's words, whether or not it can be told what to do from here.
+String? _at(Object? hold) => hold is Map && hold['kind'] == 'elsewhere' ? _text(hold['reason']) : null;
 
 /// Whether [text] reached the phone with something taken out of it: Desktop
 /// never tells a phone a path of the computer, and writes this in its place.
@@ -923,6 +927,9 @@ class SpecStanding {
   /// Another computer has it (see [SpecSummary.elsewhere]).
   final String? elsewhere;
 
+  /// Another computer has it, also when that one does what is asked from here.
+  final String? at;
+
   /// What whoever answers cannot know, by its name (`lastVerification`…): that it is
   /// missing says nothing about the Spec.
   final Set<String> notKnown;
@@ -964,6 +971,7 @@ class SpecStanding {
     this.branch,
     this.repositories = const [],
     this.elsewhere,
+    this.at,
     this.notKnown = const {},
     this.undoable = false,
     this.kept,
@@ -974,7 +982,7 @@ class SpecStanding {
     this.remembered = false,
   });
 
-  factory SpecStanding.fromJson(Map<String, dynamic> j, {String? elsewhere, bool remembered = false}) {
+  factory SpecStanding.fromJson(Map<String, dynamic> j, {String? elsewhere, String? at, bool remembered = false}) {
     final record = SpecRecord.fromJson(j['record']);
     final repositories = _maps(_map(j['workspace'])['repositories']);
     return SpecStanding(
@@ -994,6 +1002,7 @@ class SpecStanding {
       branch: repositories.isEmpty ? null : _text(repositories.first['branch']),
       repositories: [for (final r in _maps(j['repositories'])) ?SpecRepositoryRef.fromJson(r)],
       elsewhere: elsewhere,
+      at: at ?? elsewhere,
       notKnown: _strings(j['notKnown']).toSet(),
       undoable: j['undoable'] == true,
       kept: _heldYes(j),
@@ -1228,6 +1237,9 @@ class SpecChain {
   /// Another computer has it: which one, in Desktop's words. It is only read here.
   final String? elsewhere;
 
+  /// The same, also when that one does what is asked from here.
+  final String? at;
+
   /// A plan that is still being defined: how all its Intents stand together. Null
   /// once it is saved, and from a Desktop that does not say it.
   final IntentView? intent;
@@ -1244,7 +1256,7 @@ class SpecChain {
 
   /// Desktop did not answer: this is how it stood when it last did.
   final bool remembered;
-  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.heldStart, this.branch, this.builtBy, this.prUrl, this.members = const [], this.elsewhere, this.intent, this.autoCheck, this.kept, this.lapsed, this.starting, this.remembered = false});
+  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.heldStart, this.branch, this.builtBy, this.prUrl, this.members = const [], this.elsewhere, this.at, this.intent, this.autoCheck, this.kept, this.lapsed, this.starting, this.remembered = false});
 
   factory SpecChain.fromJson(Map<String, dynamic> j, {bool remembered = false}) => SpecChain(
     id: '${j['id'] ?? ''}',
@@ -1254,6 +1266,7 @@ class SpecChain {
         ? switch (j['standing']) { 'plan' || 'ready' => 'draft', 'held' => 'held', 'done' => 'done', _ => 'running' }
         : '${j['state'] ?? 'draft'}',
     elsewhere: _elsewhere(j['state'] is Map ? _map(j['state'])['hold'] : j['hold']),
+    at: _at(j['state'] is Map ? _map(j['state'])['hold'] : j['hold']),
     standing: '${j['standing'] ?? 'plan'}',
     total: _int(j['total']),
     done: _int(j['done']),

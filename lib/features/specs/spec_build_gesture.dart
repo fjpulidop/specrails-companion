@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
@@ -52,7 +54,7 @@ OnlyThere? onlyThereOf(WidgetRef ref, SpecKey to, SpecStanding standing) => swit
 /// Whether it is read through the cloud and what is next is theirs: what can be asked about it, or where it is done, is
 /// where its gesture would be.
 bool isAskedAtTheFoot(WidgetRef ref, SpecKey to, SpecStanding standing) =>
-    ref.watch(onlyReadsProvider) &&
+    ref.watch(specsOnlyReadProvider) &&
     switch (standing.record.state) {
       'intent' || 'saved' => true,
       _ => onlyThereOf(ref, to, standing) != null && footTasksOf(standing, ref.watch(orderAboutProvider(specItem(to.pid, to.id))).value).isEmpty,
@@ -136,29 +138,41 @@ class _SpecBuildGestureState extends ConsumerState<SpecBuildGesture> {
     }
   }
 
-  // One sent off alone keeps them where they are, unless it is built in another mission.
-  void _alone() => showSpecLaunchSheet(
-    context,
-    projectId: widget.to.pid,
-    standing: widget.standing,
-    missionId: widget.missionId,
-    onStarted: (mission) {
-      if (mission != widget.missionId) widget.onOpenMission?.call(mission);
-    },
-  );
+  // One sent off alone keeps them where they are, unless it is built in another mission. Through the cloud they also choose
+  // which of their computers builds it.
+  void _alone() {
+    final item = specItem(widget.to.pid, widget.to.id);
+    if (ref.read(orderAboutProvider(item)).value?.of('spec.start') case final can?) {
+      unawaited(showOrderLaunchSheet(context, item: item, can: can));
+      return;
+    }
+    unawaited(showSpecLaunchSheet(
+      context,
+      projectId: widget.to.pid,
+      standing: widget.standing,
+      missionId: widget.missionId,
+      onStarted: (mission) {
+        if (mission != widget.missionId) widget.onOpenMission?.call(mission);
+      },
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors, record = widget.standing.record, failed = isSolved(widget.standing) ? null : record.notStarted, begins = placeInChain(context, ref, widget.to).begins;
+    // Launched through the cloud already: how it goes is said, and it is not asked twice.
+    final item = specItem(widget.to.pid, widget.to.id), about = ref.watch(orderAboutProvider(item)).value, can = about?.of('spec.start'), told = ordersToTell(ref, item);
+    final isAsked = can != null && ref.watch(ordersAskedProvider).holds(item, can, about!);
     // It is not built without what they have just written about it.
     final acts = ref.watch(intentActsProvider(widget.to)), cannot = cannotBuildYet(context, ref, widget.to.pid, [widget.standing]);
     final off = acts.isMissingIn(record) ? context.tr(notSavedText) : cannot?.why;
-    final starting = startOnItsWay(ref, toIntent(widget.to), widget.standing.summary.starting), busy = _busy || starting != null || acts.underway > 0;
-    final live = ref.watch(onlyReadsProvider) ? null : GestureButton(context.tr('Build it now'), key: const ValueKey('spec-build-live'), primary: true, sending: _busy || starting == 'live', busy: busy, off: off, sides: 18, onPressed: off == null ? _live : null);
+    final starting = startOnItsWay(ref, toIntent(widget.to), widget.standing.summary.starting), busy = _busy || isAsked || starting != null || acts.underway > 0;
+    final live = ref.watch(specsOnlyReadProvider) ? null : GestureButton(context.tr('Build it now'), key: const ValueKey('spec-build-live'), primary: true, sending: _busy || starting == 'live', busy: busy, off: off, sides: 18, onPressed: off == null ? _live : null);
     final alone = GestureButton(context.tr('Leave it to build alone…|spec'), key: const ValueKey('spec-build-alone'), sending: starting == 'alone', busy: busy, off: off, onPressed: off == null ? _alone : null);
     return GestureFrame(
       before: [
         ...widget.before,
+        if (told.isNotEmpty) OrderRows(item),
         if (failed != null && starting == null) SpecLine(key: const ValueKey('spec-not-started'), icon: Icons.warning_amber_rounded, color: c.warning, text: context.trf('It is saved, but it could not start: {reason}', {'reason': notStartedText(context, failed)})),
         if (starting == null && (off != null || failed == null || begins != null)) Text(off ?? begins ?? context.tr('Saved. Build it with the agent, or let the agent build it alone.'), key: const ValueKey('spec-build-note'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
         if (off == cannot?.why) ...[

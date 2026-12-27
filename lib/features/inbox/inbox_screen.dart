@@ -249,7 +249,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   headline: held(item),
                   leads: onlyReads || isDoneOnItsScreen(item),
                   // Nobody asks a computer for that yes, nor for those answers. Its screen says how else.
-                  leadsTo: onlyReads && item.kind == InboxKind.intent ? 'It is answered on a computer' : null,
+                  leadsTo: ref.watch(specsOnlyReadProvider) && item.kind == InboxKind.intent ? 'It is answered on a computer' : null,
                 )),
               ),
           ],

@@ -168,7 +168,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     final reason = stop == null ? '' : stopDetail(context, stop);
     final last = s?.log.lastOrNull, usage = s?.usage;
     // The step it is on says more than the last thing its supervisor did, unless it is paused; of another computer nobody sees it from here.
-    final step = s?.elsewhere != null || s?.standing?.startsWith('paused') == true ? null : usage?.step;
+    final step = s?.at != null || s?.standing?.startsWith('paused') == true ? null : usage?.step;
     final activity = step != null ? stepWords(context, step) : last == null ? null : logLineText(context, last);
     // What was left empty in what was delivered is asked on the page, right above.
     final label = s == null ? context.tr(specStatuses[ticket?.status] ?? 'Title') : specPillWords(context, s.summary, s, asks: task != null || s.record.state != 'delivered').headline;
@@ -226,7 +226,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
                     children: [
                       Text(activity ?? title, maxLines: 3, overflow: TextOverflow.ellipsis),
                       if (metrics(0).isNotEmpty)
-                        WorkedTime(ms: usage?.wholeWorkedMs ?? 0, isGoing: usage?.isGoing == true && s?.elsewhere == null, builder: (context, ms) => Text(metrics(ms), style: TextStyle(color: c.textMuted))),
+                        WorkedTime(ms: usage?.wholeWorkedMs ?? 0, isGoing: usage?.isGoing == true && s?.at == null, builder: (context, ms) => Text(metrics(ms), style: TextStyle(color: c.textMuted))),
                     ],
                   ),
                 ),

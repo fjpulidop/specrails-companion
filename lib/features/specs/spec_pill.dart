@@ -105,7 +105,7 @@ class SpecPill extends StatelessWidget {
         Flexible(
           child: WorkedTime(
             ms: usage?.wholeWorkedMs ?? 0,
-            isGoing: usage?.isGoing == true && known?.elsewhere == null,
+            isGoing: usage?.isGoing == true && known?.at == null,
             builder: (context, ms) {
               final text = textOf(usage?.wholeWorkedMs == null ? words : wordsAt(ms));
               return Text(isNumbered || kept == null && words.bare ? '$what · $text' : text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary));

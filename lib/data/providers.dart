@@ -374,4 +374,7 @@ class NewMissionRequestNotifier extends Notifier<String?> {
   void clear() => state = null;
 }
 
+/// The same, to be written as a fresh chat: through the cloud a mission begins with its first message.
+final composeRequestProvider = NotifierProvider<NewMissionRequestNotifier, String?>(NewMissionRequestNotifier.new);
+
 final newMissionRequestProvider = NotifierProvider<NewMissionRequestNotifier, String?>(NewMissionRequestNotifier.new);
