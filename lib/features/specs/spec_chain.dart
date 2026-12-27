@@ -176,8 +176,11 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
     final note = chainNote(context, chain);
     // Their yes to have it built is given, here or on the computer, and its first Spec is on its way.
     final starting = startOnItsWay(ref, toPlan(pid, chain.id), chain.starting) != null;
-    final launches = ref.watch(canSpecProvider('launch_chain')), holds = ref.watch(canSpecProvider('hold_chain')), discards = ref.watch(canSpecProvider('discard_chain'));
-    final unwritten = launches && !chain.over && chain.state != 'running' ? _unwrittenIn(chain) : null, goes = _busy == null && !starting && unwritten == null;
+    // Through the cloud it is launched and held in an order, which lets them choose the computer and says how it goes ([_there]).
+    final about = ref.watch(orderAboutProvider(chainItem(pid, chain.id))).value;
+    final canLaunch = ref.watch(canSpecProvider('launch_chain')), launches = canLaunch && about?.of('chain.launch') == null;
+    final holds = ref.watch(canSpecProvider('hold_chain')) && (about?.at == null || about?.of('chain.hold') == null), discards = ref.watch(canSpecProvider('discard_chain'));
+    final unwritten = canLaunch && !chain.over && chain.state != 'running' ? _unwrittenIn(chain) : null, goes = _busy == null && !starting && unwritten == null;
     return Card(
       key: ValueKey('spec-chain-${chain.id}'),
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -201,7 +204,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: TextStyle(fontSize: 13, height: 1.35, color: chain.needsPerson ? c.textPrimary : c.textMuted))),
           if (unwritten case (:final id, isMissing: true))
             SpecLine(key: ValueKey('chain-unwritten-${chain.id}'), icon: Icons.edit_outlined, text: context.trf('{what}: {fields}', {'what': '#$id', 'fields': context.tr(notSavedText)}), onTap: () => _open(id)),
-          if (chain.elsewhere case final where?) SpecLine(key: ValueKey('chain-elsewhere-${chain.id}'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, chainItem(pid, chain.id), where)),
+          if (chain.at case final where?) SpecLine(key: ValueKey('chain-elsewhere-${chain.id}'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, chainItem(pid, chain.id), where)),
           if (isPlanUndoable(ref, pid, chain))
             Transform.translate(
               offset: const Offset(-8, 0),

@@ -7,6 +7,7 @@ import '../../data/mcp_client.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart' show footTasksOf;
 import '../../data/mission_providers.dart';
+import '../../data/cloud/cloud_providers.dart' show DataSource, sourceProvider;
 import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/common.dart';
@@ -136,7 +137,10 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   void initState() {
     super.initState();
     unawaited(_load());
+    var ticks = 0;
     _timer = Timer.periodic(mergeRefreshEvery, (_) {
+      // Through the cloud each look is a trip to its computer.
+      if (ref.read(sourceProvider) == DataSource.cloud && ++ticks % 4 != 0) return;
       if (_view?.settled != true) unawaited(_load());
     });
   }

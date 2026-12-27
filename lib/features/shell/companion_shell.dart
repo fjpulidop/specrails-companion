@@ -806,6 +806,11 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(composeRequestProvider, (_, pid) {
+      if (pid == null) return;
+      ref.read(composeRequestProvider.notifier).clear();
+      _show(_View(_Kind.compose, projectId: pid, projectName: _view.projectName));
+    });
     ref.listen(linkStateProvider, (prev, next) {
       if (next.asData?.value == LinkState.online && prev?.asData?.value != LinkState.online) {
         unawaited(_loadRecents());
@@ -1311,7 +1316,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
     final demo = ref.watch(demoModeProvider);
     final desktop = ref.watch(desktopProvider);
     final inbox = ref.watch(inboxCountProvider);
-    final cloud = ref.watch(sourceProvider) == DataSource.cloud, onlyReads = ref.watch(onlyReadsProvider);
+    final cloud = ref.watch(sourceProvider) == DataSource.cloud, onlyReads = ref.watch(onlyReadsProvider), starts = ref.watch(startsMissionsProvider), organizes = ref.watch(organizesMissionsProvider);
     // The Demo pill beside it says it is a demo.
     final title = demo ? 'Specrails' : cloud ? context.tr('Cloud') : (desktop?.hubName ?? 'Specrails');
 
@@ -1495,9 +1500,9 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                           : AppText(
                               isAway
                                   ? 'Connection lost. Trying again…'
-                                  : onlyReads
-                                  ? 'No missions yet.'
-                                  : 'No missions yet. Start one with the pencil.',
+                                  : starts
+                                  ? 'No missions yet. Start one with the pencil.'
+                                  : 'No missions yet.',
                               style: TextStyle(color: c.textMuted),
                             ),
                     ),
@@ -1508,7 +1513,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       onTap: () => widget.onMission(r),
                       // As in a project's mission list: a long press opens the
                       // mission's actions (rename, favorite, archive, trash).
-                      onLongPress: onlyReads ? null : () => widget.onOrganize(r),
+                      onLongPress: organizes ? () => widget.onOrganize(r) : null,
                       trailing: r.running
                           ? Container(width: 9, height: 9, margin: const EdgeInsets.only(left: 8), decoration: BoxDecoration(color: c.info, shape: BoxShape.circle))
                           : null,
@@ -1550,7 +1555,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(child: _searchField(context)),
-                  if (!onlyReads) ...[
+                  if (starts) ...[
                     const SizedBox(width: 10),
                     _RoundButton(
                       key: const ValueKey('menu-new-mission'),
@@ -1775,8 +1780,8 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
       const ContinuityBanner(),
       _NeedsYou(onOpen: widget.onOpenInbox),
     ];
-    // Nothing can be started through the cloud: no box to write in.
-    if (ref.watch(onlyReadsProvider)) {
+    // Nothing can be started through the cloud while no computer does it: no box to write in.
+    if (!ref.watch(startsMissionsProvider)) {
       return Scaffold(
         body: SafeArea(
           child: Column(

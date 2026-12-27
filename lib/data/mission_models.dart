@@ -18,6 +18,9 @@ class MobileCapabilities {
 
   /// What the cloud can carry to a computer from here, by kind of order. A paired Desktop is asked directly.
   final Set<String> orders;
+
+  /// The cloud takes what is done here to the computer that has it, which answers as one connected directly does.
+  final bool calls;
   const MobileCapabilities({
     this.version = 1,
     this.missions = false,
@@ -29,6 +32,7 @@ class MobileCapabilities {
     this.fromCloud = false,
     this.specOps,
     this.orders = const {},
+    this.calls = false,
   });
 
   /// Whether this Desktop lets the phone run `tool(action)` through MCP.
@@ -39,8 +43,9 @@ class MobileCapabilities {
   bool offers(String tool, String action) => !fromCloud || canMcp(tool, action);
 
   /// Whether [op] of a Spec can be done from here. A paired Desktop does them
-  /// all and does not list them; the cloud does only the ones it names.
-  bool canSpec(String op) => specOps?.contains(op) ?? !fromCloud;
+  /// all and does not list them; the cloud does only the ones it names, or all
+  /// of them when a computer does what is asked from here ([calls]).
+  bool canSpec(String op) => calls || (specOps?.contains(op) ?? !fromCloud);
   factory MobileCapabilities.fromJson(Map<String, dynamic> json) {
     final features = json['features'] is Map
         ? json['features'] as Map
@@ -60,6 +65,7 @@ class MobileCapabilities {
       fromCloud: features['source'] == 'cloud',
       specOps: features['specOps'] is List ? {for (final op in features['specOps'] as List) '$op'} : null,
       orders: features['source'] == 'cloud' && features['orders'] is List ? {for (final kind in features['orders'] as List) if (kind is String) kind} : const {},
+      calls: features['source'] == 'cloud' && features['calls'] == true,
     );
   }
 }

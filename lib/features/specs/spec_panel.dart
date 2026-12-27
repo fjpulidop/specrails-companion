@@ -98,7 +98,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
   bool _can(String op) => ref.read(canSpecProvider(op));
 
   /// Building it with the agent takes a mission to write in.
-  bool get _canLive => _can('start') && !ref.read(onlyReadsProvider);
+  bool get _canLive => _can('start') && !ref.read(specsOnlyReadProvider);
 
   Future<void> _run(String name, Future<void> Function() action) async {
     if (_busy != null) return;
@@ -223,7 +223,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
   /// Launching it on one of the person's computers, where neither its own card nor the foot of its screen offers it already.
   List<Widget> _launchThere(SpecStanding standing) {
     final about = ref.read(orderAboutProvider(_item)).value, can = about?.of('spec.start'), record = standing.record;
-    if (can == null || record.state == 'stopped' && record.stop != null || record.state == 'saved' && widget.actionsDocked) return const [];
+    if (can == null || record.state == 'stopped' && record.stop != null || record.state == 'saved' && (widget.actionsDocked || isBuiltFromHere(context, ref, _key, standing))) return const [];
     final building = record.state == 'building';
     return [
       const SizedBox(height: 16),
@@ -260,18 +260,20 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
 
   /// What [_more] lists, by where the Spec stands and what can be done from here.
   Set<String> _moves(SpecStanding standing) {
-    final record = standing.record, state = record.state;
+    final record = standing.record, state = record.state, about = ref.read(orderAboutProvider(_item)).value;
+    // What is asked of its computer in an order says how it goes there: it is not here twice.
+    final asksToDiscard = about?.at != null && about?.of('spec.discard') != null, asksToStop = about?.at != null && about?.of('spec.stop') != null;
     return {
       if (isIntentCard(ref, standing) && standing.elsewhere == null) ...intentMoves(ref, standing),
       if (record.conversationId != null && record.conversationId != widget.missionId && widget.onOpenMission != null) 'open',
       if (record.canChange && _can('rule')) 'rules',
-      if (state == 'building' && standing.elsewhere == null && _can('stop')) 'stop',
+      if (state == 'building' && standing.elsewhere == null && !asksToStop && _can('stop')) 'stop',
       // A pull request closes it by itself once it is in.
       if (state == 'delivered' && (record.delivery?.pullRequests ?? const []).isEmpty && _can('close')) 'close',
       if (state == 'delivered' && _can('take_back')) 'take-back',
       if (state == 'discarded' && _can('restore')) 'restore',
-      if (state != 'discarded' && state != 'closed' && _can('discard')) 'discard',
-      if (ref.read(orderAboutProvider(_item)).value case final about? when about.at != null && about.of('spec.discard') != null && _open(about.of('spec.discard')!, about)) 'ask-discard',
+      if (state != 'discarded' && state != 'closed' && !asksToDiscard && _can('discard')) 'discard',
+      if (asksToDiscard && _open(about!.of('spec.discard')!, about)) 'ask-discard',
     };
   }
 
@@ -345,7 +347,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     final record = standing.record;
     // What can be done from here may change while it is open.
     ref.watch(mobileCapabilitiesProvider);
-    final onlyReads = ref.watch(onlyReadsProvider);
+    final onlyReads = ref.watch(specsOnlyReadProvider);
     ref
       ..watch(orderAboutProvider(_item))
       ..watch(ordersAskedProvider);
@@ -377,7 +379,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             if (standing.summary.rest?.state == 'writing' && chainOfSpec(ref.watch(specChainsProvider(_pid)).value ?? const [], record.id) == null) const RestWriting(key: ValueKey('spec-rest')),
             IntentUnwritten(to: _key, record: record),
           ],
-          if (standing.elsewhere case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, _item, where)),
+          if (standing.at case final where?) SpecLine(key: const ValueKey('spec-elsewhere'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, _item, where)),
           if (standing.branch != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -442,7 +444,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
             ),
           ),
         // The row that merges it names its branch already.
-        if (merge == null || ref.read(onlyReadsProvider)) for (final where in _stayed(standing, delivery)) SpecLine(icon: Icons.info_outline, text: where),
+        if (merge == null || ref.read(specsOnlyReadProvider)) for (final where in _stayed(standing, delivery)) SpecLine(icon: Icons.info_outline, text: where),
         if (delivery.withOpenFindings) SpecLine(icon: Icons.warning_amber_rounded, color: c.warning, text: context.tr('Delivered with review findings that still block.')),
         if (delivery.unreviewedChanges) SpecLine(icon: Icons.info_outline, color: c.warning, text: context.tr('Some changes were made after the last review.')),
       ],
@@ -594,7 +596,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       if (!widget.actionsDocked && isBuiltFromHere(context, ref, _key, standing)) Padding(padding: const EdgeInsets.only(top: 16), child: SpecBuildGesture(to: _key, standing: standing, missionId: widget.missionId, onOpenMission: widget.onOpenMission)),
       if (state == 'building') ...[
         const SizedBox(height: 12),
-        Text(context.tr(record.alone ? (ref.read(onlyReadsProvider) ? 'The agent decides, records each decision and delivers by itself.' : 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.') : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+        Text(context.tr(record.alone ? (ref.read(specsOnlyReadProvider) ? 'The agent decides, records each decision and delivers by itself.' : 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.') : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
         const SizedBox(height: 8),
         if (record.alone ? _canLive : _can('start'))
           Align(

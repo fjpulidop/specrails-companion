@@ -154,7 +154,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
       title: 'Specs',
       count: tickets.where((t) => !specIsOver(cardSpecState(t.status, summaries[t.id]))).length,
       // An Intent is defined in a mission: "+" opens a new one.
-      action: ref.watch(onlyReadsProvider) ? const SizedBox(height: 48) : IconButton(
+      action: !ref.watch(startsMissionsProvider) ? const SizedBox(height: 48) : IconButton(
         key: const ValueKey('board-new-mission'),
         tooltip: context.tr('New mission'),
         icon: Icon(Icons.add_circle_outline, color: context.colors.primary),

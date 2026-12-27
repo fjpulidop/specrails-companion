@@ -377,6 +377,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// or decide is not on screen, instead of being there and doing nothing.
   bool get _onlyReads => _capabilities?.fromCloud == true && !_canSend;
 
+  /// A computer of theirs starts one for whoever reads the cloud's copy.
+  bool get _starts => _capabilities?.canMcp('specrails_missions', 'create') ?? false;
+
   /// Another computer has the open mission, and the one this phone is linked
   /// to refuses whatever would be said or changed in it.
   MissionElsewhere? get _held => _onlyReads ? null : _snapshot?.mission.elsewhere;
@@ -1347,6 +1350,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   }
 
   Future<void> _newMission() async {
+    if (_onlyReads) {
+      if (_starts) ref.read(composeRequestProvider.notifier).request(widget.projectId);
+      return;
+    }
     if (!_canControl || _repo == null) return;
     final providers =
         ref
@@ -1690,7 +1697,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               child: AppText(
                 _away
                     ? 'Connection lost. Trying again…'
-                    : _onlyReads
+                    : _onlyReads && !_starts
                     ? 'No missions yet.'
                     : 'Start a mission to discuss a Spec, plan changes or follow its build.',
                 textAlign: TextAlign.center,
@@ -1748,11 +1755,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return Stack(
       children: [
         Positioned.fill(child: list),
-        if (!_onlyReads)
+        if (!_onlyReads || _starts)
           Positioned(
           right: 16,
           bottom: 16,
-          child: NewMissionButton(enabled: _canControl, onPressed: _newMission),
+          child: NewMissionButton(enabled: _canControl || _onlyReads && _starts && _online, onPressed: _newMission),
         ),
       ],
     );
@@ -2318,7 +2325,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       asksToWrite != null ? _askToWrite(asksToWrite.can, asksToWrite.at) : _send();
     }
 
-    final canAttach = _capabilities?.canMcp('specrails_missions', 'attach') ?? false, most = asksToWrite?.can.pictures ?? 0;
+    final canAttach = !_onlyReads && (_capabilities?.canMcp('specrails_missions', 'attach') ?? false), most = asksToWrite?.can.pictures ?? 0;
     final written = TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0);
     // Part of the conversation, as in the chat apps: the chat's own
     // background, no box or hairline around the bar.
@@ -2524,7 +2531,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The demo's own notice: in a chat it is the header's "Demo ·" instead.
   bool get _isDemo => _capabilities?.reason == DemoMcpClient.demoNotice;
 
-  bool get _canChangeModel => _canControl && !_isRead && (_capabilities?.canMcp('specrails_missions', 'update') ?? false);
+  bool get _canChangeModel => (_canControl && !_isRead || _onlyReads && _online && !_acting) && (_capabilities?.canMcp('specrails_missions', 'update') ?? false);
 
   /// Switch the mission's provider, model or effort (Desktop's MCP update);
   /// the next turn runs on it.
