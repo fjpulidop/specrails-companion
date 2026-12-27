@@ -8,7 +8,6 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/mission_models.dart';
 import '../../data/mission_repository.dart' show MissionRequestException;
-import '../../widgets/adaptive.dart' show Pressable;
 
 /// Loads one image's bytes from Desktop.
 typedef MissionImageLoader = Future<Uint8List> Function(String attachmentId);
@@ -75,30 +74,37 @@ class MissionImages extends StatelessWidget {
   }
 }
 
-/// A picture that the text of a message shows, by its name and its size: it
-/// opens whole, and nothing is asked for until then. One that cannot be opened
-/// here says why. [words]: what the text says of it.
+/// Whether an address says a file by its id, one that the conversation has.
+bool isAttached(String address) => _attached.hasMatch(address);
+final _attached = RegExp(r'^attachment:[\w-]{1,100}$');
+
+/// A picture that the text of a message shows, small: it opens whole. One that
+/// cannot be opened here says its name and why. [words]: what the text says of it.
 class WrittenPicture extends StatelessWidget {
   final String path, words;
   const WrittenPicture({super.key, required this.path, required this.words});
 
   /// `Sign in · sign-in.png`, once if they are the same.
   static String nameOf(String path, String words) {
+    if (isAttached(path)) return words;
     final file = path.split(RegExp(r'[/\\]')).lastWhere((part) => part.isNotEmpty, orElse: () => path);
     return words.isEmpty || words == file ? file : '$words · $file';
   }
 
   @override
   Widget build(BuildContext context) {
-    final all = MessageFiles.of(context), file = all?.writtenAs(path), load = all?.load, name = nameOf(path, words);
-    final opens = file != null && file.isImage && load != null, isMissing = file == null && (all == null || all.files != null);
+    final all = MessageFiles.of(context), file = all?.writtenAs(path), load = all?.load, said = nameOf(path, words), name = said.isEmpty ? context.tr('File') : said;
+    if (file != null && file.isImage && load != null) {
+      final key = '${all!.scope}/${file.id}';
+      return _MissionImage(key: ValueKey(key), cacheKey: key, attachment: file, name: name, load: load, whole: all.whole(file), alignEnd: false);
+    }
+    final isMissing = file == null && (all == null || all.files != null);
     final picture = FileName(
       name: name,
       size: file?.size ?? 0,
       icon: isMissing ? Icons.hide_image_outlined : (isApple(context) ? CupertinoIcons.photo : Icons.image_outlined),
-      onOpen: opens ? () => _openWhole(context, name: name, bytes: all!.whole(file)) : null,
     );
-    if (opens || (file == null && !isMissing)) return picture;
+    if (file == null && !isMissing) return picture;
     final why = isMissing ? context.trf('{name}: this picture is not here', {'name': name}) : context.tr('Open it on Desktop');
     return Semantics(
       label: isMissing ? why : '$name. $why',
@@ -115,18 +121,17 @@ String fileSize(BuildContext context, int bytes) {
   return '${number.format(value)}\u00a0${isBig ? 'M' : 'K'}${language == 'fr' ? 'o' : 'B'}';
 }
 
-/// A file by its name. [size]: 0 while it is not known. [onOpen]: null when it is not seen from here.
+/// A file by its name. [size]: 0 while it is not known.
 class FileName extends StatelessWidget {
   final String name;
   final int size;
   final IconData icon;
-  final VoidCallback? onOpen;
-  const FileName({super.key, required this.name, this.size = 0, this.icon = Icons.insert_drive_file_outlined, this.onOpen});
+  const FileName({super.key, required this.name, this.size = 0, this.icon = Icons.insert_drive_file_outlined});
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors, onOpen = this.onOpen, line = Theme.of(context).textTheme.bodyMedium!.copyWith(fontSize: 14, height: 1.3);
-    final box = Container(
+    final c = context.colors, line = Theme.of(context).textTheme.bodyMedium!.copyWith(fontSize: 14, height: 1.3);
+    return Container(
       constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -138,7 +143,7 @@ class FileName extends StatelessWidget {
         children: [
           Icon(icon, size: 17, color: c.textMuted),
           const SizedBox(width: 8),
-          Flexible(child: Text(name, maxLines: 3, overflow: TextOverflow.ellipsis, style: line.copyWith(color: onOpen == null ? null : c.primary))),
+          Flexible(child: Text(name, maxLines: 3, overflow: TextOverflow.ellipsis, style: line)),
           if (size > 0) ...[
             const SizedBox(width: 8),
             Text(fileSize(context, size), style: line.copyWith(color: c.textMuted, fontFeatures: const [FontFeature.tabularFigures()])),
@@ -146,7 +151,6 @@ class FileName extends StatelessWidget {
         ],
       ),
     );
-    return onOpen == null ? box : Semantics(button: true, child: Pressable(onTap: onOpen, child: box));
   }
 }
 
@@ -174,10 +178,13 @@ abstract final class _SeenPictures {
 class _MissionImage extends StatefulWidget {
   final String cacheKey;
   final MissionAttachment attachment;
+
+  /// What the text says of it. Null: the name of its file.
+  final String? name;
   final MissionImageLoader load;
   final Future<Uint8List> Function() whole;
   final bool alignEnd;
-  const _MissionImage({super.key, required this.cacheKey, required this.attachment, required this.load, required this.whole, required this.alignEnd});
+  const _MissionImage({super.key, required this.cacheKey, required this.attachment, this.name, required this.load, required this.whole, required this.alignEnd});
   @override
   State<_MissionImage> createState() => _MissionImageState();
 }
@@ -233,13 +240,13 @@ class _MissionImageState extends State<_MissionImage> {
           label: context.tr('Open image'),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => _openWhole(context, name: widget.attachment.name, small: bytes, bytes: widget.whole),
+            onTap: () => _openWhole(context, name: widget.name ?? widget.attachment.name, small: bytes, bytes: widget.whole),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
               // A tiny image still leaves a comfortable tap target.
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 64, minHeight: 64, maxWidth: 520, maxHeight: _height),
-                child: Image.memory(bytes, fit: BoxFit.contain, gaplessPlayback: true, semanticLabel: widget.attachment.name),
+                child: Image.memory(bytes, fit: BoxFit.contain, gaplessPlayback: true, semanticLabel: widget.name ?? widget.attachment.name),
               ),
             ),
           ),
