@@ -285,9 +285,11 @@ class _BlockState extends State<_Block> {
 }
 
 /// What the address of a picture says as a path of the computer; null when it
-/// is on the internet, or is the picture itself. (The same as Desktop's, held
+/// is on the internet, or is the picture itself. A file that is attached
+/// already is said by its id, which stays as it is. (The same as Desktop's, held
 /// by the same cases.)
 String? writtenPath(String address) {
+  if (isAttached(address)) return address;
   final isFile = address.toLowerCase().startsWith('file:');
   if (!isFile && _elsewhere.hasMatch(address)) return null;
   // `file:///C:/a.png` and `file:///a.png`: the path comes after the name of the computer, which is this one.
@@ -304,9 +306,9 @@ final _elsewhere = RegExp(r'^(?:[a-z][a-z0-9+.-]+:|//)', caseSensitive: false);
 final _beforeThePath = RegExp(r'^file:(?://(?:localhost)?(?=/))?(?:/(?=[a-z]:))?', caseSensitive: false);
 final _plainPercent = RegExp(r'%(?![0-9a-f]{2})', caseSensitive: false);
 
-/// A picture that a text shows. Nothing is asked for by itself, neither here
-/// nor on the internet: one of the computer is its name, and one of the
-/// internet a link with its words.
+/// A picture that a text shows: one of the computer is seen in its place, and
+/// one of the internet is a link with its words, since nothing is asked of any
+/// other place because of what a text says.
 class _Picture extends md.ImageSyntax {
   static const tag = 'picture';
 
@@ -335,7 +337,8 @@ class _Link extends md.LinkSyntax {
 
   @override
   md.Node createNode(String destination, String? title, {required List<md.Node> Function() getChildren}) {
-    if (destination.isEmpty) return md.Element(words, getChildren());
+    // The file itself is under the message.
+    if (destination.isEmpty || isAttached(destination)) return md.Element(words, getChildren());
     // A picture in it goes where it goes.
     List<md.Node> plain() => [
       for (final node in getChildren())

@@ -122,7 +122,7 @@ void main() {
     expect(height(), before);
   });
 
-  testWidgets('what the text shows is not drawn again under it, and opens whole when it is pressed', (tester) async {
+  testWidgets('what the text shows is seen in its place, not again under it, and opens whole when it is pressed', (tester) async {
     const shown = MissionAttachment(id: 'img', name: 'a1b2.png', mimeType: 'image/png', size: 1572864, writtenAs: 'docs/sign-in.png');
     await show(tester, const [shown], (_) => Future.value(_png));
     expect(tester.getSize(find.byType(MissionImages)).height, 0);
@@ -134,14 +134,12 @@ void main() {
     }
 
     await show(tester, const [shown], load, child: const WrittenPicture(path: 'docs/sign-in.png', words: 'Sign in'), language: 'es');
-    expect(find.text('Sign in · sign-in.png'), findsOneWidget);
-    expect(find.text('1,5\u00a0MB'), findsOneWidget);
     await tester.pumpAndSettle();
-    expect(calls, 0, reason: 'nothing is asked for until then');
-    await tester.tap(find.text('Sign in · sign-in.png'));
+    expect(calls, 1, reason: 'it is asked for as soon as it is shown');
+    await tester.tap(find.text('La imagen no se cargó. Reintentar'));
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsNothing);
-    await tester.tap(find.text('La imagen no se cargó. Reintentar'));
+    await tester.tap(find.byType(Image));
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsOneWidget);
   });
