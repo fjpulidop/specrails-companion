@@ -418,6 +418,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       _aboutFor = id;
       _about = _offered = null;
     }
+    // Where else it could go on is known by the time that they ask.
+    if (_onlyReads) ref.watch(missionPlacesProvider(widget.projectId));
     final offered = id == null || !_onlyReads ? null : ref.watch(orderAboutProvider(_missionItem)).value;
     if (identical(offered, _offered)) return;
     _offered = offered;
@@ -2541,13 +2543,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final projects = ref.read(projectsProvider).asData?.value ?? const [];
     final providers = projects.where((p) => p.id == widget.projectId).firstOrNull?.providers ?? const <String>[];
     final current = ModelChoice(snapshot.mission.provider, model: snapshot.mission.model, effort: snapshot.mission.effort);
+    final places = _onlyReads ? ref.read(missionPlacesProvider(widget.projectId)).value ?? const <OrderPlace>[] : const <OrderPlace>[], at = _about?.at?.id;
+    String? to;
     final picked = await showModelPicker(
       context,
-      repository: repo,
+      repository: repo.on(at),
       providers: providers.isEmpty ? const ['claude', 'codex'] : providers,
       current: current,
+      places: places,
+      project: widget.projectId,
+      computer: at,
+      onComputer: (id) => to = id,
     );
-    if (picked == null || picked == current || !mounted) return;
+    if (picked == null || !mounted) return;
+    if (to case final id? when !await _bringTo(repo, cid, places.firstWhere((place) => place.id == id))) return;
+    if (picked == current || !mounted) return;
     final client = ref.read(mcpClientProvider);
     if (client == null) return;
     final env = await client.call('specrails_missions', {
@@ -2557,6 +2567,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       // "default" puts the provider's default back.
       'model': picked.model ?? 'default',
       'effort': picked.effort ?? 'default',
+      'on': ?(to ?? at),
     });
     if (!mounted) return;
     if (env.ok) {
@@ -2567,7 +2578,37 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
   }
 
-  /// The mission's details (tap on its title): model, repositories, apps.
+  /// Another of the person's computers goes on with the mission. It asks only what that computer asks. Whether it is there now.
+  Future<bool> _bringTo(MissionRepository repo, String cid, OrderPlace place) async {
+    final there = repo.on(place.id), messenger = ScaffoldMessenger.of(context), computer = {'computer': orderComputer(context, place.name)};
+    void say(String text, {bool waits = false}) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text), duration: waits ? const Duration(minutes: 3) : const Duration(seconds: 4)));
+    final going = context.trf('Taking the mission to {computer}…', computer), done = context.trf('The mission is on {computer} now.', computer), title = context.trf('Continue it on {computer}?', computer);
+    setState(() => _acting = true);
+    say(going, waits: true);
+    try {
+      final held = await there.bring(widget.projectId, cid);
+      if (held != null) {
+        if (!mounted) return false;
+        messenger.hideCurrentSnackBar();
+        if (await showMcpConfirmSheet(context, title, held) != true) return false;
+        say(going, waits: true);
+        await there.confirm(held);
+      }
+      HapticFeedback.lightImpact();
+      say(done);
+      if (mounted) await _refresh();
+      return true;
+    } catch (error) {
+      if (mounted) say(friendlyError(context, error).message);
+      return false;
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
+  }
+
+  /// The mission's details (tap on its title): computer, model, repositories, apps.
   Future<void> _showInfo() async {
     final snapshot = _snapshot;
     if (snapshot == null) return;
@@ -2579,6 +2620,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         children: [
           AppListSection(
             children: [
+              if (_about?.at case final at? when _canChangeModel)
+                AppListTile(
+                  key: const ValueKey('info-computer'),
+                  leading: Icon(apple ? CupertinoIcons.device_laptop : Icons.laptop),
+                  title: Text(orderComputer(context, at.name)),
+                  subtitle: AppText('Computer'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _changeModel();
+                  },
+                ),
               AppListTile(
                 key: const ValueKey('info-model'),
                 navigates: _canChangeModel,

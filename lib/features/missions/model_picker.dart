@@ -3,12 +3,17 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/cloud/cloud_order_providers.dart';
+import '../../data/cloud/cloud_orders.dart';
 import '../../data/mission_models.dart';
 import '../../data/mission_repository.dart';
 import '../../widgets/adaptive.dart';
+import '../cloud/order_status.dart' show ComparePlace;
+import '../cloud/order_words.dart';
 import 'missions_screen.dart' show effortLabel;
 
 /// The engine a mission runs on: provider (Claude, Codex…), model (null =
@@ -48,6 +53,11 @@ Future<ModelChoice?> showModelPicker(
   required MissionRepository repository,
   required List<String> providers,
   required ModelChoice current,
+  /// The computers of the person where the mission can be, the one where it is, and what to do with the one they choose.
+  List<OrderPlace> places = const [],
+  String? project,
+  String? computer,
+  ValueChanged<String>? onComputer,
 }) {
   HapticFeedback.selectionClick();
   return showModalBottomSheet<ModelChoice>(
@@ -61,6 +71,10 @@ Future<ModelChoice?> showModelPicker(
       repository: repository,
       providers: providers.isEmpty ? [current.provider] : providers,
       current: current,
+      places: places,
+      project: project,
+      computer: computer,
+      onComputer: onComputer,
     ),
   );
 }
@@ -69,7 +83,13 @@ class _ModelPicker extends StatefulWidget {
   final MissionRepository repository;
   final List<String> providers;
   final ModelChoice current;
-  const _ModelPicker({required this.repository, required this.providers, required this.current});
+  final List<OrderPlace> places;
+
+  /// Whose places they are: the letters can be compared from here, and what each one takes follows it.
+  final String? project;
+  final String? computer;
+  final ValueChanged<String>? onComputer;
+  const _ModelPicker({required this.repository, required this.providers, required this.current, this.places = const [], this.project, this.computer, this.onComputer});
   @override
   State<_ModelPicker> createState() => _ModelPickerState();
 }
@@ -78,6 +98,24 @@ class _ModelPickerState extends State<_ModelPicker> {
   late String _provider = widget.providers.contains(widget.current.provider) ? widget.current.provider : widget.providers.first;
   late String? _model = widget.current.model;
   late String? _effort = widget.current.effort;
+
+  late String? _computer = widget.computer;
+  bool get _choosesComputer => widget.onComputer != null && widget.places.any((place) => place.id != widget.computer);
+
+  /// Each computer has its own models.
+  MissionRepository get _repository => widget.repository.on(_computer);
+
+  void _pickComputer(String? id) {
+    if (id == null || id == _computer) return;
+    setState(() {
+      _computer = id;
+      _catalogs.clear();
+      _modelEfforts.clear();
+      _failed.clear();
+    });
+    _load(_provider);
+    _loadEfforts(_provider, _model);
+  }
 
   /// Each provider's catalog, read once per sheet.
   final _catalogs = <String, ({List<Map<String, dynamic>> models, List<String> efforts})>{};
@@ -96,12 +134,12 @@ class _ModelPickerState extends State<_ModelPicker> {
   }
 
   Future<void> _loadEfforts(String provider, String? model) async {
-    final key = _effortKey(provider, model);
+    final key = _effortKey(provider, model), computer = _computer;
     if (model == null || _modelEfforts.containsKey(key)) return;
     try {
-      final catalog = await widget.repository.models(provider, model: model);
+      final catalog = await _repository.models(provider, model: model);
       final efforts = [for (final e in (catalog['efforts'] is List ? catalog['efforts'] as List : const [])) '$e'];
-      if (!mounted) return;
+      if (!mounted || computer != _computer) return;
       setState(() {
         _modelEfforts[key] = efforts;
         // An effort the new model does not take goes back to the default.
@@ -112,13 +150,20 @@ class _ModelPickerState extends State<_ModelPicker> {
 
   Future<void> _load(String provider) async {
     if (_catalogs.containsKey(provider)) return;
+    final computer = _computer;
     try {
-      final catalog = await widget.repository.models(provider);
+      final catalog = await _repository.models(provider);
       final models = missionRows(catalog['models']).where((row) => row['value'] is String).toList();
       final efforts = [for (final e in (catalog['efforts'] is List ? catalog['efforts'] as List : const [])) '$e'];
-      if (mounted) setState(() => _catalogs[provider] = (models: models, efforts: efforts));
+      if (mounted && computer == _computer) {
+        setState(() {
+          _catalogs[provider] = (models: models, efforts: efforts);
+          // That computer does not have the model that was chosen on another one.
+          if (computer != widget.computer && _provider == provider && !models.any((row) => row['value'] == _model)) _model = _effort = null;
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() => _failed.add(provider));
+      if (mounted && computer == _computer) setState(() => _failed.add(provider));
     }
   }
 
@@ -156,15 +201,41 @@ class _ModelPickerState extends State<_ModelPicker> {
               padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
               child: Row(
                 children: [
-                  Expanded(child: AppText('Model', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4))),
+                  Expanded(child: AppText(_choosesComputer ? 'Computer and model' : 'Model', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4))),
                   TextButton(
                     key: const ValueKey('model-done'),
-                    onPressed: () => Navigator.pop(context, ModelChoice(_provider, model: _model, effort: _effort)),
+                    onPressed: () {
+                      if (_computer case final chosen? when chosen != widget.computer) widget.onComputer?.call(chosen);
+                      Navigator.pop(context, ModelChoice(_provider, model: _model, effort: _effort));
+                    },
                     child: AppText('Done', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                   ),
                 ],
               ),
             ),
+            if (_choosesComputer)
+              Consumer(builder: (context, ref, _) {
+                final live = widget.project == null ? null : ref.watch(missionPlacesProvider(widget.project!)).value;
+                final places = live == null || live.isEmpty ? widget.places : live;
+                return AppListSection(
+                children: [
+                  PullDownRow<String?>(
+                    key: const ValueKey('computer-select'),
+                    title: context.tr('Computer'),
+                    value: _computer,
+                    options: [
+                      if (_computer == null) (value: null, label: context.tr('Choose'), detail: null),
+                      for (final place in places) (value: place.id, label: orderComputer(context, place.name), detail: placeWhyWords(context, place) ?? placeSeenWords(context, place)),
+                    ],
+                    optionKey: (v) => 'computer-option-${v ?? 'none'}',
+                    isEnabled: (v) => v == widget.computer || places.any((place) => place.id == v && place.why == null),
+                    onChanged: _pickComputer,
+                  ),
+                  for (final place in places)
+                    if (!place.compared) ComparePlace(place),
+                ],
+              );
+              }),
             if (widget.providers.length > 1)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -210,10 +281,12 @@ class _ModelPickerState extends State<_ModelPicker> {
                     _loadEfforts(_provider, v);
                   },
                 ),
-                if (efforts.isNotEmpty)
+                // There while it is read too: the sheet does not move under the finger.
+                if (efforts.isNotEmpty || (catalog == null && !failed))
                   PullDownRow<String?>(
                     key: const ValueKey('effort-select'),
                     title: context.tr('Effort'),
+                    loading: efforts.isEmpty,
                     value: _effort,
                     options: [
                       (value: null, label: context.tr('Provider default'), detail: null),
@@ -241,6 +314,9 @@ class PullDownRow<T> extends StatelessWidget {
   final String Function(T value) optionKey;
   final ValueChanged<T> onChanged;
   final bool loading;
+
+  /// Whether an option can be chosen; its detail says why not.
+  final bool Function(T value)? isEnabled;
   const PullDownRow({
     super.key,
     required this.title,
@@ -249,6 +325,7 @@ class PullDownRow<T> extends StatelessWidget {
     required this.optionKey,
     required this.onChanged,
     this.loading = false,
+    this.isEnabled,
   });
 
   @override
@@ -278,10 +355,12 @@ class PullDownRow<T> extends StatelessWidget {
               width: 20,
               child: o.value == value ? Icon(apple ? CupertinoIcons.checkmark_alt : Icons.check, size: 18, color: c.textPrimary) : null,
             ),
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              onChanged(o.value);
-            },
+            onPressed: isEnabled?.call(o.value) == false
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onChanged(o.value);
+                  },
             child: o.detail == null
                 ? Text(o.label, style: TextStyle(fontSize: apple ? 17 : 16, color: c.textPrimary))
                 : Column(
@@ -289,7 +368,7 @@ class PullDownRow<T> extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(o.label, style: TextStyle(fontSize: apple ? 17 : 16, color: c.textPrimary)),
-                      Text(o.detail!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textMuted)),
+                      Text(o.detail!, maxLines: isEnabled?.call(o.value) == false ? 4 : 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textMuted)),
                     ],
                   ),
           ),
