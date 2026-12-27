@@ -36,7 +36,13 @@ const messageTextMax = 40000;
 class MissionRepository {
   final RpcChannel _rpc;
   final McpClient _mcp;
-  MissionRepository(this._rpc, {McpClient? mcp}) : _mcp = mcp ?? McpClient(_rpc, language: () => 'en');
+
+  /// The computer of the person that everything goes to; null: whichever has it.
+  final String? computer;
+  MissionRepository(this._rpc, {McpClient? mcp, this.computer}) : _mcp = mcp ?? McpClient(_rpc, language: () => 'en');
+
+  /// The same, asked of one of the person's computers. Only through the cloud.
+  MissionRepository on(String? computer) => computer == null ? this : MissionRepository(_rpc, mcp: _mcp, computer: computer);
 
   /// How long a screen read or a control waits for Desktop.
   static const _wait = Duration(seconds: 15);
@@ -66,7 +72,7 @@ class MissionRepository {
   /// One MCP call: its data, or the failure as a [MissionRequestException]
   /// (never through the offline cache, like the transcript always was).
   Future<McpEnvelope> _envelope(String tool, Map<String, dynamic> args, {bool allowConfirmation = false}) async {
-    final env = await _mcp.call(tool, args, timeout: _wait);
+    final env = await _mcp.call(tool, {...args, 'on': ?computer}, timeout: _wait);
     if (!env.ok && !(allowConfirmation && env.needsConfirmation)) throw missionFailureOf(env);
     return env;
   }
@@ -248,6 +254,20 @@ class MissionRepository {
       'id': '${process.pid}',
     }, allowConfirmation: true);
     return env.needsConfirmation ? env.confirmation : null;
+  }
+
+  /// This [computer] goes on with the mission, wherever it is. What it asks first, if it does.
+  Future<McpConfirmation?> bring(String pid, String cid) async {
+    final env = await _envelope('specrails_projects', {
+      'action': 'profiles',
+      'project': pid,
+      'ref': _ref(cid),
+      'options': {'op': 'continue_mission'},
+    }, allowConfirmation: true);
+    final held = env.needsConfirmation ? env.confirmation : null;
+    return held == null
+        ? null
+        : McpConfirmation(effect: held.effect, irreversible: held.irreversible, token: held.token, tool: held.tool, resendArgs: {...held.resendArgs, 'project': pid, 'on': ?computer}, forecastUsd: held.forecastUsd, version: held.version);
   }
 
   /// Runs a held action after the person said yes.

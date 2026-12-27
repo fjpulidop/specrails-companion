@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../mission_drafts.dart';
 import '../mission_providers.dart';
@@ -17,6 +18,44 @@ final cloudOrdersProvider = Provider<CloudOrders?>((ref) {
   final session = watchSession(ref);
   return session == null ? null : CloudOrders(session, kinds.split(' ').toSet());
 });
+
+/// The computers where a mission of a project can be. Empty with a computer connected directly, and while none does what is asked from here.
+final missionPlacesProvider = FutureProvider.autoDispose.family<List<OrderPlace>, String>((ref, project) async {
+  final orders = ref.watch(cloudOrdersProvider);
+  if (orders == null || !ref.watch(onlyReadsProvider) || ref.watch(specsOnlyReadProvider)) return const [];
+  // Who is there, and what each one takes, come with the state.
+  ref.watch(cloudProvider.select((view) => view.state));
+  try {
+    return await orders.places(project);
+  } on OrdersUnread catch (_) {
+    return const [];
+  }
+});
+
+/// The computer where the person last chose to begin a mission.
+class MissionComputer extends Notifier<String?> {
+  static const prefsKey = 'cloud_mission_computer';
+  @override
+  String? build() {
+    unawaited(SharedPreferences.getInstance().then((prefs) {
+      if (ref.mounted) state ??= prefs.getString(prefsKey);
+    }));
+    return null;
+  }
+
+  Future<void> choose(String id) async {
+    state = id;
+    await (await SharedPreferences.getInstance()).setString(prefsKey, id);
+  }
+}
+
+final missionComputerProvider = NotifierProvider<MissionComputer, String?>(MissionComputer.new);
+
+/// Where a new mission begins: the one they chose, while it can take it, or else the first that can.
+OrderPlace? missionPlaceOf(List<OrderPlace> places, String? chosen) {
+  final can = places.where((place) => place.why == null);
+  return can.where((place) => place.id == chosen).firstOrNull ?? can.firstOrNull;
+}
 
 /// What can be asked about one thing now. Null where nothing is ever asked this way.
 ///

@@ -15,6 +15,8 @@ import '../../core/breakpoints.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/notice_address.dart';
+import '../../data/cloud/cloud_order_providers.dart';
+import '../../data/cloud/cloud_orders.dart' show OrderPlace;
 import '../../data/cloud/cloud_providers.dart';
 import '../../data/cloud/notice_opening.dart';
 import '../../data/connection_manager.dart';
@@ -37,6 +39,8 @@ import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
 import '../cloud/cloud_notice.dart';
 import '../cloud/news_strip.dart';
+import '../cloud/order_status.dart' show ComparePlace;
+import '../cloud/order_words.dart';
 import '../cloud/waiting_strip.dart';
 import '../code/code_explorer_screen.dart';
 import '../missions/all_missions_screen.dart';
@@ -1648,12 +1652,60 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
   ModelChoice _engine(Project project) =>
       _choice ?? ModelChoice(project.providers.firstOrNull ?? 'claude');
 
+  List<OrderPlace> _places(Project project) => ref.read(missionPlacesProvider(project.id)).value ?? const [];
+
+  /// Through the cloud, the computer where it begins. Null: with one connected directly, or when none can take it.
+  OrderPlace? _place(Project project) => missionPlaceOf(_places(project), ref.read(missionComputerProvider));
+
+  Future<void> _pickComputer(Project project) async {
+    HapticFeedback.selectionClick();
+    final current = _place(project), picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.colors.background,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
+      // The letters can be compared from here: what each one takes follows it.
+      builder: (ctx) => Consumer(
+        builder: (ctx, ref, _) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: AppListSection(
+            header: context.tr('Computer'),
+            children: [
+              for (final place in ref.watch(missionPlacesProvider(project.id)).value ?? const <OrderPlace>[]) ...[
+                AppListTile(
+                  key: ValueKey('compose-computer-${place.id}'),
+                  navigates: false,
+                  leading: Icon(isApple(context) ? CupertinoIcons.device_laptop : Icons.laptop, color: place.why == null ? null : context.colors.textMuted),
+                  title: Text(orderComputer(context, place.name)),
+                  subtitle: Text(placeWhyWords(context, place) ?? placeSeenWords(context, place)),
+                  trailing: place.id == current?.id ? Icon(isApple(context) ? CupertinoIcons.checkmark_alt : Icons.check, size: 20) : null,
+                  onTap: place.why == null ? () => Navigator.pop(ctx, place.id) : null,
+                ),
+                if (!place.compared) Padding(padding: const EdgeInsets.only(left: 40), child: ComparePlace(place)),
+              ],
+            ],
+          ),
+        ),
+      ),
+      ),
+    );
+    if (picked == null || picked == current?.id || !mounted) return;
+    unawaited(ref.read(missionComputerProvider.notifier).choose(picked));
+    // Its models are its own: from its default again, with the same agent.
+    if (_choice case final choice?) setState(() => _choice = ModelChoice(choice.provider));
+    _keep();
+  }
+
   Future<void> _pickModel(Project project) async {
     final repo = ref.read(missionRepositoryProvider);
     if (repo == null) return;
     final picked = await showModelPicker(
       context,
-      repository: repo,
+      repository: repo.on(_place(project)?.id),
       providers: project.providers.isEmpty ? const ['claude', 'codex'] : project.providers,
       current: _engine(project),
     );
@@ -1729,7 +1781,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
 
   Future<void> _start(Project project) async {
     final written = _draft.text, typed = written.trim(), drafts = _drafts;
-    final repo = ref.read(missionRepositoryProvider);
+    final place = _place(project), repo = ref.read(missionRepositoryProvider)?.on(place?.id);
     if ((typed.isEmpty && _picked.isEmpty) || repo == null || _sending) return;
     // A message with only attachments names them (Desktop needs some text).
     final text = typed.isNotEmpty ? typed : _picked.map((f) => '📎 ${f.name}').join('\n');
@@ -1741,7 +1793,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
       final ids = <String>[];
       for (final file in List.of(_picked)) {
         if (!mounted) return;
-        final uploaded = await uploadAttachment(context, ref, file, tool: 'specrails_missions', target: {'ref': 'mission:$id'});
+        final uploaded = await uploadAttachment(context, ref, file, tool: 'specrails_missions', target: {'ref': 'mission:$id', 'on': ?place?.id});
         if (uploaded != null) ids.add(uploaded.id);
       }
       final queueId = List.generate(16, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
@@ -1768,6 +1820,8 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     final apple = isApple(context);
     final projects = ref.watch(projectsProvider).asData?.value ?? const <Project>[];
     final project = _project(projects);
+    final places = project == null ? const <OrderPlace>[] : ref.watch(missionPlacesProvider(project.id)).value ?? const <OrderPlace>[];
+    final place = missionPlaceOf(places, ref.watch(missionComputerProvider));
     final canSend = project != null && (_draft.text.trim().isNotEmpty || _picked.isNotEmpty) && !_sending;
     final canAttach = project != null && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_missions', 'attach') ?? false);
     final bar = SizedBox(
@@ -1827,6 +1881,14 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
+                    if (places.length > 1)
+                      _ComposeChip(
+                        key: const ValueKey('compose-computer'),
+                        icon: apple ? CupertinoIcons.device_laptop : Icons.laptop,
+                        label: place == null ? context.tr('Computer') : orderComputer(context, place.name),
+                        expandable: true,
+                        onTap: () => _pickComputer(project),
+                      ),
                     _ComposeChip(
                       key: const ValueKey('compose-project'),
                       icon: apple ? CupertinoIcons.folder : Icons.folder_outlined,

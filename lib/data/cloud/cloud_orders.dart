@@ -396,6 +396,11 @@ class CloudOrders {
 
   Future<OrderAbout> about(OrderItem item) async => OrderAbout.fromJson(await _read('/v1/orders/about?project=${Uri.encodeQueryComponent(item.project)}&item=${Uri.encodeQueryComponent(item.item)}'), kinds);
 
+  /// The computers where a mission of the project can be, the ones that can take it first.
+  Future<List<OrderPlace>> places(String project) async => [
+    for (final row in (await _read('/v1/orders/places?project=${Uri.encodeQueryComponent(project)}'))['places'] as List? ?? const []) ?OrderPlace.fromJson(row),
+  ];
+
   /// The last ones, newest first.
   Future<List<CloudOrder>> list() async => readOrders((await _read('/v1/orders'))['orders']);
 

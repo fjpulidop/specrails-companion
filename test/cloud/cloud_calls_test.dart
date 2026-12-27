@@ -4,10 +4,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/core/localization.dart';
+import 'package:specrails_companion/data/cloud/cloud_order_providers.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
+import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/welcome/welcome_flow.dart';
 import 'package:specrails_companion/main.dart';
@@ -22,6 +24,7 @@ const _hands = {
   'specrails_specs': ['list', 'get', 'search', 'trash', 'record', 'create', 'update', 'delete', 'restore', 'attach'],
   'specrails_missions': ['list', 'get', 'search', 'create', 'send', 'update', 'archive', 'delete', 'branch', 'attach'],
   'specrails_providers': ['models'],
+  'specrails_projects': ['profiles'],
 };
 
 Finder _key(String key) => find.byKey(ValueKey(key));
@@ -41,6 +44,10 @@ class _Behind {
   bool acts;
   final desk = IntentDesk([intentJson(over: {'id': 5, 'title': 'Dark theme for the invoices', 'conversationId': 'm-dark'})]);
 
+  /// The computers where a mission can be.
+  var places = <Json>[];
+  bool asksFirst = false;
+
   /// What was done, as it was asked.
   final done = <Json>[];
 
@@ -49,6 +56,7 @@ class _Behind {
       final usual = cloud.usual(frame), json = Json.from(usual.json as Map), features = Json.from(json['features'] as Map);
       return (status: 200, json: {...json, 'features': {...features, if (acts) ...{'calls': true, 'mcp': {...features['mcp'] as Map, ..._hands}}}});
     }
+    if ('${frame['path']}'.startsWith('/v1/orders/places')) return (status: 200, json: {'places': places});
     final body = frame['body'];
     if (body is! Map || !acts) return null;
     ({int status, Object? json}) ok(Json data, [Json more = const {}]) => (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': data, ...more});
@@ -65,6 +73,21 @@ class _Behind {
       done.add(Json.from(body));
       if (op == 'agree') desk.records[5]!.addAll({'state': 'building', 'mode': options['then'], 'agreed': '2030-01-01T10:00:00Z'});
       return ok(isFive ? desk.standing(5) : const {});
+    }
+    if (body['action'] == 'models') {
+      done.add(Json.from(body));
+      return ok({'models': [{'value': 'm-${body['on']}', 'label': 'Model of ${body['on']}'}], 'efforts': const []});
+    }
+    if (body['action'] == 'profiles') {
+      done.add(Json.from(body));
+      if (asksFirst && body['confirm'] == null) {
+        return (status: 200, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'confirmation_required', 'message': 'Ask', 'confirmToken': 't1', 'preview': {'effect': 'Its agent stops there.'}, 'resend': {'tool': 'specrails_projects', 'args': {'action': 'profiles', 'ref': body['ref'], 'options': options}}}});
+      }
+      return ok(const {});
+    }
+    if (body['action'] == 'update') {
+      done.add(Json.from(body));
+      return ok(const {});
     }
     if (body['action'] == 'create' || body['action'] == 'send') {
       done.add(Json.from(body));
@@ -162,6 +185,98 @@ void main() {
     expect(_key('spec-go-live'), findsOneWidget);
     // Once each: what is asked in an order is not beside its twin.
     expect(find.text('Stop building it').evaluate().length, lessThan(2));
+  });
+
+  Json place(String id, String name, {bool accepts = true}) => {'id': id, 'name': name, 'platform': 'win32', 'lastSeenAt': DateTime.now().toUtc().toIso8601String(), 'accepts': accepts, 'compared': true, 'project': true, 'app': '5.4.0'};
+
+  testWidgets('a mission begins on the computer that they choose, which is remembered', (tester) async {
+    final behind = _Behind()..places = [place('c1', 'Studio'), place('c2', 'Tower'), place('c3', 'Shed', accepts: false)];
+    await _start(tester, behind.cloud);
+    // To the left of the project.
+    expect(find.descendant(of: _key('compose-computer'), matching: find.text('Studio')), findsOneWidget);
+    expect(tester.getTopLeft(_key('compose-computer')).dx, lessThan(tester.getTopLeft(_key('compose-project')).dx));
+    await tester.tap(_key('compose-computer'));
+    await _wait(tester);
+    await tester.tap(_key('compose-computer-c3'));
+    await _wait(tester);
+    expect(_key('compose-computer-c3'), findsOneWidget);
+    await tester.tap(_key('compose-computer-c2'));
+    await _wait(tester);
+    expect(find.descendant(of: _key('compose-computer'), matching: find.text('Tower')), findsOneWidget);
+    await tester.tap(_key('compose-model'));
+    await _wait(tester);
+    expect(behind.done.last['on'], 'c2');
+    await tester.tap(_key('model-done'));
+    await _wait(tester);
+    await tester.enterText(find.byType(TextField).last, 'Try it on Windows');
+    await _wait(tester, 2);
+    await tester.tap(_key('compose-send'));
+    await _wait(tester, 12);
+    expect([for (final one in behind.done.where((one) => one['action'] != 'models')) (one['action'], one['on'])], [('create', 'c2'), ('send', 'c2')]);
+    expect((await SharedPreferences.getInstance()).getString('cloud_mission_computer'), 'c2');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a computer whose letters are not compared says it, and they are compared from there', (tester) async {
+    final behind = _Behind()..places = [place('c1', 'Studio'), {...place('c2', 'Laptop'), 'compared': false}];
+    await _start(tester, behind.cloud);
+    await tester.tap(_key('compose-computer'));
+    await _wait(tester);
+    await tester.tap(_key('compose-computer-c2'));
+    await _wait(tester);
+    expect(_key('order-compare-c2'), findsOneWidget, reason: 'it cannot be chosen yet');
+    // It is compared: the same sheet lets them choose it.
+    behind.places = [place('c1', 'Studio'), place('c2', 'Laptop')];
+    ProviderScope.containerOf(tester.element(_key('order-compare-c2'))).invalidate(missionPlacesProvider);
+    await _wait(tester);
+    expect(_key('order-compare-c2'), findsNothing);
+    await tester.tap(_key('compose-computer-c2'));
+    await _wait(tester);
+    expect(find.descendant(of: _key('compose-computer'), matching: find.text('Laptop')), findsOneWidget);
+  });
+
+  Future<void> mission(WidgetTester tester) async {
+    Navigator.of(tester.element(find.byType(Navigator).last)).push(MaterialPageRoute<void>(builder: (_) => const MissionsScreen(projectId: 'p-shop', projectName: 'Shop', initialMissionId: 'm-export', detailOnly: true, asPage: true)));
+    await _wait(tester, 14);
+    await tester.tap(find.text('Export the customer list as CSV').first);
+    await _wait(tester);
+    await tester.tap(_key('info-computer'));
+    await _wait(tester);
+  }
+
+  Future<void> choose(WidgetTester tester, String id) async {
+    await tester.tap(_key('computer-select'));
+    await _wait(tester);
+    await tester.tap(_key('computer-option-$id'));
+    await _wait(tester);
+  }
+
+  testWidgets('from the title of a mission its computer and its model are chosen, and it goes on there', (tester) async {
+    final behind = _Behind()..places = [place('c1', 'Studio'), place('c2', 'Tower')];
+    await _start(tester, behind.cloud);
+    await mission(tester);
+    expect((_key('computer-select').evaluate().length, _key('model-select').evaluate().length), (1, 1));
+    await choose(tester, 'c2');
+    expect(behind.done.last['on'], 'c2', reason: 'the models are the ones of the computer that is chosen');
+    await tester.tap(_key('model-done'));
+    await _wait(tester, 12);
+    final moved = behind.done.firstWhere((one) => one['action'] == 'profiles');
+    expect((moved['ref'], moved['on'], (moved['options'] as Map)['op']), ('mission:m-export', 'c2', 'continue_mission'));
+    expect(behind.done.where((one) => one['action'] == 'update').map((one) => one['on']), everyElement('c2'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('it asks only what that computer asks, and the yes goes to it', (tester) async {
+    final behind = _Behind()..places = [place('c1', 'Studio'), place('c2', 'Tower')]..asksFirst = true;
+    await _start(tester, behind.cloud);
+    await mission(tester);
+    await choose(tester, 'c2');
+    await tester.tap(_key('model-done'));
+    await _wait(tester, 12);
+    expect(find.textContaining('Its agent stops there.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Continue').evaluate().isEmpty ? find.byType(FilledButton).last : find.widgetWithText(FilledButton, 'Continue'));
+    await _wait(tester, 12);
+    expect([for (final one in behind.done.where((one) => one['action'] == 'profiles')) (one['on'], one['confirm'])], [('c2', null), ('c2', 't1')]);
   });
 
   testWidgets('a mission begins from the first screen with its first message', (tester) async {
