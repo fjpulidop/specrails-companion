@@ -312,15 +312,18 @@ class MissionElsewhere {
   /// Its name; empty when nobody knows it any more.
   final String computer;
 
+  /// Its id in the cloud; null from a Desktop that does not say it.
+  final String? id;
+
   /// Since when its agent works there; null when it does not, or that computer is not being seen.
   final DateTime? workingSince;
 
   /// It is on its way to the computer the phone is talking to, which is then the one named.
   final bool coming;
-  const MissionElsewhere(this.computer, {this.workingSince, this.coming = false});
+  const MissionElsewhere(this.computer, {this.id, this.workingSince, this.coming = false});
   static MissionElsewhere? fromJson(Object? json) {
     if (json is! Map || json['name'] is! String) return null;
-    return MissionElsewhere(json['name'] as String, workingSince: DateTime.tryParse('${json['workingSince'] ?? ''}'), coming: json['coming'] == true);
+    return MissionElsewhere(json['name'] as String, id: json['computerId'] is String ? json['computerId'] as String : null, workingSince: DateTime.tryParse('${json['workingSince'] ?? ''}'), coming: json['coming'] == true);
   }
 }
 

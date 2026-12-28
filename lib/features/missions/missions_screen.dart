@@ -55,6 +55,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../data/ai_quota_provider.dart';
 import '../../data/connection_manager.dart';
 import '../../data/inbox_models.dart' show openedSpecId;
 import '../../data/mission_drafts.dart';
@@ -1599,6 +1600,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     );
   }
 
+  /// The plans are those of the computer that has the mission.
+  QuotaScope _quotaScope(MissionSnapshot? snapshot) => (project: widget.projectId, active: snapshot?.mission.activeProvider, computer: snapshot?.mission.elsewhere?.id);
+
   AppNavBar _navBar() {
     final snapshot = _snapshot;
     // What the agent is doing shows once, in the conversation (the live line
@@ -1618,7 +1622,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onSubtitleTap: snapshot == null || !_canChangeModel ? null : _changeModel,
       actions: [
         MissionHeaderPill(
-          quotaScope: (project: widget.projectId, active: snapshot?.mission.activeProvider),
+          quotaScope: _quotaScope(snapshot),
           born: _shown,
           context: _selected == null
               ? null
@@ -1825,7 +1829,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 onPressed: _showInfo,
                 icon: Icon(isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline),
               ),
-              AiQuotaButton((project: widget.projectId, active: snapshot.mission.activeProvider)),
+              if (ref.watch(quotasOfferedProvider(_quotaScope(snapshot)))) AiQuotaButton(_quotaScope(snapshot)),
               if (_canOrganize)
                 IconButton(
                   key: const ValueKey('mission-actions'),

@@ -163,7 +163,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
           ),
           if (overlay) ...[
             // What is read goes under the dock, and does not come out below it.
-            Positioned(left: 0, right: 0, bottom: 0, height: ActionDock.bottomGap + ActionDock.corner, child: IgnorePointer(child: ColoredBox(color: c.background))),
+            Positioned(left: 0, right: 0, bottom: 0, height: ActionDock.below(context) + ActionDock.pillHeight / 2, child: IgnorePointer(child: ColoredBox(color: c.background))),
             Positioned(
               left: 0,
               right: 0,

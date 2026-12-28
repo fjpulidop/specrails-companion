@@ -46,11 +46,20 @@ class DockController extends ValueNotifier<bool> {
   }
 }
 
-/// The summary stays anchored under the controls as they fold away.
+/// Folded, a pill with its summary in the middle. Pressed, the same piece opens
+/// downwards and what it has comes out under the summary, which goes to its side.
+/// Under a conversation ([embedded]) it is a bar over the box, and the summary
+/// stays anchored under the controls as they fold away.
 class ActionDock extends StatelessWidget {
   // Leave room for the outside stroke and rounded corners above the viewport edge.
   static const bottomGap = 6.0;
   static const corner = 14.0;
+
+  /// The pill, and the corner it keeps once it is open.
+  static const pillHeight = 52.0, _round = pillHeight / 2;
+
+  /// What there is under the pill: it floats over the bar of the system, and does not grow to fill it.
+  static double below(BuildContext context) => math.max(bottomGap, MediaQuery.paddingOf(context).bottom - 12);
 
   /// Of a dock with nothing but its summary.
   static const lineHeight = 36.0;
@@ -100,6 +109,8 @@ class ActionDock extends StatelessWidget {
   /// A row of buttons, and what there is over the first one.
   static const _row = 48.0, _over = 10.0;
 
+  double get _side => embedded ? 12 : 16;
+
   /// How much is seen of what does not fit in the [room] there is. Under a
   /// conversation, whole rows of buttons and half of the next one, which says
   /// that there is more. Three answers fit on any phone held upright but the smallest.
@@ -109,11 +120,64 @@ class ActionDock extends StatelessWidget {
     return _over + _row * (math.max(((most - _over) / _row - .5).floor(), 1) + .5);
   }
 
+  /// [open] goes from 0, folded, to 1.
+  Widget _summary(BuildContext context, {required bool compact, required double open, required Duration duration, required bool folds}) {
+    final text = Text(compact ? compactSummary ?? summary : summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: words(context));
+    final sign = Icon(icon, size: embedded ? 18 : 20, color: tone);
+    return Semantics(
+      button: folds,
+      expanded: folds ? !compact : null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: !folds
+            ? null
+            : () {
+                if (compact) FocusManager.instance.primaryFocus?.unfocus();
+                controller.value = !compact;
+              },
+        child: Container(
+          key: const ValueKey('dock-summary'),
+          constraints: BoxConstraints(minHeight: !embedded ? pillHeight : folds ? 48 : lineHeight),
+          padding: EdgeInsets.symmetric(horizontal: embedded ? 12 : 16, vertical: embedded ? 4 : 8),
+          child: Row(
+            children: [
+              if (live case final live?)
+                Expanded(child: live)
+              else if (embedded) ...[
+                sign,
+                const SizedBox(width: 8),
+                Expanded(child: text),
+              ] else ...[
+                // As much as the arrow takes on the other side: folded, the words are in the middle of the pill.
+                if (folds) SizedBox(width: 24 * (1 - open)),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment(-open, 0),
+                    heightFactor: 1,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [sign, const SizedBox(width: 8), Flexible(child: text)]),
+                  ),
+                ),
+              ],
+              if (folds)
+                AnimatedRotation(
+                  turns: compact ? 0 : .5,
+                  duration: duration,
+                  child: Icon(embedded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, color: tone),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final media = MediaQuery.of(context);
-    final duration = media.disableAnimations ? Duration.zero : const Duration(milliseconds: 200);
+    final duration = media.disableAnimations ? Duration.zero : Duration(milliseconds: embedded ? 200 : 320);
+    // What it has changes by itself while they look: sooner than when they open it.
+    final change = media.disableAnimations ? Duration.zero : const Duration(milliseconds: 200);
     final keyboard = keyboardOf(context);
     final room = media.size.height - keyboard - media.padding.vertical;
     final fill = Color.alphaBlend(tone.withValues(alpha: .08), c.surface);
@@ -122,79 +186,53 @@ class ActionDock extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 784),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, bottomGap),
+          padding: EdgeInsets.fromLTRB(12, 0, 12, embedded ? bottomGap : below(context)),
           child: ValueListenableBuilder<bool>(
             valueListenable: controller,
             builder: (context, folded, content) {
               // Typing leaves only the summary: nothing else in it is needed to write.
               final compact = content == null || folded || keyboard > 0;
-              return AnimatedContainer(
+              return TweenAnimationBuilder<double>(
+                tween: Tween(end: compact ? 0 : 1),
                 duration: duration,
-                curve: Curves.easeOutCubic,
-                decoration: BoxDecoration(
-                  color: fill,
-                  border: Border.all(color: tone.withValues(alpha: .25), strokeAlign: BorderSide.strokeAlignOutside),
-                  borderRadius: BorderRadius.circular(corner),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: AnimatedSize(
-                        duration: duration,
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.bottomCenter,
-                        child: Offstage(offstage: compact, child: content),
-                      ),
-                    ),
-                    SafeArea(
-                      top: false,
-                      bottom: !embedded,
-                      child: Semantics(
-                        button: content != null,
-                        expanded: content == null ? null : !compact,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: content == null
-                              ? null
-                              : () {
-                                  if (compact) FocusManager.instance.primaryFocus?.unfocus();
-                                  controller.value = !compact;
-                                },
-                          child: Container(
-                            key: const ValueKey('dock-summary'),
-                            constraints: BoxConstraints(minHeight: content == null ? lineHeight : 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                            child: Row(
-                              children: [
-                                if (live case final live?)
-                                  Expanded(child: live)
-                                else ...[
-                                  Icon(icon, size: 18, color: tone),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      compact ? compactSummary ?? summary : summary,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: words(context),
-                                    ),
+                curve: Curves.easeInOutCubicEmphasized,
+                child: content,
+                builder: (context, open, content) {
+                  final more = content == null
+                      ? null
+                      : Flexible(
+                          child: ClipRect(
+                            child: Align(
+                              alignment: embedded ? Alignment.bottomCenter : Alignment.topCenter,
+                              heightFactor: open,
+                              child: Offstage(
+                                offstage: open == 0,
+                                child: Opacity(
+                                  opacity: embedded ? 1 : Curves.easeIn.transform(open),
+                                  child: AnimatedSize(
+                                    duration: change,
+                                    curve: Curves.easeOutCubic,
+                                    alignment: embedded ? Alignment.bottomCenter : Alignment.topCenter,
+                                    child: embedded ? content : Padding(padding: const EdgeInsets.only(bottom: 12), child: content),
                                   ),
-                                ],
-                                if (content != null)
-                                  AnimatedRotation(
-                                    turns: compact ? 0 : .5,
-                                    duration: duration,
-                                    child: Icon(Icons.keyboard_arrow_up, color: tone),
-                                  ),
-                              ],
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
+                        );
+                  final line = _summary(context, compact: compact, open: open, duration: duration, folds: content != null);
+                  return AnimatedContainer(
+                    duration: duration,
+                    curve: Curves.easeOutCubic,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: fill,
+                      border: Border.all(color: tone.withValues(alpha: .25), strokeAlign: BorderSide.strokeAlignOutside),
+                      borderRadius: BorderRadius.circular(embedded ? corner : _round),
                     ),
-                  ],
-                ),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: embedded ? [?more, line] : [line, ?more]),
+                  );
+                },
               );
             },
             child: child == null
@@ -206,7 +244,7 @@ class ActionDock extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (lead case final lead?) Padding(padding: const EdgeInsets.fromLTRB(12, _over, 12, 0), child: lead),
+                        if (lead case final lead?) Padding(padding: EdgeInsets.fromLTRB(_side, embedded ? _over : 0, _side, 0), child: lead),
                         Flexible(
                           child: ConstrainedBox(
                             // What is always seen at its foot takes its room from what goes by above it.
@@ -215,8 +253,8 @@ class ActionDock extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Flexible(child: _Content(most: _most(room), fill: fill, child: child!)),
-                                if (foot case final foot?) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: foot),
+                                Flexible(child: _Content(most: _most(room), fill: fill, padding: EdgeInsets.fromLTRB(_side, embedded ? _over : 2, _side, 0), child: child!)),
+                                if (foot case final foot?) Padding(padding: EdgeInsets.fromLTRB(_side, 8, _side, 0), child: foot),
                               ],
                             ),
                           ),
@@ -236,8 +274,9 @@ class ActionDock extends StatelessWidget {
 class _Content extends StatefulWidget {
   final double most;
   final Color fill;
+  final EdgeInsets padding;
   final Widget child;
-  const _Content({required this.most, required this.fill, required this.child});
+  const _Content({required this.most, required this.fill, required this.padding, required this.child});
   @override
   State<_Content> createState() => _ContentState();
 }
@@ -259,7 +298,7 @@ class _ContentState extends State<_Content> {
       child: SingleChildScrollView(
         controller: _scroll,
         primary: false,
-        padding: const EdgeInsets.fromLTRB(12, ActionDock._over, 12, 0),
+        padding: widget.padding,
         child: widget.child,
       ),
     ),

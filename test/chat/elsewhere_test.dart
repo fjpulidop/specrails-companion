@@ -156,9 +156,9 @@ void main() {
     final image = (await tester.runAsync(() => (tester.binding.renderViews.single.debugLayer! as OffsetLayer).toImage(Offset.zero & const Size(390, 844))))!;
     final bytes = (await tester.runAsync(image.toByteData))!;
     int at(int x, int y) => bytes.getUint32((y * 390 + x) * 4);
-    // As solid as where the title is.
+    // As solid as where the title is. Further right is the light round the pill.
     final bare = at(80, 2);
-    expect({for (var y = band.top.toInt() - 14; y < band.top; y++) for (var x = 80; x < 300; x++) at(x, y)}, {bare});
+    expect({for (var y = band.top.toInt() - 14; y < band.top; y++) for (var x = 80; x < 250; x++) at(x, y)}, {bare});
     // And the conversation goes on under them.
     expect({for (var x = 80; x < 300; x++) at(x, band.bottom.toInt() + 20)}, isNot({bare}));
     await tester.pumpWidget(const SizedBox());

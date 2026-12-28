@@ -1421,7 +1421,8 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                             ),
                           ),
                         ),
-                        const LinkPill(),
+                        // The only place that says what the phone reads from: everywhere else it looks the same.
+                        cloud ? const CloudLight() : const LinkPill(),
                       ],
                     ),
                   ),

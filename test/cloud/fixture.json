@@ -34,10 +34,13 @@
     "specrails_missions": [
      "list",
      "get",
-     "search"
+     "search",
+     "usage"
     ],
     "specrails_insights": [
-     "spend"
+     "spend",
+     "usage",
+     "quota"
     ]
    }
   }
@@ -190,6 +193,7 @@
      "updated_at": "ago:4",
      "elsewhere": {
       "name": "Studio",
+      "computerId": "c1",
       "workingSince": "ago:12"
      },
      "isStreaming": true
@@ -201,7 +205,8 @@
      "model": "sonnet",
      "updated_at": "ago:95",
      "elsewhere": {
-      "name": "Laptop"
+      "name": "Laptop",
+      "computerId": "c2"
      },
      "isStreaming": false
     },
@@ -257,7 +262,9 @@
   "specrails_missions list @p-payroll": {
    "items": []
   },
+  "specrails_missions usage @m-export": {"headline": "tokens", "totals": {"processedTokens": 826000, "allTokens": 6026000, "tokens": {"input": 420000, "output": 96000, "cacheRead": 5200000, "cacheWrite": 310000}, "costUsd": 3.4}, "mainContext": {"usedTokens": 92000, "windowTokens": 200000, "percent": 46, "level": "normal"}, "mainContextAgent": "main", "billing": [{"provider": "claude", "billing": "plan", "plan": "max"}], "agents": [{"id": "main", "role": "main", "state": "idle", "provider": "claude", "model": "sonnet", "processedTokens": 578000, "tokens": {"input": 420000, "output": 96000, "cacheRead": 5200000, "cacheWrite": 310000}, "itemized": "full", "usd": 2.4, "context": {"usedTokens": 92000, "windowTokens": 200000, "percent": 46, "level": "normal"}}, {"id": "a1", "role": "subagent", "state": "done", "description": "Look for every use of the list", "provider": "claude", "model": "haiku", "processedTokens": 248000, "tokens": {"input": 200000, "output": 48000}, "itemized": "full", "usd": 1.0}], "counts": {"subagents": 1, "running": 0, "listed": 1}, "coverage": {"tokens": "complete"}},
   "specrails_missions get @m-export": {
+   "usage": {"headline": "tokens", "processedTokens": 826000, "costUsd": 3.4, "plan": "Max", "shares": {"main": 0.7, "others": 0.3}, "context": {"usedTokens": 92000, "windowTokens": 200000, "percent": 46, "level": "normal"}, "contextRole": "main", "counts": {"subagents": 2, "running": 0, "listed": 0}},
    "conversation": {
     "id": "m-export",
     "title": "Export the customer list as CSV",
@@ -266,6 +273,7 @@
     "updated_at": "ago:4",
     "elsewhere": {
      "name": "Studio",
+     "computerId": "c1",
      "workingSince": "ago:12"
     }
    },
@@ -307,7 +315,8 @@
     "model": "sonnet",
     "updated_at": "ago:95",
     "elsewhere": {
-     "name": "Laptop"
+     "name": "Laptop",
+     "computerId": "c2"
     }
    },
    "messages": [
@@ -1225,6 +1234,8 @@
    "items": [],
    "total": 0
   },
+  "specrails_insights usage": {"providers": [{"provider": "claude", "availability": "available", "plan": "max", "freshness": "fresh", "observedAt": "ago:0", "refreshing": false, "windows": [{"id": "five_hour", "label": "session", "model": null, "usedPct": 41, "resetsAt": null, "minutes": 300}, {"id": "seven_day", "label": "weekly", "model": null, "usedPct": 63, "resetsAt": null, "minutes": 10080}]}], "revision": 0},
+  "specrails_insights quota": {"providers": [{"provider": "claude", "level": "ok", "usedPct": 63, "window": "seven_day", "rejectedUntil": null, "rejectedIndefinitely": false, "observedAt": "ago:0"}]},
   "specrails_insights spend @p-shop": {
    "scope": "project",
    "project": "project:shop",
@@ -1330,10 +1341,10 @@
       "specrails_specs get @8": {"ref": "spec:shop/8", "title": "Taxes on the invoice", "body": "An invoice says what each tax is."},
       "specrails_specs record state @3": {"record": {"amendments": [{"id": "A1", "change": "changed", "criterionId": "C3", "before": "A thousand rows take under two seconds.", "after": "Ten thousand rows take under two seconds.", "reason": "The biggest shop has eight thousand customers.", "state": "pending", "by": "agent"}]}, "summary": {"amendments": {"pending": 1}}},
       "specrails_specs record chains @p-shop": {"chains": [{"id": "K1", "name": "Finding customers", "state": "draft", "standing": "ready", "total": 2, "done": 0, "members": [{"id": 6, "title": "Filter customers by city", "state": "saved", "criteria": {"total": 1, "proven": 0}, "finished": false}, {"id": 7, "title": "Filter customers by last order", "state": "saved", "criteria": {"total": 1, "proven": 0}, "finished": false, "waitsFor": 6}]}]},
-      "specrails_missions list @p-shop": {"items": [{"id": "m-prices", "title": "Prices in several currencies", "provider": "claude", "model": "sonnet", "updated_at": "ago:9", "elsewhere": {"name": "Studio"}, "isStreaming": false}]},
+      "specrails_missions list @p-shop": {"items": [{"id": "m-prices", "title": "Prices in several currencies", "provider": "claude", "model": "sonnet", "updated_at": "ago:9", "elsewhere": {"name": "Studio", "computerId": "c1"}, "isStreaming": false}]},
       "specrails_missions list": {"items": [{"ref": "mission:m-prices", "title": "Prices in several currencies", "project": "shop", "status": "idle", "elsewhere": {"computer": "Studio"}, "updated": "ago:9"}]},
       "specrails_missions get cards @m-prices": {"ref": "mission:m-prices", "title": "Prices in several currencies", "project": "shop", "status": "idle", "elsewhere": {"computer": "Studio"}, "messages": 2, "messageList": [{"id": "1", "role": "user", "at": "ago:11", "text": "Some shops sell in two currencies."}, {"id": "2", "role": "assistant", "at": "ago:9", "text": "The price list keeps one amount per product. I need to know which one rules when they differ."}], "cards": [{"id": "2:0", "kind": "options", "decisions": ["0", "1"], "at": "ago:9", "data": {"options": ["The one of the shop", "The one of the customer"]}}]},
-      "specrails_missions get @m-prices": {"conversation": {"id": "m-prices", "title": "Prices in several currencies", "provider": "claude", "model": "sonnet", "updated_at": "ago:9", "elsewhere": {"name": "Studio"}}, "messages": [{"id": "1", "role": "user", "content": "Some shops sell in two currencies.", "created_at": "ago:11", "delivery_receipt": "read"}, {"id": "2", "role": "assistant", "content": "The price list keeps one amount per product. I need to know which one rules when they differ.", "created_at": "ago:9", "delivery_receipt": "read"}], "pendingMessages": [], "live": {"isStreaming": false}, "cards": [], "truncated": false}
+      "specrails_missions get @m-prices": {"conversation": {"id": "m-prices", "title": "Prices in several currencies", "provider": "claude", "model": "sonnet", "updated_at": "ago:9", "elsewhere": {"name": "Studio", "computerId": "c1"}}, "messages": [{"id": "1", "role": "user", "content": "Some shops sell in two currencies.", "created_at": "ago:11", "delivery_receipt": "read"}, {"id": "2", "role": "assistant", "content": "The price list keeps one amount per product. I need to know which one rules when they differ.", "created_at": "ago:9", "delivery_receipt": "read"}], "pendingMessages": [], "live": {"isStreaming": false}, "cards": [], "truncated": false}
     }
   },
   "news": [

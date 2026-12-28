@@ -106,7 +106,7 @@ class _AiQuotaButtonState extends ConsumerState<AiQuotaButton> {
     void open() {
       HapticFeedback.selectionClick();
       ref.invalidate(projectProvidersProvider(widget.scope.project));
-      ref.read(quotaReadsProvider.notifier).refresh();
+      refreshQuotas(ref, widget.scope);
       showModalBottomSheet<void>(
         context: context,
         useSafeArea: true,
@@ -187,7 +187,7 @@ class _QuotaSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final quotas = ref.watch(aiQuotasProvider(scope));
-    final loading = ref.watch(quotaReadsProvider) == null;
+    final loading = ref.watch(scopedQuotaReadsProvider(scope)) == null;
     return SafeArea(
       top: false,
       child: ConstrainedBox(

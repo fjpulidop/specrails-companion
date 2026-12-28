@@ -174,6 +174,8 @@ void main() {
       'ref': '7',
       'options': {'file': 'notes.txt', 'base64': 'QUJD', 'mimeType': 'text/plain'},
     });
+    // The note that it was attached goes away from over the dock.
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(SpecStatusControl));
     await tester.pumpAndSettle();
@@ -192,6 +194,38 @@ void main() {
       expect(inside(find.text('Attach a photo or file')), findsOneWidget);
       expect(inside(find.text(recordJson()['title'] as String)), findsNothing);
     }
+  });
+
+  testWidgets('folded it is a pill with its words in the middle, over the bar of the phone; pressed, it opens under them', (tester) async {
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+    await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? state('delivered') : {}), actions: {'attach'});
+    final piece = inside(find.byType(AnimatedContainer)).first, words = inside(find.text('#7 · Delivered')), more = key('dock-attach');
+    Rect box() => tester.getRect(piece);
+    Rect said() => tester.getRect(find.ancestor(of: words, matching: find.byType(Row)).first);
+    double radius() => (tester.widget<AnimatedContainer>(piece).decoration! as BoxDecoration).borderRadius!.resolve(TextDirection.ltr).topLeft.x;
+
+    final open = box(), over = said().center.dy - open.top;
+    expect(open.bottom, 760 - 22);
+    expect(tester.getRect(more).top, greaterThanOrEqualTo(said().bottom));
+    expect(open.bottom - tester.getRect(more).bottom, greaterThanOrEqualTo(8));
+    expect(said().left, closeTo(open.left + 16, 1));
+
+    await tester.tap(key('dock-summary'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(box().height, allOf(lessThan(open.height), greaterThan(ActionDock.pillHeight)), reason: 'on its way');
+    await tester.pumpAndSettle();
+    expect((box().height, box().bottom, radius()), (ActionDock.pillHeight, open.bottom, ActionDock.pillHeight / 2));
+    expect(said().center.dx, closeTo(box().center.dx, 1));
+    expect(said().center.dy, closeTo(box().center.dy, .5));
+    expect(said().center.dy - box().top, closeTo(over, .5), reason: 'as much over the words as when it is open');
+    expect(more.hitTestable(), findsNothing);
+
+    await tester.tap(key('dock-summary'));
+    await tester.pumpAndSettle();
+    expect(box(), open);
+    expect(more.hitTestable(), findsOneWidget);
   });
 
   testWidgets('the title of a Spec that could not be written stays in front of them, to send it again', (tester) async {
