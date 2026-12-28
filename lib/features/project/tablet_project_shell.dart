@@ -130,8 +130,8 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
     final rails = ref.watch(specRailsProvider(_pid)).value;
     return _ZonePane(
       title: 'Rails',
-      // How many there are; lit while one of them works. The list says the rest.
-      count: rails?.rails.length ?? 0,
+      // How many are active, as the tab of the list says; lit while one of them works.
+      count: activeRails(ref, _pid) ?? 0,
       countActive: (rails?.working ?? 0) > 0,
       action: const SizedBox(height: 48),
       child: RefreshIndicator(

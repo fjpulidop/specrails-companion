@@ -60,6 +60,12 @@ final specRailsProvider = FutureProvider.family<SpecRails, String>((ref, pid) as
   return repo.rails(pid);
 });
 
+/// What is over on the rails of a project; null while its Desktop does not say it.
+final archivedRailsProvider = FutureProvider.family<List<ArchivedRail>?, String>((ref, pid) async {
+  rereadOn(ref, pid, _ofSpecs);
+  return ref.watch(specRepositoryProvider)?.archivedRails(pid);
+});
+
 /// The chains of a project: several Specs in order, launched at once.
 final specChainsProvider = FutureProvider.family<List<SpecChain>, String>((ref, pid) async {
   rereadOn(ref, pid, _ofSpecs);
@@ -76,6 +82,7 @@ void refreshSpecs(WidgetRef ref, String pid) => refreshSpecsWith(ref.invalidate,
 void refreshSpecsWith(void Function(ProviderOrFamily provider) invalidate, String pid) {
   invalidate(specSummariesProvider(pid));
   invalidate(specRailsProvider(pid));
+  invalidate(archivedRailsProvider(pid));
   // A chain says how each of its Specs stands.
   invalidate(specChainsProvider(pid));
   // One project's Specs are few: every open panel and pill of it reads again.

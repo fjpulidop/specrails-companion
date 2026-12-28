@@ -275,7 +275,7 @@ bool isMcpRead(Map<String, dynamic> args) {
     // These read by default and change things with an `op`.
     'background' || 'continuity' => op == null || op == 'list' || op == 'logs',
     // A card's Spec: read as it is, its state, its sketch, the project's Specs and rails, whether its delivery can be merged.
-    'record' => op == null || op == 'state' || op == 'sketch' || op == 'rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
+    'record' => op == null || op == 'state' || op == 'sketch' || op == 'rails' || op == 'archived_rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
     'list' || 'get' || 'search' || 'trash' || 'attachments' || 'subagents' || 'open' => true,
     'app' || 'project' || 'spend' || 'usage' || 'quota' || 'limits' || 'cost' => true,
     'models' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' || 'mobile_tests_status' => true,
