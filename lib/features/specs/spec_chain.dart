@@ -10,7 +10,7 @@ import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
-import '../../data/mission_providers.dart' show canSpecProvider, missionRepositoryProvider;
+import '../../data/mission_providers.dart' show canSpecProvider, missionRepositoryProvider, specsOnlyReadProvider;
 import '../../data/models.dart' show Project;
 import '../../data/providers.dart' show projectsProvider;
 import '../cloud/order_launch_sheet.dart';
@@ -486,7 +486,8 @@ class _ChainScreenState extends ConsumerState<ChainScreen> {
     }
     final plan = chain != null && isPlanCard(ref, chain);
     // Through the cloud, what only its computer does is said where its gesture would be.
-    final asked = chain != null && !plan && ref.watch(cloudOrdersProvider) != null;
+    // When the computer that has it does what is asked from here, its card has all of it.
+    final asked = chain != null && !plan && (chain.elsewhere != null || ref.watch(specsOnlyReadProvider)) && ref.watch(cloudOrdersProvider) != null;
     final only = !asked ? null : !chain.launched && chain.unsaved > 0 ? OnlyThere.agree : chain.unmerged ? OnlyThere.merge : null;
     return Scaffold(
       // Its card says its name whole.

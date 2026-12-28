@@ -36,6 +36,17 @@ String mergeReasonText(BuildContext context, String? reason, String base) => swi
   _ => context.tr('GitHub could not be asked. It is read again in a moment.'),
 };
 
+/// Why its pull request could not be opened.
+String notOpenedText(BuildContext context, MergeView view) {
+  final part = view.unopened.where((part) => part.why != null).firstOrNull;
+  return switch (part?.why) {
+    'no-tool' => context.tr('The GitHub CLI (gh) is not installed on the computer that delivered it.'),
+    'signed-out' => context.tr('Nobody is signed in to the GitHub CLI on the computer that delivered it: run gh auth login there.'),
+    'refused' => context.trf('GitHub answered: {detail}', {'detail': part?.detail ?? ''}),
+    _ => context.tr('It was not noted why.'),
+  };
+}
+
 /// What holds back a branch that stayed on the computer, because its repository has no remote. A few files by name, and how many more there are.
 String mergeHeldText(BuildContext context, MergeBranch held) {
   final files = [held.files.take(3).join(', '), if (held.files.length > 3) '+${held.files.length - 3}'].join(' ');
@@ -73,8 +84,8 @@ MergeTarget? leftToMerge(SpecStanding standing, Iterable<SpecChain> chains) {
   if (record.state != 'delivered') return null;
   final chain = chainOfSpec(chains, record.id);
   if (chain == null) {
-    if (delivery == null || delivery.pullRequests.isEmpty && delivery.localBranches.isEmpty) return null;
-    return MergeTarget(specId: record.id, refreshKey: '${standing.standing}:${delivery.deliveredAt}:${delivery.pullRequests.join()}');
+    if (delivery == null || delivery.pullRequests.isEmpty && delivery.localBranches.isEmpty && !delivery.unopened) return null;
+    return MergeTarget(specId: record.id, refreshKey: '${standing.standing}:${delivery.deliveredAt}:${delivery.pullRequests.join()}:${delivery.unopened}');
   }
   if (!chain.unmerged) return null;
   return MergeTarget(chainId: chain.id, chainName: chain.name, refreshKey: chain.members.map((m) => m.state).join());
@@ -133,6 +144,9 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   bool get _locked => _busy || _sending || widget.delivering;
   int _request = 0;
 
+  /// The last look did not answer, and there is nothing from before to show.
+  bool _unread = false;
+
   @override
   void initState() {
     super.initState();
@@ -163,9 +177,10 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     if (repo == null) return;
     try {
       final view = await repo.mergeState(widget.projectId, id: widget.specId, chainId: widget.chainId);
-      if (mounted && request == _request && view != null) setState(() => _view = view);
+      if (mounted && request == _request) setState(() => view == null ? _unread = true : _view = view);
     } catch (_) {
       // The row stays as it was; the next read may answer.
+      if (mounted && request == _request) setState(() => _unread = true);
     }
   }
 
@@ -224,6 +239,21 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         for (final empty in view.toFillIn) SpecLine(icon: Icons.edit_outlined, text: empty.text),
       ]);
 
+  Future<void> _open() async {
+    if (_locked) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context), opened = context.tr('Pull request opened.');
+    try {
+      final env = await runSpecAction(context, ref, widget.projectId, (repo) => repo.openPullRequest(widget.projectId, id: widget.specId, chainId: widget.chainId));
+      if (env == null || !mounted || env.data['merge'] is! Map) return;
+      final view = MergeView.fromJson(Map<String, dynamic>.from(env.data['merge'] as Map));
+      setState(() => _view = view);
+      if (view.reason != 'not-opened') messenger.showSnackBar(SnackBar(content: Text(opened)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _resolve(MergeView view) async {
     if (_locked) return;
     setState(() => _busy = true);
@@ -256,6 +286,19 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
       if (widget.controller == null) return says;
       return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.computer, tone: context.colors.info, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [says, ?widget.toolsAlone]));
     }
+    // Nothing is not the same as not known: what could not be read is said, with a way to read it again.
+    if (view == null && _unread && delivery == null) {
+      final says = Row(key: const ValueKey('spec-merge-unread'), children: [
+        Expanded(child: Text(context.tr('Whether it can be merged could not be read.'), style: TextStyle(fontSize: 13, height: 1.35, color: context.colors.textMuted))),
+        TextButton(onPressed: () => unawaited(_load()), child: Text(context.tr('Try again'))),
+      ]);
+      if (widget.controller == null) return says;
+      return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.task_alt, tone: context.colors.success, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [says, ?widget.toolsAlone]));
+    }
+    // Through the cloud its computer takes some seconds to answer.
+    if (view == null && !_unread && widget.controller == null && ref.watch(sourceProvider) == DataSource.cloud) {
+      return SpecLine(key: const ValueKey('spec-merge-asking'), icon: Icons.hourglass_top, text: context.tr('Looking at whether it can be merged…'));
+    }
     if (view == null || view.settled) {
       if (delivery != null && widget.controller != null) {
         return ActionDock(
@@ -275,12 +318,16 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     final closed = view.reason == 'closed';
     // Of no repository of the project: Specrails does not touch it, so there is nothing to press.
     final foreign = view.reason == 'foreign';
+    // It is on its remote and its pull request could not be opened: only that is tried again.
+    final unopened = view.reason == 'not-opened';
     final waiting = view.reason == 'checks-pending' || view.reason == 'checking';
     final resolving = view.resolving;
     final docked = widget.controller != null, held = view.held;
     final tone = ready ? c.primary : c.textMuted;
     // As tall as its lines: at the foot of the screen the room above is not its own.
-    final headline = ready
+    final headline = unopened
+        ? context.trf('The pull request of {branches} could not be opened', {'branches': {for (final part in view.unopened) part.branch}.join(', ')})
+        : ready
         ? context.trf('{prs} can be merged into {base}', {'prs': view.names, 'base': view.base})
         : closed
         ? context.trf('{prs} was closed without being merged', {'prs': view.names})
@@ -292,7 +339,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         Padding(
           padding: const EdgeInsets.only(bottom: 2),
           child: Text(
-            context.trf(view.open.isEmpty ? 'With its chain “{name}”: one branch for all its Specs.' : 'With its chain “{name}”: one pull request for all its Specs.', {'name': name}),
+            context.trf(view.open.isEmpty && !unopened ? 'With its chain “{name}”: one branch for all its Specs.' : 'With its chain “{name}”: one pull request for all its Specs.', {'name': name}),
             key: const ValueKey('spec-merge-chain'),
             maxLines: docked ? 1 : null,
             overflow: docked ? TextOverflow.ellipsis : null,
@@ -305,7 +352,9 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
       ),
       const SizedBox(height: 2),
       Text(
-        ready && pending != null
+        unopened
+            ? '${notOpenedText(context, view)} ${context.tr('The work is on GitHub already. Trying again only opens the pull request, or takes the one you opened by hand.')}'
+            : ready && pending != null
             ? context.tr('Merging now leaves out pending changes.')
             : ready
             ? [
@@ -319,8 +368,8 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
             : mergeReasonText(context, view.reason, view.base),
         key: const ValueKey('spec-merge-detail'),
         // What only the person can put right is read whole.
-        maxLines: docked && pending == null && !foreign && view.here.isEmpty ? 2 : null,
-        overflow: docked && pending == null && !foreign && view.here.isEmpty ? TextOverflow.ellipsis : null,
+        maxLines: docked && pending == null && !foreign && !unopened && view.here.isEmpty ? 2 : null,
+        overflow: docked && pending == null && !foreign && !unopened && view.here.isEmpty ? TextOverflow.ellipsis : null,
         style: TextStyle(fontSize: 13, height: 1.35, color: ready && pending != null ? c.warning : c.textMuted),
       ),
       // What a Spec has empty is asked of the person on its page; what the others of its chain have, only here.
@@ -342,6 +391,8 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
         ? null
         : resolving != null
         ? SpecButton(resolvingLabel(context, resolving), key: const ValueKey('spec-merge-action'), icon: Icons.build_outlined, busy: true)
+        : unopened
+        ? (ref.watch(canSpecProvider('open_pr')) ? SpecButton(context.tr('Try again'), key: const ValueKey('spec-merge-action'), icon: Icons.refresh, filled: pending == null, busy: _busy, onPressed: _locked ? null : _open) : null)
         : !ref.watch(canSpecProvider(view.resolvable ? 'resolve' : 'merge'))
         ? null
         : view.resolvable

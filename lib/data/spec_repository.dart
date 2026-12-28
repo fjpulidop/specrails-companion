@@ -257,6 +257,10 @@ class SpecRepository {
   /// what holds the merge back: a conflict, failing checks, a branch behind.
   Future<McpEnvelope> resolve(String pid, {int? id, String? chainId}) => _change(pid, id, 'resolve', options: {'chain': ?chainId});
 
+  /// The person has the pull request of a delivery opened, when it could not be:
+  /// only that, with nothing delivered again.
+  Future<McpEnvelope> openPullRequest(String pid, {int? id, String? chainId}) => _change(pid, id, 'open_pr', options: {'chain': ?chainId});
+
   /// The first commit of a repository that has none, empty: a build starts from one.
   Future<McpEnvelope> firstCommit(String pid, String repository) => _mcp.call('specrails_integrations', {'action': 'git_initial_commit', 'project': pid, 'repository': repository});
 
