@@ -62,7 +62,7 @@ List<String> _did(FakeCloud cloud) => [
     if ('${frame['path']}'.startsWith('/v1/orders') && frame['method'] != 'GET') '${frame['path']}',
   for (final body in [...cloud.sent, ...cloud.checks]) '$body',
   for (final asked in cloud.asked)
-    if (!asked.startsWith('/') && !RegExp(r'^\w+ (list|get|search|spend|repositories|record (state|summaries|rails|chains))$').hasMatch(asked)) asked,
+    if (!asked.startsWith('/') && !RegExp(r'^\w+ (list|get|search|spend|usage|quota|repositories|record (state|summaries|rails|chains))$').hasMatch(asked)) asked,
 ];
 
 /// What each form opens, found on screen.

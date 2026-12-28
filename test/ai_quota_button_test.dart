@@ -66,7 +66,7 @@ Widget _app(QuotaClient client, {String? active, bool project = false, MobileCap
                     usage: null,
                     context: null,
                     more: () {},
-                    quotaScope: (project: 'p', active: active),
+                    quotaScope: (project: 'p', active: active, computer: null),
                   ),
                 ),
               ),
@@ -246,7 +246,7 @@ void main() {
           theme: buildAppTheme(),
           home: Scaffold(
             body: MissionHeaderPill(
-              quotaScope: (project: 'p', active: null),
+              quotaScope: (project: 'p', active: null, computer: null),
               usage: null,
               context: null,
               more: () {},

@@ -363,6 +363,37 @@ class CloudController extends Notifier<CloudView> {
 
 final cloudProvider = NotifierProvider<CloudController, CloudView>(CloudController.new);
 
+/// The link with the cloud, in the words of the link with a computer, so that
+/// the same light says it: live, trying again, and out of reach once that lasts.
+/// As with a computer, a drop that is over at once is not told.
+class CloudLink extends Notifier<LinkState> {
+  static const lostAfter = Duration(seconds: 15);
+  Timer? _wait;
+
+  @override
+  LinkState build() {
+    ref.onDispose(() => _wait?.cancel());
+    ref.listen(cloudProvider.select((view) => view.state.offline), (_, offline) {
+      _wait?.cancel();
+      if (!offline) {
+        state = LinkState.online;
+      } else {
+        _wait = Timer(linkShownAfter, _retrying);
+      }
+    });
+    if (!ref.read(cloudProvider).state.offline) return LinkState.online;
+    _wait = Timer(lostAfter, () => state = LinkState.offline);
+    return LinkState.reconnecting;
+  }
+
+  void _retrying() {
+    state = LinkState.reconnecting;
+    _wait = Timer(lostAfter, () => state = LinkState.offline);
+  }
+}
+
+final cloudLinkProvider = NotifierProvider<CloudLink, LinkState>(CloudLink.new);
+
 /// What the person picked, for as long as the app is open; null: the computer
 /// paired with, when there is one.
 class SourceChoice extends Notifier<DataSource?> {

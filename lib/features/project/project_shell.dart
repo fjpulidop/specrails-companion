@@ -181,7 +181,7 @@ class _ProjectShellState extends ConsumerState<ProjectShell> {
           Builder(
             builder: (ctx) => MissionHeaderPill(
               key: const ValueKey('project-header-pill'),
-              quotaScope: (project: widget.projectId, active: null),
+              quotaScope: (project: widget.projectId, active: null, computer: null),
               usage: null,
               context: null,
               more: options ? () => Scaffold.of(ctx).openEndDrawer() : null,
