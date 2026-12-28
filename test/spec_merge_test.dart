@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -579,7 +580,7 @@ void main() {
       ]);
       final dock = tester.getRect(find.descendant(of: find.byKey(const ValueKey('spec-merge-dock')), matching: find.byType(AnimatedContainer)).first);
       final button = tester.getRect(find.byKey(const ValueKey('spec-merge-action'))), summary = tester.getRect(find.byKey(const ValueKey('dock-summary'))), words = tester.getRect(find.byKey(const ValueKey('spec-merge-ready')));
-      expect([words.top >= dock.top, words.top < button.top, button.bottom <= summary.top, summary.bottom <= dock.bottom - bar, dock.bottom == size.height - 6], everyElement(isTrue), reason: '$size $letters: $words, $button and $summary in $dock');
+      expect([summary.top >= dock.top, words.top >= summary.bottom, words.top < button.top, button.bottom <= dock.bottom - 8, dock.bottom == size.height - max(6, bar - 12)], everyElement(isTrue), reason: '$size $letters: $words, $button and $summary in $dock');
       expect(button.height, greaterThanOrEqualTo(44));
       // Beside it, what else there is has only its icon.
       expect(tester.getCenter(find.byKey(const ValueKey('dock-attach'))).dy, closeTo(button.center.dy, 1));
