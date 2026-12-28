@@ -1152,6 +1152,40 @@ class SpecRails {
   int get working => rails.where((r) => r.standing == 'working' || r.standing == 'delivering').length;
 }
 
+/// What is over on the rails: a chain, or one Spec that was built alone.
+class ArchivedRail {
+  final bool isChain, cancelled;
+
+  /// `K1`, or the number of the Spec.
+  final String id;
+  final String name;
+
+  /// When it finished or was cancelled.
+  final DateTime? at;
+
+  /// How many of its Specs were completed, of all it had.
+  final int done, total;
+  final String? prUrl;
+
+  /// What it delivered is known to be merged; false when nobody noted it.
+  final bool merged;
+  final List<ChainMember> members;
+  const ArchivedRail({required this.id, this.isChain = true, this.cancelled = false, this.name = '', this.at, this.done = 0, this.total = 0, this.prUrl, this.merged = false, this.members = const []});
+
+  factory ArchivedRail.fromJson(Map<String, dynamic> j) => ArchivedRail(
+    id: '${j['id'] ?? ''}',
+    isChain: j['kind'] != 'spec',
+    cancelled: j['outcome'] == 'cancelled',
+    name: '${j['name'] ?? ''}',
+    at: DateTime.tryParse('${j['at'] ?? ''}'),
+    done: _int(j['done']),
+    total: _int(j['total']),
+    prUrl: _text(j['prUrl']),
+    merged: j['merged'] == true,
+    members: [for (final e in (j['members'] is List ? j['members'] as List : const [])) if (e is Map) ChainMember.fromJson(Map<String, dynamic>.from(e))],
+  );
+}
+
 /// One Spec of a chain, as the chain's card shows it.
 class ChainMember {
   final int id;
@@ -1297,6 +1331,9 @@ class SpecChain {
 
   /// Nothing is left to do on it: closed, or every Spec finished and Desktop has not closed it yet.
   bool get over => state == 'done' || standing == 'done';
+
+  /// Every Spec of it was closed or discarded: it is among the archived ones. One delivered and not merged is still active.
+  bool get archived => members.isNotEmpty && members.every((m) => m.state == 'closed' || m.state == 'discarded');
 
   /// Something it delivered is still to be merged.
   bool get unmerged => standing == 'done' && members.any((m) => m.state == 'delivered');

@@ -8,16 +8,28 @@ import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../missions/status_pills.dart' show LiveDot;
+import 'archived_rails.dart';
 import 'spec_chain.dart';
 import 'spec_panel.dart' show specRefreshEvery;
+import 'spec_screen.dart' show openSpecScreen;
 import 'spec_state_pill.dart';
 import 'spec_ui.dart' show WorkedTime;
 import 'spec_words.dart';
+
+/// How many rails are active: each chain that is not over, and each Spec built
+/// outside of them. Null until they are read.
+int? activeRails(WidgetRef ref, String pid) {
+  final rails = ref.watch(specRailsProvider(pid)).value, chains = shownChains(ref.watch(specChainsProvider(pid)).value ?? const <SpecChain>[]);
+  final inChains = {for (final chain in chains) for (final member in chain.members) member.id};
+  return rails == null ? null : chains.length + rails.rails.where((rail) => !inChains.contains(rail.id)).length;
+}
 
 /// The rails of a project: one row per Spec the agent builds with nobody
 /// present, with how it stands, what it has worked and spent, and the last
 /// thing the supervisor did. A tap opens the Spec. A Spec of a chain shown
 /// above is said in its chain's row, once, and not again here.
+///
+/// What is over, completed or cancelled, is behind its own tab ([ArchivedRails]).
 ///
 /// It owns no scrolling: the board's pane hosts it.
 class SpecRailsList extends ConsumerStatefulWidget {
@@ -34,6 +46,7 @@ class SpecRailsList extends ConsumerStatefulWidget {
 
 class _SpecRailsListState extends ConsumerState<SpecRailsList> {
   Timer? _timer;
+  bool _archived = false;
 
   @override
   void initState() {
@@ -53,6 +66,30 @@ class _SpecRailsListState extends ConsumerState<SpecRailsList> {
 
   @override
   Widget build(BuildContext context) {
+    final pid = widget.projectId, over = ref.watch(archivedRailsProvider(pid));
+    // A Desktop from before says nothing of what is over: only the active ones, as always.
+    if (over.hasValue && over.value == null) return _active(context, const []);
+    final active = activeRails(ref, pid), archived = over.value;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+        child: AppSegmented<bool>(
+          key: const ValueKey('rails-tabs'),
+          segments: {false: [context.tr('Active'), ?active].join(' '), true: [context.tr('Archived rails'), ?archived?.length].join(' ')},
+          value: _archived,
+          onChanged: (v) => setState(() => _archived = v),
+        ),
+      ),
+      if (!_archived)
+        _active(context, archived ?? const [])
+      else if (archived != null)
+        ArchivedRails(rails: archived, onOpen: (id) => openSpecScreen(context, projectId: pid, specId: id, onOpenMission: widget.onOpenMission))
+      else
+        Padding(padding: const EdgeInsets.symmetric(vertical: 60), child: over.hasError ? EmptyState(icon: Icons.cloud_off, message: context.tr('Could not load.')) : const Center(child: CircularProgressIndicator())),
+    ]);
+  }
+
+  Widget _active(BuildContext context, List<ArchivedRail> archived) {
     final c = context.colors;
     final async = ref.watch(specRailsProvider(widget.projectId));
     final rails = async.value;
@@ -76,9 +113,9 @@ class _SpecRailsListState extends ConsumerState<SpecRailsList> {
         child: Column(children: [
           Icon(Icons.alt_route, size: 40, color: c.textMuted),
           const SizedBox(height: 12),
-          Text(context.tr('No rails yet'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: c.textPrimary)),
+          Text(context.tr(archived.isEmpty ? 'No rails yet' : 'Nothing under way'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: c.textPrimary)),
           const SizedBox(height: 6),
-          Text(context.tr('A saved Spec launched on a rail shows here while the agent builds it alone, with what it has worked and spent.'), textAlign: TextAlign.center, style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
+          Text(context.tr(archived.isEmpty ? 'A saved Spec launched on a rail shows here while the agent builds it alone, with what it has worked and spent.' : 'What was completed or cancelled is in Archived.'), textAlign: TextAlign.center, style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted)),
         ]),
       );
     }

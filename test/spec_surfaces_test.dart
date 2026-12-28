@@ -220,6 +220,43 @@ void main() {
     expect(find.text('Could not load.'), findsOneWidget);
   });
 
+  testWidgets('what is over is behind its own tab, folded, and an older Desktop shows only the active ones', (tester) async {
+    Map<String, dynamic> member(int id, String title, [String state = 'closed']) => {'id': id, 'ref': 'spec:p1/$id', 'title': title, 'state': state};
+    final chains = [
+      {'id': 'K1', 'name': 'Over', 'state': 'done', 'standing': 'done', 'total': 1, 'done': 1, 'members': [member(3, 'Cart')]},
+      {'id': 'K2', 'name': 'To be merged', 'state': 'done', 'standing': 'done', 'total': 1, 'done': 1, 'members': [member(5, 'Totals', 'delivered')]},
+    ];
+    final archived = [
+      {'kind': 'chain', 'id': 'K1', 'name': 'Over', 'outcome': 'completed', 'at': '2026-12-01T10:00:00.000Z', 'done': 1, 'total': 1, 'prUrl': 'https://example.com/pull/1', 'merged': true, 'members': [member(3, 'Cart')]},
+      {'kind': 'chain', 'id': 'K3', 'name': 'Given up', 'outcome': 'cancelled', 'at': '2026-11-30T10:00:00.000Z', 'done': 0, 'total': 1, 'members': [member(4, 'Search', 'discarded')]},
+      {'kind': 'spec', 'id': '9', 'name': 'Built alone', 'outcome': 'completed', 'at': '2026-11-29T10:00:00.000Z', 'done': 1, 'total': 1, 'members': [member(9, 'Built alone')]},
+    ];
+    Map<String, dynamic> answer(String? op) => switch (op) {'rails' => {'rails': [], 'capacity': 2}, 'chains' => {'chains': chains}, 'archived_rails' => {'archived': archived}, _ => {'error': {'code': 'not_found', 'message': ''}}};
+    Widget list(FakeSpecMcp mcp, String project) => specApp(mcp, SingleChildScrollView(child: SpecRailsList(key: UniqueKey(), projectId: project, onOpen: (_) {})));
+    await tester.pumpWidget(list(FakeSpecMcp((op, _) => answer(op)), 'p1'));
+    await _settle(tester);
+    expect(find.text('Active 1'), findsOneWidget);
+    expect(find.text('To be merged'), findsOneWidget);
+    expect(find.text('Over'), findsNothing);
+    await tester.tap(find.text('Archived 3'));
+    await _settle(tester);
+    expect(find.text('To be merged'), findsNothing);
+    expect(find.text('Completed'), findsNWidgets(2));
+    expect(find.text('Cancelled'), findsOneWidget);
+    expect(find.textContaining('Pull request merged'), findsOneWidget);
+    expect(find.textContaining('You cancelled it'), findsOneWidget);
+    expect(find.text('#9 · Built alone'), findsOneWidget);
+    expect(find.text('#3 · Cart'), findsNothing);
+    await tester.tap(find.text('Over'));
+    await _settle(tester);
+    expect(find.text('#3 · Cart'), findsOneWidget);
+    // From before it kept them: no tabs, and the active ones as always.
+    await tester.pumpWidget(list(FakeSpecMcp((op, _) => op == 'archived_rails' ? {'error': {'code': 'invalid_input', 'message': 'Unknown op'}} : answer(op)), 'p2'));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('rails-tabs')), findsNothing);
+    expect(find.text('To be merged'), findsOneWidget);
+  });
+
   testWidgets('a rail waits while a spend limit of the project or the app is used up, and says so', (tester) async {
     final mcp = FakeSpecMcp((op, _) => {
           'rails': [

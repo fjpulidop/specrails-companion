@@ -375,11 +375,8 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
   }
 }
 
-/// The chains the rails list shows: one that finished stays in sight until its Specs are closed.
-List<SpecChain> shownChains(List<SpecChain> chains) => [
-  for (final chain in chains)
-    if (!chain.over || chain.members.any((m) => m.state != 'closed' && m.state != 'discarded')) chain,
-];
+/// The chains the rails list shows as active: one that finished stays in sight until its Specs are closed.
+List<SpecChain> shownChains(List<SpecChain> chains) => [for (final chain in chains) if (!chain.archived) chain];
 
 /// The chains of a project, for the top of the rails list: nothing when it
 /// has none. One that finished stays in sight until its Specs are closed.

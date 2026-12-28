@@ -56,6 +56,14 @@ class SpecRepository {
     return SpecRails(rails: _rows(env.data['rails']).map(RailRow.fromJson).toList(), capacity: (env.data['capacity'] as num?)?.toInt());
   }
 
+  /// What is over on the rails, the newest first. Null: a Desktop from before it kept them.
+  Future<List<ArchivedRail>?> archivedRails(String pid) async {
+    final env = await _mcp.read(tool, _args(pid, op: 'archived_rails'));
+    if (!env.ok && env.errorCode == 'invalid_input') return null;
+    _ensureOk(env, 'archived rails');
+    return [for (final row in _rows(env.data['archived'])) ArchivedRail.fromJson(row)].where((rail) => rail.members.isNotEmpty).toList();
+  }
+
   /// Every chain of the project: several Specs in order, launched at once.
   /// A Desktop from before chains answers none.
   Future<List<SpecChain>> chains(String pid) async {

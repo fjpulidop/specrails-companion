@@ -270,6 +270,15 @@ class DemoMcpClient extends McpClient {
   ];
 
   /// One chain in the sample project: the Spec on a rail, and the saved one that waits for it.
+  static const _demoArchived = [
+    {
+      'kind': 'chain', 'id': 'K2', 'name': 'Milestone 1', 'outcome': 'completed', 'at': '2026-12-02T17:20:00Z', 'done': 2, 'total': 2, 'prUrl': 'https://github.com/example/shop/pull/12', 'merged': true,
+      'members': [
+        {'id': 3, 'ref': 'spec:demo/3', 'title': 'Show the total in the cart', 'state': 'closed'},
+        {'id': 4, 'ref': 'spec:demo/4', 'title': 'Remember the last address', 'state': 'closed'},
+      ],
+    },
+  ];
   static const _demoChains = [
     {
       'id': 'K1',
@@ -404,6 +413,7 @@ class DemoMcpClient extends McpClient {
           ],
         },
         'rails' => {'rails': _demoRails, 'capacity': 2},
+        'archived_rails' => {'archived': _demoArchived},
         'chains' => {'chains': _demoChains},
         'sketch' => const {'html': demoSketch},
         'state' || null => _specs.where((spec) => '${(spec['record'] as Map)['id']}' == '${args['ref']}'.split('/').last).firstOrNull,
