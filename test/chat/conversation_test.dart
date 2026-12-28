@@ -433,16 +433,64 @@ void main() {
     ('a stop', [_end('stopped', 'stopped')]),
     ('work and a failure', [_workOf('w1', read: 2), _end('failed', 'other', detail: 'The servers are overloaded')]),
   ]) {
-    testWidgets('what can be done with a turn that ends in $name is under all of it', (tester) async {
+    testWidgets('each message has its own bar, and a new mission from a turn that ends in $name is under all of it', (tester) async {
       final desktop = _Desktop()..messages = [_asked, _said('m1', 'First I read the rules.', turn: 'turn-1'), _said('m2', 'Two of them contradict each other.', at: '00:00:02.000', turn: 'turn-1'), ...rest];
       await open(tester, desktop);
-      final copy = find.byKey(const ValueKey('copy-m2'));
-      expect(find.byType(CopyTurnButton), findsOneWidget);
-      expect(find.byKey(const ValueKey('branch-m2')), findsOneWidget);
+      for (final (id, words) in [('0', 'Which rules contradict each other?'), ('m1', 'First I read the rules.'), ('m2', 'Two of them contradict each other.')]) {
+        final said = tester.getRect(find.text(words, findRichText: true)), copy = tester.getRect(find.byKey(ValueKey('copy-$id'))), more = tester.getRect(find.byKey(ValueKey('more-$id')));
+        expect([copy.top >= said.bottom, copy.top < said.bottom + 20, more.left >= copy.right, more.center.dy == copy.center.dy], everyElement(isTrue), reason: '$id: $said, $copy, $more');
+      }
+      expect(find.byType(CopyTurnButton), findsNWidgets(3));
+      final branch = find.byKey(const ValueKey('branch-m2'));
+      expect(branch, findsOneWidget);
       final last = rest.last['id'] == 'end' ? find.byType(TurnEndLine) : find.byType(WorkLine);
-      expect(tester.getRect(copy).top, greaterThanOrEqualTo(tester.getRect(last).bottom));
+      expect(tester.getRect(branch).top, greaterThanOrEqualTo(tester.getRect(last).bottom));
     });
   }
+
+  testWidgets('the dots of a message say its day and its time to the second, as the phone tells it', (tester) async {
+    final now = DateTime.now(), today = DateTime(now.year, now.month, now.day, 19, 12, 47), yesterday = DateTime(now.year, now.month, now.day - 1, 9, 5, 3);
+    final desktop = _Desktop()..messages = [{..._asked, 'created_at': yesterday.toUtc().toIso8601String()}, {..._said('m1', 'Two of them.', turn: 'turn-1'), 'created_at': today.toUtc().toIso8601String()}];
+    for (final (is24, language, id, day, time) in [(true, 'en', 'm1', 'Today', '19:12:47'), (false, 'en', 'm1', 'Today', '7:12:47 PM'), (false, 'en', '0', 'Yesterday', '9:05:03 AM'), (true, 'es', '0', 'Ayer', '9:05:03')]) {
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = is24;
+      addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, desktop, language: language);
+      final dots = find.byKey(ValueKey('more-$id')), said = find.text(time);
+      expect(said, findsNothing);
+      await tester.tap(dots);
+      await _rest(tester, 300);
+      expect(said.hitTestable(), findsOneWidget, reason: '$is24 $language');
+      // The day is in the conversation too, over its messages.
+      expect(find.text(day), findsNWidgets(2));
+      final menu = tester.getRect(find.descendant(of: find.byKey(const ValueKey('message-when')), matching: find.byType(DecoratedBox)).first), at = tester.getRect(dots);
+      expect(menu.overlaps(at), isFalse);
+      expect([menu.left >= 8, menu.right <= 390 - 8, menu.top >= 0], everyElement(isTrue), reason: '$menu');
+      await tester.tapAt(const Offset(195, 400));
+      await _rest(tester, 300);
+      expect(said, findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('the last thing said has its bar when the next one comes, in the place of what grew', (tester) async {
+    final desktop = _Desktop()
+      ..messages = [_asked, _said('m1', 'First I read the rules.', turn: 'turn-1')]
+      ..live = _live();
+    final (transport, _) = await open(tester, desktop);
+    expect(find.byKey(const ValueKey('copy-m1')), findsNothing);
+    desktop.messages = [_asked, _said('m1', 'First I read the rules.', turn: 'turn-1'), _said('m2', 'Two of them contradict each other.', at: '00:00:02.000', turn: 'turn-1')];
+    transport.emit(_news('agent_message'));
+    await _rest(tester, 1500);
+    expect(find.byKey(const ValueKey('copy-m1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('copy-m2')), findsNothing);
+    expect(find.byKey(const ValueKey('branch-m2')), findsNothing);
+    desktop.live = _atRest;
+    transport.emit(_news('agent_done'));
+    await _rest(tester, 1500);
+    expect(find.byKey(const ValueKey('copy-m2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('branch-m2')), findsOneWidget);
+  });
 
   testWidgets('what is copied of a conversation is what was said in it, without the day or the times', (tester) async {
     String? copied;
