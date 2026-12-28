@@ -2808,8 +2808,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return _isRead && last?.role == 'assistant' && last?.status != 'failed' && !_worksThere(_snapshot!) && (_held != null || nothingToAsk(ref, _missionItem)) ? last!.id : null;
   }
 
-  /// [row]. [options]: what it lets choose is read with it.
-  Widget _message(FeedRow row, {bool options = false}) {
+  /// [row]. [options]: what it lets choose is read with it. [bar]: what can be done with it is under it, once all of it is out.
+  /// [ends]: it is the last of a turn that is over.
+  Widget _message(FeedRow row, {bool options = false, bool bar = true, bool ends = false}) {
     final message = row.message;
     if (row.work case final work?) return work.calls == 0 ? const SizedBox.shrink() : WorkLine(work: work, now: row.open?.now);
     if (message.end case final end?) return TurnEndLine(end: end);
@@ -2859,7 +2860,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               final said = _stage.said(row);
               // No bubble before its first word.
               if (said.seen.isEmpty && !said.isWhole) return const SizedBox.shrink();
-              return _bubble(said.seen, live: !said.isWhole, options: options && said.isWhole, message: message, element: row.element);
+              final bubble = _bubble(said.seen, live: !said.isWhole, options: options && said.isWhole, message: message, element: row.element);
+              // The bubble stays the first of the two: it is not made again when it is whole.
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  bubble,
+                  if (bar && said.isWhole) MessageBar(id: message.id, text: message.content, at: message.at, ends: ends, children: [if (ends && _canBranch) _branchButton(message)]),
+                ],
+              );
             },
           )
         else
@@ -2867,12 +2877,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         if (message.attachments.isNotEmpty) MissionImages(alignEnd: message.role == 'user'),
         ..._detachedCards(message),
         if (message.role == 'user')
-          _UnderMine(
+          MessageBar(
+            id: message.id,
+            text: message.content,
+            at: message.at,
             children: [
-              if (message.at != null) ...[
-                Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
-                const SizedBox(width: 4),
-              ],
+              const SizedBox(width: 4),
               Tooltip(
               message: context.tr(switch (message) {
                 MissionMessage(status: 'interrupted') => 'Message interrupted',
@@ -2897,38 +2907,22 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     : context.colors.textMuted,
               ),
             ),
+              const SizedBox(width: 8),
             ],
           ),
       ],
     );
   }
 
-  /// Under a turn that is over: copy the last thing [said] in it, and when it
-  /// was. As tall as the line of the turn over the message box, whose place it takes.
-  Widget _underTurn(MissionMessage said) => Container(
-    height: ActionDock.lineHeight + ActionDock.bottomGap,
-    padding: const EdgeInsets.only(left: 2, top: ActionDock.bottomGap),
-    child: Row(
-      children: [
-        if (said.content.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-${said.id}'), text: said.content),
-        // A new mission from this turn, as in the chat apps.
-        if (_canBranch)
-          Semantics(
-            button: true,
-            label: context.tr('Branch from here'),
-            excludeSemantics: true,
-            child: Pressable(
-              key: ValueKey('branch-${said.id}'),
-              onTap: () => _branch(said.id),
-              child: SizedBox(width: 36, height: 32, child: Center(child: Icon(Icons.call_split, size: 17, color: context.colors.textMuted))),
-            ),
-          ),
-        if (said.at case final at?)
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: SelectionContainer.disabled(child: Text(_clock(at), style: TextStyle(fontSize: 11, color: context.colors.textMuted))),
-          ),
-      ],
+  /// A new mission from the turn that ends with [said], as in the chat apps.
+  Widget _branchButton(MissionMessage said) => Semantics(
+    button: true,
+    label: context.tr('Branch from here'),
+    excludeSemantics: true,
+    child: Pressable(
+      key: ValueKey('branch-${said.id}'),
+      onTap: () => _branch(said.id),
+      child: SizedBox(width: MessageBar.touch, height: MessageBar.height, child: Center(child: Icon(Icons.call_split, size: 17, color: context.colors.textMuted))),
     ),
   );
 
@@ -3021,12 +3015,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     await _send(choice: word);
   }
 
-  /// "22:43" in the person's locale.
-  String _clock(DateTime at) => MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay.fromDateTime(at),
-    alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat,
-  );
-
   /// Between two pieces of the same turn, and between any others.
   static const double _withinTurn = 4, _betweenTurns = 12;
 
@@ -3096,8 +3084,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              _message(row, options: m.id == asks),
-              if (under[row.element] case final said?) _underTurn(said),
+              // The last thing of a turn that goes on has it when the next one comes, or when it ends.
+              _message(row, options: m.id == asks, bar: under[row.element] == m || lastOf[m.turnId ?? row.element] != row.element, ends: under[row.element] == m),
+              // The turn ended in what it did, not in what it said: a new mission from it is under all of it.
+              if (under[row.element] case final said? when said != m && _canBranch) Align(alignment: AlignmentDirectional.centerStart, child: _branchButton(said)),
             ],
           ),
         ),
@@ -3661,7 +3651,8 @@ class _UnderMine extends StatelessWidget {
   const _UnderMine({required this.children});
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 18),
+    // As tall as what is there once it is sent: nothing moves then.
+    constraints: const BoxConstraints(minHeight: MessageBar.height),
     padding: const EdgeInsets.only(top: 2, right: 8),
     child: SelectionContainer.disabled(child: Row(mainAxisSize: MainAxisSize.min, children: children)),
   );
@@ -3975,20 +3966,13 @@ class _DayLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final now = DateTime.now();
-    final l = MaterialLocalizations.of(context);
-    final label = DateUtils.isSameDay(day, now)
-        ? context.tr('Today')
-        : DateUtils.isSameDay(day, now.subtract(const Duration(days: 1)))
-        ? context.tr('Yesterday')
-        : l.formatMediumDate(day);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(10)),
-          child: SelectionContainer.disabled(child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted))),
+          child: SelectionContainer.disabled(child: Text(dayWords(context, day), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted))),
         ),
       ),
     );
