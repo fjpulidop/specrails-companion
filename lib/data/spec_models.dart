@@ -380,9 +380,11 @@ class SpecDelivery {
 
   /// Branches that stayed on the computer, each with its repository: it has no remote.
   final List<({String branch, String repository})> localBranches;
+  /// Something of it is on its remote with no pull request, because it could not be opened.
+  final bool unopened;
   final bool withOpenFindings, unreviewedChanges;
   final DateTime? deliveredAt;
-  const SpecDelivery({this.deliveredAt, this.pullRequests = const [], this.localBranches = const [], this.withOpenFindings = false, this.unreviewedChanges = false});
+  const SpecDelivery({this.deliveredAt, this.pullRequests = const [], this.localBranches = const [], this.unopened = false, this.withOpenFindings = false, this.unreviewedChanges = false});
 
   static SpecDelivery? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -391,6 +393,7 @@ class SpecDelivery {
       deliveredAt: DateTime.tryParse('${raw['deliveredAt']}'),
       pullRequests: {?_text(raw['prUrl']), for (final p in each) ?_text(p['prUrl'])}.toList(),
       localBranches: [for (final p in each) if (p['local'] == true) (branch: '${p['branch'] ?? ''}', repository: '${p['repositoryId'] ?? ''}')],
+      unopened: each.any((p) => _text(p['prUrl']) == null && p['local'] != true),
       withOpenFindings: raw['withOpenFindings'] == true,
       unreviewedChanges: raw['unreviewedChanges'] == true,
     );
@@ -1385,6 +1388,9 @@ class MergeView {
   final String? reason;
   final List<MergePr> pullRequests;
   final List<MergeBranch> branches;
+  /// What is on its remote with no pull request, because it could not be opened ([reason] not-opened):
+  /// why (no-tool, signed-out or refused), when it is known, and what GitHub said.
+  final List<({String branch, String? why, String? detail})> unopened;
   final String? chain;
 
   /// What was left empty in what goes in, for the person to give before it is published. It holds nothing back.
@@ -1400,7 +1406,7 @@ class MergeView {
   /// What that agent was asked to put right and is at: the pull request has
   /// not moved since.
   final String? resolving;
-  const MergeView({this.state = 'none', this.reason, this.pullRequests = const [], this.branches = const [], this.chain, this.toFillIn = const [], this.elsewhere, this.resolver, this.resolving});
+  const MergeView({this.state = 'none', this.reason, this.pullRequests = const [], this.branches = const [], this.unopened = const [], this.chain, this.toFillIn = const [], this.elsewhere, this.resolver, this.resolving});
 
   /// Its agent can be asked to put it right now.
   bool get resolvable => !ready && resolving == null && resolver != null && const {'conflict', 'checks-failing', 'behind'}.contains(reason);
@@ -1415,13 +1421,14 @@ class MergeView {
   List<MergeBranch> get here => [for (final branch in branches) if (branch.state != 'merged') branch];
   MergeBranch? get held => open.any((pr) => pr.state == reason) ? null : here.where((branch) => branch.state == reason).firstOrNull;
   String get base => [...open.map((pr) => pr.base), ...here.map((branch) => branch.base)].whereType<String>().firstOrNull ?? 'main';
-  String get names => {...open.map((pr) => pr.name), ...here.map((branch) => branch.branch)}.join(', ');
+  String get names => {...open.map((pr) => pr.name), ...here.map((branch) => branch.branch), ...unopened.map((part) => part.branch)}.join(', ');
 
   factory MergeView.fromJson(Map<String, dynamic> j) => MergeView(
     state: '${j['state'] ?? 'none'}',
     reason: _text(j['reason']),
     pullRequests: _maps(j['pullRequests']).map(MergePr.fromJson).toList(),
     branches: _maps(j['branches']).map(MergeBranch.fromJson).toList(),
+    unopened: [for (final part in _maps(j['unopened'])) (branch: '${part['branch'] ?? ''}', why: _text(part['why']), detail: _text(part['detail']))],
     chain: _text(j['chain']),
     toFillIn: [for (final empty in _maps(j['toFillIn'])) (spec: _int(empty['spec']), text: '${empty['text'] ?? ''}')],
     elsewhere: _text(j['elsewhere']),

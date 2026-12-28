@@ -75,6 +75,43 @@ void main() {
     expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
   });
 
+  testWidgets('says why its pull request could not be opened, and has only that done again', (tester) async {
+    Map<String, dynamic> held([String? why]) => {'state': 'waiting', 'reason': 'not-opened', 'pullRequests': <Object>[], 'unopened': [{'repositoryId': 'app', 'branch': 'feat/7', 'why': ?why}]};
+    var tries = 0;
+    final mcp = FakeSpecMcp((op, _) => switch (op) {
+      'merge_state' => {'merge': held()},
+      'open_pr' => {'merge': ++tries == 1 ? held('signed-out') : {'state': 'ready', 'pullRequests': [_pr('ready')]}},
+      _ => {},
+    });
+    await tester.pumpWidget(specApp(mcp, const SpecMergeRow(projectId: 'p1', chainId: 'K2')));
+    await _settle(tester);
+    String detail() => tester.widget<Text>(find.byKey(const ValueKey('spec-merge-detail'))).data!;
+    final action = find.byKey(const ValueKey('spec-merge-action'));
+    expect(find.text('The pull request of feat/7 could not be opened'), findsOneWidget);
+    expect(detail(), startsWith('It was not noted why.'));
+    expect(find.descendant(of: action, matching: find.text('Try again')), findsOneWidget);
+    await tester.tap(action);
+    await _settle(tester);
+    expect(detail(), contains('gh auth login'));
+    await tester.tap(action);
+    await _settle(tester);
+    expect(find.text('#28 can be merged into main'), findsOneWidget);
+    expect([for (final change in mcp.changes) (change['op'], change['chain'])], [('open_pr', 'K2'), ('open_pr', 'K2')]);
+  });
+
+  testWidgets('one that could not be read says so, and is read again', (tester) async {
+    var answers = false;
+    final mcp = FakeSpecMcp((op, _) => answers ? {'merge': {'state': 'ready', 'pullRequests': [_pr('ready')]}} : {'error': {'code': 'offline', 'message': 'x'}});
+    await tester.pumpWidget(specApp(mcp, const SpecMergeRow(projectId: 'p1', specId: 7)));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('spec-merge-unread')), findsOneWidget);
+    answers = true;
+    await tester.tap(find.text('Try again'));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('spec-merge-unread')), findsNothing);
+    expect(find.text('#28 can be merged into main'), findsOneWidget);
+  });
+
   for (final blocked in [false, true]) {
     testWidgets('C5 C6 pending changes share one dock with merge, findings=$blocked', (tester) async {
       tester.view.physicalSize = const Size(390, 760);

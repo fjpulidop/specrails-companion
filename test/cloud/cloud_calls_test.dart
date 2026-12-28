@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -10,6 +11,7 @@ import 'package:specrails_companion/data/mission_models.dart';
 import 'package:specrails_companion/data/mission_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/missions/missions_screen.dart';
+import 'package:specrails_companion/features/specs/spec_chain.dart' show openChainScreen;
 import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/welcome/welcome_flow.dart';
 import 'package:specrails_companion/main.dart';
@@ -149,6 +151,55 @@ void main() {
     await _spec(tester, 5);
     expect(_key('order-note-unagreed'), findsOneWidget);
     expect(_key('intent-agree-live'), findsNothing);
+  });
+
+  testWidgets('a chain that another computer finished is merged from here, asked and confirmed there', (tester) async {
+    final behind = _Behind(), asked = <Json>[];
+    var isRead = false;
+    final usual = behind.cloud.answer!;
+    behind.cloud.answer = (frame) {
+      final body = frame['body'], options = body is Map && body['options'] is Map ? body['options'] as Map : const {};
+      ({int status, Object? json}) ok(Json data) => (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': data});
+      if (options['op'] == 'chains') {
+        return (status: 200, json: jsonDecode(jsonEncode(behind.cloud.usual(frame).json).replaceAll('"state":"draft","standing":"ready"', '${isRead ? '"hold":{"kind":"elsewhere","reason":"Studio has it."},' : ''}"state":"done","standing":"done"').replaceAll('"state":"saved"', '"state":"delivered"')));
+      }
+      if (options['op'] == 'merge_state') return ok({'merge': {'state': 'ready', 'chain': 'K1', 'pullRequests': [{'url': 'https://github.com/acme/app/pull/28', 'number': 28, 'state': 'ready', 'base': 'main'}]}});
+      if (options['op'] == 'merge') {
+        asked.add(Json.from(body as Map));
+        if (body['confirm'] == null) {
+          return (status: 200, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'confirmation_required', 'message': 'Ask', 'confirmToken': 't1', 'preview': {'effect': 'It goes in.'}, 'resend': {'tool': 'specrails_specs', 'args': {...body, 'confirm': 't1'}}}});
+        }
+        return ok({'merged': ['https://github.com/acme/app/pull/28'], 'queued': <Object>[], 'closed': [6, 7]});
+      }
+      return usual(frame);
+    };
+    await _start(tester, behind.cloud);
+    openChainScreen(tester.element(find.byType(Navigator).last), projectId: 'p-shop', chainId: 'K1', onOpenMission: (_) {});
+    var isAsking = false;
+    for (var i = 0; i < 12; i++) {
+      await _wait(tester, 1);
+      isAsking = isAsking || _key('spec-merge-asking').evaluate().isNotEmpty;
+    }
+    expect(isAsking, isTrue);
+    expect(_key('spec-merge-asking'), findsNothing);
+    expect(_key('order-note-merge'), findsNothing);
+    expect(find.text('#28 can be merged into main'), findsOneWidget);
+    await tester.tap(_key('spec-merge-action'));
+    await _wait(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Merge').last);
+    await _wait(tester);
+    expect([for (final one in asked) ((one['options'] as Map)['chain'], one['confirm'])], [('K1', null), ('K1', 't1')]);
+    // The one that has it does not do what is asked from here, though another does: where it is merged is said.
+    Navigator.of(tester.element(_key('chain-screen'))).pop();
+    behind.cloud.abouts['chain/K1']!['can'] = <Object>[];
+    isRead = true;
+    behind.cloud.push({'type': 'spec_chain_updated', 'projectId': 'p-shop'});
+    await _wait(tester);
+    openChainScreen(tester.element(find.byType(Navigator).last), projectId: 'p-shop', chainId: 'K1', onOpenMission: (_) {});
+    await _wait(tester, 12);
+    expect(_key('order-note-merge'), findsOneWidget);
+    expect(_key('spec-merge-action'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('what can be done follows the computers: one that does it appears while the app is open', (tester) async {
