@@ -1321,8 +1321,10 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
     final desktop = ref.watch(desktopProvider);
     final inbox = ref.watch(inboxCountProvider);
     final cloud = ref.watch(sourceProvider) == DataSource.cloud, onlyReads = ref.watch(onlyReadsProvider), starts = ref.watch(startsMissionsProvider), organizes = ref.watch(organizesMissionsProvider);
+    // Whose cloud it is: the name of the person on GitHub. That it is the cloud, the light beside it says.
+    final person = cloud ? ref.watch(cloudProvider.select((view) => view.state.account)) : null;
     // The Demo pill beside it says it is a demo.
-    final title = demo ? 'Specrails' : cloud ? context.tr('Cloud') : (desktop?.hubName ?? 'Specrails');
+    final title = demo ? 'Specrails' : cloud ? person ?? context.tr('Cloud') : (desktop?.hubName ?? 'Specrails');
 
     Widget header(String text, {Widget? trailing, VoidCallback? onTap}) => InkWell(
       onTap: onTap,
@@ -1410,9 +1412,9 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                     child: Row(
                       children: [
                         Expanded(
-                          // The light beside it says its name and how recent it is, for whoever does not see them.
+                          // The light beside it says that it is the cloud and how recent it is, for whoever does not see them.
                           child: ExcludeSemantics(
-                            excluding: cloud,
+                            excluding: cloud && person == null,
                             child: Text(
                               title,
                               maxLines: 1,

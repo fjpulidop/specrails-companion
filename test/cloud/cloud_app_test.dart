@@ -410,6 +410,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the menu says whose cloud it is, and that it is the cloud when it does not know', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside({'account': {'name': 'sam-rivera'}}));
+    await _start(tester, cloud, size: const Size(320, 568));
+    final semantics = tester.ensureSemantics();
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    final name = find.text('sam-rivera').hitTestable();
+    expect(name, findsOneWidget);
+    expect(find.text('Cloud').hitTestable(), findsNothing);
+    // Read aloud, it is said whose it is and that it is the cloud.
+    expect(find.semantics.byLabel(RegExp(r'^sam-rivera\nCloud\. ')), findsOne);
+
+    // As long as a name can be there: it is cut before the light.
+    final long = 'a' * 39;
+    cloud.say({...cloud.now, 'account': {'name': long}});
+    await _wait(tester);
+    expect(tester.getRect(find.text(long)).right, lessThanOrEqualTo(tester.getRect(_key('cloud-light')).left));
+    cloud.say({...cloud.now, 'account': null});
+    await _wait(tester);
+    expect(find.text('Cloud').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
   testWidgets('a computer that leaves no plans in the cloud has no empty place for them', (tester) async {
     final cloud = FakeCloud(opened: true, state: FakeCloud.inside())
       ..answer = (frame) => frame['path'] == '/v1/mcp/specrails_insights' ? (status: 409, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_available', 'message': '', 'retryable': false}}) : null;
