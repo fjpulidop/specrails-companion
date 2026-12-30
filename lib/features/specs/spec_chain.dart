@@ -10,7 +10,7 @@ import '../../data/spec_models.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
-import '../../data/mission_providers.dart' show canSpecProvider, missionRepositoryProvider;
+import '../../data/mission_providers.dart' show canSpecProvider, missionRepositoryProvider, specsOnlyReadProvider;
 import '../../data/models.dart' show Project;
 import '../../data/providers.dart' show projectsProvider;
 import '../cloud/order_launch_sheet.dart';
@@ -176,8 +176,11 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
     final note = chainNote(context, chain);
     // Their yes to have it built is given, here or on the computer, and its first Spec is on its way.
     final starting = startOnItsWay(ref, toPlan(pid, chain.id), chain.starting) != null;
-    final launches = ref.watch(canSpecProvider('launch_chain')), holds = ref.watch(canSpecProvider('hold_chain')), discards = ref.watch(canSpecProvider('discard_chain'));
-    final unwritten = launches && !chain.over && chain.state != 'running' ? _unwrittenIn(chain) : null, goes = _busy == null && !starting && unwritten == null;
+    // Through the cloud it is launched and held in an order, which lets them choose the computer and says how it goes ([_there]).
+    final about = ref.watch(orderAboutProvider(chainItem(pid, chain.id))).value;
+    final canLaunch = ref.watch(canSpecProvider('launch_chain')), launches = canLaunch && about?.of('chain.launch') == null;
+    final holds = ref.watch(canSpecProvider('hold_chain')) && (about?.at == null || about?.of('chain.hold') == null), discards = ref.watch(canSpecProvider('discard_chain'));
+    final unwritten = canLaunch && !chain.over && chain.state != 'running' ? _unwrittenIn(chain) : null, goes = _busy == null && !starting && unwritten == null;
     return Card(
       key: ValueKey('spec-chain-${chain.id}'),
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -201,7 +204,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: TextStyle(fontSize: 13, height: 1.35, color: chain.needsPerson ? c.textPrimary : c.textMuted))),
           if (unwritten case (:final id, isMissing: true))
             SpecLine(key: ValueKey('chain-unwritten-${chain.id}'), icon: Icons.edit_outlined, text: context.trf('{what}: {fields}', {'what': '#$id', 'fields': context.tr(notSavedText)}), onTap: () => _open(id)),
-          if (chain.elsewhere case final where?) SpecLine(key: ValueKey('chain-elsewhere-${chain.id}'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, chainItem(pid, chain.id), where)),
+          if (chain.at case final where?) SpecLine(key: ValueKey('chain-elsewhere-${chain.id}'), icon: Icons.computer, color: c.info, text: heldWords(context, ref, chainItem(pid, chain.id), where)),
           if (isPlanUndoable(ref, pid, chain))
             Transform.translate(
               offset: const Offset(-8, 0),
@@ -372,11 +375,8 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
   }
 }
 
-/// The chains the rails list shows: one that finished stays in sight until its Specs are closed.
-List<SpecChain> shownChains(List<SpecChain> chains) => [
-  for (final chain in chains)
-    if (!chain.over || chain.members.any((m) => m.state != 'closed' && m.state != 'discarded')) chain,
-];
+/// The chains the rails list shows as active: one that finished stays in sight until its Specs are closed.
+List<SpecChain> shownChains(List<SpecChain> chains) => [for (final chain in chains) if (!chain.archived) chain];
 
 /// The chains of a project, for the top of the rails list: nothing when it
 /// has none. One that finished stays in sight until its Specs are closed.
@@ -471,7 +471,7 @@ class _ChainScreenState extends ConsumerState<ChainScreen> {
         };
 
   @override
-  Widget build(BuildContext context) => AgreeHost(to: toPlan(widget.projectId, widget.chainId), card: _card, onOpenMission: _open, child: _screen(context));
+  Widget build(BuildContext context) => AgreeHost(to: toPlan(widget.projectId, widget.chainId), card: _card, onOpenMission: _open, isInMission: widget.missionId != null, child: _screen(context));
 
   Widget _screen(BuildContext context) {
     final projectId = widget.projectId, chainId = widget.chainId, open = _open;
@@ -483,7 +483,8 @@ class _ChainScreenState extends ConsumerState<ChainScreen> {
     }
     final plan = chain != null && isPlanCard(ref, chain);
     // Through the cloud, what only its computer does is said where its gesture would be.
-    final asked = chain != null && !plan && ref.watch(cloudOrdersProvider) != null;
+    // When the computer that has it does what is asked from here, its card has all of it.
+    final asked = chain != null && !plan && (chain.elsewhere != null || ref.watch(specsOnlyReadProvider)) && ref.watch(cloudOrdersProvider) != null;
     final only = !asked ? null : !chain.launched && chain.unsaved > 0 ? OnlyThere.agree : chain.unmerged ? OnlyThere.merge : null;
     return Scaffold(
       // Its card says its name whole.

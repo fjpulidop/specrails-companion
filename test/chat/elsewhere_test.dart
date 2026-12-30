@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/providers.dart';
-import 'package:specrails_companion/features/missions/mission_content.dart' show CopyTurnButton;
 import 'package:specrails_companion/features/missions/missions_screen.dart';
 import 'package:specrails_companion/features/missions/turn_lines.dart';
 import 'package:specrails_companion/main.dart';
@@ -85,10 +84,11 @@ void main() {
       there([_said(1, 'I look at the list first.')], works: true);
       await _open(tester, cloud);
 
-      final first = find.text('I look at the list first.'), copies = find.byType(CopyTurnButton);
+      final first = find.text('I look at the list first.');
+      List<bool> bars() => [for (final id in [3, 'said-1', 'said-2']) find.byKey(ValueKey('copy-$id')).evaluate().isNotEmpty];
       expect(first, findsOneWidget);
-      // Under what was said in the turn before, and nothing else.
-      expect(copies, findsOneWidget);
+      // Under each thing that was said before, and not yet under what may still go on.
+      expect(bars(), [true, false, false]);
       final apart = <double>[];
       double top(Finder what) => tester.getTopLeft(what).dy;
 
@@ -96,18 +96,18 @@ void main() {
       await _wait(tester, 12);
       expect(find.byType(WorkLine), findsOneWidget);
       apart.add(top(find.byType(WorkLine)) - top(first));
-      expect(copies, findsOneWidget);
+      expect(bars(), [true, true, false]);
 
       there([_said(1, 'I look at the list first.'), _did(1), _said(2, 'The columns are there.')], works: true);
       await _wait(tester, 12);
       expect(find.text('The columns are there.'), findsOneWidget);
       apart.add(top(find.byType(WorkLine)) - top(first));
-      expect(copies, findsOneWidget, reason: 'the turn goes on');
+      expect(bars(), [true, true, false], reason: 'the turn goes on');
 
       there([_said(1, 'I look at the list first.'), _did(1), _said(2, 'The columns are there.')], works: false);
       await _wait(tester, 12);
       apart.add(top(find.byType(WorkLine)) - top(first));
-      expect(copies, findsNWidgets(2));
+      expect(bars(), [true, true, true]);
       expect(apart.toSet(), hasLength(1), reason: 'nothing that was said moves from the rest');
       await tester.pumpWidget(const SizedBox());
       await _wait(tester);
@@ -156,9 +156,9 @@ void main() {
     final image = (await tester.runAsync(() => (tester.binding.renderViews.single.debugLayer! as OffsetLayer).toImage(Offset.zero & const Size(390, 844))))!;
     final bytes = (await tester.runAsync(image.toByteData))!;
     int at(int x, int y) => bytes.getUint32((y * 390 + x) * 4);
-    // As solid as where the title is.
+    // As solid as where the title is. Further right is the light round the pill.
     final bare = at(80, 2);
-    expect({for (var y = band.top.toInt() - 14; y < band.top; y++) for (var x = 80; x < 300; x++) at(x, y)}, {bare});
+    expect({for (var y = band.top.toInt() - 14; y < band.top; y++) for (var x = 80; x < 250; x++) at(x, y)}, {bare});
     // And the conversation goes on under them.
     expect({for (var x = 80; x < 300; x++) at(x, band.bottom.toInt() + 20)}, isNot({bare}));
     await tester.pumpWidget(const SizedBox());

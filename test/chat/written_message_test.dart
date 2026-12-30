@@ -59,7 +59,28 @@ void main() {
     }
   });
 
-  testWidgets('a picture is its name and its size, one of the internet a link, and nothing is asked for by itself', (tester) async {
+  testWidgets('a picture that was anywhere on a Windows computer is seen in its place', (tester) async {
+    // As the computer sends it: of the whole path, only the name of the file.
+    final asked = <String>[];
+    await showOnPhone(
+      tester,
+      MessageFiles(
+        scope: 'shop/mission-2',
+        files: const [MissionAttachment(id: 'w', name: 'c3d4.png', mimeType: 'image/png', size: 245760, writtenAs: 'pictures/077112d6/World 1.png')],
+        load: (id) async {
+          asked.add(id);
+          return base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+        },
+        child: const MissionContent(text: 'Here: ![The world](<pictures/077112d6/World%201.png>) and done.'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(asked, ['w']);
+    expect(tester.widget<Image>(find.byType(Image)).semanticLabel, 'The world · World 1.png');
+    expect(wordsSeen(tester), isNot(contains('![')));
+  });
+
+  testWidgets('a picture is seen in its place, one of the internet is a link, and nothing is asked of any other place', (tester) async {
     const text = 'It is like this:\n\n![Sign in](docs/sign%20in.png "As it is now")\n\n'
         '- One that is not here: ![](docs/other.png)\n- ![Logo](https://example.com/logo.png)\n- ![](//example.com/pages/start.png)\n- ![Drawn](data:image/png;base64,iVBORw0KGgo=)\n\n'
         '[![The page](docs/sign%20in.png)](https://example.com/sign-in) and [![Checks](https://example.com/checks.svg)](https://example.com/checks)';
@@ -76,10 +97,11 @@ void main() {
         child: const MissionContent(text: text),
       ),
     );
-    expect(find.byType(Image), findsNothing);
-    expect([for (final name in tester.widgetList<FileName>(find.byType(FileName))) (name.name, name.size, name.onOpen != null)], [
-      ('Sign in · sign in.png', 245760, true),
-      ('other.png', 0, false),
+    await tester.pumpAndSettle();
+    expect(asked, ['a']);
+    expect(tester.widget<Image>(find.byType(Image)).semanticLabel, 'Sign in · sign in.png');
+    expect([for (final name in tester.widgetList<FileName>(find.byType(FileName))) (name.name, name.size)], [
+      ('other.png', 0),
     ]);
     for (final words in ['Logo', 'start.png', 'The page · sign in.png', 'Checks']) {
       expect(styleOf(tester, words).decoration, TextDecoration.underline, reason: words);
@@ -89,8 +111,7 @@ void main() {
     await tester.tap(find.text('other.png'));
     await tester.pumpAndSettle();
     expect(find.text('other.png: this picture is not here'), findsOneWidget);
-    expect(asked, isEmpty);
-    await tester.tap(find.text('Sign in · sign in.png'));
+    await tester.tap(find.byType(Image));
     await tester.pumpAndSettle();
     expect(asked, ['a']);
     expect(find.byType(InteractiveViewer), findsOneWidget);

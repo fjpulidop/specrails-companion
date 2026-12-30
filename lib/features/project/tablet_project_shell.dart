@@ -130,8 +130,8 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
     final rails = ref.watch(specRailsProvider(_pid)).value;
     return _ZonePane(
       title: 'Rails',
-      // How many there are; lit while one of them works. The list says the rest.
-      count: rails?.rails.length ?? 0,
+      // How many are active, as the tab of the list says; lit while one of them works.
+      count: activeRails(ref, _pid) ?? 0,
       countActive: (rails?.working ?? 0) > 0,
       action: const SizedBox(height: 48),
       child: RefreshIndicator(
@@ -154,7 +154,7 @@ class _TabletProjectShellState extends ConsumerState<TabletProjectShell> {
       title: 'Specs',
       count: tickets.where((t) => !specIsOver(cardSpecState(t.status, summaries[t.id]))).length,
       // An Intent is defined in a mission: "+" opens a new one.
-      action: ref.watch(onlyReadsProvider) ? const SizedBox(height: 48) : IconButton(
+      action: !ref.watch(startsMissionsProvider) ? const SizedBox(height: 48) : IconButton(
         key: const ValueKey('board-new-mission'),
         tooltip: context.tr('New mission'),
         icon: Icon(Icons.add_circle_outline, color: context.colors.primary),

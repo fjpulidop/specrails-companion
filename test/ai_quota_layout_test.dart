@@ -215,7 +215,7 @@ void main() {
                           usage: mission ? const ContextUsage(used: 6, window: 10, percent: 60) : null,
                           context: () => contexts++,
                           more: () => actions++,
-                          quotaScope: (project: 'p', active: mission ? 'claude' : null),
+                          quotaScope: (project: 'p', active: mission ? 'claude' : null, computer: null),
                         ),
                       ],
                     ),

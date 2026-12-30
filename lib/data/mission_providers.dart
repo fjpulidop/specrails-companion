@@ -68,6 +68,11 @@ final mobileCapabilitiesProvider = FutureProvider<MobileCapabilities?>((ref) asy
   // Read again whenever the link changes: a read made before the DataChannel
   // opened (app start, a reconnect) fails, and must not hide features for good.
   ref.watch(linkStateProvider);
+  // A computer that does what is asked from here appeared, or is not there any more.
+  final frames = ref.watch(connectionManagerProvider)?.messages.listen((m) {
+    if (m['type'] == 'cloud.capabilities') ref.invalidateSelf();
+  });
+  ref.onDispose(() => frames?.cancel());
   try {
     return _lastCapabilities[repository] = await repository.capabilities();
   } catch (_) {
@@ -86,9 +91,27 @@ final _servedProvider = Provider<MobileCapabilities?>((ref) {
   return caps?.fromCloud == (ref.watch(sourceProvider) == DataSource.cloud) ? caps : null;
 });
 
+/// What can be done from here, all of it at once: what is on screen asks for different parts of it, and none is told before the others.
+final _reachProvider = Provider<({bool onlyReads, bool specsOnlyRead, bool starts, bool organizes})>((ref) {
+  // Of a computer at hand nothing is asked: it does all of it.
+  if (ref.watch(sourceProvider) != DataSource.cloud) return (onlyReads: false, specsOnlyRead: false, starts: true, organizes: true);
+  final caps = ref.watch(_servedProvider), onlyReads = caps?.control != true;
+  bool does(String action) => !onlyReads || (caps?.canMcp('specrails_missions', action) ?? false);
+  return (onlyReads: onlyReads, specsOnlyRead: onlyReads && caps?.calls != true, starts: does('create'), organizes: does('update'));
+});
+
 /// The cloud's copy, while nothing can be sent through it: what writes,
-/// starts or decides is not shown.
-final onlyReadsProvider = Provider<bool>((ref) => ref.watch(sourceProvider) == DataSource.cloud && ref.watch(_servedProvider)?.control != true);
+/// starts or decides in a mission is not shown, but for what is asked of its computer.
+final onlyReadsProvider = _reachProvider.select((reach) => reach.onlyReads);
+
+/// The Specs and the chains are only read: the cloud's copy, while no computer does what is asked from here.
+final specsOnlyReadProvider = _reachProvider.select((reach) => reach.specsOnlyRead);
+
+/// Whether a mission can be started from here.
+final startsMissionsProvider = _reachProvider.select((reach) => reach.starts);
+
+/// Whether the missions can be renamed, put away or thrown away from here.
+final organizesMissionsProvider = _reachProvider.select((reach) => reach.organizes);
 
 /// Whether the source in use may be asked for `tool(action)` (see
 /// [MobileCapabilities.offers]). Not known yet: a computer may, the cloud may not.
@@ -136,5 +159,5 @@ final mcpClientProvider = Provider<McpClient?>((ref) {
   }
   final session = watchSession(ref);
   if (session == null) return null;
-  return McpClient(session.rpc, language: () => ref.read(languageProvider));
+  return McpClient(session.rpc, language: () => ref.read(languageProvider), fromCloud: ref.watch(sourceProvider) == DataSource.cloud);
 });

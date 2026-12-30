@@ -118,6 +118,9 @@ class McpEnvelope {
 
   /// What kind of wait it is (`limit`, `elsewhere`: another computer has it…).
   final String? holdKind;
+
+  /// Another computer has it, and does what is asked from here.
+  final bool holdActs;
   final String? errorCode;
   final String? errorMessage;
 
@@ -153,6 +156,7 @@ class McpEnvelope {
     this.recommended,
     this.holdReason,
     this.holdKind,
+    this.holdActs = false,
     this.errorCode,
     this.errorMessage,
     this.error = const {},
@@ -224,6 +228,7 @@ class McpEnvelope {
       recommended: state['recommended'] is String ? state['recommended'] as String : null,
       holdReason: state['hold'] is Map && (state['hold'] as Map)['reason'] is String ? (state['hold'] as Map)['reason'] as String : null,
       holdKind: state['hold'] is Map && (state['hold'] as Map)['kind'] is String ? (state['hold'] as Map)['kind'] as String : null,
+      holdActs: state['hold'] is Map && (state['hold'] as Map)['acts'] == true,
       errorCode: error?['code'] is String ? error!['code'] as String : null,
       errorMessage: error?['message'] is String ? error!['message'] as String : null,
       error: error == null ? const {} : Map<String, dynamic>.from(error),
@@ -270,7 +275,7 @@ bool isMcpRead(Map<String, dynamic> args) {
     // These read by default and change things with an `op`.
     'background' || 'continuity' => op == null || op == 'list' || op == 'logs',
     // A card's Spec: read as it is, its state, its sketch, the project's Specs and rails, whether its delivery can be merged.
-    'record' => op == null || op == 'state' || op == 'sketch' || op == 'rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
+    'record' => op == null || op == 'state' || op == 'sketch' || op == 'rails' || op == 'archived_rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
     'list' || 'get' || 'search' || 'trash' || 'attachments' || 'subagents' || 'open' => true,
     'app' || 'project' || 'spend' || 'usage' || 'quota' || 'limits' || 'cost' => true,
     'models' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' || 'mobile_tests_status' => true,
@@ -287,7 +292,13 @@ bool isMcpTakenOnce(Map<String, dynamic> args) => args['action'] == 'send' && ar
 class McpClient {
   final RpcChannel _rpc;
   final String Function() language;
-  McpClient(this._rpc, {required this.language});
+
+  /// It answers from the cloud: what a computer has to do goes to it and comes back.
+  final bool fromCloud;
+  McpClient(this._rpc, {required this.language, this.fromCloud = false});
+
+  /// How long the cloud waits for a computer to take something, before it says that nobody was there.
+  static const _trip = Duration(seconds: 80);
 
   /// [timeout]: how long the phone waits for the answer (a screen's read
   /// gives up sooner than an action that may run a while).
@@ -296,7 +307,7 @@ class McpClient {
       'POST',
       '/v1/mcp/${Uri.encodeComponent(tool)}',
       body: {...args, 'lang': language()},
-      timeout: timeout,
+      timeout: fromCloud ? timeout + _trip : timeout,
       mutation: !isMcpRead(args),
       isTakenOnce: isMcpTakenOnce(args),
     );

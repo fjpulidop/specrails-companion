@@ -4,14 +4,20 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'ai_quotas.dart';
+import 'cloud/cloud_providers.dart';
 import 'connection_manager.dart';
 import 'mcp_client.dart';
 import 'mission_providers.dart';
 import 'providers.dart';
 
-/// Subscription meters belong to Desktop. A split view and its sheet share
+/// Whose plans: null for the computer the phone is connected to. Through the
+/// cloud, the one that has the mission, or the one last heard of among those
+/// with the project open.
+typedef QuotaSource = ({String? computer, String project});
+
+/// Subscription meters belong to a computer. A split view and its sheet share
 /// the same pair of reads, even when their highlighted providers differ.
-final quotaReadsProvider = NotifierProvider.autoDispose<QuotaReads, QuotaSnapshot?>(QuotaReads.new);
+final quotaReadsProvider = NotifierProvider.autoDispose.family<QuotaReads, QuotaSnapshot?, QuotaSource?>(QuotaReads.new);
 
 class QuotaSnapshot {
   final McpEnvelope usage, quota;
@@ -20,6 +26,8 @@ class QuotaSnapshot {
 }
 
 class QuotaReads extends Notifier<QuotaSnapshot?> {
+  final QuotaSource? source;
+  QuotaReads(this.source);
   bool _reading = false;
 
   @override
@@ -61,7 +69,7 @@ class QuotaReads extends Notifier<QuotaSnapshot?> {
       const tool = 'specrails_insights';
       if (caps.value?.canMcp(tool, action) != true) return const McpEnvelope(ok: true);
       try {
-        return await client.call(tool, {'action': action}, timeout: const Duration(seconds: 12));
+        return await client.call(tool, {'action': action, if (source case final source?) ...{'project': source.project, 'on': ?source.computer}}, timeout: const Duration(seconds: 12));
       } catch (_) {
         return McpEnvelope.failure('offline', '');
       }
@@ -79,10 +87,30 @@ class QuotaReads extends Notifier<QuotaSnapshot?> {
   }
 }
 
-typedef QuotaScope = ({String project, String? active});
+typedef QuotaScope = ({String project, String? active, String? computer});
+
+final _quotaSourceProvider = Provider.autoDispose.family<QuotaSource?, QuotaScope>(
+  (ref, scope) => ref.watch(sourceProvider) == DataSource.cloud ? (computer: scope.computer, project: scope.project) : null,
+);
+
+/// The reads behind the quotas of [scope].
+final scopedQuotaReadsProvider = Provider.autoDispose.family<QuotaSnapshot?, QuotaScope>(
+  (ref, scope) => ref.watch(quotaReadsProvider(ref.watch(_quotaSourceProvider(scope)))),
+);
+
+void refreshQuotas(WidgetRef ref, QuotaScope scope) => ref.read(quotaReadsProvider(ref.read(_quotaSourceProvider(scope))).notifier).refresh();
+
+/// Whether there is a place for the quotas. A computer whose Specrails does not
+/// leave them in the cloud has none, rather than one that is always empty.
+final quotasOfferedProvider = Provider.autoDispose.family<bool, QuotaScope>((ref, scope) {
+  if (ref.watch(sourceProvider) != DataSource.cloud) return true;
+  final reads = ref.watch(scopedQuotaReadsProvider(scope));
+  bool has(McpEnvelope? read) => read != null && read.ok && read.data['providers'] is List && (read.data['providers'] as List).isNotEmpty;
+  return has(reads?.usage) || has(reads?.quota);
+});
 
 final aiQuotasProvider = Provider.autoDispose.family<List<AiQuota>, QuotaScope>((ref, scope) {
-  final snapshot = ref.watch(quotaReadsProvider);
+  final snapshot = ref.watch(scopedQuotaReadsProvider(scope));
   // The project read can have completed offline without a cached list.
   // Only retry projects currently displayed, even if a sheet stays open.
   final engines = projectProvidersProvider(scope.project);

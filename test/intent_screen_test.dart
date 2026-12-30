@@ -35,12 +35,12 @@ String? _note(WidgetTester tester) => tester.any(_by('intent-note')) ? tester.wi
 final _missions = <String>[];
 
 /// The Intent on its own screen, opened from its mission as its pill opens it. [may]: all that can be done from here.
-Future<IntentDesk> _open(WidgetTester tester, IntentDesk desk, {String language = 'en', double letters = 1, Size size = const Size(390, 2600), Set<String>? may}) async {
+Future<IntentDesk> _open(WidgetTester tester, IntentDesk desk, {String language = 'en', double letters = 1, Size size = const Size(390, 2600), Set<String>? may, String? missionId}) async {
   _missions.clear();
   await openOn(
     tester,
     desk,
-    Builder(builder: (context) => Scaffold(body: TextButton(onPressed: () => openSpecScreen(context, projectId: 'p1', specId: 7, onOpenMission: _missions.add), child: const Text('Its pill')))),
+    Builder(builder: (context) => Scaffold(body: TextButton(onPressed: () => openSpecScreen(context, projectId: 'p1', specId: 7, missionId: missionId, onOpenMission: _missions.add), child: const Text('Its pill')))),
     language: language,
     letters: letters,
     size: size,
@@ -507,6 +507,18 @@ void main() {
       expect([tester.any(find.byType(ChainScreen)), tester.any(_by('mission-composer'))], [false, true]);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 31));
+    });
+
+    testWidgets('to leave it alone takes who came from its mission to the one that builds it, and nobody else', (tester) async {
+      for (final from in ['m1', null]) {
+        final desk = IntentDesk([intentJson(over: {'openQuestions': []})]);
+        await _open(tester, desk, missionId: from);
+        desk.answers['agree'] = [{...desk.standing(7), 'started': {'mode': 'alone', 'conversationId': 'builder'}}];
+        await pressOn(tester, 'intent-agree-alone');
+        await goBy(tester);
+        expect(_missions, from == null ? isEmpty : ['builder']);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('that Desktop refuses says why, where they are', (tester) async {

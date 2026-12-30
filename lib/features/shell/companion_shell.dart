@@ -15,6 +15,8 @@ import '../../core/breakpoints.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/notice_address.dart';
+import '../../data/cloud/cloud_order_providers.dart';
+import '../../data/cloud/cloud_orders.dart' show OrderPlace;
 import '../../data/cloud/cloud_providers.dart';
 import '../../data/cloud/notice_opening.dart';
 import '../../data/connection_manager.dart';
@@ -37,6 +39,8 @@ import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
 import '../cloud/cloud_notice.dart';
 import '../cloud/news_strip.dart';
+import '../cloud/order_status.dart' show ComparePlace;
+import '../cloud/order_words.dart';
 import '../cloud/waiting_strip.dart';
 import '../code/code_explorer_screen.dart';
 import '../missions/all_missions_screen.dart';
@@ -806,6 +810,11 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(composeRequestProvider, (_, pid) {
+      if (pid == null) return;
+      ref.read(composeRequestProvider.notifier).clear();
+      _show(_View(_Kind.compose, projectId: pid, projectName: _view.projectName));
+    });
     ref.listen(linkStateProvider, (prev, next) {
       if (next.asData?.value == LinkState.online && prev?.asData?.value != LinkState.online) {
         unawaited(_loadRecents());
@@ -1311,9 +1320,11 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
     final demo = ref.watch(demoModeProvider);
     final desktop = ref.watch(desktopProvider);
     final inbox = ref.watch(inboxCountProvider);
-    final cloud = ref.watch(sourceProvider) == DataSource.cloud, onlyReads = ref.watch(onlyReadsProvider);
+    final cloud = ref.watch(sourceProvider) == DataSource.cloud, onlyReads = ref.watch(onlyReadsProvider), starts = ref.watch(startsMissionsProvider), organizes = ref.watch(organizesMissionsProvider);
+    // Whose cloud it is: the name of the person on GitHub. That it is the cloud, the light beside it says.
+    final person = cloud ? ref.watch(cloudProvider.select((view) => view.state.account)) : null;
     // The Demo pill beside it says it is a demo.
-    final title = demo ? 'Specrails' : cloud ? context.tr('Cloud') : (desktop?.hubName ?? 'Specrails');
+    final title = demo ? 'Specrails' : cloud ? person ?? context.tr('Cloud') : (desktop?.hubName ?? 'Specrails');
 
     Widget header(String text, {Widget? trailing, VoidCallback? onTap}) => InkWell(
       onTap: onTap,
@@ -1401,9 +1412,9 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                     child: Row(
                       children: [
                         Expanded(
-                          // The light beside it says its name and how recent it is, for whoever does not see them.
+                          // The light beside it says that it is the cloud and how recent it is, for whoever does not see them.
                           child: ExcludeSemantics(
-                            excluding: cloud,
+                            excluding: cloud && person == null,
                             child: Text(
                               title,
                               maxLines: 1,
@@ -1412,7 +1423,8 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                             ),
                           ),
                         ),
-                        const LinkPill(),
+                        // The only place that says what the phone reads from: everywhere else it looks the same.
+                        cloud ? const CloudLight() : const LinkPill(),
                       ],
                     ),
                   ),
@@ -1495,9 +1507,9 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                           : AppText(
                               isAway
                                   ? 'Connection lost. Trying again…'
-                                  : onlyReads
-                                  ? 'No missions yet.'
-                                  : 'No missions yet. Start one with the pencil.',
+                                  : starts
+                                  ? 'No missions yet. Start one with the pencil.'
+                                  : 'No missions yet.',
                               style: TextStyle(color: c.textMuted),
                             ),
                     ),
@@ -1508,7 +1520,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       onTap: () => widget.onMission(r),
                       // As in a project's mission list: a long press opens the
                       // mission's actions (rename, favorite, archive, trash).
-                      onLongPress: onlyReads ? null : () => widget.onOrganize(r),
+                      onLongPress: organizes ? () => widget.onOrganize(r) : null,
                       trailing: r.running
                           ? Container(width: 9, height: 9, margin: const EdgeInsets.only(left: 8), decoration: BoxDecoration(color: c.info, shape: BoxShape.circle))
                           : null,
@@ -1550,7 +1562,7 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(child: _searchField(context)),
-                  if (!onlyReads) ...[
+                  if (starts) ...[
                     const SizedBox(width: 10),
                     _RoundButton(
                       key: const ValueKey('menu-new-mission'),
@@ -1643,12 +1655,60 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
   ModelChoice _engine(Project project) =>
       _choice ?? ModelChoice(project.providers.firstOrNull ?? 'claude');
 
+  List<OrderPlace> _places(Project project) => ref.read(missionPlacesProvider(project.id)).value ?? const [];
+
+  /// Through the cloud, the computer where it begins. Null: with one connected directly, or when none can take it.
+  OrderPlace? _place(Project project) => missionPlaceOf(_places(project), ref.read(missionComputerProvider));
+
+  Future<void> _pickComputer(Project project) async {
+    HapticFeedback.selectionClick();
+    final current = _place(project), picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.colors.background,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
+      // The letters can be compared from here: what each one takes follows it.
+      builder: (ctx) => Consumer(
+        builder: (ctx, ref, _) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: AppListSection(
+            header: context.tr('Computer'),
+            children: [
+              for (final place in ref.watch(missionPlacesProvider(project.id)).value ?? const <OrderPlace>[]) ...[
+                AppListTile(
+                  key: ValueKey('compose-computer-${place.id}'),
+                  navigates: false,
+                  leading: Icon(isApple(context) ? CupertinoIcons.device_laptop : Icons.laptop, color: place.why == null ? null : context.colors.textMuted),
+                  title: Text(orderComputer(context, place.name)),
+                  subtitle: Text(placeWhyWords(context, place) ?? placeSeenWords(context, place)),
+                  trailing: place.id == current?.id ? Icon(isApple(context) ? CupertinoIcons.checkmark_alt : Icons.check, size: 20) : null,
+                  onTap: place.why == null ? () => Navigator.pop(ctx, place.id) : null,
+                ),
+                if (!place.compared) Padding(padding: const EdgeInsets.only(left: 40), child: ComparePlace(place)),
+              ],
+            ],
+          ),
+        ),
+      ),
+      ),
+    );
+    if (picked == null || picked == current?.id || !mounted) return;
+    unawaited(ref.read(missionComputerProvider.notifier).choose(picked));
+    // Its models are its own: from its default again, with the same agent.
+    if (_choice case final choice?) setState(() => _choice = ModelChoice(choice.provider));
+    _keep();
+  }
+
   Future<void> _pickModel(Project project) async {
     final repo = ref.read(missionRepositoryProvider);
     if (repo == null) return;
     final picked = await showModelPicker(
       context,
-      repository: repo,
+      repository: repo.on(_place(project)?.id),
       providers: project.providers.isEmpty ? const ['claude', 'codex'] : project.providers,
       current: _engine(project),
     );
@@ -1724,7 +1784,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
 
   Future<void> _start(Project project) async {
     final written = _draft.text, typed = written.trim(), drafts = _drafts;
-    final repo = ref.read(missionRepositoryProvider);
+    final place = _place(project), repo = ref.read(missionRepositoryProvider)?.on(place?.id);
     if ((typed.isEmpty && _picked.isEmpty) || repo == null || _sending) return;
     // A message with only attachments names them (Desktop needs some text).
     final text = typed.isNotEmpty ? typed : _picked.map((f) => '📎 ${f.name}').join('\n');
@@ -1736,7 +1796,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
       final ids = <String>[];
       for (final file in List.of(_picked)) {
         if (!mounted) return;
-        final uploaded = await uploadAttachment(context, ref, file, tool: 'specrails_missions', target: {'ref': 'mission:$id'});
+        final uploaded = await uploadAttachment(context, ref, file, tool: 'specrails_missions', target: {'ref': 'mission:$id', 'on': ?place?.id});
         if (uploaded != null) ids.add(uploaded.id);
       }
       final queueId = List.generate(16, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
@@ -1763,6 +1823,8 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     final apple = isApple(context);
     final projects = ref.watch(projectsProvider).asData?.value ?? const <Project>[];
     final project = _project(projects);
+    final places = project == null ? const <OrderPlace>[] : ref.watch(missionPlacesProvider(project.id)).value ?? const <OrderPlace>[];
+    final place = missionPlaceOf(places, ref.watch(missionComputerProvider));
     final canSend = project != null && (_draft.text.trim().isNotEmpty || _picked.isNotEmpty) && !_sending;
     final canAttach = project != null && (ref.watch(mobileCapabilitiesProvider).value?.canMcp('specrails_missions', 'attach') ?? false);
     final bar = SizedBox(
@@ -1775,8 +1837,8 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
       const ContinuityBanner(),
       _NeedsYou(onOpen: widget.onOpenInbox),
     ];
-    // Nothing can be started through the cloud: no box to write in.
-    if (ref.watch(onlyReadsProvider)) {
+    // Nothing can be started through the cloud while no computer does it: no box to write in.
+    if (!ref.watch(startsMissionsProvider)) {
       return Scaffold(
         body: SafeArea(
           child: Column(
@@ -1822,6 +1884,14 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
+                    if (places.length > 1)
+                      _ComposeChip(
+                        key: const ValueKey('compose-computer'),
+                        icon: apple ? CupertinoIcons.device_laptop : Icons.laptop,
+                        label: place == null ? context.tr('Computer') : orderComputer(context, place.name),
+                        expandable: true,
+                        onTap: () => _pickComputer(project),
+                      ),
                     _ComposeChip(
                       key: const ValueKey('compose-project'),
                       icon: apple ? CupertinoIcons.folder : Icons.folder_outlined,

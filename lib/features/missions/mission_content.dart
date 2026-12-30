@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme.dart';
 import '../../core/localization.dart';
 import '../../core/markdown_syntax.dart';
+import '../../widgets/action_dock.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import 'live_markdown.dart';
@@ -285,9 +286,11 @@ class _BlockState extends State<_Block> {
 }
 
 /// What the address of a picture says as a path of the computer; null when it
-/// is on the internet, or is the picture itself. (The same as Desktop's, held
+/// is on the internet, or is the picture itself. A file that is attached
+/// already is said by its id, which stays as it is. (The same as Desktop's, held
 /// by the same cases.)
 String? writtenPath(String address) {
+  if (isAttached(address)) return address;
   final isFile = address.toLowerCase().startsWith('file:');
   if (!isFile && _elsewhere.hasMatch(address)) return null;
   // `file:///C:/a.png` and `file:///a.png`: the path comes after the name of the computer, which is this one.
@@ -304,9 +307,9 @@ final _elsewhere = RegExp(r'^(?:[a-z][a-z0-9+.-]+:|//)', caseSensitive: false);
 final _beforeThePath = RegExp(r'^file:(?://(?:localhost)?(?=/))?(?:/(?=[a-z]:))?', caseSensitive: false);
 final _plainPercent = RegExp(r'%(?![0-9a-f]{2})', caseSensitive: false);
 
-/// A picture that a text shows. Nothing is asked for by itself, neither here
-/// nor on the internet: one of the computer is its name, and one of the
-/// internet a link with its words.
+/// A picture that a text shows: one of the computer is seen in its place, and
+/// one of the internet is a link with its words, since nothing is asked of any
+/// other place because of what a text says.
 class _Picture extends md.ImageSyntax {
   static const tag = 'picture';
 
@@ -335,7 +338,8 @@ class _Link extends md.LinkSyntax {
 
   @override
   md.Node createNode(String destination, String? title, {required List<md.Node> Function() getChildren}) {
-    if (destination.isEmpty) return md.Element(words, getChildren());
+    // The file itself is under the message.
+    if (destination.isEmpty || isAttached(destination)) return md.Element(words, getChildren());
     // A picture in it goes where it goes.
     List<md.Node> plain() => [
       for (final node in getChildren())
@@ -489,7 +493,8 @@ class _ColumnWidth extends IntrinsicColumnWidth {
 /// for a moment (no toast), with a light tap of haptics, as the chat apps do.
 class CopyTurnButton extends StatefulWidget {
   final String text;
-  const CopyTurnButton({super.key, required this.text});
+  final Size size;
+  const CopyTurnButton({super.key, required this.text, this.size = const Size(36, 32)});
   @override
   State<CopyTurnButton> createState() => _CopyTurnButtonState();
 }
@@ -526,8 +531,8 @@ class _CopyTurnButtonState extends State<CopyTurnButton> {
       child: Pressable(
         onTap: _copy,
         child: SizedBox(
-          width: 36,
-          height: 32,
+          width: widget.size.width,
+          height: widget.size.height,
           child: Center(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 160),
@@ -544,6 +549,124 @@ class _CopyTurnButtonState extends State<CopyTurnButton> {
     );
   }
 }
+
+/// What can be done with a message, under it: copy it and, behind the dots, when
+/// it was said. [children]: what else there is, after them.
+class MessageBar extends StatelessWidget {
+  static const double height = 34, touch = 40;
+
+  final String id, text;
+  final DateTime? at;
+
+  /// It is the last of its turn: as tall as the line of the turn over the
+  /// message box, whose place it takes when the turn is over.
+  final bool ends;
+  final List<Widget> children;
+  const MessageBar({super.key, required this.id, required this.text, this.at, this.ends = false, this.children = const []});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: ends ? ActionDock.lineHeight + ActionDock.bottomGap : height,
+    child: SelectionContainer.disabled(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (text.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-$id'), text: text, size: const Size(touch, height)),
+          if (at case final at?) _MessageMore(key: ValueKey('more-$id'), at: at),
+          ...children,
+        ],
+      ),
+    ),
+  );
+}
+
+/// The dots of a message, and what they open: for now, its day and its time to the second.
+class _MessageMore extends StatelessWidget {
+  final DateTime at;
+  const _MessageMore({super.key, required this.at});
+
+  static const double _margin = 8;
+  static const _day = TextStyle(fontSize: 13, height: 1.3), _time = TextStyle(fontSize: 20, height: 1.3, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors, scaler = MediaQuery.textScalerOf(context);
+    final tall = 26.0 + (scaler.scale(_day.fontSize!) * _day.height!).ceil() + (scaler.scale(_time.fontSize!) * _time.height!).ceil();
+    return MenuAnchor(
+      // Over the dots: what the finger covers is not what is read.
+      alignmentOffset: Offset(-_margin, -tall - 4),
+      clipBehavior: Clip.none,
+      // The card is drawn inside, so that at the side of the screen there is room beside it.
+      style: const MenuStyle(
+        alignment: AlignmentDirectional.topStart,
+        elevation: WidgetStatePropertyAll(0),
+        backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+        shadowColor: WidgetStatePropertyAll(Colors.transparent),
+        padding: WidgetStatePropertyAll(EdgeInsets.zero),
+        minimumSize: WidgetStatePropertyAll(Size.zero),
+      ),
+      menuChildren: [
+        SelectionContainer.disabled(
+          child: Container(
+            key: const ValueKey('message-when'),
+            height: tall,
+            margin: const EdgeInsets.symmetric(horizontal: _margin),
+            decoration: BoxDecoration(
+              color: Color.lerp(c.surfaceAlt, c.textPrimary, c.light ? 0 : .05),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: c.textMuted.withValues(alpha: .25)),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: c.light ? .14 : .4), blurRadius: 24, offset: const Offset(0, 8))],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+              child: MergeSemantics(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(dayWords(context, at), style: _day.copyWith(color: c.textMuted)),
+                    Text(clockWithSeconds(context, at), style: _time.copyWith(color: c.textPrimary)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+      builder: (context, menu, _) => Semantics(
+        button: true,
+        label: context.tr('More actions'),
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            menu.isOpen ? menu.close() : menu.open();
+          },
+          child: SizedBox(
+            width: MessageBar.touch,
+            height: MessageBar.height,
+            child: Center(child: Icon(isApple(context) ? CupertinoIcons.ellipsis : Icons.more_horiz, size: 18, color: c.textMuted)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Today", "Yesterday" or the date.
+String dayWords(BuildContext context, DateTime day) {
+  final now = DateTime.now();
+  return DateUtils.isSameDay(day, now)
+      ? context.tr('Today')
+      : DateUtils.isSameDay(day, DateTime(now.year, now.month, now.day - 1))
+      ? context.tr('Yesterday')
+      : MaterialLocalizations.of(context).formatMediumDate(day);
+}
+
+/// "22:43:07", or "10:43:07 PM", as the phone tells the time.
+String clockWithSeconds(BuildContext context, DateTime at) => MaterialLocalizations.of(context)
+    .formatTimeOfDay(TimeOfDay.fromDateTime(at), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))
+    .replaceFirstMapped(RegExp(r'(\d+)(\D*)$'), (last) => '${last[1]}:${'${at.second}'.padLeft(2, '0')}${last[2]}');
 
 /// A fenced block: the whole width of the turn, its language and a copy
 /// button on top, the code below in mono, scrolling sideways instead of

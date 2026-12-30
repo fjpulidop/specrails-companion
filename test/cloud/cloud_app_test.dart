@@ -10,16 +10,19 @@ import 'package:specrails_companion/core/desktop_connection.dart';
 import 'package:specrails_companion/core/localization.dart';
 import 'package:specrails_companion/data/cloud/cloud_news.dart';
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
+import 'package:specrails_companion/data/connection_manager.dart' show LinkState;
 import 'package:specrails_companion/data/mission_providers.dart' show cloudMissesProvider;
 import 'package:specrails_companion/data/providers.dart';
 import 'package:specrails_companion/features/board/specs_zone.dart';
 import 'package:specrails_companion/features/cloud/cloud_settings.dart';
 import 'package:specrails_companion/features/inbox/inbox_screen.dart';
+import 'package:specrails_companion/features/missions/header_pill.dart';
 import 'package:specrails_companion/features/pairing/pairing_screen.dart';
 import 'package:specrails_companion/features/settings/settings_screen.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
 import 'package:specrails_companion/features/welcome/welcome_flow.dart';
 import 'package:specrails_companion/main.dart';
+import 'package:specrails_companion/widgets/common.dart' show LinkHalo;
 
 import 'fake_cloud.dart';
 
@@ -166,9 +169,9 @@ void main() {
     expect(heard, 0);
     // The one that brings something is heard.
     final [first as Map<String, dynamic>, ...rest] = cloud.now['news'] as List;
-    expect(await drawn({...cloud.now, 'news': [{...first, 'title': 'Export the orders'}, ...rest]}), isNot(contains('CloudLight')));
+    expect(await drawn({...cloud.now, 'news': [{...first, 'title': 'Export the orders'}, ...rest]}), isNot(contains('CloudFreshness')));
     expect(heard, 1);
-    expect(await drawn({...cloud.now, 'offline': true}), contains('CloudLight'));
+    expect(await drawn({...cloud.now, 'offline': true}), contains('CloudFreshness'));
   });
 
   for (final (name, size) in [('phone', const Size(390, 844)), ('tablet', const Size(1100, 900)), ('wide', const Size(1366, 1024))]) {
@@ -357,6 +360,95 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a mission has the pill of a direct link: what it used, the plans of its computer and its light', (tester) async {
+    final cloud = FakeCloud(opened: true, state: FakeCloud.inside());
+    await _start(tester, cloud);
+    Finder inPill(String key) => find.descendant(of: find.byType(MissionHeaderPill).last, matching: _key(key));
+    LinkState? halo() => tester.widget<LinkHalo>(find.descendant(of: find.byType(MissionHeaderPill).last, matching: find.byType(LinkHalo))).state;
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    expect(_key('cloud-light'), findsOneWidget);
+    await tester.tap(_key('menu-project-p-shop'));
+    await _wait(tester);
+    // A project has no computer of its own: the page picks one that has it open.
+    expect(cloud.frames.where((frame) => frame['path'] == '/v1/mcp/specrails_insights').map((frame) => frame['body']), everyElement(allOf(containsPair('project', 'p-shop'), isNot(contains('on')))));
+    expect(inPill('ai-quotas'), findsOneWidget);
+    expect(inPill('usage-slot'), findsNothing);
+    cloud.frames.clear();
+    await tester.tap(find.text('Export the customer list as CSV').hitTestable().first);
+    await _wait(tester);
+    expect(cloud.frames.where((frame) => frame['path'] == '/v1/mcp/specrails_insights').map((frame) => frame['body']), allOf(isNotEmpty, contains(containsPair('on', 'c1'))));
+    expect([inPill('usage-slot').evaluate().length, inPill('ai-quotas').evaluate().length], [1, 1]);
+    expect(find.descendant(of: inPill('ai-quotas'), matching: find.text('63%')), findsOneWidget);
+    expect(_key('cloud-light').hitTestable(), findsNothing);
+    expect(halo(), LinkState.online);
+
+    await tester.tap(inPill('usage-slot'));
+    await _wait(tester);
+    expect(find.text('Look for every use of the list'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Look for every use of the list'))).pop();
+    await _wait(tester);
+    await tester.tap(inPill('ai-quotas'));
+    await _wait(tester);
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('AI quotas')), findsOneWidget);
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await _wait(tester);
+
+    // A drop is told once it lasts, and that it is lost when it goes on.
+    cloud.say({...cloud.now, 'offline': true});
+    await tester.pump(const Duration(seconds: 2));
+    expect(halo(), LinkState.online);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(halo(), LinkState.reconnecting);
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pump();
+    expect(halo(), LinkState.offline);
+    cloud.say({...cloud.now, 'offline': false});
+    await _wait(tester);
+    expect(halo(), LinkState.online);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the menu says whose cloud it is, and that it is the cloud when it does not know', (tester) async {
+    final cloud = FakeCloud(state: FakeCloud.inside({'account': {'name': 'sam-rivera'}}));
+    await _start(tester, cloud, size: const Size(320, 568));
+    final semantics = tester.ensureSemantics();
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    final name = find.text('sam-rivera').hitTestable();
+    expect(name, findsOneWidget);
+    expect(find.text('Cloud').hitTestable(), findsNothing);
+    // Read aloud, it is said whose it is and that it is the cloud.
+    expect(find.semantics.byLabel(RegExp(r'^sam-rivera\nCloud\. ')), findsOne);
+
+    // As long as a name can be there: it is cut before the light.
+    final long = 'a' * 39;
+    cloud.say({...cloud.now, 'account': {'name': long}});
+    await _wait(tester);
+    expect(tester.getRect(find.text(long)).right, lessThanOrEqualTo(tester.getRect(_key('cloud-light')).left));
+    cloud.say({...cloud.now, 'account': null});
+    await _wait(tester);
+    expect(find.text('Cloud').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('a computer that leaves no plans in the cloud has no empty place for them', (tester) async {
+    final cloud = FakeCloud(opened: true, state: FakeCloud.inside())
+      ..answer = (frame) => frame['path'] == '/v1/mcp/specrails_insights' ? (status: 409, json: {'v': 2, 'ok': false, 'summary': '', 'error': {'code': 'not_available', 'message': '', 'retryable': false}}) : null;
+    await _start(tester, cloud);
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(_key('menu-project-p-shop'));
+    await _wait(tester);
+    await tester.tap(find.text('Export the customer list as CSV').hitTestable().first);
+    await _wait(tester);
+    expect(_key('ai-quotas'), findsNothing);
+    expect(_key('usage-slot'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('an account with nothing in the cloud says how to put something there', (tester) async {
     final cloud = FakeCloud(state: FakeCloud.inside())
       ..answer = (frame) => frame['path'] == '/v1/mcp/specrails_projects' ? (status: 200, json: {'v': 2, 'ok': true, 'summary': '', 'data': {'items': <Object>[], 'total': 0}}) : null;
@@ -371,11 +463,13 @@ void main() {
     final cloud = FakeCloud(state: FakeCloud.inside({'offline': true, 'syncedAt': DateTime.now().subtract(const Duration(minutes: 7)).toUtc().toIso8601String()}));
     await _start(tester, cloud);
     expect(find.text('No connection · copy from 7 min ago'), findsWidgets);
-    expect(_key('cloud-light-offline'), findsWidgets);
-    await tester.tap(_key('cloud-light-offline').first);
-    expect(cloud.calls.last, 'refresh');
+    expect(_key('cloud-light-offline'), findsNothing);
     await tester.tap(_key('open-menu'));
     await _wait(tester);
+    // What the phone reads from is said in the menu, and nowhere else.
+    expect(_key('cloud-light-offline'), findsOneWidget);
+    await tester.tap(_key('cloud-light-offline'));
+    expect(cloud.calls.last, 'refresh');
     expect(_key('menu-project-p-shop'), findsOneWidget);
     openSpecScreen(tester.element(_key('cloud-home')), projectId: 'p-shop', specId: 3);
     await _wait(tester);

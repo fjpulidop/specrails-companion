@@ -18,6 +18,9 @@ class MobileCapabilities {
 
   /// What the cloud can carry to a computer from here, by kind of order. A paired Desktop is asked directly.
   final Set<String> orders;
+
+  /// The cloud takes what is done here to the computer that has it, which answers as one connected directly does.
+  final bool calls;
   const MobileCapabilities({
     this.version = 1,
     this.missions = false,
@@ -29,6 +32,7 @@ class MobileCapabilities {
     this.fromCloud = false,
     this.specOps,
     this.orders = const {},
+    this.calls = false,
   });
 
   /// Whether this Desktop lets the phone run `tool(action)` through MCP.
@@ -39,8 +43,9 @@ class MobileCapabilities {
   bool offers(String tool, String action) => !fromCloud || canMcp(tool, action);
 
   /// Whether [op] of a Spec can be done from here. A paired Desktop does them
-  /// all and does not list them; the cloud does only the ones it names.
-  bool canSpec(String op) => specOps?.contains(op) ?? !fromCloud;
+  /// all and does not list them; the cloud does only the ones it names, or all
+  /// of them when a computer does what is asked from here ([calls]).
+  bool canSpec(String op) => calls || (specOps?.contains(op) ?? !fromCloud);
   factory MobileCapabilities.fromJson(Map<String, dynamic> json) {
     final features = json['features'] is Map
         ? json['features'] as Map
@@ -60,6 +65,7 @@ class MobileCapabilities {
       fromCloud: features['source'] == 'cloud',
       specOps: features['specOps'] is List ? {for (final op in features['specOps'] as List) '$op'} : null,
       orders: features['source'] == 'cloud' && features['orders'] is List ? {for (final kind in features['orders'] as List) if (kind is String) kind} : const {},
+      calls: features['source'] == 'cloud' && features['calls'] == true,
     );
   }
 }
@@ -306,15 +312,18 @@ class MissionElsewhere {
   /// Its name; empty when nobody knows it any more.
   final String computer;
 
+  /// Its id in the cloud; null from a Desktop that does not say it.
+  final String? id;
+
   /// Since when its agent works there; null when it does not, or that computer is not being seen.
   final DateTime? workingSince;
 
   /// It is on its way to the computer the phone is talking to, which is then the one named.
   final bool coming;
-  const MissionElsewhere(this.computer, {this.workingSince, this.coming = false});
+  const MissionElsewhere(this.computer, {this.id, this.workingSince, this.coming = false});
   static MissionElsewhere? fromJson(Object? json) {
     if (json is! Map || json['name'] is! String) return null;
-    return MissionElsewhere(json['name'] as String, workingSince: DateTime.tryParse('${json['workingSince'] ?? ''}'), coming: json['coming'] == true);
+    return MissionElsewhere(json['name'] as String, id: json['computerId'] is String ? json['computerId'] as String : null, workingSince: DateTime.tryParse('${json['workingSince'] ?? ''}'), coming: json['coming'] == true);
   }
 }
 

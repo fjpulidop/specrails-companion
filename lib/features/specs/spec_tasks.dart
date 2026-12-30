@@ -268,7 +268,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
           ? () => showSpecLaunchSheet(context, projectId: _pid, standing: widget.standing, missionId: widget.missionId, purpose: asItWas ? SpecLaunchPurpose.launch : SpecLaunchPurpose.relaunch, onStarted: widget.onStarted)
           : null,
     );
-    if (ref.watch(onlyReadsProvider)) return [relaunch];
+    if (ref.watch(specsOnlyReadProvider)) return [relaunch];
     final resume = SpecButton(context.tr('Take it up live'), key: const ValueKey('spec-stopped-resume'), filled: !asItWas, busy: _busy == 'resume', onPressed: goesOn ? _resume : null);
     return asItWas ? [resume, relaunch] : [relaunch, resume];
   }

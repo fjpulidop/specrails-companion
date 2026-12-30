@@ -45,6 +45,7 @@ import '../../core/breakpoints.dart';
 import '../../core/clock.dart';
 import '../../core/localization.dart';
 import 'dart:async';
+import 'dart:convert' show base64Encode;
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -54,6 +55,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../data/ai_quota_provider.dart';
 import '../../data/connection_manager.dart';
 import '../../data/inbox_models.dart' show openedSpecId;
 import '../../data/mission_drafts.dart';
@@ -376,6 +378,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// or decide is not on screen, instead of being there and doing nothing.
   bool get _onlyReads => _capabilities?.fromCloud == true && !_canSend;
 
+  /// A computer of theirs starts one for whoever reads the cloud's copy.
+  bool get _starts => _capabilities?.canMcp('specrails_missions', 'create') ?? false;
+
   /// Another computer has the open mission, and the one this phone is linked
   /// to refuses whatever would be said or changed in it.
   MissionElsewhere? get _held => _onlyReads ? null : _snapshot?.mission.elsewhere;
@@ -414,6 +419,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       _aboutFor = id;
       _about = _offered = null;
     }
+    // Where else it could go on is known by the time that they ask.
+    if (_onlyReads) ref.watch(missionPlacesProvider(widget.projectId));
     final offered = id == null || !_onlyReads ? null : ref.watch(orderAboutProvider(_missionItem)).value;
     if (identical(offered, _offered)) return;
     _offered = offered;
@@ -446,11 +453,33 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
 
   /// Sends what is written to the computer that has the mission. It stays in
   /// the box until it is known to have left, and never goes by itself.
+  /// The pictures that go with the next order of each mission. They are only
+  /// here: what goes through the cloud is not uploaded until it is sent.
+  final _forCloud = <String, List<PickedFile>>{};
+
+  Future<void> _pickForCloud() async {
+    final cid = _selected;
+    if (cid == null) return;
+    setState(() => _attaching = true);
+    try {
+      final file = await pickAttachmentFile(context, forCloud: true);
+      if (file != null) (_forCloud[cid] ??= []).add(file);
+    } finally {
+      if (mounted) setState(() => _attaching = false);
+    }
+  }
+
   Future<void> _askToWrite(OrderCan can, OrderPlace at) async {
+    final pictures = [...?_forCloud[_selected]];
     final cid = _selected, written = _draft.text, drafts = _drafts;
     if (written.trim().isEmpty) return;
-    final sent = await _askIt(can, at, {'text': written.trim()});
-    if (sent && cid != null) drafts.left(cid, written);
+    final sent = await _askIt(can, at, {
+      'text': written.trim(),
+      if (pictures.isNotEmpty) 'pictures': [for (final one in pictures) {'name': one.name, 'base64': base64Encode(one.bytes)}],
+    });
+    if (!sent || cid == null) return;
+    drafts.left(cid, written);
+    if (mounted) setState(() => _forCloud[cid]?.removeWhere(pictures.contains));
   }
 
   /// The question of interrupting an agent that works is on the screen. It goes when that agent ends.
@@ -1324,6 +1353,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   }
 
   Future<void> _newMission() async {
+    if (_onlyReads) {
+      if (_starts) ref.read(composeRequestProvider.notifier).request(widget.projectId);
+      return;
+    }
     if (!_canControl || _repo == null) return;
     final providers =
         ref
@@ -1567,6 +1600,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     );
   }
 
+  /// The plans are those of the computer that has the mission.
+  QuotaScope _quotaScope(MissionSnapshot? snapshot) => (project: widget.projectId, active: snapshot?.mission.activeProvider, computer: snapshot?.mission.elsewhere?.id);
+
   AppNavBar _navBar() {
     final snapshot = _snapshot;
     // What the agent is doing shows once, in the conversation (the live line
@@ -1586,7 +1622,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       onSubtitleTap: snapshot == null || !_canChangeModel ? null : _changeModel,
       actions: [
         MissionHeaderPill(
-          quotaScope: (project: widget.projectId, active: snapshot?.mission.activeProvider),
+          quotaScope: _quotaScope(snapshot),
           born: _shown,
           context: _selected == null
               ? null
@@ -1667,7 +1703,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               child: AppText(
                 _away
                     ? 'Connection lost. Trying again…'
-                    : _onlyReads
+                    : _onlyReads && !_starts
                     ? 'No missions yet.'
                     : 'Start a mission to discuss a Spec, plan changes or follow its build.',
                 textAlign: TextAlign.center,
@@ -1725,11 +1761,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return Stack(
       children: [
         Positioned.fill(child: list),
-        if (!_onlyReads)
+        if (!_onlyReads || _starts)
           Positioned(
           right: 16,
           bottom: 16,
-          child: NewMissionButton(enabled: _canControl, onPressed: _newMission),
+          child: NewMissionButton(enabled: _canControl || _onlyReads && _starts && _online, onPressed: _newMission),
         ),
       ],
     );
@@ -1793,7 +1829,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 onPressed: _showInfo,
                 icon: Icon(isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline),
               ),
-              AiQuotaButton((project: widget.projectId, active: snapshot.mission.activeProvider)),
+              if (ref.watch(quotasOfferedProvider(_quotaScope(snapshot)))) AiQuotaButton(_quotaScope(snapshot)),
               if (_canOrganize)
                 IconButton(
                   key: const ValueKey('mission-actions'),
@@ -2259,16 +2295,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// Whose agent gets what is written, when its computer's name fits in the
   /// box. When it does not, what says where the mission is has the name.
   String _hint(BuildContext context, OrderPlace at, TextStyle style, double room) {
-    final whole = context.trf('Message for its agent on {computer}', {'computer': orderComputer(context, at.name)});
-    final line = TextPainter(
-      text: TextSpan(text: whole, style: Theme.of(context).textTheme.bodyLarge?.merge(style)),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final fits = line.width <= room;
-    line.dispose();
-    return fits ? whole : context.tr('Message the mission…');
+    bool fits(String words) {
+      final line = TextPainter(
+        text: TextSpan(text: words, style: Theme.of(context).textTheme.bodyLarge?.merge(style)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final width = line.width;
+      line.dispose();
+      return width <= room;
+    }
+
+    final short = context.tr('Message…');
+    return [context.trf('Message for its agent on {computer}', {'computer': orderComputer(context, at.name)}), context.tr('Message the mission…')].firstWhere(fits, orElse: () => short);
   }
 
   /// The message bar, as in any messaging app: attach on the left, a rounded
@@ -2277,20 +2317,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   Widget _composer(MissionSnapshot snapshot) {
     final c = context.colors;
     final apple = isApple(context);
-    final hasText = _draft.text.trim().isNotEmpty || _attachments.isNotEmpty;
+    final forCloud = _onlyReads ? _forCloud[_selected] ?? const <PickedFile>[] : const <PickedFile>[];
+    final hasText = _draft.text.trim().isNotEmpty || _attachments.isNotEmpty || forCloud.isNotEmpty;
     // Through the cloud: what the computer that has it lets be asked, and nothing else.
     final asksToWrite = _onlyReads ? _asks('mission.send') : null, asksToStop = _onlyReads ? _asks('mission.stop') : null;
     final stopping = _onlyReads ? asksToStop != null && (!hasText || asksToWrite == null) : _feed.answers && !hasText;
     final length = _draft.text.trim().length, max = _onlyReads ? orderTextMax : messageTextMax, tooLong = length > max;
     final followUp = _mode ?? (snapshot.offers.any((offer) => offer.id == 'send' && offer.args['options'] is Map && (offer.args['options'] as Map)['deliveryMode'] == 'steer') ? 'steer' : 'queue');
-    final canSend = !tooLong && (_onlyReads ? asksToWrite != null && asksToWrite.open : _canSend);
+    final canSend = !tooLong && (_onlyReads ? asksToWrite != null && asksToWrite.open && length > 0 && forCloud.length <= asksToWrite.can.pictures : _canSend);
     void submit() {
       if (!canSend || !hasText) return;
       HapticFeedback.lightImpact();
       asksToWrite != null ? _askToWrite(asksToWrite.can, asksToWrite.at) : _send();
     }
 
-    final canAttach = _capabilities?.canMcp('specrails_missions', 'attach') ?? false;
+    final canAttach = !_onlyReads && (_capabilities?.canMcp('specrails_missions', 'attach') ?? false), most = asksToWrite?.can.pictures ?? 0;
     final written = TextStyle(fontSize: apple ? 17 : 16, letterSpacing: apple ? -0.4 : 0);
     // Part of the conversation, as in the chat apps: the chat's own
     // background, no box or hairline around the bar.
@@ -2342,6 +2383,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 items: _attachments,
                 onRemove: (a) => _drafts.keepFiles(_selected!, [for (final one in _attachments) if (!identical(one, a)) one]),
               ),
+              if (forCloud.isNotEmpty)
+                PendingAttachmentsBar(
+                  items: [for (final (at, one) in forCloud.indexed) PendingAttachment(id: 'cloud:$at', name: one.name, type: one.type, size: one.bytes.length, preview: one.bytes)],
+                  onRemove: (a) => setState(() => _forCloud[_selected]!.removeAt(int.parse(a.id.split(':').last))),
+                ),
               // One pill: attach inside on the left,
               // the text in the middle, send (or stop) inside on the right.
               ComposerHalo(
@@ -2361,11 +2407,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (canAttach)
+                  if (canAttach || most > 0)
                     _RoundIconButton(
                       key: const ValueKey('mission-attach'),
-                      tooltip: context.tr('Attach a photo or file'),
-                      onPressed: _canControl && !_attaching ? _attach : null,
+                      tooltip: context.tr(most > 0 ? 'Attach a photo' : 'Attach a photo or file'),
+                      onPressed: most > 0 ? (!_attaching && forCloud.length < most ? _pickForCloud : null) : (_canControl && !_attaching ? _attach : null),
                       child: _attaching
                           ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
                           : Icon(apple ? CupertinoIcons.plus : Icons.add, size: 24, color: c.textMuted),
@@ -2491,7 +2537,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The demo's own notice: in a chat it is the header's "Demo ·" instead.
   bool get _isDemo => _capabilities?.reason == DemoMcpClient.demoNotice;
 
-  bool get _canChangeModel => _canControl && !_isRead && (_capabilities?.canMcp('specrails_missions', 'update') ?? false);
+  bool get _canChangeModel => (_canControl && !_isRead || _onlyReads && _online && !_acting) && (_capabilities?.canMcp('specrails_missions', 'update') ?? false);
 
   /// Switch the mission's provider, model or effort (Desktop's MCP update);
   /// the next turn runs on it.
@@ -2501,13 +2547,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final projects = ref.read(projectsProvider).asData?.value ?? const [];
     final providers = projects.where((p) => p.id == widget.projectId).firstOrNull?.providers ?? const <String>[];
     final current = ModelChoice(snapshot.mission.provider, model: snapshot.mission.model, effort: snapshot.mission.effort);
+    final places = _onlyReads ? ref.read(missionPlacesProvider(widget.projectId)).value ?? const <OrderPlace>[] : const <OrderPlace>[], at = _about?.at?.id;
+    String? to;
     final picked = await showModelPicker(
       context,
-      repository: repo,
+      repository: repo.on(at),
       providers: providers.isEmpty ? const ['claude', 'codex'] : providers,
       current: current,
+      places: places,
+      project: widget.projectId,
+      computer: at,
+      onComputer: (id) => to = id,
     );
-    if (picked == null || picked == current || !mounted) return;
+    if (picked == null || !mounted) return;
+    if (to case final id? when !await _bringTo(repo, cid, places.firstWhere((place) => place.id == id))) return;
+    if (picked == current || !mounted) return;
     final client = ref.read(mcpClientProvider);
     if (client == null) return;
     final env = await client.call('specrails_missions', {
@@ -2517,6 +2571,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       // "default" puts the provider's default back.
       'model': picked.model ?? 'default',
       'effort': picked.effort ?? 'default',
+      'on': ?(to ?? at),
     });
     if (!mounted) return;
     if (env.ok) {
@@ -2527,7 +2582,37 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     }
   }
 
-  /// The mission's details (tap on its title): model, repositories, apps.
+  /// Another of the person's computers goes on with the mission. It asks only what that computer asks. Whether it is there now.
+  Future<bool> _bringTo(MissionRepository repo, String cid, OrderPlace place) async {
+    final there = repo.on(place.id), messenger = ScaffoldMessenger.of(context), computer = {'computer': orderComputer(context, place.name)};
+    void say(String text, {bool waits = false}) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text), duration: waits ? const Duration(minutes: 3) : const Duration(seconds: 4)));
+    final going = context.trf('Taking the mission to {computer}…', computer), done = context.trf('The mission is on {computer} now.', computer), title = context.trf('Continue it on {computer}?', computer);
+    setState(() => _acting = true);
+    say(going, waits: true);
+    try {
+      final held = await there.bring(widget.projectId, cid);
+      if (held != null) {
+        if (!mounted) return false;
+        messenger.hideCurrentSnackBar();
+        if (await showMcpConfirmSheet(context, title, held) != true) return false;
+        say(going, waits: true);
+        await there.confirm(held);
+      }
+      HapticFeedback.lightImpact();
+      say(done);
+      if (mounted) await _refresh();
+      return true;
+    } catch (error) {
+      if (mounted) say(friendlyError(context, error).message);
+      return false;
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
+  }
+
+  /// The mission's details (tap on its title): computer, model, repositories, apps.
   Future<void> _showInfo() async {
     final snapshot = _snapshot;
     if (snapshot == null) return;
@@ -2539,6 +2624,17 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         children: [
           AppListSection(
             children: [
+              if (_about?.at case final at? when _canChangeModel)
+                AppListTile(
+                  key: const ValueKey('info-computer'),
+                  leading: Icon(apple ? CupertinoIcons.device_laptop : Icons.laptop),
+                  title: Text(orderComputer(context, at.name)),
+                  subtitle: AppText('Computer'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _changeModel();
+                  },
+                ),
               AppListTile(
                 key: const ValueKey('info-model'),
                 navigates: _canChangeModel,
@@ -2696,7 +2792,13 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// Loads the pictures of the open mission: the one that is open now, so a
   /// later switch cannot point the request at another.
   MissionImageLoader? get _loadsPictures => switch ((_repo, _selected)) {
-    (final repo?, final cid?) => (id) => repo.attachmentImage(widget.projectId, cid, id),
+    (final repo?, final cid?) => (id) => repo.attachmentImage(widget.projectId, cid, id, size: _onlyReads ? 'small' : null),
+    _ => null,
+  };
+
+  /// Through the cloud a small one comes first, and the large one when it is opened.
+  MissionImageLoader? get _loadsWhole => switch ((_repo, _selected)) {
+    (final repo?, final cid?) when _onlyReads => (id) => repo.attachmentImage(widget.projectId, cid, id, size: 'large'),
     _ => null,
   };
 
@@ -2706,8 +2808,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     return _isRead && last?.role == 'assistant' && last?.status != 'failed' && !_worksThere(_snapshot!) && (_held != null || nothingToAsk(ref, _missionItem)) ? last!.id : null;
   }
 
-  /// [row]. [options]: what it lets choose is read with it.
-  Widget _message(FeedRow row, {bool options = false}) {
+  /// [row]. [options]: what it lets choose is read with it. [bar]: what can be done with it is under it, once all of it is out.
+  /// [ends]: it is the last of a turn that is over.
+  Widget _message(FeedRow row, {bool options = false, bool bar = true, bool ends = false}) {
     final message = row.message;
     if (row.work case final work?) return work.calls == 0 ? const SizedBox.shrink() : WorkLine(work: work, now: row.open?.now);
     if (message.end case final end?) return TurnEndLine(end: end);
@@ -2757,7 +2860,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               final said = _stage.said(row);
               // No bubble before its first word.
               if (said.seen.isEmpty && !said.isWhole) return const SizedBox.shrink();
-              return _bubble(said.seen, live: !said.isWhole, options: options && said.isWhole, message: message, element: row.element);
+              final bubble = _bubble(said.seen, live: !said.isWhole, options: options && said.isWhole, message: message, element: row.element);
+              // The bubble stays the first of the two: it is not made again when it is whole.
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  bubble,
+                  if (bar && said.isWhole) MessageBar(id: message.id, text: message.content, at: message.at, ends: ends, children: [if (ends && _canBranch) _branchButton(message)]),
+                ],
+              );
             },
           )
         else
@@ -2765,12 +2877,12 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
         if (message.attachments.isNotEmpty) MissionImages(alignEnd: message.role == 'user'),
         ..._detachedCards(message),
         if (message.role == 'user')
-          _UnderMine(
+          MessageBar(
+            id: message.id,
+            text: message.content,
+            at: message.at,
             children: [
-              if (message.at != null) ...[
-                Text(_clock(message.at!), style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
-                const SizedBox(width: 4),
-              ],
+              const SizedBox(width: 4),
               Tooltip(
               message: context.tr(switch (message) {
                 MissionMessage(status: 'interrupted') => 'Message interrupted',
@@ -2795,38 +2907,22 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                     : context.colors.textMuted,
               ),
             ),
+              const SizedBox(width: 8),
             ],
           ),
       ],
     );
   }
 
-  /// Under a turn that is over: copy the last thing [said] in it, and when it
-  /// was. As tall as the line of the turn over the message box, whose place it takes.
-  Widget _underTurn(MissionMessage said) => Container(
-    height: ActionDock.lineHeight + ActionDock.bottomGap,
-    padding: const EdgeInsets.only(left: 2, top: ActionDock.bottomGap),
-    child: Row(
-      children: [
-        if (said.content.trim().isNotEmpty) CopyTurnButton(key: ValueKey('copy-${said.id}'), text: said.content),
-        // A new mission from this turn, as in the chat apps.
-        if (_canBranch)
-          Semantics(
-            button: true,
-            label: context.tr('Branch from here'),
-            excludeSemantics: true,
-            child: Pressable(
-              key: ValueKey('branch-${said.id}'),
-              onTap: () => _branch(said.id),
-              child: SizedBox(width: 36, height: 32, child: Center(child: Icon(Icons.call_split, size: 17, color: context.colors.textMuted))),
-            ),
-          ),
-        if (said.at case final at?)
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: SelectionContainer.disabled(child: Text(_clock(at), style: TextStyle(fontSize: 11, color: context.colors.textMuted))),
-          ),
-      ],
+  /// A new mission from the turn that ends with [said], as in the chat apps.
+  Widget _branchButton(MissionMessage said) => Semantics(
+    button: true,
+    label: context.tr('Branch from here'),
+    excludeSemantics: true,
+    child: Pressable(
+      key: ValueKey('branch-${said.id}'),
+      onTap: () => _branch(said.id),
+      child: SizedBox(width: MessageBar.touch, height: MessageBar.height, child: Center(child: Icon(Icons.call_split, size: 17, color: context.colors.textMuted))),
     ),
   );
 
@@ -2919,12 +3015,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     await _send(choice: word);
   }
 
-  /// "22:43" in the person's locale.
-  String _clock(DateTime at) => MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay.fromDateTime(at),
-    alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat,
-  );
-
   /// Between two pieces of the same turn, and between any others.
   static const double _withinTurn = 4, _betweenTurns = 12;
 
@@ -2988,13 +3078,16 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
           scope: '${widget.projectId}/$_selected',
           files: row.open == null ? m.attachments : null,
           load: _loadsPictures,
+          loadWhole: _loadsWhole,
           // The message stays the first of the two: it is not made again when its turn ends.
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              _message(row, options: m.id == asks),
-              if (under[row.element] case final said?) _underTurn(said),
+              // The last thing of a turn that goes on has it when the next one comes, or when it ends.
+              _message(row, options: m.id == asks, bar: under[row.element] == m || lastOf[m.turnId ?? row.element] != row.element, ends: under[row.element] == m),
+              // The turn ended in what it did, not in what it said: a new mission from it is under all of it.
+              if (under[row.element] case final said? when said != m && _canBranch) Align(alignment: AlignmentDirectional.centerStart, child: _branchButton(said)),
             ],
           ),
         ),
@@ -3558,7 +3651,8 @@ class _UnderMine extends StatelessWidget {
   const _UnderMine({required this.children});
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 18),
+    // As tall as what is there once it is sent: nothing moves then.
+    constraints: const BoxConstraints(minHeight: MessageBar.height),
     padding: const EdgeInsets.only(top: 2, right: 8),
     child: SelectionContainer.disabled(child: Row(mainAxisSize: MainAxisSize.min, children: children)),
   );
@@ -3872,20 +3966,13 @@ class _DayLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final now = DateTime.now();
-    final l = MaterialLocalizations.of(context);
-    final label = DateUtils.isSameDay(day, now)
-        ? context.tr('Today')
-        : DateUtils.isSameDay(day, now.subtract(const Duration(days: 1)))
-        ? context.tr('Yesterday')
-        : l.formatMediumDate(day);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(10)),
-          child: SelectionContainer.disabled(child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted))),
+          child: SelectionContainer.disabled(child: Text(dayWords(context, day), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted))),
         ),
       ),
     );

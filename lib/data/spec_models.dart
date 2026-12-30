@@ -34,7 +34,11 @@ class ChoiceTook {
 }
 
 /// Why it is only read here: another of the person's computers has it. Null for any other wait, or for none.
-String? _elsewhere(Object? hold) => hold is Map && hold['kind'] == 'elsewhere' ? _text(hold['reason']) : null;
+/// Null too when that one does what is asked from here: see [_at].
+String? _elsewhere(Object? hold) => hold is Map && hold['acts'] == true ? null : _at(hold);
+
+/// Which of the person's other computers has it, in Desktop's words, whether or not it can be told what to do from here.
+String? _at(Object? hold) => hold is Map && hold['kind'] == 'elsewhere' ? _text(hold['reason']) : null;
 
 /// Whether [text] reached the phone with something taken out of it: Desktop
 /// never tells a phone a path of the computer, and writes this in its place.
@@ -376,9 +380,11 @@ class SpecDelivery {
 
   /// Branches that stayed on the computer, each with its repository: it has no remote.
   final List<({String branch, String repository})> localBranches;
+  /// Something of it is on its remote with no pull request, because it could not be opened.
+  final bool unopened;
   final bool withOpenFindings, unreviewedChanges;
   final DateTime? deliveredAt;
-  const SpecDelivery({this.deliveredAt, this.pullRequests = const [], this.localBranches = const [], this.withOpenFindings = false, this.unreviewedChanges = false});
+  const SpecDelivery({this.deliveredAt, this.pullRequests = const [], this.localBranches = const [], this.unopened = false, this.withOpenFindings = false, this.unreviewedChanges = false});
 
   static SpecDelivery? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -387,6 +393,7 @@ class SpecDelivery {
       deliveredAt: DateTime.tryParse('${raw['deliveredAt']}'),
       pullRequests: {?_text(raw['prUrl']), for (final p in each) ?_text(p['prUrl'])}.toList(),
       localBranches: [for (final p in each) if (p['local'] == true) (branch: '${p['branch'] ?? ''}', repository: '${p['repositoryId'] ?? ''}')],
+      unopened: each.any((p) => _text(p['prUrl']) == null && p['local'] != true),
       withOpenFindings: raw['withOpenFindings'] == true,
       unreviewedChanges: raw['unreviewedChanges'] == true,
     );
@@ -923,6 +930,9 @@ class SpecStanding {
   /// Another computer has it (see [SpecSummary.elsewhere]).
   final String? elsewhere;
 
+  /// Another computer has it, also when that one does what is asked from here.
+  final String? at;
+
   /// What whoever answers cannot know, by its name (`lastVerification`…): that it is
   /// missing says nothing about the Spec.
   final Set<String> notKnown;
@@ -964,6 +974,7 @@ class SpecStanding {
     this.branch,
     this.repositories = const [],
     this.elsewhere,
+    this.at,
     this.notKnown = const {},
     this.undoable = false,
     this.kept,
@@ -974,7 +985,7 @@ class SpecStanding {
     this.remembered = false,
   });
 
-  factory SpecStanding.fromJson(Map<String, dynamic> j, {String? elsewhere, bool remembered = false}) {
+  factory SpecStanding.fromJson(Map<String, dynamic> j, {String? elsewhere, String? at, bool remembered = false}) {
     final record = SpecRecord.fromJson(j['record']);
     final repositories = _maps(_map(j['workspace'])['repositories']);
     return SpecStanding(
@@ -994,6 +1005,7 @@ class SpecStanding {
       branch: repositories.isEmpty ? null : _text(repositories.first['branch']),
       repositories: [for (final r in _maps(j['repositories'])) ?SpecRepositoryRef.fromJson(r)],
       elsewhere: elsewhere,
+      at: at ?? elsewhere,
       notKnown: _strings(j['notKnown']).toSet(),
       undoable: j['undoable'] == true,
       kept: _heldYes(j),
@@ -1140,6 +1152,40 @@ class SpecRails {
   int get working => rails.where((r) => r.standing == 'working' || r.standing == 'delivering').length;
 }
 
+/// What is over on the rails: a chain, or one Spec that was built alone.
+class ArchivedRail {
+  final bool isChain, cancelled;
+
+  /// `K1`, or the number of the Spec.
+  final String id;
+  final String name;
+
+  /// When it finished or was cancelled.
+  final DateTime? at;
+
+  /// How many of its Specs were completed, of all it had.
+  final int done, total;
+  final String? prUrl;
+
+  /// What it delivered is known to be merged; false when nobody noted it.
+  final bool merged;
+  final List<ChainMember> members;
+  const ArchivedRail({required this.id, this.isChain = true, this.cancelled = false, this.name = '', this.at, this.done = 0, this.total = 0, this.prUrl, this.merged = false, this.members = const []});
+
+  factory ArchivedRail.fromJson(Map<String, dynamic> j) => ArchivedRail(
+    id: '${j['id'] ?? ''}',
+    isChain: j['kind'] != 'spec',
+    cancelled: j['outcome'] == 'cancelled',
+    name: '${j['name'] ?? ''}',
+    at: DateTime.tryParse('${j['at'] ?? ''}'),
+    done: _int(j['done']),
+    total: _int(j['total']),
+    prUrl: _text(j['prUrl']),
+    merged: j['merged'] == true,
+    members: [for (final e in (j['members'] is List ? j['members'] as List : const [])) if (e is Map) ChainMember.fromJson(Map<String, dynamic>.from(e))],
+  );
+}
+
 /// One Spec of a chain, as the chain's card shows it.
 class ChainMember {
   final int id;
@@ -1228,6 +1274,9 @@ class SpecChain {
   /// Another computer has it: which one, in Desktop's words. It is only read here.
   final String? elsewhere;
 
+  /// The same, also when that one does what is asked from here.
+  final String? at;
+
   /// A plan that is still being defined: how all its Intents stand together. Null
   /// once it is saved, and from a Desktop that does not say it.
   final IntentView? intent;
@@ -1244,7 +1293,7 @@ class SpecChain {
 
   /// Desktop did not answer: this is how it stood when it last did.
   final bool remembered;
-  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.heldStart, this.branch, this.builtBy, this.prUrl, this.members = const [], this.elsewhere, this.intent, this.autoCheck, this.kept, this.lapsed, this.starting, this.remembered = false});
+  const SpecChain({required this.id, this.name = '', this.state = 'draft', this.standing = 'plan', this.total = 0, this.done = 0, this.current, this.conversationId, this.heldReason, this.heldStart, this.branch, this.builtBy, this.prUrl, this.members = const [], this.elsewhere, this.at, this.intent, this.autoCheck, this.kept, this.lapsed, this.starting, this.remembered = false});
 
   factory SpecChain.fromJson(Map<String, dynamic> j, {bool remembered = false}) => SpecChain(
     id: '${j['id'] ?? ''}',
@@ -1254,6 +1303,7 @@ class SpecChain {
         ? switch (j['standing']) { 'plan' || 'ready' => 'draft', 'held' => 'held', 'done' => 'done', _ => 'running' }
         : '${j['state'] ?? 'draft'}',
     elsewhere: _elsewhere(j['state'] is Map ? _map(j['state'])['hold'] : j['hold']),
+    at: _at(j['state'] is Map ? _map(j['state'])['hold'] : j['hold']),
     standing: '${j['standing'] ?? 'plan'}',
     total: _int(j['total']),
     done: _int(j['done']),
@@ -1281,6 +1331,9 @@ class SpecChain {
 
   /// Nothing is left to do on it: closed, or every Spec finished and Desktop has not closed it yet.
   bool get over => state == 'done' || standing == 'done';
+
+  /// Every Spec of it was closed or discarded: it is among the archived ones. One delivered and not merged is still active.
+  bool get archived => members.isNotEmpty && members.every((m) => m.state == 'closed' || m.state == 'discarded');
 
   /// Something it delivered is still to be merged.
   bool get unmerged => standing == 'done' && members.any((m) => m.state == 'delivered');
@@ -1372,6 +1425,9 @@ class MergeView {
   final String? reason;
   final List<MergePr> pullRequests;
   final List<MergeBranch> branches;
+  /// What is on its remote with no pull request, because it could not be opened ([reason] not-opened):
+  /// why (no-tool, signed-out or refused), when it is known, and what GitHub said.
+  final List<({String branch, String? why, String? detail})> unopened;
   final String? chain;
 
   /// What was left empty in what goes in, for the person to give before it is published. It holds nothing back.
@@ -1387,7 +1443,7 @@ class MergeView {
   /// What that agent was asked to put right and is at: the pull request has
   /// not moved since.
   final String? resolving;
-  const MergeView({this.state = 'none', this.reason, this.pullRequests = const [], this.branches = const [], this.chain, this.toFillIn = const [], this.elsewhere, this.resolver, this.resolving});
+  const MergeView({this.state = 'none', this.reason, this.pullRequests = const [], this.branches = const [], this.unopened = const [], this.chain, this.toFillIn = const [], this.elsewhere, this.resolver, this.resolving});
 
   /// Its agent can be asked to put it right now.
   bool get resolvable => !ready && resolving == null && resolver != null && const {'conflict', 'checks-failing', 'behind'}.contains(reason);
@@ -1402,13 +1458,14 @@ class MergeView {
   List<MergeBranch> get here => [for (final branch in branches) if (branch.state != 'merged') branch];
   MergeBranch? get held => open.any((pr) => pr.state == reason) ? null : here.where((branch) => branch.state == reason).firstOrNull;
   String get base => [...open.map((pr) => pr.base), ...here.map((branch) => branch.base)].whereType<String>().firstOrNull ?? 'main';
-  String get names => {...open.map((pr) => pr.name), ...here.map((branch) => branch.branch)}.join(', ');
+  String get names => {...open.map((pr) => pr.name), ...here.map((branch) => branch.branch), ...unopened.map((part) => part.branch)}.join(', ');
 
   factory MergeView.fromJson(Map<String, dynamic> j) => MergeView(
     state: '${j['state'] ?? 'none'}',
     reason: _text(j['reason']),
     pullRequests: _maps(j['pullRequests']).map(MergePr.fromJson).toList(),
     branches: _maps(j['branches']).map(MergeBranch.fromJson).toList(),
+    unopened: [for (final part in _maps(j['unopened'])) (branch: '${part['branch'] ?? ''}', why: _text(part['why']), detail: _text(part['detail']))],
     chain: _text(j['chain']),
     toFillIn: [for (final empty in _maps(j['toFillIn'])) (spec: _int(empty['spec']), text: '${empty['text'] ?? ''}')],
     elsewhere: _text(j['elsewhere']),

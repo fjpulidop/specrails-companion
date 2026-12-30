@@ -46,7 +46,7 @@ class SpecRepository {
   Future<SpecStanding> standing(String pid, int id) async {
     final env = await _mcp.read(tool, _args(pid, id: id, op: 'state'));
     _ensureOk(env, 'spec');
-    return SpecStanding.fromJson(env.data, elsewhere: env.holdKind == 'elsewhere' ? env.holdReason : null, remembered: env.remembered);
+    return SpecStanding.fromJson(env.data, elsewhere: env.holdKind == 'elsewhere' && !env.holdActs ? env.holdReason : null, at: env.holdKind == 'elsewhere' ? env.holdReason : null, remembered: env.remembered);
   }
 
   /// The Specs of the project that are built with nobody present.
@@ -54,6 +54,14 @@ class SpecRepository {
     final env = await _mcp.read(tool, _args(pid, op: 'rails'));
     _ensureOk(env, 'rails');
     return SpecRails(rails: _rows(env.data['rails']).map(RailRow.fromJson).toList(), capacity: (env.data['capacity'] as num?)?.toInt());
+  }
+
+  /// What is over on the rails, the newest first. Null: a Desktop from before it kept them.
+  Future<List<ArchivedRail>?> archivedRails(String pid) async {
+    final env = await _mcp.read(tool, _args(pid, op: 'archived_rails'));
+    if (!env.ok && env.errorCode == 'invalid_input') return null;
+    _ensureOk(env, 'archived rails');
+    return [for (final row in _rows(env.data['archived'])) ArchivedRail.fromJson(row)].where((rail) => rail.members.isNotEmpty).toList();
   }
 
   /// Every chain of the project: several Specs in order, launched at once.
@@ -256,6 +264,10 @@ class SpecRepository {
   /// The person asks the Spec's agent (or the chain's last one) to put right
   /// what holds the merge back: a conflict, failing checks, a branch behind.
   Future<McpEnvelope> resolve(String pid, {int? id, String? chainId}) => _change(pid, id, 'resolve', options: {'chain': ?chainId});
+
+  /// The person has the pull request of a delivery opened, when it could not be:
+  /// only that, with nothing delivered again.
+  Future<McpEnvelope> openPullRequest(String pid, {int? id, String? chainId}) => _change(pid, id, 'open_pr', options: {'chain': ?chainId});
 
   /// The first commit of a repository that has none, empty: a build starts from one.
   Future<McpEnvelope> firstCommit(String pid, String repository) => _mcp.call('specrails_integrations', {'action': 'git_initial_commit', 'project': pid, 'repository': repository});
