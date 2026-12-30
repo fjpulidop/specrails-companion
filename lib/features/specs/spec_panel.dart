@@ -407,7 +407,7 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
     );
     // Whoever hears it gets each thing apart and in its place.
     final heard = Semantics(container: true, explicitChildNodes: true, child: panel);
-    return widget.actionsDocked ? heard : AgreeHost(to: toIntent(_key), card: _card, onOpenMission: (mission) => _started(mission, live: true), child: heard);
+    return widget.actionsDocked ? heard : AgreeHost(to: toIntent(_key), card: _card, onOpenMission: (mission) => _started(mission, live: true), isInMission: widget.missionId != null, child: heard);
   }
 
   List<Widget> _built(SpecStanding standing) {

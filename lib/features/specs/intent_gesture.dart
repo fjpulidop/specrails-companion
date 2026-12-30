@@ -420,7 +420,9 @@ class AgreeHost extends ConsumerStatefulWidget {
   /// Opens a mission: the one it is being built in.
   final ValueChanged<String>? onOpenMission;
   final Widget child;
-  const AgreeHost({super.key, required this.to, required this.card, this.onOpenMission, required this.child});
+  /// They came from the mission it was defined in. Left alone, it goes on in another one, and that one takes its place in front of them.
+  final bool isInMission;
+  const AgreeHost({super.key, required this.to, required this.card, this.onOpenMission, this.isInMission = false, required this.child});
 
   @override
   ConsumerState<AgreeHost> createState() => AgreeHostState();
@@ -486,8 +488,8 @@ class AgreeHostState extends ConsumerState<AgreeHost> {
         HapticFeedback.mediumImpact();
         // The card gives way to what it is now, which nobody who does not see it would know.
         SemanticsService.sendAnnouncement(View.of(context), agreedText(context, outcome), Directionality.of(context));
-        // With them, it goes on in its conversation. Otherwise they stay where they are, with what they agreed to and its way back.
-        if (mission != null) widget.onOpenMission?.call(mission);
+        // It goes on in that conversation. From anywhere but its mission, what is left alone leaves them where they are.
+        if (mission != null && (outcome.then == 'live' || widget.isInMission)) widget.onOpenMission?.call(mission);
       case NeedsThem(stands: final ToDecide needs):
         _decide(needs);
       case NeedsThem(:final stands):
