@@ -1,5 +1,36 @@
 # Changelog
 
+## [2.3.0](https://github.com/fjpulidop/specrails-companion/compare/v2.2.0...v2.3.0) (2026-12-30)
+
+
+### Features
+
+* a bar under each message, and whose cloud it is ([abb85b9](https://github.com/fjpulidop/specrails-companion/commit/abb85b94c1ce98f50a2b6acd7d08808489c2f562))
+* **cloud:** answer, save, build and start missions through the cloud ([d405adb](https://github.com/fjpulidop/specrails-companion/commit/d405adbbb2980f6d660c12f4c0e17fd00e5c1b3f))
+* **cloud:** choose the computer of a mission ([9290ac0](https://github.com/fjpulidop/specrails-companion/commit/9290ac0ce1082e869e48cf46769e52167f9d00fb))
+* **cloud:** choose the computer of a mission ([b7a8896](https://github.com/fjpulidop/specrails-companion/commit/b7a889646fb5d4de0f61ce4a7a00b81079f8763e))
+* **cloud:** do through the cloud what is done connected directly ([0a1a969](https://github.com/fjpulidop/specrails-companion/commit/0a1a96908f2546b59edebd5c358e2d1a86f61df6))
+* **cloud:** see the pictures of a mission and send photos with a message ([fad733c](https://github.com/fjpulidop/specrails-companion/commit/fad733cd34a479ac5205e73fc51f9bbafceb96b7))
+* **cloud:** the menu says whose cloud it is ([3f1f4dd](https://github.com/fjpulidop/specrails-companion/commit/3f1f4ddad372a89cf70fa7667874a88dfab3b188))
+* **cloud:** the same pill through the cloud as with a direct link ([d2b1df4](https://github.com/fjpulidop/specrails-companion/commit/d2b1df4c4177edfb4a8cba923eb90239735b8571))
+* **cloud:** the same pill through the cloud as with a direct link ([9483c44](https://github.com/fjpulidop/specrails-companion/commit/9483c44b81d9a0cf1f3fd61e65d5694d2b324355))
+* follow the mission that builds a Spec left alone ([ae54e34](https://github.com/fjpulidop/specrails-companion/commit/ae54e3413e5ffb69cda1dd928a8b641296af8515))
+* follow the mission that builds a Spec left alone ([70fce20](https://github.com/fjpulidop/specrails-companion/commit/70fce2024f492fb70b4300951f46374cd5259bc1))
+* **missions:** each message has its bar: copy it, and when it was said ([d1b4efe](https://github.com/fjpulidop/specrails-companion/commit/d1b4efe189490270da226bdec1e0863866a9998c))
+* **missions:** see the pictures of a text in their place ([00f1e7b](https://github.com/fjpulidop/specrails-companion/commit/00f1e7bbac6092ef47d26b9e944cec8a051fec16))
+* **missions:** see the pictures of a text in their place ([c7e375a](https://github.com/fjpulidop/specrails-companion/commit/c7e375ae2a9b896a98a94a3a23a86f883cad8852))
+* **rails:** active and archived rails, by cloud and directly ([544b935](https://github.com/fjpulidop/specrails-companion/commit/544b935d80a4d3858180029e987e2a5cf8beb983))
+* **rails:** active and archived rails, by cloud and directly ([52f96d2](https://github.com/fjpulidop/specrails-companion/commit/52f96d220f2dab46e7ea7805d6c0ea212efb2e39))
+* **specs:** the card at the foot of a Spec is a pill that opens ([d5d1ed4](https://github.com/fjpulidop/specrails-companion/commit/d5d1ed4766b4fca0c612d93bc7025994f440ffd7))
+
+
+### Bug Fixes
+
+* show the pictures that were anywhere on the computer ([ad1d457](https://github.com/fjpulidop/specrails-companion/commit/ad1d457d45b1d67b3a6350d2eb12342a3d447a21))
+* show the pictures that were anywhere on the computer, and bring them from the one that has them ([578bf69](https://github.com/fjpulidop/specrails-companion/commit/578bf69df5b47c67eabdc48f05902772c8ba296c))
+* **specs:** merge a finished chain through the cloud, and open a missing pull request ([a493e64](https://github.com/fjpulidop/specrails-companion/commit/a493e645419415dcad15248ecb32beeac45be538))
+* **specs:** merge a finished chain through the cloud, and open a missing pull request ([d59888b](https://github.com/fjpulidop/specrails-companion/commit/d59888b4c3b64e23e01a6f6cfa998eeef949974a))
+
 ## [2.2.0](https://github.com/fjpulidop/specrails-companion/compare/v2.1.0...v2.2.0) (2026-12-26)
 
 
