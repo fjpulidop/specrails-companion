@@ -542,7 +542,7 @@ sealed class AgreeOutcome {
   const AgreeOutcome();
 }
 
-/// It was agreed. [mission]: where it is being built with them, once it started. [notStarted]: why it could not.
+/// It was agreed. [mission]: where it is being built, once it started: with them, the mission they were in; alone, one of its own. [notStarted]: why it could not.
 class Agreed extends AgreeOutcome {
   final String then;
   final String? mission;
@@ -759,7 +759,10 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
     _tell(_agreed(press.then, now));
   }
 
-  Agreed _agreed(String then, _Stands now) => Agreed(then, mission: then == 'live' && !now.starting && now.notStarted == null ? now.mission : null, notStarted: now.notStarted);
+  /// There is one mission where it goes on. Each step of a plan left alone gets its own.
+  bool _isBuiltInOne(String then) => then == 'live' || then == 'alone' && to.id != null;
+
+  Agreed _agreed(String then, _Stands now) => Agreed(then, mission: _isBuiltInOne(then) && !now.starting && now.notStarted == null ? now.mission : null, notStarted: now.notStarted);
 
   void _stop(Agreement? stands) {
     _rest();
@@ -935,7 +938,7 @@ class IntentAgreement extends Notifier<Agreement?> with _OfOneComputer {
     final stage = _stageFor(press.then, now?.view), same = now?.view != null && saysTheSame(now!.front.says, press.seen.says);
     if (env.ok) {
       final started = env.data['started'];
-      return (null, Agreed(press.then, mission: press.then == 'live' && started is Map ? started['conversationId'] as String? : null, notStarted: notStartedOf(env.data['notStarted'])));
+      return (null, Agreed(press.then, mission: _isBuiltInOne(press.then) && started is Map ? started['conversationId'] as String? : null, notStarted: notStartedOf(env.data['notStarted'])));
     }
     return switch (refusalOf(env)) {
       'changed-since' => stopped(same ? const LeftMarks() : _changed(now, press.seen)),

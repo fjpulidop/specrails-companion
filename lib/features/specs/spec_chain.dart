@@ -471,7 +471,7 @@ class _ChainScreenState extends ConsumerState<ChainScreen> {
         };
 
   @override
-  Widget build(BuildContext context) => AgreeHost(to: toPlan(widget.projectId, widget.chainId), card: _card, onOpenMission: _open, child: _screen(context));
+  Widget build(BuildContext context) => AgreeHost(to: toPlan(widget.projectId, widget.chainId), card: _card, onOpenMission: _open, isInMission: widget.missionId != null, child: _screen(context));
 
   Widget _screen(BuildContext context) {
     final projectId = widget.projectId, chainId = widget.chainId, open = _open;

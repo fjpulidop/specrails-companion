@@ -154,7 +154,7 @@ void main() {
       phone.seesTheCard = false;
       phone.desk.reads(7);
       await phone.later();
-      expect([phone.told, phone.toldAway], [isEmpty, ['agreed: alone']]);
+      expect([phone.told, phone.toldAway], [isEmpty, ['agreed: alone, in mission-1']]);
     });
 
     testWidgets('that Desktop cannot be asked for does nothing', (tester) async {
@@ -195,7 +195,7 @@ void main() {
       expect([phone.stands, phone.told, phone.states], ['waits in Desktop: alone', isEmpty, ['intent']]);
       phone.desk.reads(7);
       await phone.later();
-      expect([phone.yeses, phone.told, phone.stands], [['agree alone'], ['agreed: alone'], null]);
+      expect([phone.yeses, phone.told, phone.stands], [['agree alone'], ['agreed: alone, in mission-1'], null]);
     });
 
     testWidgets('waits on the phone with a Desktop that does not hold it, and goes out once it is read', (tester) async {
@@ -431,7 +431,7 @@ void main() {
       written.complete(const AddCriterion('The kitchen sees it.'));
       await saved;
       await phone.settle();
-      expect([phone.told, phone.states, [for (final criterion in phone.desk.record['criteria']) criterion['text']]], [['agreed: alone'], ['building'], contains('The kitchen sees it.')]);
+      expect([phone.told, phone.states, [for (final criterion in phone.desk.record['criteria']) criterion['text']]], [['agreed: alone, in mission-1'], ['building'], contains('The kitchen sees it.')]);
     });
 
     testWidgets('goes on as it was when they write nothing in the end', (tester) async {
@@ -621,7 +621,7 @@ void main() {
       await phone.press('alone');
       expect([phone.told, phone.states], [['needs them: to decide, no rail is free'], ['intent']]);
       await phone.press('alone', decided: true);
-      expect([phone.yeses, phone.told.last, phone.states], [['agree alone', 'agree alone decided'], 'agreed: alone', ['building']]);
+      expect([phone.yeses, phone.told.last, phone.states], [['agree alone', 'agree alone decided'], 'agreed: alone, in mission-1', ['building']]);
     });
 
     testWidgets('is not a yes to what somebody else wrote meanwhile, and is one with what they did', (tester) async {
@@ -635,7 +635,7 @@ void main() {
       await phone.press('alone', decided: true);
       await change;
       await phone.settle();
-      expect([phone.told.last, phone.desk.record['outcome']], ['agreed: alone', 'A booking can be moved.']);
+      expect([phone.told.last, phone.desk.record['outcome']], ['agreed: alone, in mission-1', 'A booking can be moved.']);
     });
   });
 

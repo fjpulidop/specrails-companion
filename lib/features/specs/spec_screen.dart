@@ -71,7 +71,7 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
         };
 
   @override
-  Widget build(BuildContext context) => AgreeHost(to: toIntent((pid: widget.projectId, id: widget.specId)), card: _card, onOpenMission: _open, child: _screen(context));
+  Widget build(BuildContext context) => AgreeHost(to: toIntent((pid: widget.projectId, id: widget.specId)), card: _card, onOpenMission: _open, isInMission: widget.missionId != null, child: _screen(context));
 
   Widget _screen(BuildContext context) {
     final projectId = widget.projectId, specId = widget.specId, missionId = widget.missionId, open = _open;
