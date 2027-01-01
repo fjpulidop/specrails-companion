@@ -109,14 +109,14 @@ class _ScheduleFormScreenState extends ConsumerState<ScheduleFormScreen> {
   }
 
   Future<void> _pickStart(ScheduleChoices choices, ScheduleStart current) async {
-    final picked = await _pickOne(context.tr('Starts'), [
+    final picked = await _pickOne(context, context.tr('Starts'), [
       for (final start in choices.starts) (label: start.label, under: start.aside, isIt: start.at == current.at),
       (label: context.tr('Another day or time…'), under: null, isIt: !choices.starts.any((start) => start.at == current.at)),
     ]);
     if (picked == null || !mounted) return;
     // A list brings its limits: what joins it goes with them.
     if (picked < choices.starts.length) return _set(choices.starts[picked], withLimits: choices.starts[picked].ref != null || _form._choosesSpecs);
-    final day = choices.days.length < 2 ? 0 : await _pickOne(context.tr('Day'), [for (final day in choices.days) (label: day.label, under: null, isIt: false)]);
+    final day = choices.days.length < 2 ? 0 : await _pickOne(context, context.tr('Day'), [for (final day in choices.days) (label: day.label, under: null, isIt: false)]);
     if (day == null || !mounted || choices.days.isEmpty) return;
     final time = await _pickTime(context.tr('Start time'), const TimeOfDay(hour: 23, minute: 30));
     if (time == null || !mounted) return;
@@ -130,46 +130,20 @@ class _ScheduleFormScreenState extends ConsumerState<ScheduleFormScreen> {
   }
 
   Future<void> _pickShare(ScheduleChoices choices, ScheduleStart current) async {
-    final picked = await _pickOne(context.tr('Leave free of my plan'), [for (final share in choices.shares) (label: share.label, under: null, isIt: share.value == current.keepFree)]);
+    final picked = await _pickOne(context, context.tr('Leave free of my plan'), [for (final share in choices.shares) (label: share.label, under: null, isIt: share.value == current.keepFree)]);
     if (picked != null && mounted) _set(current.copyWith(keepFree: () => choices.shares[picked].value));
   }
 
   Future<void> _pickPlace(List<OrderPlace> places, OrderPlace current) async {
-    final picked = await _pickOne(context.tr('Where'), [for (final place in places) (label: orderComputer(context, place.name), under: placeSeenWords(context, place), isIt: place.id == current.id)]);
-    if (picked == null || !mounted || places[picked].id == current.id) return;
+    if (!await pickSchedulePlace(context, ref, places, current) || !mounted) return;
     // What can be chosen, and the hours with something already, are of each computer.
     setState(() {
       _chosen.clear();
       _start = null;
     });
-    ref.read(scheduleComputerProvider.notifier).choose(places[picked].id);
   }
 
   static String _typed(TimeOfDay time) => '${'${time.hour}'.padLeft(2, '0')}:${'${time.minute}'.padLeft(2, '0')}';
-
-  Future<int?> _pickOne(String title, List<({String label, String? under, bool isIt})> choices) => showModalBottomSheet<int>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: context.colors.background,
-    builder: (ctx) => SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: AppListSection(header: title, children: [
-          for (final (i, choice) in choices.indexed)
-            AppListTile(
-              navigates: false,
-              title: Text(choice.label),
-              subtitle: choice.under == null || choice.under!.isEmpty ? null : Text(choice.under!),
-              trailing: choice.isIt ? Icon(isApple(context) ? CupertinoIcons.checkmark_alt : Icons.check, size: 20) : null,
-              onTap: () => Navigator.pop(ctx, i),
-            ),
-        ]),
-      ),
-    ),
-  );
 
   Future<TimeOfDay?> _pickTime(String title, TimeOfDay from) {
     if (!isApple(context)) return showTimePicker(context: context, initialTime: from, helpText: title);
@@ -254,8 +228,10 @@ class _ScheduleFormScreenState extends ConsumerState<ScheduleFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final read = ref.watch(scheduleChoicesProvider), choices = read.value, c = context.colors;
+    final read = ref.watch(scheduleChoicesProvider), c = context.colors;
     final places = ref.watch(schedulePlacesProvider).value ?? const <OrderPlace>[], place = ref.watch(schedulePlaceProvider);
+    // What another computer said is not of the one that they chose now.
+    final isOfAnother = place != null && ref.watch(scheduleToldProvider).at != place.id, choices = isOfAnother ? null : read.value;
     ref.watch(missionComputerProvider);
     final start = _start ?? choices?.starts.firstOrNull;
     if (_start == null && start?.spendUsd != null && !_hasSpend) {
@@ -271,18 +247,27 @@ class _ScheduleFormScreenState extends ConsumerState<ScheduleFormScreen> {
     // What was proposed and can no longer be given an hour is not sent.
     if (choices != null && _form._choosesSpecs) _chosen.removeWhere((ref) => !choices.ready.any((one) => one.ref == ref));
     final isWhole = start != null && (!_form._choosesSpecs || _chosen.isNotEmpty) && (!_hasSpend || (_spendUsd ?? 0) > 0);
+    // Which Specs can be chosen is of each computer: it goes first. The card of a mission is answered where the mission is.
+    final where = [
+      if (place != null && _form._act == _Act.add) ...[
+        _Label(context.tr('Where')),
+        _Field(orderComputer(context, place.name), key: const ValueKey('schedule-place'), onTap: _busy || places.length < 2 ? null : () => _pickPlace(places, place)),
+      ],
+    ];
     final Widget body;
     if (choices == null || read.isLoading && _start == null && places.length > 1) {
-      final why = read.hasError ? unreadWords(context, read.error) : null;
+      final why = read.hasError && !(isOfAnother && read.isLoading) ? unreadWords(context, read.error) : null;
       body = why == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.fromLTRB(24, 80, 24, 24), children: [
               EmptyState(icon: Icons.cloud_off, message: why.words),
               if (why.again) Center(child: TextButton(onPressed: () => ref.invalidate(scheduleChoicesProvider), child: Text(context.tr('Try again')))),
+              ...where,
             ]);
     } else {
       final share = choices.shares.where((one) => one.value == start?.keepFree).firstOrNull;
       body = ListView(key: const ValueKey('schedule-form'), padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+        ...where,
         if (_form._choosesSpecs) ..._specs(choices),
         if (_form._row case final row?) ...[_Label(context.tr('Which Specs')), _Field(row.name)],
         if (start != null) ...[
@@ -311,11 +296,6 @@ class _ScheduleFormScreenState extends ConsumerState<ScheduleFormScreen> {
             ]),
           ] else
             Align(alignment: AlignmentDirectional.centerStart, child: TextButton(key: const ValueKey('schedule-add-spend'), onPressed: _busy ? null : () => setState(() { _start = start; _hasSpend = true; }), style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)), child: Text(context.tr('Add a limit in dollars too')))),
-        ],
-        // The card of a mission is answered where the mission is.
-        if (place != null && _form._act == _Act.add) ...[
-          _Label(context.tr('Where')),
-          _Field(orderComputer(context, place.name), key: const ValueKey('schedule-place'), onTap: _busy || places.length < 2 ? null : () => _pickPlace(places, place)),
         ],
         if (choices.awake.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 18, 4, 0), child: Text(choices.awake, style: TextStyle(fontSize: 13, height: 1.4, color: c.textMuted))),
       ]);
@@ -346,6 +326,42 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(4, 18, 4, 8), child: Text(text, style: TextStyle(fontSize: 14, color: context.colors.textMuted)));
+}
+
+/// One of a few, in a sheet.
+Future<int?> _pickOne(BuildContext context, String title, List<({String label, String? under, bool isIt})> choices) => showModalBottomSheet<int>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  backgroundColor: context.colors.background,
+  builder: (ctx) => SafeArea(
+    top: false,
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppListSection(header: title, children: [
+        for (final (i, choice) in choices.indexed)
+          AppListTile(
+            navigates: false,
+            title: Text(choice.label),
+            subtitle: choice.under == null || choice.under!.isEmpty ? null : Text(choice.under!),
+            trailing: choice.isIt ? Icon(isApple(context) ? CupertinoIcons.checkmark_alt : Icons.check, size: 20) : null,
+            onTap: () => Navigator.pop(ctx, i),
+          ),
+      ]),
+    ),
+  ),
+);
+
+/// Which computer, of the ones that can be asked. True when it is another one now.
+Future<bool> pickSchedulePlace(BuildContext context, WidgetRef ref, List<OrderPlace> places, OrderPlace current) async {
+  final older = ref.read(scheduleToldProvider).older;
+  final picked = await _pickOne(context, context.tr('Where'), [
+    for (final place in places) (label: orderComputer(context, place.name), under: older.contains(place.id) ? context.tr('Update Specrails on that computer to schedule from here.') : placeSeenWords(context, place), isIt: place.id == current.id),
+  ]);
+  if (picked == null || !context.mounted || places[picked].id == current.id) return false;
+  ref.read(scheduleComputerProvider.notifier).choose(places[picked].id);
+  return true;
 }
 
 /// A value, in its box, that is chosen from others.
