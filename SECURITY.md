@@ -62,6 +62,14 @@ Deleting the account, on one of your computers in **Settings ▸ Profiles**, del
 - Nothing is asked by opening the app, a link, an address or a notice: only by a tap on that very thing. An address that somebody else wrote can only open a screen of your own projects, or the list of what waits for you. What a computer answers is shown as plain text.
 - The browser keeps which things were asked and how they ended. What a message said is kept until its computer has it or you throw it away; titles and what the computer said are never kept unencrypted.
 
+**The direct line.** With the app on the screen, a phone asks a computer that accepts its orders for a direct line, and both talk over an encrypted WebRTC data channel. With the app in the background it lasts less than a minute.
+
+- It is asked for and answered inside sealed messages, as any order, with the fingerprints of both ends and a word that works once. The server sees one more order, as any other: it cannot read it, join the line or put itself in the middle.
+- Nothing more can be asked over it: each order is the same sealed one, with the same checks, and it is done once whichever way it arrives. Besides, the computer sends over it the mission that is on the screen, as it is at that moment.
+- When you stop accepting orders from the phone or remove it, the line is cut at once.
+- The computer opens ports for it only meanwhile. It closes them if nobody gets to connect in 25 seconds, after 45 seconds of silence, when the phone leaves, and on anything that the app would not say. It says its address in the local network only to a phone that goes out to the internet through the same place.
+- Both ask `stun.cloudflare.com`, a public server of Cloudflare, for the internet address they have. That server sees the address and when it was asked, and nothing else. Each of the two gets to know the internet address of the other. No server carries what they say.
+
 **Notices.** They are off until you turn them on, in the app's **Settings ▸ Cloud ▸ Notices**. Then the computers whose letters you compared on this phone, and where this phone's letters were compared too, send it a notice when an agent waits for you, when one answers what you wrote from here, and when a Spec stops or one built alone is ready. Turn them off for one computer on the phone, or for one phone on the computer, in **Settings ▸ Profiles**.
 
 - *Nobody on the way can read one.* Each computer encrypts it for that phone. The company that delivers it (Apple, Google or Mozilla, whichever your browser uses) sees that it comes from Specrails, the internet address of the computer, when it sends, to which phone, and which ones are about the same thing. It does not see what they say.

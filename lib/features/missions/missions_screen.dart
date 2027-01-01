@@ -1481,6 +1481,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // Of when this is, and for how long its agent has been at work there.
     if (isCloud) ref.watch(cloudProvider.select((view) => (cloudAge(view.state), minutesSince(elsewhere?.workingSince))));
     final cloud = isCloud ? ref.read(cloudProvider).state : null, copy = cloud != null && cloud.offline;
+    final isLive = cloud != null && !copy && elsewhere != null && !elsewhere.coming && cloud.live.contains(elsewhere.id);
     // Back on line, what is on the screen is still of before the cut until it has been read again.
     // Of the cloud it is known when it is a copy, and that is said.
     final isBehind = _missed && _selected != null, isOld = away || isBehind && cloud == null && _late?.isActive == false;
@@ -1500,7 +1501,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (_error != null && !isUnknown) _notice(friendlyError(context, _error!).message, error: true, action: _load),
       if (isOld && !isUnknown) _notice('Disconnected · showing the last received state. Your messages go out when the connection is back.'),
       if (copy) _notice(cloudFreshness(context, cloud)),
-      if (elsewhere != null) _notice(elsewhereWords(context, elsewhere, asks: _about?.at != null && _about?.at?.why == null)),
+      if (elsewhere != null) _notice(elsewhereWords(context, elsewhere, asks: _about?.at != null && _about?.at?.why == null), isLive: isLive),
       if (_capabilities?.reason != null && !(widget.asPage && _isDemo)) _notice(_capabilities!.reason!),
     ];
     return _page(Column(
@@ -1646,7 +1647,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   double get _topInset => widget.asPage ? MediaQuery.paddingOf(context).top + _navBar().preferredSize.height : 0;
 
   /// A one-line status strip (demo, offline, an error); a tap shows the whole text.
-  Widget _notice(String text, {bool error = false, VoidCallback? action}) {
+  /// [isLive]: it is of a computer that the phone has a direct line with.
+  Widget _notice(String text, {bool error = false, bool isLive = false, VoidCallback? action}) {
     final c = context.colors;
     final tone = error ? c.danger : c.info;
     final full = context.tr(text);
@@ -1664,6 +1666,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               Icon(error ? (isApple(context) ? CupertinoIcons.exclamationmark_circle : Icons.error_outline) : (isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline), size: 15, color: tone),
               const SizedBox(width: 8),
               Expanded(child: Text(full, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textPrimary))),
+              if (isLive) ...[
+                const SizedBox(width: 8),
+                LiveDot(key: const ValueKey('mission-live'), color: c.success),
+                AppText('Live now', style: TextStyle(fontSize: 13, color: c.textMuted)),
+              ],
               if (action != null)
                 IconButton(
                   onPressed: action,
