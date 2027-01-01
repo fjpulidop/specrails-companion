@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/data/cloud/cloud_order_providers.dart' show MissionComputer, missionComputerProvider;
 import 'package:specrails_companion/data/cloud/cloud_orders.dart' show OrderPlace;
 import 'package:specrails_companion/data/cloud/cloud_providers.dart';
 import 'package:specrails_companion/data/schedule_providers.dart';
@@ -17,6 +19,14 @@ ScheduleTools _tools({Map<String, dynamic>? page, Map<String, dynamic>? form}) =
   if (options['op'] == null) return ok(options['view'] == 'mobile_new' ? form ?? choices() : page ?? night());
   return args['confirm'] == null ? held(args) : ok();
 });
+
+/// The computer where their last mission began.
+class _LastMission extends MissionComputer {
+  final String id;
+  _LastMission(this.id);
+  @override
+  String? build() => id;
+}
 
 void main() {
   testWidgets('what starts tonight and how last night went, each with what it waits for', (tester) async {
@@ -211,6 +221,97 @@ void main() {
     await tester.tap(_key('schedule-send'));
     await tester.pumpAndSettle();
     expect(tools.changes.last, allOf(containsPair('on', 'pc'), containsPair('refs', ['chain:shop/K3']), containsPair('confirm', 't1')));
+  });
+
+  group('through the cloud, with a computer of an earlier Specrails', () {
+    OrderPlace place(String id, String name, {Duration ago = Duration.zero}) => OrderPlace(id: id, name: name, platform: 'darwin', lastSeen: DateTime.now().subtract(ago), accepts: true, project: true, compared: true, app: '4.3.0');
+    // What it says of a call that names no project: it does not know that what has an hour is of none.
+    ScheduleTools tools(Set<String> older) {
+      final those = _tools();
+      final answer = those.answer;
+      return those..answer = (tool, args) => older.contains(args['on']) ? failed('project_not_allowed', 'This call is not about that project.') : answer(tool, args);
+    }
+    List<Override> computers(List<OrderPlace> places) => [sourceProvider.overrideWithValue(DataSource.cloud), schedulePlacesProvider.overrideWith((ref) async => places), missionComputerProvider.overrideWith(() => _LastMission('pc'))];
+
+    testWidgets('the next one is asked, its page is shown, and what is pressed goes to that one', (tester) async {
+      final asked = tools({'pc'});
+      await pumpSchedule(tester, asked, _screen(), also: computers([place('pc', 'Tower'), place('mac', 'MacBook')]));
+      expect([for (final one in asked.calls) one['on']], ['pc', 'mac']);
+      expect(find.text('Tonight, 23:30'), findsOneWidget);
+      expect(find.text('MacBook'), findsOneWidget);
+      await tester.tap(_key('schedule-act-tonight_all'));
+      await tester.pumpAndSettle();
+      expect(asked.changes.map((one) => one['on']), everyElement('mac'));
+      // It is not asked again, and the form is of the same one.
+      asked.calls.clear();
+      await tester.tap(_key('schedule-new'));
+      await tester.pumpAndSettle();
+      expect([for (final one in asked.calls) one['on']], everyElement('mac'));
+    });
+
+    testWidgets('the one that they choose says that it is to be updated, and they can go back', (tester) async {
+      final asked = tools({'pc'});
+      await pumpSchedule(tester, asked, _screen(), also: computers([place('pc', 'Tower'), place('mac', 'MacBook')]));
+      await tester.tap(_key('schedule-computer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tower'));
+      await tester.pumpAndSettle();
+      expect(find.text('Update Specrails on that computer to schedule from here.'), findsOneWidget);
+      expect(find.textContaining('not about that project'), findsNothing);
+      // Nothing of the other one is left on screen.
+      expect(find.text('Tonight, 23:30'), findsNothing);
+      expect(_key('schedule-new'), findsNothing);
+      // Updated meanwhile: it is asked again.
+      asked.answer = tools(const {}).answer;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(asked.calls.last['on'], 'pc');
+      expect(find.text('Tonight, 23:30'), findsOneWidget);
+    });
+
+    testWidgets('with no other, it says to update it', (tester) async {
+      await pumpSchedule(tester, tools({'pc'}), _screen(), also: computers([place('pc', 'Tower')]));
+      expect(find.text('Update Specrails on that computer to schedule from here.'), findsOneWidget);
+      expect(_key('schedule-computer'), findsNothing);
+    });
+
+    testWidgets('one that is not there is not the first to be asked', (tester) async {
+      final asked = tools(const {});
+      await pumpSchedule(tester, asked, _screen(), also: computers([place('pc', 'Tower', ago: const Duration(hours: 9)), place('mac', 'MacBook')]));
+      expect(asked.calls.single['on'], 'mac');
+    });
+
+    testWidgets('it fits with a long name and large letters, and where it runs is the first thing of the form', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpSchedule(tester, tools({'pc'}), _screen(), size: const Size(320, 568), language: 'de', also: computers([place('pc', 'Tower'), place('mac', 'The old laptop that stays in the kitchen of the house')]));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(_key('schedule-computer')).height, greaterThanOrEqualTo(48));
+      await tester.tap(_key('schedule-new'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getTopLeft(_key('schedule-place')).dy, lessThan(tester.getTopLeft(_key('schedule-choice-chain:shop/K3')).dy));
+    });
+
+    testWidgets('the form of an earlier one lets them choose another', (tester) async {
+      final asked = tools({'pc', 'mac'});
+      await pumpSchedule(tester, asked, const ScheduleFormScreen(ScheduleForm.add()), also: computers([place('pc', 'Tower'), place('mac', 'MacBook')]));
+      expect(find.text('Update Specrails on that computer to schedule from here.'), findsOneWidget);
+      asked.answer = tools({'pc'}).answer;
+      await tester.tap(_key('schedule-place'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MacBook').last);
+      await tester.pumpAndSettle();
+      expect(_key('schedule-form'), findsOneWidget);
+      // And back at the earlier one, nothing of the other can be sent.
+      await tester.scrollUntilVisible(_key('schedule-place'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(_key('schedule-place'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tower').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Update Specrails on that computer to schedule from here.'), findsOneWidget);
+      expect(_key('schedule-send'), findsNothing);
+    });
   });
 
   for (final (language, size) in const [('es', Size(320, 568)), ('de', Size(320, 568)), ('ja', Size(390, 844)), ('es', Size(844, 390))]) {

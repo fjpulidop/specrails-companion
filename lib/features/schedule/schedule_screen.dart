@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
+import '../../data/cloud/cloud_orders.dart' show OrderPlace;
 import '../../data/mcp_client.dart';
 import '../../data/mission_providers.dart';
 import '../../data/schedule_models.dart';
@@ -12,6 +13,7 @@ import '../../data/spec_providers.dart' show refreshSpecs;
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/decision_flow.dart';
+import '../cloud/order_words.dart' show orderComputer;
 import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart' show openSpecScreen;
 import '../specs/spec_ui.dart' show OutOfReach, SpecButton;
@@ -28,7 +30,7 @@ String soonWords(BuildContext context, DateTime startsAt, DateTime now) {
 ({String words, bool again}) unreadWords(BuildContext context, Object? error) {
   final answer = error is ScheduleUnread ? error.answer : null;
   if (error is ScheduleUnread && answer == null) return (words: context.tr('None of your computers can be asked now. Open Specrails on one of them.'), again: true);
-  if (answer?.errorCode == 'action_not_allowed_for_companion') return (words: context.tr('Update Specrails on that computer to schedule from here.'), again: false);
+  if (error is ScheduleUnread && error.isOlder) return (words: context.tr('Update Specrails on that computer to schedule from here.'), again: true);
   return (words: answer == null ? context.tr('Could not load.') : mcpFailureText(context, answer), again: true);
 }
 
@@ -177,11 +179,13 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final read = ref.watch(scheduleProvider), page = read.value, c = context.colors;
+    final read = ref.watch(scheduleProvider), c = context.colors, places = ref.watch(schedulePlacesProvider).value ?? const <OrderPlace>[], place = ref.watch(schedulePlaceProvider);
+    // What another computer said is not of the one that they chose now.
+    final isOfAnother = place != null && ref.watch(scheduleToldProvider).at != place.id, page = isOfAnother ? null : read.value;
     final Widget body;
     if (page == null) {
-      final why = read.hasError ? unreadWords(context, read.error) : null;
-      body = why != null || (read.hasValue && page == null)
+      final why = read.hasError && !(isOfAnother && read.isLoading) ? unreadWords(context, read.error) : null;
+      body = why != null || (read.hasValue && read.value == null)
           ? ListView(padding: const EdgeInsets.fromLTRB(24, 80, 24, 24), children: [
               EmptyState(icon: Icons.cloud_off, message: why?.words ?? context.tr('Update Specrails on that computer to schedule from here.')),
               if (why?.again ?? false) Center(child: TextButton(onPressed: _again, child: Text(context.tr('Try again')))),
@@ -215,6 +219,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       appBar: AppNavBar(floating: true, title: const AppText('Scheduled'), leading: widget.leading, actions: const [LinkPill()]),
       body: Column(children: [
         const OutOfReach(),
+        if (place != null && places.length > 1) _Computer(place, onTap: () => pickSchedulePlace(context, ref, places, place)),
         Expanded(child: RefreshIndicator(onRefresh: () => ref.refresh(scheduleProvider.future).then((_) {}, onError: (_) {}), child: ReadableWidth(child: body))),
       ]),
       floatingActionButton: page == null
@@ -229,6 +234,45 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
               icon: Icon(isApple(context) ? CupertinoIcons.add : Icons.add),
               label: Text(context.tr('Schedule'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             ),
+    );
+  }
+}
+
+/// Whose night it is, for who has more than one computer.
+class _Computer extends StatelessWidget {
+  final OrderPlace place;
+  final VoidCallback onTap;
+  const _Computer(this.place, {required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors, name = orderComputer(context, place.name);
+    return ReadableWidth(
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Semantics(
+          button: true,
+          label: '${context.tr('Where')}: $name',
+          excludeSemantics: true,
+          onTap: onTap,
+          child: InkWell(
+            key: const ValueKey('schedule-computer'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.computer, size: 18, color: c.textMuted),
+                const SizedBox(width: 8),
+                Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.textMuted))),
+                const SizedBox(width: 4),
+                Icon(isApple(context) ? CupertinoIcons.chevron_down : Icons.expand_more, size: isApple(context) ? 14 : 18, color: c.textMuted),
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
