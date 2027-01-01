@@ -313,6 +313,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The snapshot as open sheets follow it (the plan, the sub-agents).
   final _live = ValueNotifier<MissionSnapshot?>(null);
 
+  /// How the plan of the open mission was when it last changed.
+  ({String mission, String? steps})? _planWas;
+
   bool get _working => _feed.working;
 
   /// What the agent did this turn, as this screen heard of it, with a Desktop
@@ -511,6 +514,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       _outbox = now..follow(_onOutgoing);
     }, fireImmediately: true);
     _draft.addListener(_onWritten);
+    _live.addListener(_onPlan);
     // Seen before: the mission shows as it was at once (no placeholder title,
     // no empty screen, no pill born again) while the fresh read comes.
     final initial = widget.initialMissionId;
@@ -603,6 +607,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       }
       setState(() {});
     });
+  }
+
+  /// The step its agent is on is no change of a Spec, and nobody tells it: as
+  /// the plan moves, what is shown of the one that is built here is read again.
+  void _onPlan() {
+    final mission = _selected, snapshot = _live.value;
+    if (mission == null || snapshot == null) return;
+    final was = _planWas, steps = snapshot.plan?.steps.map((step) => step.status).join(' ');
+    _planWas = (mission: mission, steps: steps);
+    if (was == null || was.mission != mission || was.steps == steps) return;
+    final spec = ref.read(missionSpecProvider((pid: widget.projectId, mission: mission))).value;
+    if (spec?.state == 'building') ref.invalidate(specStandingProvider((pid: widget.projectId, id: spec!.id)));
   }
 
   /// Takes in news of the open mission. What is said and done comes whole in

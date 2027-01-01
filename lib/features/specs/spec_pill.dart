@@ -54,8 +54,13 @@ import 'spec_words.dart';
       meta = left == 0 ? context.tr('Ready to save') : countWords(context, left, '{count} thing left before saving', '{count} things left before saving');
     }
   } else if (summary.state != 'saved') {
+    // The proofs come almost all at once, near the end: until then, and while steps are left, its plan says how far it is.
+    final step = summary.state == 'building' && known?.at == null ? known?.usage?.step : null;
     meta = [
-      context.trf('{proven}/{total} shown', {'proven': summary.proven, 'total': summary.criteria}),
+      if (step != null && (summary.proven == 0 || step.number < step.of))
+        context.trf('step {number} of {of}', {'number': step.number, 'of': step.of})
+      else
+        context.trf('{proven}/{total} shown', {'proven': summary.proven, 'total': summary.criteria}),
       if (known?.usage?.wholeWorkedMs case final ms? when summary.state == 'building') workedWords(worked ?? ms),
     ].join(' · ');
   }

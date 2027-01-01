@@ -176,6 +176,33 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('is read again as the plan of its agent moves, and not for anything else that is done', (tester) async {
+      var step = 1, reads = 0;
+      Map<String, dynamic> plan(int at) => {'steps': [for (var i = 1; i < 4; i++) {'content': 'Step $i', 'status': i < at ? 'completed' : i == at ? 'in_progress' : 'pending'}]};
+      final standing = specStandingProvider.overrideWith((ref, key) async {
+        reads++;
+        return SpecStanding.fromJson({
+          'record': {'id': 7, 'state': 'building', 'mode': 'live', 'title': 'Taxes'}, 'summary': {'id': 7, 'state': 'building', 'criteria': {'total': 9, 'proven': 0}},
+          'gaps': [{'kind': 'review'}], 'usage': {'workedMs': 60000, 'turns': 0, 'turnLive': true, 'step': {'number': step, 'of': 3, 'text': 'Step $step'}},
+        });
+      });
+      final desktop = _Desktop()..readsSpecs = true;
+      desktop.json = {...desktop.json, 'plan': plan(1)};
+      state = 'building';
+      final (transport, _) = await _open(tester, desktop, also: [spec, standing, specChainsProvider.overrideWith((ref, pid) async => const <SpecChain>[]), specSummariesProvider.overrideWith((ref, pid) async => const <int, SpecSummary>{})]);
+      expect(find.textContaining('step 1 of 3'), findsOneWidget);
+      step = 2;
+      desktop.json = {...desktop.json, 'plan': plan(2)};
+      transport.emit(_news('agent_system_row', {'plan': plan(2)}));
+      await _rest(tester);
+      expect(find.textContaining('step 2 of 3'), findsOneWidget);
+      final before = reads;
+      transport.emit(_news('agent_system_row', {'plan': plan(2)}));
+      await _rest(tester);
+      expect(reads, before);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('has one way to it: the row that says how it is, or the offer of Desktop once it is not there', (tester) async {
       final chains = specChainsProvider.overrideWith((ref, pid) async => const <SpecChain>[]), standing = specStandingProvider.overrideWith((ref, key) => Completer<SpecStanding>().future), desktop = _Desktop()
         ..readsSpecs = true

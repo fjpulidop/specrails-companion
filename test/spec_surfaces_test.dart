@@ -95,6 +95,24 @@ void main() {
     expect(find.byType(LiveDot), findsNothing);
   });
 
+  testWidgets('the pill of a Spec says the step its agent is on, until the proofs are there and no step is left', (tester) async {
+    final proof = {'criterionId': 'C1', 'kind': 'test'};
+    Future<String> at(int? step, {String state = 'building', bool isShown = false, Map<String, dynamic> over = const {}, String? elsewhere}) async {
+      final record = recordJson(state: state, over: {'mode': 'live', if (isShown) 'proofs': [proof]});
+      final usage = {'workedMs': 1440000, 'spentUsd': null, 'turns': 0, 'turnLive': true, if (step != null) 'step': {'number': step, 'of': 5, 'text': 'Try the three of them'}};
+      return _pill(tester, _summary(record), standing: SpecStanding.fromJson(standingJson(record, over: {'gaps': [{'kind': 'review'}], 'usage': usage, ...over}), elsewhere: elsewhere));
+    }
+
+    expect(await at(1), 'Building it with you · step 1 of 5 · 24 min');
+    expect(await at(4), 'Building it with you · step 4 of 5 · 24 min');
+    expect(await at(4, isShown: true), 'Building it with you · step 4 of 5 · 24 min');
+    expect(await at(5), 'Building it with you · step 5 of 5 · 24 min');
+    expect(await at(5, isShown: true), 'Building it with you · 1/2 shown · 24 min');
+    // Without a plan, or once it is over, what was shown is all there is to say.
+    expect(await at(null), 'Building it with you · 0/2 shown · 24 min');
+    expect(await at(4, state: 'delivered'), 'Delivered · 0/2 shown');
+  });
+
   testWidgets('the time that an agent works goes on by itself from what was read, and stands still when it rests', (tester) async {
     final alone = recordJson(state: 'building', over: {'mode': 'alone'});
     Future<String> after(Duration time, {int ms = 1000, bool isWorking = true, Map<String, dynamic> over = const {}}) async {
