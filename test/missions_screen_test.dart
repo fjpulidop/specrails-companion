@@ -929,15 +929,6 @@ void main() {
     await tester.drag(list, const Offset(0, 2000));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byTooltip('Message read'), findsOneWidget);
-    // What Desktop wrote into the mission on its own: the app's tests, as a card.
-    await tester.scrollUntilVisible(
-      find.text('App tests: all 42 pass'),
-      180,
-      scrollable: find
-          .descendant(of: list, matching: find.byType(Scrollable))
-          .first,
-    );
-    expect(find.text('App tests: all 42 pass'), findsOneWidget);
     expect(find.text('Ready for review'), findsNothing, reason: 'no delivery card: deliveries are the Spec\'s');
     expect(tester.takeException(), isNull);
   });

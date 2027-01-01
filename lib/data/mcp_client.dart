@@ -278,7 +278,7 @@ bool isMcpRead(Map<String, dynamic> args) {
     'record' => op == null || op == 'state' || op == 'sketch' || op == 'rails' || op == 'archived_rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
     'list' || 'get' || 'search' || 'trash' || 'attachments' || 'subagents' || 'open' => true,
     'app' || 'project' || 'spend' || 'usage' || 'quota' || 'limits' || 'cost' => true,
-    'models' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' || 'mobile_tests_status' => true,
+    'models' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' => true,
     _ => false,
   };
 }

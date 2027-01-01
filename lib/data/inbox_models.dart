@@ -16,10 +16,9 @@ import 'spec_models.dart' show HeldStart, LapsedYes, NotStarted, SpecStop, heldS
 /// - `finished`: a plan ended, told once, while something of it is not merged;
 /// - `abandoned`: a Spec or a chain that a computer that is no longer in the account was building;
 /// - `limit`: a spend limit of the project or the app is reached;
-/// - `jira`: a write to Jira that failed for good;
 /// - `mission`: a mission that stopped waiting for its provider's network;
 /// - `question`: a mission whose card waits for a choice. Only through the cloud: Desktop's list has none.
-enum InboxKind { stopped, amendment, delivery, intent, start, chain, finished, abandoned, limit, jira, mission, question, other }
+enum InboxKind { stopped, amendment, delivery, intent, start, chain, finished, abandoned, limit, mission, question, other }
 
 InboxKind _kind(Object? v) => switch (v) {
       'stopped' => InboxKind.stopped,
@@ -31,7 +30,6 @@ InboxKind _kind(Object? v) => switch (v) {
       'finished' => InboxKind.finished,
       'abandoned' => InboxKind.abandoned,
       'limit' => InboxKind.limit,
-      'jira' => InboxKind.jira,
       'mission' => InboxKind.mission,
       _ => InboxKind.other,
     };

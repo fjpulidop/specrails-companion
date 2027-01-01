@@ -156,14 +156,14 @@ void main() {
         inboxItem('p1:delivery:12', kind: InboxKind.delivery, recommended: 'deliver', offers: [
           offerOf('deliver', 'Deliver', 'specrails_specs', {'action': 'record', 'ref': 'spec:one/12', 'options': {'op': 'deliver'}}, off: true),
         ]),
-        inboxItem('p1:jira:o1', kind: InboxKind.jira, subject: null, recommended: 'jira.retry', offers: [
-          offerOf('jira.retry', 'Retry the write', 'specrails_integrations', {'action': 'jira_retry', 'id': 'o1'}),
+        inboxItem('p1:later:o1', kind: InboxKind.other, subject: null, recommended: 'webhook.test', offers: [
+          offerOf('webhook.test', 'Try the webhook', 'specrails_integrations', {'action': 'webhook_test', 'id': 'o1'}),
         ]),
       ];
     await pumpInbox(tester, repo);
     expect(tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('inbox-primary-p1:delivery:12'))).onPressed, isNull);
-    expect(find.byKey(const ValueKey('inbox-primary-p1:jira:o1')), findsNothing, reason: 'jira_retry stays on Desktop');
-    expect(find.byKey(const ValueKey('inbox-options-p1:jira:o1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inbox-primary-p1:later:o1')), findsNothing, reason: 'webhook_test stays on Desktop');
+    expect(find.byKey(const ValueKey('inbox-options-p1:later:o1')), findsOneWidget);
   });
 
   testWidgets('a move refused because a spend limit is used up says why and what to do', (tester) async {

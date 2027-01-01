@@ -126,11 +126,11 @@ void main() {
 
   testWidgets('why the person is asked comes from Desktop only when this app has nothing better to say', (tester) async {
     Json hold(String kind, Json row) => {...row, 'kind': kind, 'state': {'hold': {'kind': kind, 'reason': 'As Desktop says it.'}}};
-    expect([for (final row in await _said(tester, [hold('delivery', {'delivery': {'waits': 'word'}}), hold('delivery', {'delivery': {'waits': 'findings'}}), hold('intent', {}), hold('jira', {}), {'kind': 'delivery', 'state': {'hold': {'kind': 'elsewhere', 'reason': 'Studio has it.'}}}])) (row.$1, row.$3)], [
+    expect([for (final row in await _said(tester, [hold('delivery', {'delivery': {'waits': 'word'}}), hold('delivery', {'delivery': {'waits': 'findings'}}), hold('intent', {}), hold('later', {}), {'kind': 'delivery', 'state': {'hold': {'kind': 'elsewhere', 'reason': 'Studio has it.'}}}])) (row.$1, row.$3)], [
       ('Ready: waits for your word', null),
       ('Review findings still block it', null),
       ('An Intent waits for your word', null),
-      ('Jira sync failed', 'As Desktop says it.'),
+      ('Needs you', 'As Desktop says it.'),
       ('Ready: waits for your word', 'Studio has it.'),
     ]);
   });

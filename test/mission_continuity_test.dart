@@ -403,15 +403,14 @@ void main() {
         ...desktop.json,
         'messages': [
           ...desktop.json['messages'] as List,
-          {'id': 't', 'role': 'system', 'content': '', 'card': {'kind': 'mobile-tests', 'state': 'failed', 'suites': [{'label': 'Unit', 'total': 3, 'passed': 2, 'failed': 1}]}},
+          {'id': 't', 'role': 'system', 'content': '', 'card': {'kind': 'usage-limit', 'provider': 'claude'}},
           // A card of before (a delivery) is no longer drawn.
           {'id': 'd', 'role': 'system', 'content': '', 'card': {'kind': 'pr_decision', 'decision': 'on_review', 'ticketIds': [12]}},
         ],
       };
       transport.emit(_news('agent_system_row'));
       await _rest(tester);
-      expect(find.text('App tests: 1 of 3 fail'), findsOneWidget);
-      expect(find.text('Unit · 2 of 3'), findsOneWidget);
+      expect(find.text('Claude usage limit reached'), findsOneWidget);
       expect(find.text('Implementation'), findsNothing);
     });
 

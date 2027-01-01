@@ -30,7 +30,6 @@ String inboxKindLabel(BuildContext context, InboxItem item) => switch (item.kind
     InboxKind.finished => 'Plan finished',
     InboxKind.abandoned => 'Nobody is building it any more',
     InboxKind.limit => 'Work paused',
-    InboxKind.jira => 'Jira sync failed',
     InboxKind.mission => 'Connection lost · waiting for you',
     InboxKind.question => 'Decision',
     InboxKind.other => 'Needs you',
@@ -72,7 +71,6 @@ Color inboxKindColor(BuildContext context, InboxKind kind) {
     InboxKind.amendment || InboxKind.question || InboxKind.intent => c.primary,
     InboxKind.delivery || InboxKind.finished => c.success,
     InboxKind.stopped || InboxKind.start || InboxKind.chain || InboxKind.abandoned || InboxKind.mission || InboxKind.limit => c.warning,
-    InboxKind.jira => c.danger,
     InboxKind.other => c.textMuted,
   };
 }
@@ -87,7 +85,6 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
       InboxKind.finished => Icons.task_alt,
       InboxKind.abandoned => Icons.desktop_access_disabled_outlined,
       InboxKind.limit => Icons.savings_outlined,
-      InboxKind.jira => Icons.sync_problem_outlined,
       InboxKind.mission => Icons.wifi_off_rounded,
       InboxKind.question => Icons.question_answer_outlined,
       InboxKind.other => Icons.notifications_none,

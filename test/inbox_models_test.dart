@@ -51,8 +51,8 @@ void main() {
 
     test('every kind Desktop sends is read; a mission row is about its mission, a limit row carries its limit', () {
       InboxKind kindOf(String kind) => InboxItem.fromMcp({'ref': 'inbox:p:$kind:x', 'kind': kind})!.kind;
-      expect(['stopped', 'amendment', 'delivery', 'intent', 'start', 'chain', 'finished', 'abandoned', 'limit', 'jira', 'mission'].map(kindOf), [
-        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.intent, InboxKind.start, InboxKind.chain, InboxKind.finished, InboxKind.abandoned, InboxKind.limit, InboxKind.jira, InboxKind.mission,
+      expect(['stopped', 'amendment', 'delivery', 'intent', 'start', 'chain', 'finished', 'abandoned', 'limit', 'mission', 'later'].map(kindOf), [
+        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.intent, InboxKind.start, InboxKind.chain, InboxKind.finished, InboxKind.abandoned, InboxKind.limit, InboxKind.mission, InboxKind.other,
       ]);
       final mission = InboxItem.fromMcp({
         'ref': 'inbox:p1:mission:m:network-wait:0', 'kind': 'mission', 'title': 'Overnight importer', 'subject': 'mission:m',
@@ -122,7 +122,7 @@ void main() {
       expect(use('specrails_insights', {'action': 'limits_set', 'scope': 'app'}, needs: ['options.limits']), InboxOfferUse.raiseLimit);
       expect(use('specrails_specs', {'action': 'record', 'ref': 'spec:s/1', 'options': {'op': 'start', 'mode': 'alone'}}), InboxOfferUse.run);
       expect(use('specrails_specs', {'action': 'record', 'ref': 'spec:s/1', 'options': {'op': 'rule', 'rule': 'budget'}}, needs: ['options.value']), InboxOfferUse.desktop);
-      expect(use('specrails_integrations', {'action': 'jira_retry'}, served: false), InboxOfferUse.desktop);
+      expect(use('specrails_integrations', {'action': 'webhook_test'}, served: false), InboxOfferUse.desktop);
       expect(use('specrails_insights', {'action': 'limits'}, served: false), InboxOfferUse.desktop);
     });
   });
