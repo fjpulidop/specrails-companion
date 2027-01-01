@@ -5,6 +5,8 @@ import '../../core/theme.dart';
 import '../../data/mcp_client.dart' show McpOffer;
 import '../../data/mission_models.dart';
 import '../../widgets/technical_details.dart';
+import '../../data/spec_models.dart' show RailLogLine;
+import '../specs/spec_words.dart' show logLineText, saidUnder;
 import 'mission_cards.dart';
 import 'mission_content.dart' show MissionMarkdown;
 import 'mission_protocol.dart';
@@ -128,6 +130,17 @@ String cardTime(BuildContext context, DateTime at) {
   final l = MaterialLocalizations.of(context);
   final time = l.formatTimeOfDay(TimeOfDay.fromDateTime(at), alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat);
   return DateUtils.isSameDay(at, DateTime.now()) ? time : '${l.formatShortMonthDay(at)}, $time';
+}
+
+/// What a Spec that is built alone waits for, as a line of its mission, and what is read when that is opened. Once it is
+/// over it says no more than that: it is also over when the Spec stops, or when what was finished goes out. Null for any other card.
+({String text, String why, bool isOver})? railWaitLine(BuildContext context, Map<String, dynamic> card) {
+  if (card['kind'] != 'rail-wait') return null;
+  final line = RailLogLine(code: '${card['code'] ?? ''}', detail: cardString(card['said'])), text = logLineText(context, line);
+  if (text == null) return null;
+  return card['isOver'] == true
+      ? (text: context.tr('The wait is over'), why: [text, saidUnder(line) ?? ''].join('\n').trim(), isOver: true)
+      : (text: text, why: line.detail!, isOver: false);
 }
 
 /// What a card row reads as when it is a line of the conversation, not a

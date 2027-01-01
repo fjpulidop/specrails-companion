@@ -59,13 +59,13 @@ Json _plan(List<(int, String)> steps, {String state = 'running', String standing
 void main() {
   testWidgets('a plan is one pill for all its Specs, the mission’s own among them', (tester) async {
     await _row(tester, own: _own('building', id: 7), chain: _plan([(7, 'building'), (8, 'saved')]));
-    expect(_says(tester), ['Reports · Working · 0/2 finished']);
+    expect(_says(tester), ['Working · 0/2 finished · Reports']);
   });
 
   testWidgets('finished, it says how it ended until the mission goes on with something else, and then while something of it is not merged', (tester) async {
     final delivered = _plan([(7, 'closed'), (8, 'delivered')], standing: 'done'), closed = _plan([(7, 'closed'), (8, 'closed')], state: 'done', standing: 'done');
     await _row(tester, own: _own('delivered', id: 8), chain: delivered);
-    expect([_says(tester).single, tester.any(_by('pill-plan'))], [endsWith('not merged yet'), true]);
+    expect([_says(tester).single, tester.any(_by('pill-plan'))], [endsWith('not merged yet · Reports'), true]);
     await _row(tester, chain: closed);
     expect([_says(tester).length, tester.any(_by('pill-plan'))], [1, true]);
     await _row(tester, own: _own('intent'), chain: delivered);
@@ -146,7 +146,7 @@ void main() {
     }
     // It holds a plan of its own by now.
     await _row(tester, own: _own('building', id: 7), chain: _plan([(7, 'building'), (8, 'saved')]), over: {'summary': plan});
-    expect(_says(tester), ['Reports · Working · 0/2 finished']);
+    expect(_says(tester), ['Working · 0/2 finished · Reports']);
   });
 
   testWidgets('a Spec that another mission builds says how it is, and nothing of it waits for them here', (tester) async {

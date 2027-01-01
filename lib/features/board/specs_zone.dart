@@ -64,6 +64,7 @@ class SpecsZone extends ConsumerWidget {
           labelColor: context.colors.primary,
           unselectedLabelColor: context.colors.textMuted,
           indicatorColor: context.colors.primary,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 8),
           tabs: [
             Tab(child: _TabLabel(label: 'Open|specs', count: pick(all, false).length)),
             Tab(child: _TabLabel(label: 'Closed|specs', count: pick(all, true).length)),
@@ -86,7 +87,7 @@ class _TabLabel extends StatelessWidget {
   const _TabLabel({required this.label, required this.count});
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        AppText(label),
+        Flexible(child: AppText(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
         const SizedBox(width: 6),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
@@ -111,29 +112,36 @@ class SpecTicketTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // The card says where its Spec stands, and opens it.
     {
-      final summary = ref.watch(specSummariesProvider(projectId)).value?[ticket.id];
+      final summary = ref.watch(specSummariesProvider(projectId)).value?[ticket.id], state = cardSpecState(ticket.status, summary);
+      // Of one that is built alone, how its rail stands: a paused one does not work.
+      final isOnRail = summary != null && summary.alone && (state == 'building' || state == 'delivered');
+      final rail = isOnRail ? ref.watch(specRailsProvider(projectId)).value?.rails.where((rail) => rail.id == ticket.id).firstOrNull : null;
       return Card(
         // Pressed, it lights up as far as its round corners.
         clipBehavior: Clip.antiAlias,
         child: ListTile(
-          title: Text('#${ticket.id} · ${ticket.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
+          title: NameAndState(
+            name: Text('#${ticket.id} · ${ticket.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
+            // Where its Spec stands, and its place in a chain, when it is in one.
+            state: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                child: SpecStatePill(
+                  state: state,
+                  mode: summary?.mode,
+                  stop: summary?.stop,
+                  standing: rail?.standing,
+                  isStarting: summary?.state == 'saved' && startOnItsWay(ref, toIntent((pid: projectId, id: ticket.id)), summary!.starting) != null,
+                ),
+              ),
+              ChainChip(projectId: projectId, specId: ticket.id),
+              OrderSign(specItem(projectId, ticket.id)),
+            ]),
+          ),
           subtitle: summary?.elsewhere != null
               ? Padding(padding: const EdgeInsets.only(top: 2), child: Text(whereWords(context, summary!.elsewhere!), key: ValueKey('spec-tile-elsewhere-${ticket.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.colors.info)))
               : summary == null || summary.state == 'intent' || summary.state == 'saved' || summary.over
               ? null
               : Padding(padding: const EdgeInsets.only(top: 2), child: Text(context.trf('{proven}/{total} shown', {'proven': summary.proven, 'total': summary.criteria}), style: TextStyle(fontSize: 12, color: context.colors.textMuted))),
-          // Its place in a chain, when it is in one, and where its Spec stands.
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            OrderSign(specItem(projectId, ticket.id)),
-            ChainChip(projectId: projectId, specId: ticket.id),
-            const SizedBox(width: 8),
-            SpecStatePill(
-              state: cardSpecState(ticket.status, summary),
-              mode: summary?.mode,
-              stop: summary?.stop,
-              isStarting: summary?.state == 'saved' && startOnItsWay(ref, toIntent((pid: projectId, id: ticket.id)), summary!.starting) != null,
-            ),
-          ]),
           onTap: () => openSpecScreen(context, projectId: projectId, specId: ticket.id, ticket: ticket, onOpenMission: onOpenMission),
         ),
       );

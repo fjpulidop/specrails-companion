@@ -179,6 +179,29 @@ void main() {
     expect(SpecStanding.fromJson(standingJson(exhausted, over: {'gaps': [{'kind': 'findings', 'refs': ['R1', 'R2']}]})).personTasks.single.refs, ['R1', 'R2']);
   });
 
+  test('what a rail waits for: when it is tried again, what was said, and that nothing goes on meanwhile', () {
+    const said = 'API Error: 529 Overloaded';
+    final waits = {'since': '2026-03-02T01:10:00Z', 'next': '2026-03-02T01:15:00Z', 'said': said};
+    final record = recordJson(state: 'building', over: {'mode': 'alone'});
+    final standing = SpecStanding.fromJson(standingJson(record, over: {
+      'standing': 'paused-provider',
+      'wait': waits,
+      'supervisor': {'log': [{'at': '2026-03-02T01:10:00Z', 'code': 'waiting-provider', 'detail': said}, {'code': 'started', 'detail': ''}]},
+    }));
+    expect((standing.wait!.next, standing.wait!.said), (DateTime.utc(2026, 3, 2, 1, 15), said));
+    expect(standing.log.map((line) => line.detail), [said, null]);
+    // Only what the person does would bring it back: nobody tries it.
+    final row = RailRow.fromJson({'id': 7, 'standing': 'paused-signin', 'wait': {'since': '2026-03-02T01:10:00Z'}});
+    expect(row.wait, (next: null, said: null));
+    // One from before it says what it waits for.
+    final older = SpecStanding.fromJson(standingJson(record, over: {'standing': 'working'}));
+    expect((older.wait, older.goesBack, RailRow.fromJson(const {'id': 7}).wait), (null, false, null));
+    expect(SpecStanding.fromJson(standingJson(record, over: {'goesBack': true})).goesBack, isTrue);
+    expect(SpecStop.fromJson(const {'rule': 'specrailsFailure', 'said': said})!.said, said);
+    expect(SpecStop.fromJson(const {'rule': 'budget'})!.said, isNull);
+    expect([for (final one in ['paused-signin', 'paused-limit', 'queued', 'working', 'stopped', null]) isPaused(one)], [true, true, false, false, false, false]);
+  });
+
   test('the rules of a rail: what the phone changes, and when a figure is not one', () {
     final rules = SpecRules.fromJson({...rulesJson, 'machine': {'strict': true, 'allow': ['brew install jq']}, 'personOnly': {'provided': ['The key is in 1Password.']}});
     expect((rules.machineStrict, rules.keepTheBar, rules.minutes, rules.spendUsd, rules.noProgress, rules.retries), (true, true, 240, null, (warnAt: 3, stopAt: 6), 1));

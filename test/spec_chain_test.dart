@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/theme.dart';
 import 'package:specrails_companion/data/mcp_client.dart';
 import 'package:specrails_companion/data/spec_models.dart';
 import 'package:specrails_companion/data/spec_repository.dart';
+import 'package:specrails_companion/features/missions/mission_event_cards.dart' show cardTime;
+import 'package:specrails_companion/features/missions/status_pills.dart' show LiveDot;
 import 'package:specrails_companion/features/specs/spec_chain.dart';
 import 'package:specrails_companion/features/specs/spec_rails_list.dart';
 import 'package:specrails_companion/features/specs/spec_screen.dart';
@@ -130,6 +134,16 @@ void main() {
     expect(mcp.changes, [{'op': 'discard_chain', 'chain': 'K1'}]);
   });
 
+  testWidgets('what is said beside the button of a chain has room for its words, also on a narrow screen', (tester) async {
+    tester.view.physicalSize = const Size(320, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(specApp(FakeSpecMcp((_, _) => {}), SpecChainCard(projectId: 'p1', chain: SpecChain.fromJson(chainJson(state: 'held', standing: 'held')))));
+    expect(find.text('Launch again'), findsOneWidget);
+    final said = tester.renderObject<RenderParagraph>(find.descendant(of: find.text('Its order and its name are changed on Desktop.'), matching: find.byType(RichText)));
+    expect(said.size.width, greaterThanOrEqualTo(said.getMinIntrinsicWidth(double.infinity)));
+  });
+
   testWidgets('a chain says its name, where it stands, how far it is and each Spec in order', (tester) async {
     final chain = SpecChain.fromJson(chainJson(
       state: 'running',
@@ -166,6 +180,40 @@ void main() {
     expect(find.text('Watching the checks'), findsOneWidget);
     expect(find.text('Delivered'), findsNothing);
     expect(find.text('Waits for #15'), findsOneWidget);
+  });
+
+  testWidgets('a chain says what the Spec it is at waits for, and is not at work meanwhile', (tester) async {
+    Map<String, dynamic> paused(String standing, {String chain = 'working', String state = 'building'}) => chainJson(
+      state: 'running',
+      standing: chain,
+      done: 1,
+      current: 12,
+      members: [memberJson(11, 'delivered', finished: true, mode: 'alone', standing: 'delivered'), memberJson(12, state, mode: 'alone', standing: standing), memberJson(13, 'saved', waitsFor: 12)],
+    );
+    late BuildContext context;
+    Future<void> show(Map<String, dynamic> json) => tester.pumpWidget(specApp(FakeSpecMcp((_, _) => {}), Builder(builder: (found) {
+      context = found;
+      final chain = SpecChain.fromJson(json);
+      return Column(children: [SpecChainCard(key: UniqueKey(), projectId: 'p1', chain: chain), PlanPill(chain: chain, onTap: () {})]);
+    })));
+
+    await show(paused('paused-signin'));
+    // The head of the chain and the row of its Spec.
+    expect(find.text('Paused: sign-in needed'), findsNWidgets(2));
+    expect(find.text('Paused: sign-in needed · 1/3 finished · Milestone 1'), findsOneWidget);
+    expect(find.text('Working'), findsNothing);
+    expect(find.byType(LiveDot), findsNothing);
+    expect(chainTone(context, SpecChain.fromJson(paused('paused-signin'))), context.colors.warning);
+    // A pull request whose checks have to be put right waits for its agent in the same way.
+    await show(paused('paused-quota', chain: 'checks', state: 'delivered'));
+    expect(find.text('Paused: usage limit'), findsNWidgets(2));
+    // Back at work, or held by the person whatever its Spec waits for: as before.
+    await show(paused('working'));
+    expect(find.text('Working'), findsOneWidget);
+    expect(find.byType(LiveDot), findsNWidgets(2));
+    await show({...paused('paused-quota'), 'state': 'held', 'standing': 'held'});
+    expect(find.text('Paused: usage limit'), findsOneWidget);
+    expect(find.text('Nothing new starts until it is launched again. A Spec already at work goes on.'), findsOneWidget);
   });
 
   testWidgets('a chain names what waits for the person, and a plan what is left before it can be launched', (tester) async {
@@ -293,8 +341,8 @@ void main() {
     final read = {'intent': {'stage': 'checking'}};
     expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read}), 'Plan of 1 Spec · Auto Check is reading it with fresh eyes');
     expect(await words({...chainJson(members: [memberJson(1, 'intent')]), ...read, 'kept': {'then': 'alone'}}), 'Leave it to build alone · As soon as it is read');
-    expect(await words(chainJson(state: 'running', standing: 'working', done: 1)), 'Milestone 1 · Working · 1/3 finished');
-    expect(await words(chainJson(state: 'running', standing: 'stopped', done: 1, current: 12)), 'Milestone 1 · A Spec stopped · 1/3 finished');
+    expect(await words(chainJson(state: 'running', standing: 'working', done: 1)), 'Working · 1/3 finished · Milestone 1');
+    expect(await words(chainJson(state: 'running', standing: 'stopped', done: 1, current: 12)), 'A Spec stopped · 1/3 finished · Milestone 1');
   });
 
   testWidgets('the rails list opens with the chains of the project, and a Spec says its place in its chain', (tester) async {
@@ -349,6 +397,36 @@ void main() {
     // The one that waits has no rail yet: it says what it waits for.
     expect(find.byKey(const ValueKey('chain-member-last-17')), findsNothing);
     expect(find.text('Waits for #15'), findsOneWidget);
+  });
+
+  testWidgets('a Spec of a chain says when it is tried again, and what its engine said if its turns failed', (tester) async {
+    final next = DateTime.now().add(const Duration(minutes: 5));
+    var member = memberJson(15, 'building', mode: 'alone', standing: 'paused-network');
+    var rail = <String, dynamic>{'id': 15, 'standing': 'paused-network', 'wait': {'next': next.toUtc().toIso8601String()}, 'last': {'code': 'waiting-network'}};
+    Future<BuildContext> show() async {
+      late BuildContext context;
+      final mcp = FakeSpecMcp((op, _) => op == 'chains' ? {'chains': [chainJson(state: 'running', standing: 'working', current: 15, members: [member])]} : {'rails': [rail]});
+      await tester.pumpWidget(specApp(mcp, Builder(key: UniqueKey(), builder: (found) {
+        context = found;
+        return SpecRailsList(projectId: 'p1', onOpen: (_) {});
+      })));
+      await _settle(tester);
+      return context;
+    }
+
+    String under() => tester.widget<Text>(find.byKey(const ValueKey('chain-member-under-15'))).data!;
+    final context = await show();
+    expect(under(), 'Next try at ${cardTime(context, next)}');
+    final stop = {'rule': 'specrailsFailure', 'reason': 'r', 'said': 'API Error: 400 prompt is too long'};
+    member = memberJson(15, 'stopped', mode: 'alone', stop: stop);
+    rail = {'id': 15, 'standing': 'stopped', 'stop': stop};
+    await show();
+    expect(under(), 'Its last turn failed: API Error: 400 prompt is too long');
+    // Nothing to add, nothing under it.
+    member = memberJson(15, 'building', mode: 'alone', standing: 'working');
+    rail = {'id': 15, 'standing': 'working', 'last': {'code': 'started'}};
+    await show();
+    expect(find.byKey(const ValueKey('chain-member-under-15')), findsNothing);
   });
 
   testWidgets('a chain opened as its own screen follows Desktop, and says so when the chain is gone', (tester) async {

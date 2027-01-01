@@ -370,9 +370,13 @@ void main() {
         },
       },
     );
+    expect(inside(find.byIcon(Icons.bolt)), findsOneWidget);
     await tick();
     expect(inside(find.textContaining('Paused: no connection')), findsOneWidget);
     expect(inside(find.textContaining('connection to come back')), findsOneWidget);
+    // Paused, it does not carry the mark of what is at work.
+    expect(inside(find.byIcon(Icons.bolt)), findsNothing);
+    expect(inside(find.byIcon(Icons.pause_circle_outline)), findsOneWidget);
     expect(inside(find.textContaining(r'1 min · $1.23')), findsOneWidget);
     now = state(
       'stopped',
@@ -404,6 +408,7 @@ void main() {
                   if (waiting) {'id': 'A1', 'change': 'added', 'after': 'Export', 'state': 'pending', 'reason': 'Needed'},
                 ],
               },
+              extra: {'standing': 'working'},
             )
           : {};
     });
@@ -563,6 +568,7 @@ void main() {
       final now = state(
         phase == 'decision' ? 'building' : phase,
         extra: {
+          if (phase == 'building') 'standing': 'working',
           if (phase == 'building')
             'supervisor': {
               'log': [

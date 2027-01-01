@@ -383,7 +383,7 @@ class _SpecTasksState extends ConsumerState<SpecTasks> {
               icon: Icons.warning_amber_rounded,
               tone: c.warning,
               title: stopHeadline(context, task.stop!),
-              body: [stopDetail(context, task.stop!)],
+              body: [stopDetail(context, task.stop!), ?stopSaid(context, task.stop)],
               actions: [
                 if (asksDiscard != null)
                   SpecButton(context.tr('Discard|spec'), key: const ValueKey('order-discard'), danger: true, busy: _busy == 'discard', onPressed: _open(asksDiscard, about!) ? () => _run('discard', () => askToDiscard(context, ref, _item, asksDiscard, at!)) : null)

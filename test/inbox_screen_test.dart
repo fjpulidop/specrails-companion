@@ -17,6 +17,12 @@ import 'package:specrails_companion/features/specs/spec_screen.dart';
 
 import 'inbox_test_support.dart';
 
+/// Paired with a computer called Studio.
+class _Paired extends DesktopNotifier {
+  @override
+  DesktopConnection? build() => const DesktopConnection(token: 't', hubName: 'Studio', hubInstanceId: 'h', deviceId: 'd');
+}
+
 Future<ProviderContainer> pumpInbox(WidgetTester tester, FakeInboxRepo repo, {String language = 'en', Size? size, FakeInboxMcp? mcp, MobileCapabilities caps = phoneCaps, InboxScreen home = const InboxScreen(), List<Override> overrides = const []}) async {
   SharedPreferences.setMockInitialValues({});
   await tester.pumpWidget(inboxApp(repo: repo, home: home, language: language, size: size, mcp: mcp ?? FakeInboxMcp(), caps: caps, overrides: overrides));
@@ -196,6 +202,42 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('inbox-open-p1:mission:m1')));
     await tester.pumpAndSettle();
     expect(opened, 'p1/Project One/m1');
+  });
+
+  testWidgets('an engine to be signed in says where, with nothing to press: it is put right on its computer', (tester) async {
+    const said = 'API Error: 401 The token of this session is over. Whoever has the account has to sign in again before anything else can be asked, and this answer says it at length.';
+    final retry = [offerOf('engine.retry', 'Retry', 'specrails_specs', {'action': 'record', 'ref': 'spec:one/7', 'options': {'op': 'retry'}})];
+    InboxItem row(String id, String title, InboxEngine engine) => inboxItem('p1:engine:$id', kind: InboxKind.engine, title: title, detail: said, why: 'Run it in a terminal on this computer, then press “Retry”.', subject: 'spec:one/7', offers: retry, recommended: 'engine.retry', engine: engine);
+    final repo = FakeInboxRepo()
+      ..items = [
+        row('claude', 'Claude', const InboxEngine(of: 'claude', why: 'signin', command: 'claude auth login')),
+        row('local-2', 'Workstation', const InboxEngine(of: 'local-2', why: 'signin')),
+        row('git', 'Git', const InboxEngine(of: 'git', why: 'signin', command: 'gh auth login')),
+        row('git-key', 'Git', const InboxEngine(of: 'git', why: 'signin')),
+        row('codex', 'Codex', const InboxEngine(of: 'codex', why: 'engine')),
+      ];
+    await pumpInbox(tester, repo, home: const InboxScreen(), overrides: [desktopProvider.overrideWith(_Paired.new)], size: const Size(390, 2400));
+    Text words(String id) => tester.widget<Text>(find.byKey(ValueKey('inbox-headline-p1:engine:$id')));
+    expect(words('claude').data, 'Sign in to Claude on Studio. The Specs that wait for it go on by themselves.');
+    expect(words('local-2').data, 'Sign in to Workstation on Studio. The Specs that wait for it go on by themselves.');
+    // It is GitHub that asks when its own program can sign in. A key of git, and an engine that fails, say it better themselves.
+    expect(words('git').data, 'Sign in to GitHub on Studio. The Specs that wait for it go on by themselves.');
+    expect((words('git-key').data, words('codex').data), (said, said));
+    expect(words('codex').maxLines, isNull);
+    for (final (needs, times) in [('Sign-in needed', 2), ('Git needs you', 2), ('The agent keeps failing', 1)]) {
+      expect(find.text('$needs · 7 min ago'), findsNWidgets(times));
+    }
+    for (final key in ['inbox-primary-', 'inbox-options-', 'inbox-desktop-only-']) {
+      expect(find.byWidgetPredicate((widget) => '${widget.key}'.contains(key)), findsNothing, reason: key);
+    }
+    // It can be put aside, and it opens a Spec that waits for it.
+    expect(find.byKey(const ValueKey('inbox-more-p1:engine:claude')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('inbox-open-p1:engine:claude')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byWidgetPredicate((widget) => widget is SpecScreen && widget.specId == 7), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 31));
   });
 
   testWidgets('an Intent that waits says what for and opens its card: nobody agrees to it from the list', (tester) async {

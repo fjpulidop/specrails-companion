@@ -373,6 +373,8 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
               Expanded(child: Align(alignment: Alignment.centerLeft, child: SpecStatePill.of(standing.summary, standing: standing.standing, isReady: standing.elsewhere == null && standing.personTasks.firstOrNull?.kind == 'deliver', isStarting: startOnItsWay(ref, toIntent(_key), standing.summary.starting) != null))),
               ?more,
             ]),
+          if ([?nextTry(context, standing.wait), ?standing.wait?.said] case [final first, ...final rest])
+            SpecLine(key: const ValueKey('spec-wait'), icon: Icons.pause_circle_outline, color: c.warning, text: first, under: rest),
           if (!card) ...[
             SpecAgreedLines(to: _key, standing: standing, missionId: widget.missionId, onOpenMission: widget.onOpenMission),
             // Its plan says it where there is one already.
@@ -589,22 +591,20 @@ class _SpecPanelState extends ConsumerState<SpecPanel> {
       if (log.isNotEmpty) ...[
         SpecHeading(context.tr('What the supervisor did')),
         for (final line in log)
-          if (logLineText(context, line) case final says?) SpecLine(icon: Icons.chevron_right, text: says, trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
+          if (logLineText(context, line) case final says?) SpecLine(icon: Icons.chevron_right, text: says, under: [?saidUnder(line)], trailing: line.at == null ? null : Text(TimeOfDay.fromDateTime(line.at!.toLocal()).format(context), style: TextStyle(fontSize: 12, color: c.textMuted))),
       ],
       ...specFolds(context, _key, record),
       if (waits != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(waits, key: const ValueKey('spec-chain-order'), style: TextStyle(fontSize: 14, height: 1.35, color: c.textMuted))),
       if (!widget.actionsDocked && isBuiltFromHere(context, ref, _key, standing)) Padding(padding: const EdgeInsets.only(top: 16), child: SpecBuildGesture(to: _key, standing: standing, missionId: widget.missionId, onOpenMission: widget.onOpenMission)),
       if (state == 'building') ...[
         const SizedBox(height: 12),
-        Text(context.tr(record.alone ? (ref.read(specsOnlyReadProvider) ? 'The agent decides, records each decision and delivers by itself.' : 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.') : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
+        // They wrote to its rail: it is with them, and goes back to it by itself unless they keep it.
+        Text(context.tr(standing.goesBack ? 'If nobody writes for half an hour, the agent goes on alone.' : record.alone ? (ref.read(specsOnlyReadProvider) ? 'The agent decides, records each decision and delivers by itself.' : 'The agent decides, records each decision and delivers by itself. Write in the conversation to step in.') : 'The agent asks you before it amends a criterion, fixes something outside the Spec or delivers.'), style: TextStyle(fontSize: 13, height: 1.35, color: c.textMuted)),
         const SizedBox(height: 8),
-        if (record.alone ? _canLive : _can('start'))
-          Align(
-          alignment: Alignment.centerLeft,
-          child: record.alone
-              ? SpecButton(context.tr('Work with it live'), key: const ValueKey('spec-go-live'), busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null)
-              : SpecButton(context.tr('Let it go on alone…'), key: const ValueKey('spec-go-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null),
-        ),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          if (_canLive && (record.alone || standing.goesBack)) SpecButton(context.tr('Work with it live'), key: const ValueKey('spec-go-live'), busy: _busy == 'live', onPressed: _busy == null ? () => _buildLive(standing) : null),
+          if (_can('start') && !record.alone) SpecButton(context.tr('Let it go on alone…'), key: const ValueKey('spec-go-alone'), onPressed: _busy == null ? () => showSpecLaunchSheet(context, projectId: _pid, standing: standing, missionId: widget.missionId, onStarted: _started) : null),
+        ]),
       ],
       ..._stopThere(),
       ..._launchThere(standing),
