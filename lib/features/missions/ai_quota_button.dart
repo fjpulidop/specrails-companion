@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../data/ai_quota_provider.dart';
 import '../../data/ai_quotas.dart';
 import '../../data/providers.dart';
+import '../cloud/order_words.dart' show orderComputer;
 import 'usage_pill.dart' show providerName;
 
 Color _tone(BuildContext context, num? value) => switch (value) {
@@ -204,6 +205,12 @@ class _QuotaSheet extends ConsumerWidget {
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 21, letterSpacing: -.5),
                 ),
               ),
+              if (ref.watch(quotaPlaceProvider(scope)) case final place?)
+                Padding(
+                  key: const ValueKey('ai-quotas-computer'),
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(orderComputer(context, place.name), style: TextStyle(color: context.colors.textMuted, fontSize: 14)),
+                ),
               const SizedBox(height: 18),
               if (loading)
                 const AppText('Loading quotas…')
@@ -262,7 +269,18 @@ class _ProviderSection extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6),
             child: AppText('Out of date', style: caption.copyWith(color: c.warning)),
           ),
-        if (general.isEmpty)
+        if (quota.signIn case final signIn?)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              switch (signIn) {
+                QuotaSignIn.closed => context.tr('Not signed in on that computer, or the session has expired.'),
+                QuotaSignIn.expired => context.trf('The session on that computer has expired. It renews by itself when {agent} works there.', {'agent': providerName(quota.provider)}),
+              },
+              style: caption,
+            ),
+          )
+        else if (general.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: AppText('No data', style: caption),

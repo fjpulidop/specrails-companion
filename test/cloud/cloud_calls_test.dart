@@ -50,6 +50,9 @@ class _Behind {
   var places = <Json>[];
   bool asksFirst = false;
 
+  /// What each computer says of its plans.
+  var plans = <String, List<Json>>{};
+
   /// What was done, as it was asked.
   final done = <Json>[];
 
@@ -76,6 +79,7 @@ class _Behind {
       if (op == 'agree') desk.records[5]!.addAll({'state': 'building', 'mode': options['then'], 'agreed': '2030-01-01T10:00:00Z'});
       return ok(isFive ? desk.standing(5) : const {});
     }
+    if (body['action'] == 'usage' && plans[body['on']] != null) return ok({'providers': plans[body['on']]});
     if (body['action'] == 'models') {
       done.add(Json.from(body));
       return ok({'models': [{'value': 'm-${body['on']}', 'label': 'Model of ${body['on']}'}], 'efforts': const []});
@@ -238,7 +242,7 @@ void main() {
     expect(find.text('Stop building it').evaluate().length, lessThan(2));
   });
 
-  Json place(String id, String name, {bool accepts = true}) => {'id': id, 'name': name, 'platform': 'win32', 'lastSeenAt': DateTime.now().toUtc().toIso8601String(), 'accepts': accepts, 'compared': true, 'project': true, 'app': '5.4.0'};
+  Json place(String id, String name, {bool accepts = true, List<String>? engines}) => {'engines': ?engines, 'id': id, 'name': name, 'platform': 'win32', 'lastSeenAt': DateTime.now().toUtc().toIso8601String(), 'accepts': accepts, 'compared': true, 'project': true, 'app': '5.4.0'};
 
   testWidgets('a mission begins on the computer that they choose, which is remembered', (tester) async {
     final behind = _Behind()..places = [place('c1', 'Studio'), place('c2', 'Tower'), place('c3', 'Shed', accepts: false)];
@@ -265,6 +269,72 @@ void main() {
     await _wait(tester, 12);
     expect([for (final one in behind.done.where((one) => one['action'] != 'models')) (one['action'], one['on'])], [('create', 'c2'), ('send', 'c2')]);
     expect((await SharedPreferences.getInstance()).getString('cloud_mission_computer'), 'c2');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a mission begins with the agents of the computer that they choose, whoever worked in the project', (tester) async {
+    final behind = _Behind()..places = [place('c1', 'Studio', engines: ['codex']), place('c2', 'Tower', engines: ['gemini', 'codex', 'claude'])];
+    await _start(tester, behind.cloud);
+    Finder chip(String agent) => find.descendant(of: _key('compose-model'), matching: find.text(agent));
+    expect(chip('Codex'), findsOneWidget, reason: 'Studio has no other one');
+    await tester.tap(_key('compose-model'));
+    await _wait(tester);
+    expect(_key('model-provider'), findsNothing);
+    await tester.tap(_key('model-done'));
+    await _wait(tester);
+    await tester.tap(_key('compose-computer'));
+    await _wait(tester);
+    await tester.tap(_key('compose-computer-c2'));
+    await _wait(tester);
+    await tester.tap(_key('compose-model'));
+    await _wait(tester);
+    Finder agent(String name) => find.descendant(of: _key('model-provider'), matching: find.text(name));
+    expect([agent('Claude').evaluate().length, agent('Codex').evaluate().length, agent('Gemini').evaluate().length], [1, 1, 0]);
+    await tester.tap(agent('Claude'));
+    await _wait(tester);
+    await tester.tap(_key('model-done'));
+    await _wait(tester);
+    expect(chip('Claude'), findsOneWidget);
+    // Back to the one that does not have it.
+    await tester.tap(_key('compose-computer'));
+    await _wait(tester);
+    await tester.tap(_key('compose-computer-c1'));
+    await _wait(tester);
+    expect(chip('Codex'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'Try it there');
+    await _wait(tester, 2);
+    await tester.tap(_key('compose-send'));
+    await _wait(tester, 12);
+    final created = behind.done.firstWhere((one) => one['action'] == 'create');
+    expect((created['on'], created['provider']), ('c1', 'codex'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the plans of a project are the ones of the computer where a mission would begin, which is said', (tester) async {
+    final behind = _Behind()
+      ..places = [place('c1', 'Studio'), place('c2', 'Tower')]
+      ..plans = {
+        'c1': [{'provider': 'claude', 'availability': 'available', 'freshness': 'fresh', 'windows': [{'id': 'seven_day', 'label': 'weekly', 'usedPct': 12}]}],
+        'c2': [
+          {'provider': 'claude', 'availability': 'signed-out', 'freshness': 'unknown', 'windows': const [], 'issue': {'code': 'signed-out', 'retryable': false}},
+          {'provider': 'codex', 'availability': 'available', 'freshness': 'fresh', 'windows': [{'id': 'codex:secondary', 'label': 'weekly', 'usedPct': 34}]},
+        ],
+      };
+    SharedPreferences.setMockInitialValues({'cloud_mission_computer': 'c2'});
+    await _start(tester, behind.cloud);
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(_key('menu-project-p-shop'));
+    await _wait(tester);
+    final asked = behind.cloud.frames.where((frame) => frame['path'] == '/v1/mcp/specrails_insights').map((frame) => ((frame['body'] as Map)['action'], (frame['body'] as Map)['on'])).where((one) => one.$1 != 'spend');
+    expect(asked, [('usage', 'c2'), ('quota', 'c2')]);
+    await tester.tap(_key('ai-quotas').hitTestable().first);
+    await _wait(tester);
+    Finder inSheet(String text) => find.descendant(of: find.byType(BottomSheet), matching: find.text(text));
+    expect(find.descendant(of: _key('ai-quotas-computer'), matching: find.text('Tower')), findsOneWidget);
+    expect(inSheet('34%'), findsOneWidget);
+    expect(inSheet('Not signed in on that computer, or the session has expired.'), findsOneWidget);
+    expect(inSheet('No data'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -314,6 +384,21 @@ void main() {
     final moved = behind.done.firstWhere((one) => one['action'] == 'profiles');
     expect((moved['ref'], moved['on'], (moved['options'] as Map)['op']), ('mission:m-export', 'c2', 'continue_mission'));
     expect(behind.done.where((one) => one['action'] == 'update').map((one) => one['on']), everyElement('c2'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a mission that goes to a computer without its agent goes on with one that it has', (tester) async {
+    final behind = _Behind()..places = [place('c1', 'Studio', engines: ['claude', 'codex']), place('c2', 'Tower', engines: ['codex'])];
+    await _start(tester, behind.cloud);
+    await mission(tester);
+    expect(_key('model-provider'), findsOneWidget);
+    await choose(tester, 'c2');
+    expect(_key('model-provider'), findsNothing);
+    expect((behind.done.last['on'], behind.done.last['provider']), ('c2', 'codex'));
+    await tester.tap(_key('model-done'));
+    await _wait(tester, 12);
+    final changed = behind.done.lastWhere((one) => one['action'] == 'update');
+    expect((changed['on'], changed['provider'], changed['model']), ('c2', 'codex', 'default'));
     expect(tester.takeException(), isNull);
   });
 

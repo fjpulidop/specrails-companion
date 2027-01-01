@@ -1,6 +1,7 @@
 import 'dart:convert' show jsonEncode;
 
 import '../connection_manager.dart';
+import '../models.dart' show companionProviders;
 import '../rpc_channel.dart';
 import '../spec_models.dart' show PersonTask, SpecAmendment, SpecStanding;
 
@@ -62,7 +63,10 @@ class OrderPlace {
 
   /// Its version; null when it does not say: one from before orders.
   final String? app;
-  const OrderPlace({required this.id, this.name = '', this.platform = '', this.lastSeen, this.accepts = false, this.project = false, this.compared = false, this.app});
+
+  /// The agents that can work on it, of the ones offered here. Empty when it does not say them: an earlier Specrails.
+  final List<String> engines;
+  const OrderPlace({required this.id, this.name = '', this.platform = '', this.lastSeen, this.accepts = false, this.project = false, this.compared = false, this.app, this.engines = const []});
 
   static OrderPlace? fromJson(Object? json) {
     final row = _map(json), id = _word(row['id']);
@@ -76,6 +80,7 @@ class OrderPlace {
       project: row['project'] == true,
       compared: row['compared'] == true,
       app: _word(row['app']),
+      engines: companionProviders(row['engines']),
     );
   }
 

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../mission_drafts.dart';
 import '../mission_providers.dart';
+import '../models.dart';
 import '../spec_providers.dart';
 import 'cloud_orders.dart';
 import 'cloud_providers.dart';
@@ -462,3 +463,11 @@ class OrdersAskedNotifier extends Notifier<OrdersAsked> {
 }
 
 final ordersAskedProvider = NotifierProvider<OrdersAskedNotifier, OrdersAsked>(OrdersAskedNotifier.new);
+
+/// The agents to offer for a mission on [place]: the ones that computer has, first those the project is worked with.
+/// With none that says its own, the project's.
+List<String> agentsToOffer(List<String> project, OrderPlace? place) {
+  final there = place?.engines ?? const <String>[];
+  if (there.isEmpty) return project.isEmpty ? companionProviderIds : project;
+  return {...project.where(there.contains), ...there}.toList();
+}

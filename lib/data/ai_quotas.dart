@@ -10,6 +10,9 @@ class QuotaWindow {
   const QuotaWindow({required this.label, this.model, this.percent, this.resetsAt, this.stale = false});
 }
 
+/// [closed]: nobody is signed in there. [expired]: they are, and the agent renews it by itself when it works.
+enum QuotaSignIn { closed, expired }
+
 class AiQuota {
   final String provider;
   final String? plan;
@@ -24,6 +27,9 @@ class AiQuota {
   final DateTime? blockedUntil;
   final List<QuotaWindow> windows;
 
+  /// Why it is not read now, when it is for the sign-in of that computer. Null: it is not for that.
+  final QuotaSignIn? signIn;
+
   const AiQuota({
     required this.provider,
     this.plan,
@@ -34,6 +40,7 @@ class AiQuota {
     this.blocked = false,
     this.blockedUntil,
     this.windows = const [],
+    this.signIn,
   });
 }
 
@@ -155,6 +162,10 @@ List<AiQuota> aiQuotas({
         blocked: blocked,
         blockedUntil: blocked && !indefinite ? until : null,
         windows: [...general, ...models],
+        signIn: switch (meter?['issue']) {
+          {'code': 'sign-in-expired'} => QuotaSignIn.expired,
+          _ => meter?['availability'] == 'signed-out' ? QuotaSignIn.closed : null,
+        },
       ),
     );
   }
