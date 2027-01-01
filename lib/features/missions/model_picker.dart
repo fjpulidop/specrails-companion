@@ -98,8 +98,9 @@ class _ModelPicker extends StatefulWidget {
 class _ModelPickerState extends State<_ModelPicker> {
   late String? _computer = widget.computer;
   late String _provider = _providers.contains(widget.current.provider) ? widget.current.provider : _providers.first;
-  late String? _model = widget.current.model;
-  late String? _effort = widget.current.effort;
+  // A model and effort belong to their provider.
+  late String? _model = _provider == widget.current.provider ? widget.current.model : null;
+  late String? _effort = _provider == widget.current.provider ? widget.current.effort : null;
 
   bool get _choosesComputer => widget.onComputer != null && widget.places.any((place) => place.id != widget.computer);
 
