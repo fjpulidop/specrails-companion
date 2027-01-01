@@ -45,6 +45,15 @@ void main() {
     ]);
   });
 
+  testWidgets('what an hour waits for says what it is, and it is done where the whole night is', (tester) async {
+    Json of(String kind, String why, [int count = 1]) => {'kind': kind, 'subject': 'schedule:g1', 'schedule': {'why': why, 'count': count}, 'state': {'hold': {'reason': 'Sign in to Codex.'}}};
+    final said = await _said(tester, [of('missing', 'missing'), of('left', 'over'), of('left', 'over', 3), of('left', 'spend', 2)]);
+    expect([for (final row in said) row.$1], ['Something is missing before it starts', 'It did not start and waits for you', '3 Specs did not start', 'Work paused']);
+    expect({for (final row in said) row.$3}, {'Sign in to Codex.'});
+    final item = InboxItem.fromMcp({'ref': 'inbox:p1:x', 'title': 'Cancel a booking', ...of('left', 'over')})!;
+    expect((isOfSchedule(item), inboxOpens(tester.element(find.byType(SizedBox)), item)), (true, 'Open Scheduled'));
+  });
+
   testWidgets('a row says which screen it opens, as Desktop calls it, and nothing where it has none', (tester) async {
     final opens = <String?>[];
     await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) {

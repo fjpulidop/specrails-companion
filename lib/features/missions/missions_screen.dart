@@ -18,6 +18,7 @@ import '../cloud/cloud_words.dart';
 import '../cloud/order_status.dart';
 import '../cloud/order_words.dart' show orderComputer;
 import '../cloud/waiting_strip.dart' show BelowStrip;
+import '../schedule/schedule_card.dart';
 import '../specs/spec_actions.dart' show confirmSpecAction;
 import '../../widgets/common.dart' show FadesOut, formatUsd;
 import '../../widgets/opening.dart';
@@ -3130,10 +3131,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       text: text,
       user: user,
       live: live,
-      cardBuilder: (part) => MissionCard(
-        part: part,
-        outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
-      ),
+      cardBuilder: (part) => part.kind == schedulePlanKind && _selected != null
+          ? SchedulePlanCard(
+              key: ValueKey('schedule-plan-$element-${part.proposalIndex}'),
+              missionId: _selected!,
+              part: part,
+              card: message == null ? null : _card(message.id, part.kind, part.proposalIndex),
+              // While it is being said it can still change.
+              canDecide: !live && !_isRead && _canControl && _capabilities!.canMcp('specrails_missions', 'card_decide'),
+              isLive: live,
+              onDecided: () => unawaited(_refresh()),
+            )
+          : MissionCard(
+              part: part,
+              outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
+            ),
       showOptions: options,
     ),
   );

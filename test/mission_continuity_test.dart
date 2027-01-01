@@ -519,6 +519,38 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('what the agent leaves for an hour is accepted on its card in the conversation, and stays said there', (tester) async {
+    final desktop = _Desktop(), at = DateTime(2027, 1, 1, 23, 30);
+    desktop.json = {
+      ...desktop.json,
+      'messages': [{'id': 'a1', 'role': 'assistant', 'content': 'Tonight, then.\n\n```schedule-plan\n{"specs":["#54"],"at":"23:30"}\n```'}],
+      'cards': [card('schedule-plan', decisions: ['approve', 'dismiss'], data: {'specs': ['#54']})],
+    };
+    final tools = _Tools((tool, args) {
+      if (args['action'] != 'card_decide') return _ok({'items': []});
+      if (args['confirm'] != null) {
+        desktop.json = {...desktop.json, 'cards': [card('schedule-plan', pending: false, decided: 'accepted', data: {'result': {'startsAt': at.toUtc().toIso8601String()}})]};
+        return _ok();
+      }
+      return {
+        'v': 2, 'ok': false, 'summary': '', //
+        'error': {
+          'code': 'confirmation_required', 'confirmToken': 't', 'resend': {'tool': tool, 'args': args}, //
+          'preview': {'effect': 'It starts tonight.', 'card': {'count': 1, 'rows': [{'ref': 'spec:shop/54', 'title': 'Filter orders', 'line': '4 criteria'}], 'where': 'Tonight, 23:30'}},
+        },
+      };
+    });
+    await _open(tester, desktop, tools: tools);
+    expect(find.text('#54 Filter orders'), findsOneWidget);
+    expect(find.textContaining('"specs"'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('schedule-plan-accept')));
+    await _rest(tester);
+    expect(tools.calls.where((c) => c['action'] == 'card_decide').last, allOf(containsPair('cardId', 'a1:schedule-plan:0'), containsPair('confirm', 't')));
+    expect(find.textContaining('Scheduled for'), findsOneWidget);
+    expect(find.byKey(const ValueKey('schedule-plan-accept')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('on an older Desktop, which tells its cards apart from the conversation, a plan is decided the same way', (tester) async {
     final desktop = _Desktop();
     desktop.json = {...desktop.json}..remove('cards')..remove('snapshotId');

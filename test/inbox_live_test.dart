@@ -98,6 +98,11 @@ void main() {
     transport.emit({'type': 'mission.updated', 'projectId': 'p1'});
     await tester.pump(const Duration(milliseconds: 500));
     expect(repo.calls.where((c) => c == 'inbox').length, 2);
+
+    // What is scheduled may begin to wait for the person, or stop.
+    transport.emit({'type': 'desktop.schedule'});
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(repo.calls.where((c) => c == 'inbox').length, 3);
     container.dispose();
     mgr.dispose();
   });

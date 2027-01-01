@@ -21,6 +21,8 @@ String inboxAge(BuildContext context, DateTime at, {DateTime? now}) {
 String inboxKindLabel(BuildContext context, InboxItem item) => switch (item.kind) {
   InboxKind.intent when item.lapsed == null && item.questions > 0 => countWords(context, item.questions, 'One question waits for you', '{count} questions wait for you'),
   InboxKind.engine => context.tr(item.engine?.needs ?? 'Needs you'),
+  InboxKind.left when item.schedule?.isOver == false => context.tr('Work paused'),
+  InboxKind.left when (item.schedule?.count ?? 1) > 1 => countWords(context, item.schedule!.count, '{count} Spec did not start', '{count} Specs did not start'),
   final kind => context.tr(switch (kind) {
     InboxKind.stopped => 'Spec stopped',
     InboxKind.amendment => 'Change to a criterion asked',
@@ -33,15 +35,21 @@ String inboxKindLabel(BuildContext context, InboxItem item) => switch (item.kind
     InboxKind.limit => 'Work paused',
     InboxKind.mission => 'Connection lost · waiting for you',
     InboxKind.question => 'Decision',
-    InboxKind.engine || InboxKind.missing || InboxKind.left || InboxKind.other => 'Needs you',
+    InboxKind.missing => 'Something is missing before it starts',
+    InboxKind.left => 'It did not start and waits for you',
+    InboxKind.engine || InboxKind.other => 'Needs you',
   }),
 };
 
 /// What it waits for is done on the screen that it opens, with all of it in front.
 bool isDoneOnItsScreen(InboxItem item) => item.kind == InboxKind.intent || item.kind == InboxKind.finished;
 
+/// What starts by itself at an hour waits for it: that is done where the whole night is.
+bool isOfSchedule(InboxItem item) => item.kind == InboxKind.missing || item.kind == InboxKind.left;
+
 /// The screen that a row opens, as Desktop's own button to it says. Null when it has none here.
 String? inboxOpens(BuildContext context, InboxItem item) => switch (item) {
+  InboxItem(kind: InboxKind.missing || InboxKind.left) => context.tr('Open Scheduled'),
   InboxItem(kind: InboxKind.chain, chainId: _?) => context.tr('Open chain'),
   InboxItem(kind: InboxKind.intent, specId: _?) => context.tr('Open Intent'),
   InboxItem(specId: _?) => context.tr('Open Spec'),

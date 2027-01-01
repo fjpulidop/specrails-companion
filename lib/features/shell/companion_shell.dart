@@ -27,6 +27,7 @@ import '../../data/mission_providers.dart';
 import '../../data/mission_repository.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/schedule_providers.dart' show schedulesProvider;
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../../widgets/menu_back_icon.dart';
@@ -44,6 +45,7 @@ import '../cloud/order_words.dart';
 import '../cloud/waiting_strip.dart';
 import '../code/code_explorer_screen.dart';
 import '../missions/all_missions_screen.dart';
+import '../schedule/schedule_screen.dart';
 import '../search/global_search.dart';
 import '../missions/missions_screen.dart';
 import '../missions/mission_actions.dart';
@@ -56,7 +58,7 @@ import '../../widgets/edge_navigation.dart';
 
 /// What the main area shows. One at a time: the app has a single navigation,
 /// the side menu, and everything else opens in the main area.
-enum _Kind { compose, mission, project, inbox, all }
+enum _Kind { compose, mission, project, inbox, schedule, all }
 
 class _View {
   final _Kind kind;
@@ -734,8 +736,10 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
       case _Kind.inbox:
         return Scaffold(
           appBar: AppNavBar(floating: true, title: AppText('Needs you'), leading: menu, actions: const [LinkPill()]),
-          body: InboxScreen(onOpenMission: _openMission),
+          body: InboxScreen(onOpenMission: _openMission, onOpenSchedule: () => _show(const _View(_Kind.schedule))),
         );
+      case _Kind.schedule:
+        return ScheduleScreen(leading: menu, onOpenMission: _openMission);
       case _Kind.all:
         return Scaffold(
           appBar: AppNavBar(floating: true, title: AppText('Missions'), leading: menu, actions: const [LinkPill()]),
@@ -801,6 +805,7 @@ class _CompanionShellState extends ConsumerState<CompanionShell> with TickerProv
     onOrganize: _organize,
     onAll: () => _show(const _View(_Kind.all)),
     onInbox: () => _openInbox(),
+    onSchedule: () => _show(const _View(_Kind.schedule)),
     onCompose: () => _show(_View(_Kind.compose, projectId: _view.projectId, projectName: _view.projectName)),
     onSettings: () {
       _closeMenu();
@@ -1078,7 +1083,7 @@ class _MenuPanel extends ConsumerStatefulWidget {
   final bool loading;
   final ValueChanged<Project> onProject;
   final ValueChanged<_Recent> onMission, onOrganize;
-  final VoidCallback onAll, onInbox, onCompose, onSettings;
+  final VoidCallback onAll, onInbox, onSchedule, onCompose, onSettings;
   const _MenuPanel({
     required this.view,
     required this.wide,
@@ -1090,6 +1095,7 @@ class _MenuPanel extends ConsumerStatefulWidget {
     required this.onOrganize,
     required this.onAll,
     required this.onInbox,
+    required this.onSchedule,
     required this.onCompose,
     required this.onSettings,
   });
@@ -1443,6 +1449,15 @@ class _MenuPanelState extends ConsumerState<_MenuPanel> {
                       child: const AppText('Needs you', maxLines: 4),
                     ),
                   ),
+                  if (ref.watch(schedulesProvider))
+                    row(
+                      key: const ValueKey('menu-schedule'),
+                      leading: Icon(apple ? CupertinoIcons.calendar : Icons.event_outlined),
+                      selected: widget.view.kind == _Kind.schedule,
+                      onTap: widget.onSchedule,
+                      trailing: chevron,
+                      child: const AppText('Scheduled', maxLines: 4),
+                    ),
                   header(
                     context.tr('Projects'),
                     onTap: () => setState(() => _projectsOpen = !_projectsOpen),

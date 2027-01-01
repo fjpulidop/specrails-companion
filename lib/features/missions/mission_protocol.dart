@@ -22,11 +22,13 @@ String? _shape(dynamic v) {
   if (v['project'] is Map && v['repositories'] is List && !v.containsKey('ticketIds')) {
     return 'workspace-plan';
   }
+  if (v['specs'] is List && v['at'] is String) return 'schedule-plan';
   return null;
 }
 
 bool _valid(String kind, Map<String, dynamic> v) => switch (kind) {
   'workspace-plan' => v['project'] is Map && v['repositories'] is List,
+  'schedule-plan' => v['specs'] is List,
   _ => false,
 };
 
@@ -61,7 +63,7 @@ List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
     }
     final closed = end < lines.length;
     final body = lines.sublist(i + 1, end).join('\n');
-    final explicit = tag == 'workspace-plan';
+    final explicit = tag == 'workspace-plan' || tag == 'schedule-plan';
     final generic = ['', 'json', 'jsonc', 'JSON'].contains(tag);
     dynamic decoded;
     if (marker == '```' && (explicit || generic)) {
@@ -83,7 +85,7 @@ List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
     final likely =
         marker == '```' &&
         generic &&
-        RegExp(r'"(project|repositories)"\s*:').hasMatch(body);
+        RegExp(r'"(project|repositories|specs)"\s*:').hasMatch(body);
     if (kind != null || (!closed && live && likely)) {
       flush();
       if (!closed && live) {
@@ -91,11 +93,11 @@ List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
       } else if (kind != null &&
           decoded is Map<String, dynamic> &&
           _valid(kind, decoded)) {
-        // A plan block is a snapshot; Desktop uses the last valid.
-        parts.removeWhere((part) => part.kind == kind);
+        // The block of a workspace is a snapshot; Desktop uses the last valid. Of what is left for an hour, each stands by itself.
+        if (kind == 'workspace-plan') parts.removeWhere((part) => part.kind == kind);
         parts.add(MissionPart(kind, data: decoded));
       } else {
-        parts.add(MissionPart('invalid', text: body));
+        parts.add(MissionPart('invalid', text: body, data: {'of': kind}));
       }
     } else {
       prose.addAll(lines.sublist(i, closed ? end + 1 : end));
@@ -103,7 +105,17 @@ List<MissionPart> parseMissionProtocol(String content, {bool live = false}) {
     i = end;
   }
   flush();
-  return parts;
+  return numbered(parts);
+}
+
+/// Each proposal to leave Specs for an hour with its number in the message, as Desktop counts them: one that cannot be read has its own.
+List<MissionPart> numbered(List<MissionPart> parts) {
+  var at = -1;
+  return [
+    for (final part in parts)
+      // The same one while its number is: what is drawn of it is not made again.
+      if ((part.kind != 'schedule-plan' && part.data['of'] != 'schedule-plan') || part.proposalIndex == ++at) part else MissionPart(part.kind, text: part.text, data: part.data, proposalIndex: at),
+  ];
 }
 
 /// The live text to show after a fresh snapshot: [sinceRequest] holds the

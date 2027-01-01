@@ -59,6 +59,7 @@ class AppPalette {
 
   Color cardAccent(String kind) => switch (kind) {
     'workspace-plan' => light ? const Color(0xFF11807A) : const Color(0xFF4FD1C5),
+    'schedule-plan' => light ? const Color(0xFF4A5BC4) : const Color(0xFF9DA9F5),
     _ => textMuted,
   };
 

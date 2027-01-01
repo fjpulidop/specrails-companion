@@ -162,6 +162,9 @@ class InboxItem {
   /// An `engine` row: which one, and what it needs.
   final InboxEngine? engine;
 
+  /// A `missing` or `left` row: how many of the Specs and chains of that hour wait for it, and whether they wait for anything but to be given another one.
+  final ({int count, bool isOver})? schedule;
+
   /// Every move Desktop offers for the row (`state.offers`), each its exact call.
   final List<McpOffer> offers;
 
@@ -202,6 +205,7 @@ class InboxItem {
     this.missionId,
     this.limit,
     this.engine,
+    this.schedule,
     this.offers = const [],
     this.recommended,
     this.also = const {},
@@ -216,7 +220,7 @@ class InboxItem {
     id: id, projectId: projectId, projectName: projectName, kind: kind, title: title.isEmpty ? listed.title : title, detail: detail ?? listed.detail, at: at, //
     version: version, also: {...also, if (listed.version.isNotEmpty) listed.version}, subject: subject ?? listed.subject, why: why, elsewhere: elsewhere, stop: stop ?? listed.stop, //
     questions: listed.questions, lapsed: listed.lapsed, notStarted: listed.notStarted, delivery: delivery ?? listed.delivery, chain: listed.chain, //
-    missionId: missionId ?? listed.missionId, limit: limit ?? listed.limit, engine: engine ?? listed.engine, offers: offers, recommended: recommended, waits: waits, computer: computer, asks: asks,
+    missionId: missionId ?? listed.missionId, limit: limit ?? listed.limit, engine: engine ?? listed.engine, schedule: schedule ?? listed.schedule, offers: offers, recommended: recommended, waits: waits, computer: computer, asks: asks,
   );
 
   /// This row, that only the list has, when it is known which computer has it.
@@ -224,7 +228,7 @@ class InboxItem {
       ? this
       : InboxItem(
           id: id, projectId: projectId, projectName: projectName, kind: kind, title: title, detail: detail, at: at, version: version, also: also, subject: subject, stop: stop, //
-          questions: questions, lapsed: lapsed, notStarted: notStarted, delivery: delivery, chain: chain, missionId: missionId, limit: limit, engine: engine, offers: offers, recommended: recommended, //
+          questions: questions, lapsed: lapsed, notStarted: notStarted, delivery: delivery, chain: chain, missionId: missionId, limit: limit, engine: engine, schedule: schedule, offers: offers, recommended: recommended, //
           waits: waits, computer: computer,
         );
 
@@ -278,6 +282,7 @@ class InboxItem {
       missionId: str(raw['mission']) == null ? null : refIdOf(raw['mission'] as String),
       limit: InboxLimit.fromJson(raw['limit']),
       engine: engine,
+      schedule: raw['schedule'] is! Map ? null : (count: count(of('schedule')['count']), isOver: of('schedule')['why'] == 'over'),
       offers: [for (final o in (st['offers'] is List ? st['offers'] as List : const [])) ?McpOffer.fromJson(o)],
       recommended: str(st['recommended']),
       // A computer says it of its own with its reason; of another one's, the reason only says who has it.

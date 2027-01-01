@@ -13,10 +13,12 @@ import '../../data/inbox_models.dart';
 import '../../data/mcp_client.dart';
 import '../../data/inbox_providers.dart';
 import '../../data/providers.dart';
+import '../../data/schedule_providers.dart' show schedulesProvider;
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../cloud/cloud_notice.dart';
 import '../cloud/order_status.dart';
+import '../schedule/schedule_screen.dart';
 import '../specs/intent_card_parts.dart' show bringIntoView;
 import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
@@ -35,7 +37,10 @@ import 'what_waits_in_view.dart';
 class InboxScreen extends ConsumerStatefulWidget {
   /// Opens a mission of a project (the app shell's navigation).
   final void Function(String projectId, String projectName, String missionId)? onOpenMission;
-  const InboxScreen({super.key, this.onOpenMission});
+
+  /// What starts by itself at an hour, and what it waits for.
+  final VoidCallback? onOpenSchedule;
+  const InboxScreen({super.key, this.onOpenMission, this.onOpenSchedule});
 
   @override
   ConsumerState<InboxScreen> createState() => _InboxScreenState();
@@ -101,6 +106,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final go = _go(item);
     // What nobody builds is gone on with from its options: its Spec only says who had it.
     if (item.kind == InboxKind.abandoned && !ref.read(onlyReadsProvider)) return _options(item);
+    // What a night waits for is done where the whole night is.
+    if (isOfSchedule(item) && ref.read(schedulesProvider)) {
+      if (widget.onOpenSchedule case final open?) return open();
+      await pushScreen(context, (_) => ScheduleScreen(onOpenMission: (project, name, mission) => widget.onOpenMission?.call(project, name, mission)));
+      return;
+    }
     final spec = item.specId;
     if (spec != null && item.kind != InboxKind.chain) return go.spec!(spec);
     if (item.chainId case final chain? when const {InboxKind.intent, InboxKind.start, InboxKind.finished}.contains(item.kind) || ref.read(onlyReadsProvider)) return openChainScreen(context, projectId: item.projectId, chainId: chain, onOpenMission: go.mission);
@@ -178,7 +189,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     McpOffer? quick(InboxItem item) {
       final offer = item.primary;
       // Nobody agrees to an Intent from here, where they have not read it, nor merges a plan: that is done where all of it is. An engine is put right on its computer.
-      if (offer == null || caps == null || isDoneOnItsScreen(item) || item.engine != null) return null;
+      if (offer == null || caps == null || isDoneOnItsScreen(item) || isOfSchedule(item) || item.engine != null) return null;
       return inboxOfferUse(offer, served: caps.canMcp(offer.tool, '${offer.args['action'] ?? ''}')) == InboxOfferUse.run ? offerReadHere(context, ref, offer) : null;
     }
 
@@ -250,9 +261,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   onPrimary: (offer) => _run(item, offer),
                   onOpen: () => _open(item),
                   onSnooze: snoozes ? (until, label) => _snooze(item, until, label) : null,
-                  onOptions: canOpen && !isDoneOnItsScreen(item) && item.engine == null ? () => _options(item) : null,
+                  onOptions: canOpen && !isDoneOnItsScreen(item) && !isOfSchedule(item) && item.engine == null ? () => _options(item) : null,
                   headline: held(item),
-                  leads: onlyReads || isDoneOnItsScreen(item),
+                  leads: onlyReads || isDoneOnItsScreen(item) || isOfSchedule(item),
                   // Nobody asks a computer for that yes, nor for those answers. Its screen says how else.
                   leadsTo: ref.watch(specsOnlyReadProvider) && item.kind == InboxKind.intent ? 'It is answered on a computer' : null,
                 )),

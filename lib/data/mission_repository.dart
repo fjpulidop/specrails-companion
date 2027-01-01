@@ -330,7 +330,7 @@ class DemoMissionRepository extends MissionRepository {
     // it answers the demo notice (DemoMcpClient).
     mcp: {
       'specrails_missions': {'branch', 'update', 'archive', 'delete', 'trash', 'restore', 'network_wait', 'card_decide'},
-      'specrails_specs': {'get', 'trash', 'restore', 'record'},
+      'specrails_specs': {'get', 'trash', 'restore', 'record', 'schedule'},
       'specrails_inbox': {'list', 'open', 'snooze', 'done'},
       'specrails_overview': {'app', 'project'},
       'specrails_insights': {'spend', 'usage', 'quota', 'limits', 'limits_set'},

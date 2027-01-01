@@ -40,6 +40,7 @@ String railStandingLabel(BuildContext context, String standing) => context.tr(sw
   'paused-signin' => 'Paused: sign-in needed',
   'paused-engine' => 'Paused: the agent is failing',
   'paused-limit' => 'Paused: spending limit',
+  'paused-hour' => 'Waiting for you|spec',
   'watching-ci' => 'Watching the checks',
   'delivered' => 'Delivered|spec',
   'stopped' => 'Stopped|spec',

@@ -60,7 +60,8 @@ class InboxController extends Notifier<InboxState> {
     StreamSubscription<LinkState>? link;
     if (mgr != null) {
       messages = mgr.messages.listen((m) {
-        if (m['type'] == 'inbox.changed' || _cloudNews.contains(m['type']) && ref.read(sourceProvider) == DataSource.cloud) _nudge();
+        // What is scheduled is of the whole computer, and some of it may wait for the person.
+        if (const {'inbox.changed', 'desktop.schedule'}.contains(m['type']) || _cloudNews.contains(m['type']) && ref.read(sourceProvider) == DataSource.cloud) _nudge();
       });
       link = mgr.linkState.listen((s) {
         if (s == LinkState.online) refresh();
