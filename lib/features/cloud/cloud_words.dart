@@ -33,7 +33,10 @@ String computerName(BuildContext context, CloudComputer computer) => computer.na
 int? minutesSince(DateTime? at) => at == null ? null : DateTime.now().difference(at).inMinutes;
 
 /// What [cloudFreshness] says it of. Whoever shows only that hears of this: each look at the cloud brings a new moment, and the words are the same.
-(bool, int?) cloudAge(CloudState state) => (state.offline, minutesSince(state.syncedAt));
+(bool, int?, String) cloudAge(CloudState state) => (state.offline, minutesSince(state.syncedAt), [for (final one in liveComputers(state)) one.name].join('\n'));
+
+/// Those that the phone has a direct line with.
+List<CloudComputer> liveComputers(CloudState state) => state.offline ? const [] : [for (final one in state.computers) if (state.live.contains(one.id)) one];
 
 /// How recent what is on screen is.
 String cloudFreshness(BuildContext context, CloudState state) {
@@ -41,6 +44,8 @@ String cloudFreshness(BuildContext context, CloudState state) {
   if (state.offline) {
     return at == null ? context.tr('No connection') : context.trf('No connection · copy from {when}', {'when': inboxAge(context, at)});
   }
+  final live = liveComputers(state);
+  if (live.isNotEmpty) return context.trf('Live with {computer}', {'computer': [for (final one in live) computerName(context, one)].join(', ')});
   // What was kept here shows at once: until the cloud answers, nobody knows whether it is the latest.
   return at == null ? context.tr('Looking for anything new…') : context.trf('Up to date · {when}', {'when': inboxAge(context, at)});
 }

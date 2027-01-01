@@ -280,6 +280,11 @@ class CloudState {
 
   /// The newest first. Null: see [CloudNews.parse].
   final List<CloudNews>? news;
+
+  /// The ids of the computers that the phone has a direct line with at this
+  /// moment: what is asked of them is answered at once, and their agents are
+  /// seen writing. Empty also with a script or a computer from before there were any.
+  final Set<String> live;
   const CloudState({
     this.session = 'out',
     this.error,
@@ -292,6 +297,7 @@ class CloudState {
     this.needsUpdate = false,
     this.notices,
     this.news,
+    this.live = const {},
   });
 
   static const out = CloudState();
@@ -332,6 +338,7 @@ class CloudState {
       needsUpdate: raw['needsUpdate'] == true,
       notices: session == 'in' ? CloudNotices.parse(raw['notices']) : null,
       news: session == 'in' ? CloudNews.parse(raw['news']) : null,
+      live: session == 'in' && raw['live'] is List ? (raw['live'] as List).whereType<String>().toSet() : const {},
     );
   }
 

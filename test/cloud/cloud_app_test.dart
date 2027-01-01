@@ -459,6 +459,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('says which computer it has a direct line with, in the menu and in its mission, and only while it has one', (tester) async {
+    Map<String, dynamic> now([Map<String, dynamic> more = const {}]) => FakeCloud.inside({'syncedAt': DateTime.now().toUtc().toIso8601String(), ...more});
+    final studio = ((now()['computers'] as List).first as Map)['id'] as String;
+    final cloud = FakeCloud(state: now({'live': [studio, 'one-that-nobody-knows']}));
+    await _start(tester, cloud);
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    expect(find.text('Live with Studio'), findsWidgets);
+    expect(_key('cloud-light-live'), findsOneWidget);
+    await tester.tap(_key('menu-project-p-shop'));
+    await _wait(tester);
+    await tester.tap(find.text('Export the customer list as CSV').hitTestable().first);
+    await _wait(tester);
+    expect(find.textContaining('Working on Studio'), findsOneWidget);
+    expect(_key('mission-live'), findsOneWidget);
+    expect(find.text('Live now'), findsOneWidget);
+    // It is cut: nothing else changes.
+    cloud.say(now());
+    await _wait(tester);
+    expect(_key('mission-live'), findsNothing);
+    expect(find.textContaining('Working on Studio'), findsOneWidget);
+    // With another computer, it says nothing of this mission; nor out of reach.
+    for (final more in <Map<String, dynamic>>[{'live': ['one-that-nobody-knows']}, {'live': [studio], 'offline': true}]) {
+      cloud.say(now(more));
+      await _wait(tester);
+      expect(_key('mission-live'), findsNothing);
+      expect(find.textContaining('Live with'), findsNothing);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('without the server it shows the last copy and says from when', (tester) async {
     final cloud = FakeCloud(state: FakeCloud.inside({'offline': true, 'syncedAt': DateTime.now().subtract(const Duration(minutes: 7)).toUtc().toIso8601String()}));
     await _start(tester, cloud);
