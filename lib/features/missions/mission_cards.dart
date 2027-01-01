@@ -141,8 +141,11 @@ class MissionCardFrame extends StatelessWidget {
   final String title;
   final Color tone;
   final bool busy;
+
+  /// A few words at the end of its title: how many it has.
+  final String? aside;
   final Widget? child;
-  const MissionCardFrame({super.key, required this.icon, required this.title, required this.tone, this.busy = false, this.child});
+  const MissionCardFrame({super.key, required this.icon, required this.title, required this.tone, this.busy = false, this.aside, this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -184,6 +187,7 @@ class MissionCardFrame extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(child: AppText(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+                  if (aside case final aside?) Padding(padding: const EdgeInsets.only(left: 8), child: Text(aside, style: TextStyle(fontSize: 13.5, color: context.colors.textMuted))),
                   if (busy) SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: tone)),
                 ],
               ),

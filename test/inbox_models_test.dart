@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:specrails_companion/core/translations.dart';
 import 'package:specrails_companion/data/inbox_models.dart';
 import 'package:specrails_companion/data/inbox_providers.dart' show inboxAnnouncementBody;
 
@@ -51,8 +52,8 @@ void main() {
 
     test('every kind Desktop sends is read; a mission row is about its mission, a limit row carries its limit', () {
       InboxKind kindOf(String kind) => InboxItem.fromMcp({'ref': 'inbox:p:$kind:x', 'kind': kind})!.kind;
-      expect(['stopped', 'amendment', 'delivery', 'intent', 'start', 'chain', 'finished', 'abandoned', 'limit', 'jira', 'mission'].map(kindOf), [
-        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.intent, InboxKind.start, InboxKind.chain, InboxKind.finished, InboxKind.abandoned, InboxKind.limit, InboxKind.jira, InboxKind.mission,
+      expect(['stopped', 'amendment', 'delivery', 'intent', 'start', 'chain', 'finished', 'abandoned', 'limit', 'mission', 'engine', 'missing', 'left', 'later'].map(kindOf), [
+        InboxKind.stopped, InboxKind.amendment, InboxKind.delivery, InboxKind.intent, InboxKind.start, InboxKind.chain, InboxKind.finished, InboxKind.abandoned, InboxKind.limit, InboxKind.mission, InboxKind.engine, InboxKind.missing, InboxKind.left, InboxKind.other,
       ]);
       final mission = InboxItem.fromMcp({
         'ref': 'inbox:p1:mission:m:network-wait:0', 'kind': 'mission', 'title': 'Overnight importer', 'subject': 'mission:m',
@@ -66,6 +67,30 @@ void main() {
       })!.limit!;
       expect((limit.scope, limit.period, limit.limitUsd, limit.spentUsd), ('project', 'day', 20.0, 21.5));
       expect(InboxItem.fromMcp({'ref': 'inbox:p1:limit:app-week', 'kind': 'limit', 'limit': {'scope': 'desktop', 'period': 'week'}})!.limit!.scope, 'app');
+    });
+
+    test('an engine that Specs wait for has the name that the app gives it, and says what it needs', () {
+      InboxItem of(String engine, String title, {String why = 'signin', String? command}) => InboxItem.fromMcp({
+        'ref': 'inbox:p1:engine:$engine', 'kind': 'engine', 'projectId': 'p1', 'title': title, 'detail': 'API Error: 401', 'subject': 'spec:shop/7',
+        'engine': {'of': engine, 'why': why, 'command': ?command},
+        'state': {'version': 'v1', 'recommended': 'engine.retry', 'hold': {'kind': why, 'reason': 'Run it in a terminal on this computer, then press “Retry”.'}, 'offers': [offer('engine.retry', 'specrails_specs', {'action': 'record', 'ref': 'spec:shop/7', 'options': {'op': 'retry'}})]},
+      })!;
+      final claude = of('claude', 'Claude Code', command: 'claude auth login');
+      expect((claude.title, claude.specId, claude.engine!.command), ('Claude', 7, 'claude auth login'));
+      expect([for (final (id, title) in [('codex', 'Codex CLI'), ('gemini', 'Gemini CLI'), ('kimi', 'Kimi Code'), ('git', 'Git'), ('local-2', 'Workstation')]) of(id, title).title], ['Codex', 'Gemini', 'Kimi', 'Git', 'Workstation']);
+      final needs = [claude.engine!.needs, of('codex', 'Codex CLI', why: 'engine').engine!.needs, of('git', 'Git').engine!.needs];
+      expect(needs, ['Sign-in needed', 'The agent keeps failing', 'Git needs you']);
+      expect(translations, hasLength(8));
+      for (final MapEntry(key: language, value: words) in translations.entries) {
+        expect(needs.where((key) => !words.containsKey(key)), isEmpty, reason: language);
+      }
+      // What only the row of the list has is kept when Desktop answers about it with less.
+      final again = InboxItem.fromMcp({'ref': 'inbox:p1:engine:claude', 'kind': 'engine', 'title': 'Claude Code'})!;
+      expect((again.title, again.engine), ('Claude Code', null));
+
+      expect(inboxAnnouncementBody(claude, 'es'), 'Falta iniciar sesión · Claude');
+      expect(inboxAnnouncementBody(of('git', 'Git'), 'es'), 'Git te necesita');
+      expect(inboxAnnouncementBody(claude, 'xx'), 'Sign-in needed · Claude');
     });
 
     test('a lost connection is announced as one, in the person\'s language', () {
@@ -122,7 +147,7 @@ void main() {
       expect(use('specrails_insights', {'action': 'limits_set', 'scope': 'app'}, needs: ['options.limits']), InboxOfferUse.raiseLimit);
       expect(use('specrails_specs', {'action': 'record', 'ref': 'spec:s/1', 'options': {'op': 'start', 'mode': 'alone'}}), InboxOfferUse.run);
       expect(use('specrails_specs', {'action': 'record', 'ref': 'spec:s/1', 'options': {'op': 'rule', 'rule': 'budget'}}, needs: ['options.value']), InboxOfferUse.desktop);
-      expect(use('specrails_integrations', {'action': 'jira_retry'}, served: false), InboxOfferUse.desktop);
+      expect(use('specrails_integrations', {'action': 'webhook_test'}, served: false), InboxOfferUse.desktop);
       expect(use('specrails_insights', {'action': 'limits'}, served: false), InboxOfferUse.desktop);
     });
   });

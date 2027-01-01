@@ -5,13 +5,15 @@ import '../../core/theme.dart';
 import '../../data/mcp_client.dart' show McpOffer;
 import '../../data/mission_models.dart';
 import '../../widgets/technical_details.dart';
+import '../../data/spec_models.dart' show RailLogLine;
+import '../specs/spec_words.dart' show logLineText, saidUnder;
 import 'mission_cards.dart';
 import 'mission_content.dart' show MissionMarkdown;
 import 'mission_protocol.dart';
 import 'model_picker.dart' show providerLabel;
 
 /// The cards Desktop writes into a mission on its own: a usage limit, a lost
-/// connection to the provider, the app's tests. What they hold is Desktop's
+/// connection to the provider. What they hold is Desktop's
 /// (`mobile-view.ts`), what they decide goes through its MCP tools.
 class MissionEventCard extends StatelessWidget {
   /// The card as the snapshot carries it (`kind` and its facts).
@@ -22,7 +24,7 @@ class MissionEventCard extends StatelessWidget {
   const MissionEventCard({super.key, required this.card, this.actions = const []});
 
   /// The kinds this draws as a card (the others are lines, or nothing).
-  static const kinds = {'usage-limit', 'mobile-tests', 'mission-network-wait'};
+  static const kinds = {'usage-limit', 'mission-network-wait'};
 
   @override
   Widget build(BuildContext context) {
@@ -45,15 +47,6 @@ class MissionEventCard extends StatelessWidget {
     // What the provider said, in its words.
     void details(String text) {
       if (text.trim().isNotEmpty) body.add(TechnicalDetails(text: text.trim()));
-    }
-
-    void bullet(String text, {IconData icon = Icons.circle, Color? color, double size = 6}) {
-      gap(8);
-      body.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding: EdgeInsets.only(top: size < 10 ? 7 : 2), child: Icon(icon, size: size, color: color ?? c.textMuted)),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: const TextStyle(fontSize: 14.5, height: 1.35))),
-      ]));
     }
 
     final String title;
@@ -88,28 +81,6 @@ class MissionEventCard extends StatelessWidget {
         final held = live['queued'] is num ? (live['queued'] as num).toInt() : 0;
         if (held > 0) muted(context.trf(held == 1 ? '{n} message held until it continues' : '{n} messages held until it continues', {'n': held}));
         details(cardString(live['reason']));
-      case 'mobile-tests':
-        icon = Icons.phone_iphone;
-        final suites = d['suites'] is List ? (d['suites'] as List).whereType<Map>().toList() : const <Map>[];
-        num sum(String key) => suites.fold<num>(0, (n, s) => n + (s[key] is num ? s[key] as num : 0));
-        switch (d['state']) {
-          case 'passed':
-            tone = c.success;
-            title = context.trf('App tests: all {n} pass', {'n': sum('total')});
-          case 'failed':
-            tone = c.danger;
-            title = context.trf('App tests: {n} of {total} fail', {'n': sum('failed'), 'total': sum('total')});
-          case 'error':
-            tone = c.warning;
-            title = context.tr('The app\'s tests could not run');
-            prose(cardString(d['detail']));
-          default:
-            title = context.tr('Running the app\'s tests…');
-        }
-        for (final s in suites) {
-          final failed = s['failed'] is num ? (s['failed'] as num) : 0;
-          bullet('${s['label'] ?? ''} · ${context.trf('{done} of {total}', {'done': s['passed'] ?? 0, 'total': s['total'] ?? 0})}', icon: failed > 0 ? Icons.highlight_off : Icons.check_circle_outline, color: failed > 0 ? c.danger : c.success, size: 16);
-        }
       default:
         title = context.tr('Card unavailable');
         icon = Icons.info_outline;
@@ -132,7 +103,6 @@ class MissionEventCard extends StatelessWidget {
       icon: icon,
       title: title,
       tone: tone,
-      busy: d['kind'] == 'mobile-tests' && d['state'] == 'running',
       child: body.isEmpty ? null : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body),
     );
   }
@@ -160,6 +130,17 @@ String cardTime(BuildContext context, DateTime at) {
   final l = MaterialLocalizations.of(context);
   final time = l.formatTimeOfDay(TimeOfDay.fromDateTime(at), alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat);
   return DateUtils.isSameDay(at, DateTime.now()) ? time : '${l.formatShortMonthDay(at)}, $time';
+}
+
+/// What a Spec that is built alone waits for, as a line of its mission, and what is read when that is opened. Once it is
+/// over it says no more than that: it is also over when the Spec stops, or when what was finished goes out. Null for any other card.
+({String text, String why, bool isOver})? railWaitLine(BuildContext context, Map<String, dynamic> card) {
+  if (card['kind'] != 'rail-wait') return null;
+  final line = RailLogLine(code: '${card['code'] ?? ''}', detail: cardString(card['said'])), text = logLineText(context, line);
+  if (text == null) return null;
+  return card['isOver'] == true
+      ? (text: context.tr('The wait is over'), why: [text, saidUnder(line) ?? ''].join('\n').trim(), isOver: true)
+      : (text: text, why: line.detail!, isOver: false);
 }
 
 /// What a card row reads as when it is a line of the conversation, not a

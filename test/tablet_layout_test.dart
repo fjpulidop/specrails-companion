@@ -201,7 +201,9 @@ void main() {
       expect(find.text('Waits for #15'), findsOneWidget);
       expect(find.byKey(const ValueKey('spec-rail-15')), findsNothing);
       expect(find.byKey(const ValueKey('chain-member-facts-15')), findsOneWidget);
-      expect(find.text('On a rail'), findsNWidgets(2));
+      // The card of the board says how its rail stands, as its chain does.
+      expect(find.text('Working alone'), findsNWidgets(2));
+      expect(find.text('On a rail'), findsNothing);
       // Its row opens its Spec.
       await tester.tap(find.byKey(const ValueKey('chain-member-15')));
       for (var i = 0; i < 8; i++) {
@@ -257,7 +259,7 @@ void main() {
       }
       expect(find.byKey(const ValueKey('pill-plan')), findsOneWidget);
       expect(find.byKey(const ValueKey('pill-spec')), findsNothing);
-      expect(find.textContaining('Milestone 2 · Working · 0/2 finished'), findsOneWidget);
+      expect(find.textContaining('Working · 0/2 finished · Milestone 2'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('pill-plan')));
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 100));

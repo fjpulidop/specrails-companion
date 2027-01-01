@@ -328,7 +328,7 @@ class SaidReader {
     }
     final tail = body.substring(_from), writing = whole ? parseMissionProtocol(tail) : _writing(tail);
     codeIsOpen = !whole && writing.lastOrNull?.kind == 'markdown' && _openFence(writing.last.text) != null;
-    return _parts = _lastPlanOnly([..._finished, ...writing]);
+    return _parts = numbered(_lastPlanOnly([..._finished, ...writing]));
   }
 
   /// The parts as they were last read.
@@ -367,7 +367,7 @@ class SaidReader {
     final text = body.trim();
     if (text.isEmpty || text == '{') return true;
     final key = _firstKey.firstMatch(text), name = key?.group(1) ?? '';
-    return key != null && ['project', 'repositories'].any((one) => key[2] == null ? one.startsWith(name) : one == name);
+    return key != null && ['project', 'repositories', 'specs'].any((one) => key[2] == null ? one.startsWith(name) : one == name);
   }
 }
 

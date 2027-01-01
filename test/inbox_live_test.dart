@@ -98,6 +98,11 @@ void main() {
     transport.emit({'type': 'mission.updated', 'projectId': 'p1'});
     await tester.pump(const Duration(milliseconds: 500));
     expect(repo.calls.where((c) => c == 'inbox').length, 2);
+
+    // What is scheduled may begin to wait for the person, or stop.
+    transport.emit({'type': 'desktop.schedule'});
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(repo.calls.where((c) => c == 'inbox').length, 3);
     container.dispose();
     mgr.dispose();
   });
@@ -123,6 +128,32 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await comes('p1:intent:8', InboxKind.intent);
     expect(announced, ['p1:stopped:12', 'p1:intent:8']);
+    container.dispose();
+  });
+
+  testWidgets('an engine that has to be signed in is announced once, whichever project waits for it', (tester) async {
+    final repo = FakeInboxRepo(), announced = <String>[];
+    final container = ProviderContainer(overrides: [
+      repoProvider.overrideWithValue(repo),
+      inboxAnnouncerProvider.overrideWithValue((item) => announced.add(item.id)),
+    ]);
+    container.listen(inboxProvider, (_, _) {});
+    await tester.pump();
+    Future<void> asks(List<(String, String)> engines) async {
+      repo.items = [for (final (project, of) in engines) inboxItem('$project:engine:$of', projectId: project, kind: InboxKind.engine, engine: InboxEngine(of: of, why: 'signin'))];
+      await container.read(inboxProvider.notifier).refresh();
+    }
+
+    await asks([('p1', 'claude')]);
+    // The Spec that asked for all was stopped: another one does.
+    await asks([('p2', 'claude')]);
+    expect(announced, ['p1:engine:claude']);
+    await asks([('p2', 'claude'), ('p2', 'git')]);
+    expect(announced, ['p1:engine:claude', 'p2:engine:git']);
+    // Signed in, and later signed out again: it is new.
+    await asks([]);
+    await asks([('p2', 'claude')]);
+    expect(announced, ['p1:engine:claude', 'p2:engine:git', 'p2:engine:claude']);
     container.dispose();
   });
 

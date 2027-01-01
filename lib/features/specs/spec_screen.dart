@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization.dart';
@@ -6,8 +7,10 @@ import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/cloud/cloud_orders.dart' show personTasksOf;
+import '../../data/cloud/cloud_providers.dart' show DataSource, sourceProvider;
 import '../../data/intent_providers.dart' show toIntent;
 import '../../data/mission_providers.dart';
+import '../../data/schedule_providers.dart';
 import '../../data/spec_providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
@@ -15,6 +18,8 @@ import '../board/specs_zone.dart' show SpecBodyView, trashSpec;
 import '../cloud/order_status.dart' show specItem;
 import '../inbox/what_waits_in_view.dart';
 import '../project/project_live.dart';
+import '../schedule/schedule_form.dart';
+import '../schedule/schedule_screen.dart';
 import 'intent_card.dart';
 import 'intent_card_parts.dart' show FromTheTop;
 import 'intent_gesture.dart';
@@ -23,7 +28,7 @@ import 'spec_dock.dart';
 import 'spec_merge.dart';
 import '../../widgets/action_dock.dart';
 import 'spec_panel.dart';
-import 'spec_ui.dart' show OutOfReach;
+import 'spec_ui.dart' show OutOfReach, SpecLine;
 
 /// One Spec as its own screen: opened from the pill of its mission, from a
 /// card of the board or from a row of the rails list.
@@ -81,6 +86,10 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
     final standing = ref.watch(specStandingProvider((pid: projectId, id: specId))).value;
     final isIntent = (standing?.record.state ?? summaries?[specId]?.state) == 'intent';
     final to = (pid: projectId, id: specId);
+    // By itself at an hour: what has one says which, and what waits to be launched can be given one. Through the cloud its computer would be
+    // asked each time that a Spec is opened: there it is seen where the whole night is.
+    final hour = ref.watch(schedulesProvider) && ref.watch(sourceProvider) != DataSource.cloud ? ref.watch(scheduleProvider).value?.listOf(projectId, specId) : null;
+    final canWait = ref.watch(schedulesProvider) && standing != null && standing.elsewhere == null && (standing.record.state == 'saved' || standing.standing == 'stopped');
     final asks = standing != null && isAskedAtTheFoot(ref, to, standing);
     final target = asks || standing == null || personTasksOf(standing, ref.watch(orderAboutProvider(specItem(projectId, specId))).value).any((task) => task.kind == 'amendment')
         ? null
@@ -113,6 +122,18 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
         floating: true,
         title: Text('${isIntent ? 'Intent' : 'Spec'} #$specId'),
         actions: [
+          if (hour == null && canWait)
+            IconButton(
+              key: const ValueKey('spec-schedule'),
+              icon: Icon(isApple(context) ? CupertinoIcons.calendar : Icons.event_outlined),
+              tooltip: context.tr('Schedule'),
+              onPressed: () async {
+                if (await openScheduleForm(context, ScheduleForm.add(about: (projectId: projectId, specId: specId))) && context.mounted) {
+                  ref.invalidate(scheduleProvider);
+                  refreshSpecs(ref, projectId);
+                }
+              },
+            ),
           if (card != null && ref.watch(offersProvider((tool: 'specrails_specs', action: 'delete'))))
             IconButton(
               key: const ValueKey('spec-trash'),
@@ -139,6 +160,17 @@ class _SpecScreenState extends ConsumerState<SpecScreen> {
                       key: const ValueKey('spec-screen'),
                       padding: EdgeInsets.only(top: 12, bottom: 32 + (overlay ? _overlayHeight : 0)),
                       children: [
+                        if (hour != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                            child: SpecLine(
+                              key: const ValueKey('spec-hour'),
+                              icon: isApple(context) ? CupertinoIcons.calendar : Icons.event_outlined,
+                              color: c.info,
+                              text: hour.title,
+                              onTap: () => pushScreen(context, (_) => ScheduleScreen(onOpenMission: (_, _, mission) => open?.call(mission))),
+                            ),
+                          ),
                         FromTheTop(of: isIntent, child: SpecPanel(projectId: projectId, specId: specId, missionId: missionId, actionsDocked: true, card: _card, onOpenMission: open)),
                         if (card != null && !recorded)
                           Padding(

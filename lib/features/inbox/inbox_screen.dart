@@ -8,13 +8,17 @@ import '../../core/notice_address.dart';
 import '../../core/theme.dart';
 import '../../data/cloud/cloud_door.dart' show CloudNews;
 import '../../data/cloud/cloud_news.dart';
+import '../../data/cloud/cloud_order_providers.dart';
 import '../../data/inbox_models.dart';
 import '../../data/mcp_client.dart';
 import '../../data/inbox_providers.dart';
+import '../../data/providers.dart';
+import '../../data/schedule_providers.dart' show schedulesProvider;
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
 import '../cloud/cloud_notice.dart';
 import '../cloud/order_status.dart';
+import '../schedule/schedule_screen.dart';
 import '../specs/intent_card_parts.dart' show bringIntoView;
 import '../specs/spec_chain.dart' show openChainScreen;
 import '../specs/spec_screen.dart';
@@ -33,7 +37,10 @@ import 'what_waits_in_view.dart';
 class InboxScreen extends ConsumerStatefulWidget {
   /// Opens a mission of a project (the app shell's navigation).
   final void Function(String projectId, String projectName, String missionId)? onOpenMission;
-  const InboxScreen({super.key, this.onOpenMission});
+
+  /// What starts by itself at an hour, and what it waits for.
+  final VoidCallback? onOpenSchedule;
+  const InboxScreen({super.key, this.onOpenMission, this.onOpenSchedule});
 
   @override
   ConsumerState<InboxScreen> createState() => _InboxScreenState();
@@ -99,6 +106,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final go = _go(item);
     // What nobody builds is gone on with from its options: its Spec only says who had it.
     if (item.kind == InboxKind.abandoned && !ref.read(onlyReadsProvider)) return _options(item);
+    // What a night waits for is done where the whole night is.
+    if (isOfSchedule(item) && ref.read(schedulesProvider)) {
+      if (widget.onOpenSchedule case final open?) return open();
+      await pushScreen(context, (_) => ScheduleScreen(onOpenMission: (project, name, mission) => widget.onOpenMission?.call(project, name, mission)));
+      return;
+    }
     final spec = item.specId;
     if (spec != null && item.kind != InboxKind.chain) return go.spec!(spec);
     if (item.chainId case final chain? when const {InboxKind.intent, InboxKind.start, InboxKind.finished}.contains(item.kind) || ref.read(onlyReadsProvider)) return openChainScreen(context, projectId: item.projectId, chainId: chain, onOpenMission: go.mission);
@@ -175,17 +188,20 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     /// The one-tap move of a row: Desktop's recommendation, when the phone may run it as it is.
     McpOffer? quick(InboxItem item) {
       final offer = item.primary;
-      // Nobody agrees to an Intent from here, where they have not read it, nor merges a plan: that is done where all of it is.
-      if (offer == null || caps == null || isDoneOnItsScreen(item)) return null;
+      // Nobody agrees to an Intent from here, where they have not read it, nor merges a plan: that is done where all of it is. An engine is put right on its computer.
+      if (offer == null || caps == null || isDoneOnItsScreen(item) || isOfSchedule(item) || item.engine != null) return null;
       return inboxOfferUse(offer, served: caps.canMcp(offer.tool, '${offer.args['action'] ?? ''}')) == InboxOfferUse.run ? offerReadHere(context, ref, offer) : null;
     }
 
     /// Which computer has it: from here that one may be asked, which its own screen offers.
     String? held(InboxItem item) {
+      final spec = item.specId, chain = item.chainId;
+      if (spec == null && chain == null) return null;
+      final about = spec != null ? specItem(item.projectId, spec) : chainItem(item.projectId, chain!);
       // With what waits to be told, its own words say both.
-      final why = item.elsewhere && item.waits == null && onlyReads ? item.why : null, spec = item.specId, chain = item.chainId;
-      if (why == null || (spec == null && chain == null)) return null;
-      return heldWords(context, ref, spec != null ? specItem(item.projectId, spec) : chainItem(item.projectId, chain!), why);
+      final where = item.elsewhere && item.waits == null && onlyReads && item.why != null ? heldWords(context, ref, about, item.why!) : null;
+      if (item.engine == null) return where;
+      return engineWords(context, item, computer: onlyReads ? ref.watch(orderAboutProvider(about)).value?.at?.name : ref.watch(desktopProvider)?.hubName, where: where);
     }
 
     if (caps?.offers('specrails_inbox', 'list') == false) return const CloudHasNot();
@@ -245,9 +261,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   onPrimary: (offer) => _run(item, offer),
                   onOpen: () => _open(item),
                   onSnooze: snoozes ? (until, label) => _snooze(item, until, label) : null,
-                  onOptions: canOpen && !isDoneOnItsScreen(item) ? () => _options(item) : null,
+                  onOptions: canOpen && !isDoneOnItsScreen(item) && !isOfSchedule(item) && item.engine == null ? () => _options(item) : null,
                   headline: held(item),
-                  leads: onlyReads || isDoneOnItsScreen(item),
+                  leads: onlyReads || isDoneOnItsScreen(item) || isOfSchedule(item),
                   // Nobody asks a computer for that yes, nor for those answers. Its screen says how else.
                   leadsTo: ref.watch(specsOnlyReadProvider) && item.kind == InboxKind.intent ? 'It is answered on a computer' : null,
                 )),
@@ -358,8 +374,8 @@ class InboxRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final headline = this.headline ?? inboxHeadline(context, item);
-    // What waits and which computer has it: neither of the two is left out.
-    final isWhole = item.waits != null || item.kind == InboxKind.abandoned;
+    // What waits and which computer has it: neither of the two is left out. Nor what an engine needs, or said.
+    final isWhole = item.waits != null || item.kind == InboxKind.abandoned || item.engine != null;
     final move = primary, opens = leads && leadsTo == null ? inboxOpens(context, item) : null;
     return _RowCard(
       id: item.id,
@@ -375,7 +391,8 @@ class InboxRow extends StatelessWidget {
           const SizedBox(height: 3),
           Text(headline, key: ValueKey('inbox-headline-${item.id}'), maxLines: isWhole ? null : 3, overflow: isWhole ? null : TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: colors.textMuted)),
         ],
-        const SizedBox(height: 10),
+        // An engine is put right on its computer: there is nothing to press for it here.
+        if (item.engine == null) const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 6, children: [
           if (move != null)
             Tooltip(
@@ -396,7 +413,7 @@ class InboxRow extends StatelessWidget {
               icon: const Icon(Icons.tune, size: 16),
               label: const AppText('See options'),
             )
-          else if (move == null)
+          else if (move == null && item.engine == null)
             Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(opens != null ? Icons.arrow_forward : Icons.computer, size: 14, color: colors.textMuted),
               const SizedBox(width: 6),

@@ -103,6 +103,9 @@ the brand only through the graphite palette and the N-a1 mark.
   message box a failure is said again only with something to press, or to whoever
   was reading above when it came. Of all that is between the bubbles, only what
   failed has a colour.
+- What a Spec that is built alone waits for is one of those lines, the same one
+  until the wait is over, and opens to what was said to it. What Specrails told
+  the agent again and again meanwhile is there once, the last time.
 - **Words come out as they are written** (`MissionStage`, `Reveal`): whole words,
   or characters in Chinese and Japanese, at a rhythm that catches up, lasts until
   the next piece arrives and never leaps. An answer that is given whole, as some
@@ -279,6 +282,7 @@ the brand only through the graphite palette and the N-a1 mark.
   17 pt semibold (iOS) / 20 pt (Material). Menu title 28 pt bold.
 - Letters grow as the phone is set to, also on a screen 320 wide: what stands
   beside the name of a row goes under it before a word breaks (`AppChoiceTile`).
+  So does how a Spec, a rail or a chain stands, before it is cut (`NameAndState`).
 - Bars: iOS 44 pt (52 with a status line), translucent `background` at 86 %
   with a 20 px backdrop blur and a 0.5 px hairline; Material 56 / 64.
 - Touch targets ≥ 44 pt (iOS) / 48 dp (Android).

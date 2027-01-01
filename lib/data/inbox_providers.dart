@@ -60,7 +60,8 @@ class InboxController extends Notifier<InboxState> {
     StreamSubscription<LinkState>? link;
     if (mgr != null) {
       messages = mgr.messages.listen((m) {
-        if (m['type'] == 'inbox.changed' || _cloudNews.contains(m['type']) && ref.read(sourceProvider) == DataSource.cloud) _nudge();
+        // What is scheduled is of the whole computer, and some of it may wait for the person.
+        if (const {'inbox.changed', 'desktop.schedule'}.contains(m['type']) || _cloudNews.contains(m['type']) && ref.read(sourceProvider) == DataSource.cloud) _nudge();
       });
       link = mgr.linkState.listen((s) {
         if (s == LinkState.online) refresh();
@@ -107,12 +108,14 @@ class InboxController extends Notifier<InboxState> {
 
   /// First read seeds the "already seen" set silently; later reads notify about new rows.
   void _announce(InboxSnapshot snapshot) {
-    final ids = snapshot.items.map((i) => i.id).toSet();
+    // An engine is asked for once, whichever projects wait for it.
+    String idOf(InboxItem item) => item.engine == null ? item.id : 'engine:${item.engine!.of}';
+    final byId = {for (final item in snapshot.items) idOf(item): item};
     final seen = _seen;
-    _seen = ids;
+    _seen = byId.keys.toSet();
     // A notification stays in the phone's own list, out of the app's reach: nothing of the cloud goes there.
     if (seen == null || ref.read(demoModeProvider) || ref.read(sourceProvider) == DataSource.cloud) return;
-    final fresh = snapshot.items.where((i) => !seen.contains(i.id) && !snoozeKeys(i).any(ref.read(inboxSnoozeProvider).containsKey)).toList();
+    final fresh = byId.values.where((i) => !seen.contains(idOf(i)) && !snoozeKeys(i).any(ref.read(inboxSnoozeProvider).containsKey)).toList();
     final announce = ref.read(inboxAnnouncerProvider);
     // An Intent waits each time its agent is done with it, also with its card in front: while the app is open, the count says so.
     final isInFront = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -142,6 +145,7 @@ String inboxAnnouncementBody(InboxItem item, String language) {
     InboxKind.intent when item.lapsed != null => 'Your yes did not go ahead',
     _ => null,
   };
+  if (item.engine case final engine?) return engine.needsOf(title, says);
   if (happened != null) return '${says(happened)} · $title';
   if (item.kind == InboxKind.intent) return [title, ?(item.detail ?? item.why)].join(' · ');
   if (item.kind == InboxKind.start) return [title, ?item.why].join(' · ');

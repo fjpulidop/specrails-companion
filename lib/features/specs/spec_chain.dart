@@ -40,8 +40,8 @@ import 'spec_words.dart';
 // built one after another on one branch. Here it is seen, launched, held and
 // launched again; its order and its name are changed on Desktop.
 
-/// Where a chain stands, in a word or two.
-String chainStandingLabel(BuildContext context, String standing) => context.tr(switch (standing) {
+/// Where a chain stands, in a word or two: while the Spec it is at waits, for what.
+String chainStandingLabel(BuildContext context, SpecChain chain) => chain.pause != null ? railStandingLabel(context, chain.pause!) : context.tr(switch (chain.standing) {
   'ready' => 'Saved|chain',
   'working' => 'Working|chain',
   'asks' => 'Needs your answer',
@@ -55,7 +55,7 @@ String chainStandingLabel(BuildContext context, String standing) => context.tr(s
 Color chainTone(BuildContext context, SpecChain chain) {
   final c = context.colors;
   return switch (chain.standing) {
-    'working' || 'checks' => c.info,
+    'working' || 'checks' => chain.pause != null ? c.warning : c.info,
     'asks' => c.primary,
     'stopped' => c.danger,
     'held' => chain.heldReason != null ? c.danger : c.warning,
@@ -100,11 +100,15 @@ class ChainChip extends ConsumerWidget {
     return Semantics(
       label: '${chain.name} $place/${chain.members.length}',
       excludeSemantics: true,
-      child: Row(key: ValueKey('spec-chain-chip-$specId'), mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.link, size: 13, color: c.textMuted),
-        const SizedBox(width: 3),
-        Text('$place/${chain.members.length}', style: TextStyle(fontSize: 12, color: c.textMuted)),
-      ]),
+      child: Padding(
+        key: ValueKey('spec-chain-chip-$specId'),
+        padding: const EdgeInsets.only(left: 8),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.link, size: 13, color: c.textMuted),
+          const SizedBox(width: 3),
+          Text('$place/${chain.members.length}', style: TextStyle(fontSize: 12, color: c.textMuted)),
+        ]),
+      ),
     );
   }
 }
@@ -188,15 +192,12 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (chain.standing == 'working') Padding(padding: const EdgeInsets.only(top: 4, right: 8), child: LiveDot(color: c.info)),
-            Expanded(child: Text(chain.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textPrimary))),
-            const SizedBox(width: 8),
-            Container(
-              key: ValueKey('chain-standing-${chain.standing}'),
-              constraints: const BoxConstraints(maxWidth: 190),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(color: tone.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
-              child: Text(starting ? context.tr('Starting') : chain.prClosed ? context.tr('Stopped · Pull request closed') : chainStandingLabel(context, chain.standing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: tone, fontSize: 11, fontWeight: FontWeight.w600)),
+            if (chain.standing == 'working' && chain.pause == null) Padding(padding: const EdgeInsets.only(top: 4, right: 8), child: LiveDot(color: c.info)),
+            Expanded(
+              child: NameAndState(
+                name: Text(chain.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textPrimary)),
+                state: StateChip(starting ? context.tr('Starting') : chain.prClosed ? context.tr('Stopped · Pull request closed') : chainStandingLabel(context, chain), key: ValueKey('chain-standing-${chain.standing}'), tone: tone),
+              ),
             ),
           ]),
           const SizedBox(height: 6),
@@ -246,7 +247,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           else if (!chain.prClosed && !chain.over && (launches || holds))
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 6),
-              child: Row(children: [
+              child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 // One yes goes for all of it, on a screen where all of it is said.
                 if (isPlanCard(ref, chain))
                   SpecButton(
@@ -280,8 +281,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
                     busy: _busy == 'launch',
                     onPressed: goes ? () => _run('launch', () => runSpecAction(context, ref, pid, (repo) => repo.launchChain(pid, chain.id))) : null,
                   ),
-                const SizedBox(width: 10),
-                Expanded(child: Text(context.tr('Its order and its name are changed on Desktop.'), style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted))),
+                Text(context.tr('Its order and its name are changed on Desktop.'), style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
               ]),
             ),
           ..._there(chain),
@@ -338,6 +338,7 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
         : member.waitsFor != null
         ? context.trf('Waits for #{id}', {'id': member.waitsFor!})
         : null;
+    final under = rail != null ? railUnderText(context, rail) : stopSaid(context, stop);
     final built = member.state != 'intent' && member.state != 'saved' && member.state != 'discarded' && member.criteria > 0;
     String facts(int? worked) => rail != null ? railFactsText(context, rail, worked: worked) : [if (built) context.trf('{proven}/{total} shown', {'proven': member.proven, 'total': member.criteria}), ?line].join(' · ');
     return Pressable(
@@ -349,7 +350,11 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
           SizedBox(width: 22, child: Text('${index + 1}', style: TextStyle(fontSize: 13, color: c.textMuted))),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('#${member.id} · ${member.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: 1.3, color: c.textPrimary)),
+              NameAndState(
+                name: Text('#${member.id} · ${member.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: 1.3, color: c.textPrimary)),
+                // How its rail stands says more than its state: "Delivered" while its checks are watched would read as done.
+                state: SpecStatePill(state: member.state, mode: member.mode, stop: member.stop, standing: member.standing, isStarting: isStarting),
+              ),
               if (facts(null).isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
@@ -362,13 +367,15 @@ class _SpecChainCardState extends ConsumerState<SpecChainCard> {
               if (rail != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Text(railLastText(context, rail), key: ValueKey('chain-member-last-${member.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
+                  child: Text(railLastText(context, rail), key: ValueKey('chain-member-last-${member.id}'), maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
+                ),
+              if (under != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(under, key: ValueKey('chain-member-under-${member.id}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted)),
                 ),
             ]),
           ),
-          const SizedBox(width: 8),
-          // How its rail stands says more than its state: "Delivered" while its checks are watched would read as done.
-          SpecStatePill(state: member.state, mode: member.mode, stop: member.stop, standing: member.standing, isStarting: isStarting),
         ]),
       ),
     );
@@ -423,7 +430,8 @@ class PlanPill extends StatelessWidget {
           : countWords(context, chain.unsaved, '{count} not saved yet', '{count} not saved yet');
       return '${countWords(context, chain.total, 'Plan of {count} Spec', 'Plan of {count} Specs')} · $left';
     }
-    return [chain.name, chainStandingLabel(context, chain.standing), chainProgressWords(context, chain), if (chain.unmerged) context.tr('not merged yet')].join(' · ');
+    // Its name last: it is what can be cut in a row as narrow as this one.
+    return [chainStandingLabel(context, chain), chainProgressWords(context, chain), if (chain.unmerged) context.tr('not merged yet'), chain.name].join(' · ');
   }
 
   @override
@@ -437,7 +445,7 @@ class PlanPill extends StatelessWidget {
       tint: tone,
       onTap: onTap,
       children: [
-        if (starts || chain.standing == 'working' || intent?.stage == 'checking') LiveDot(color: c.info) else Icon(waits ? Icons.pending_actions_outlined : Icons.link, size: 16, color: tone ?? c.textMuted),
+        if (starts || chain.standing == 'working' && chain.pause == null || intent?.stage == 'checking') LiveDot(color: c.info) else Icon(waits ? Icons.pending_actions_outlined : Icons.link, size: 16, color: tone ?? c.textMuted),
         const SizedBox(width: 6),
         Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.textPrimary))),
       ],

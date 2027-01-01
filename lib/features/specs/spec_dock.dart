@@ -164,6 +164,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     if (widget.builds && s != null) return SpecBuildGesture(to: (pid: pid, id: id), standing: s, missionId: widget.missionId, onOpenMission: widget.onStarted, before: [if (told.isNotEmpty) OrderRows(item)], tools: actions);
     // What is over takes nothing more, and its own page says how it ended.
     if (isQuiet && specIsOver(record.state)) return const SizedBox.shrink();
+    final paused = running && isPaused(s?.standing);
     final stop = record?.stop;
     final reason = stop == null ? '' : stopDetail(context, stop);
     final last = s?.log.lastOrNull, usage = s?.usage;
@@ -191,12 +192,14 @@ class _SpecDockState extends ConsumerState<SpecDock> {
           ? Icons.error_outline
           : task != null
           ? Icons.question_answer_outlined
+          : paused
+          ? Icons.pause_circle_outline
           : running
           ? Icons.bolt
           : Icons.description_outlined,
       tone: stopped
           ? c.danger
-          : task != null
+          : task != null || paused
           ? c.warning
           : running
           ? c.success

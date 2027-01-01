@@ -18,6 +18,7 @@ import '../cloud/cloud_words.dart';
 import '../cloud/order_status.dart';
 import '../cloud/order_words.dart' show orderComputer;
 import '../cloud/waiting_strip.dart' show BelowStrip;
+import '../schedule/schedule_card.dart';
 import '../specs/spec_actions.dart' show confirmSpecAction;
 import '../../widgets/common.dart' show FadesOut, formatUsd;
 import '../../widgets/opening.dart';
@@ -2833,6 +2834,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (card['kind'] == 'mission-network-wait' && card['status'] == 'lost' && wait != null && wait.key == card['key'] && _lastLostRow(wait.key) == message.id) {
         return _eventCard(message, {...card, 'live': {'mode': wait.mode, 'paused': wait.paused, 'nextProbeAt': wait.nextProbeAt?.toUtc().toIso8601String(), 'queued': wait.queued, 'reason': wait.reason}});
       }
+      if (railWaitLine(context, card) case final wait?) {
+        // What was said is short: at the end of the conversation it opens in view, and the end stays there.
+        return AutomaticTurnLine(key: ValueKey('rail-wait-${message.id}'), icon: wait.isOver ? Icons.replay_rounded : Icons.pause_circle_outline, label: wait.text, text: wait.why, isPlain: true);
+      }
       if (missionEventLine(context, card) case final line?) {
         return _SystemLine(
           key: ValueKey('event-line-${message.id}'),
@@ -3029,7 +3034,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// "Yesterday", a date), as in any messaging app. [outgoing]: what is on its
   /// way to Desktop, each after what there was when it was sent.
   List<ConversationItem> _messagesWithDays(List<FeedRow> rows, List<OutgoingMessage> outgoing) {
-    final out = <ConversationItem>[], asks = _asksInWords;
+    final out = <ConversationItem>[], asks = _asksInWords, again = toldAgain(rows);
     void add(String id, Widget Function() build, {double gap = _betweenTurns, bool lasts = true}) => out.add(ConversationItem(id, (_) => build(), gap: out.isEmpty ? 0 : gap, lasts: lasts));
     DateTime? last;
     FeedRow? before;
@@ -3075,31 +3080,33 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     sendAfter((after) => after == '');
     for (final row in rows) {
       final m = row.message;
-      sayDay(m.at);
-      final previous = before?.message;
-      final goesOn = previous != null && previous.role != 'user' && m.role != 'user' && m.turnId != null && previous.turnId == m.turnId;
-      add(
-        row.element,
-        gap: goesOn || previous == null ? _withinTurn : _betweenTurns,
-        () => MessageFiles(
-          scope: '${widget.projectId}/$_selected',
-          files: row.open == null ? m.attachments : null,
-          load: _loadsPictures,
-          loadWhole: _loadsWhole,
-          // The message stays the first of the two: it is not made again when its turn ends.
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // The last thing of a turn that goes on has it when the next one comes, or when it ends.
-              _message(row, options: m.id == asks, bar: under[row.element] == m || lastOf[m.turnId ?? row.element] != row.element, ends: under[row.element] == m),
-              // The turn ended in what it did, not in what it said: a new mission from it is under all of it.
-              if (under[row.element] case final said? when said != m && _canBranch) Align(alignment: AlignmentDirectional.centerStart, child: _branchButton(said)),
-            ],
+      if (!again.contains(row.element)) {
+        sayDay(m.at);
+        final previous = before?.message;
+        final goesOn = previous != null && previous.role != 'user' && m.role != 'user' && m.turnId != null && previous.turnId == m.turnId;
+        add(
+          row.element,
+          gap: goesOn || previous == null ? _withinTurn : _betweenTurns,
+          () => MessageFiles(
+            scope: '${widget.projectId}/$_selected',
+            files: row.open == null ? m.attachments : null,
+            load: _loadsPictures,
+            loadWhole: _loadsWhole,
+            // The message stays the first of the two: it is not made again when its turn ends.
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The last thing of a turn that goes on has it when the next one comes, or when it ends.
+                _message(row, options: m.id == asks, bar: under[row.element] == m || lastOf[m.turnId ?? row.element] != row.element, ends: under[row.element] == m),
+                // The turn ended in what it did, not in what it said: a new mission from it is under all of it.
+                if (under[row.element] case final said? when said != m && _canBranch) Align(alignment: AlignmentDirectional.centerStart, child: _branchButton(said)),
+              ],
+            ),
           ),
-        ),
-      );
-      before = row;
+        );
+        before = row;
+      }
       // A branch: where the copied history ends and this mission begins.
       final origin = _snapshot?.forkedFrom;
       if (origin != null && origin.after == m.id) {
@@ -3124,10 +3131,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       text: text,
       user: user,
       live: live,
-      cardBuilder: (part) => MissionCard(
-        part: part,
-        outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
-      ),
+      cardBuilder: (part) => part.kind == schedulePlanKind && _selected != null
+          ? SchedulePlanCard(
+              key: ValueKey('schedule-plan-$element-${part.proposalIndex}'),
+              missionId: _selected!,
+              part: part,
+              card: message == null ? null : _card(message.id, part.kind, part.proposalIndex),
+              // While it is being said it can still change.
+              canDecide: !live && !_isRead && _canControl && _capabilities!.canMcp('specrails_missions', 'card_decide'),
+              isLive: live,
+              onDecided: () => unawaited(_refresh()),
+            )
+          : MissionCard(
+              part: part,
+              outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
+            ),
       showOptions: options,
     ),
   );
@@ -3553,10 +3571,15 @@ String automaticTurnLabel(String? automatic) => switch (automatic) {
 };
 
 /// A turn Desktop sent the agent on its own: a centred line like the Intent
-/// lines; tapping it shows what the agent was told.
+/// lines; tapping it shows what the agent was told. What a Spec that is built
+/// alone waits for is one too, and shows what was said.
 class AutomaticTurnLine extends StatefulWidget {
   final String label, text;
-  const AutomaticTurnLine({super.key, required this.label, required this.text});
+  final IconData? icon;
+
+  /// The text is what a program said: nothing in it is a mark.
+  final bool isPlain;
+  const AutomaticTurnLine({super.key, required this.label, required this.text, this.icon, this.isPlain = false});
   @override
   State<AutomaticTurnLine> createState() => _AutomaticTurnLineState();
 }
@@ -3578,14 +3601,14 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: c.textMuted.withValues(alpha: .18)),
             ),
-            child: MissionMarkdown(text: widget.text, muted: true),
+            child: widget.isPlain ? Text(widget.text, style: TextStyle(fontSize: 13, height: 1.4, color: c.textMuted)) : MissionMarkdown(text: widget.text, muted: true),
           );
     return Column(
       children: [
         Semantics(
           expanded: _open,
           child: _SystemLine(
-            icon: apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined,
+            icon: widget.icon ?? (apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined),
             text: context.tr(widget.label),
             onTap: widget.text.trim().isEmpty
                 ? null
@@ -3640,7 +3663,7 @@ class _SystemLine extends StatelessWidget {
                 children: [
                   Icon(icon, size: 14, color: alert ? c.danger : c.info),
                   const SizedBox(width: 6),
-                  Flexible(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textMuted))),
+                  Flexible(child: Text(text, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textMuted))),
                 ],
               ),
             ),
