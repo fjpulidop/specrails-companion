@@ -1667,8 +1667,13 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     if (text != _draft.text) _draft.text = text;
   });
 
-  ModelChoice _engine(Project project) =>
-      _choice ?? ModelChoice(project.providers.firstOrNull ?? 'claude');
+  List<String> _agents(Project project) => agentsToOffer(project.providers, _place(project));
+
+  /// The one they chose, while the computer where it begins has that agent.
+  ModelChoice _engine(Project project) {
+    final agents = _agents(project);
+    return _choice != null && agents.contains(_choice!.provider) ? _choice! : ModelChoice(agents.first);
+  }
 
   List<OrderPlace> _places(Project project) => ref.read(missionPlacesProvider(project.id)).value ?? const [];
 
@@ -1724,7 +1729,7 @@ class _ComposeViewState extends ConsumerState<_ComposeView> {
     final picked = await showModelPicker(
       context,
       repository: repo.on(_place(project)?.id),
-      providers: project.providers.isEmpty ? const ['claude', 'codex'] : project.providers,
+      providers: _agents(project),
       current: _engine(project),
     );
     if (picked == null || !mounted) return;

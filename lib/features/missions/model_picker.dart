@@ -51,6 +51,7 @@ String modelChipLabel(BuildContext context, ModelChoice choice, {String? modelLa
 Future<ModelChoice?> showModelPicker(
   BuildContext context, {
   required MissionRepository repository,
+  /// The ones of the project: with [places], each computer has its own.
   required List<String> providers,
   required ModelChoice current,
   /// The computers of the person where the mission can be, the one where it is, and what to do with the one they choose.
@@ -95,14 +96,15 @@ class _ModelPicker extends StatefulWidget {
 }
 
 class _ModelPickerState extends State<_ModelPicker> {
-  late String _provider = widget.providers.contains(widget.current.provider) ? widget.current.provider : widget.providers.first;
+  late String? _computer = widget.computer;
+  late String _provider = _providers.contains(widget.current.provider) ? widget.current.provider : _providers.first;
   late String? _model = widget.current.model;
   late String? _effort = widget.current.effort;
 
-  late String? _computer = widget.computer;
   bool get _choosesComputer => widget.onComputer != null && widget.places.any((place) => place.id != widget.computer);
 
-  /// Each computer has its own models.
+  /// Each computer has its own agents, and its own models.
+  List<String> get _providers => agentsToOffer(widget.providers, widget.places.where((place) => place.id == _computer).firstOrNull);
   MissionRepository get _repository => widget.repository.on(_computer);
 
   void _pickComputer(String? id) {
@@ -112,6 +114,10 @@ class _ModelPickerState extends State<_ModelPicker> {
       _catalogs.clear();
       _modelEfforts.clear();
       _failed.clear();
+      if (!_providers.contains(_provider)) {
+        _provider = _providers.first;
+        _model = _effort = null;
+      }
     });
     _load(_provider);
     _loadEfforts(_provider, _model);
@@ -236,7 +242,7 @@ class _ModelPickerState extends State<_ModelPicker> {
                 ],
               );
               }),
-            if (widget.providers.length > 1)
+            if (_providers.length > 1)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: SizedBox(
@@ -247,14 +253,14 @@ class _ModelPickerState extends State<_ModelPicker> {
                           groupValue: _provider,
                           onValueChanged: (v) => v == null ? null : _pickProvider(v),
                           children: {
-                            for (final p in widget.providers)
+                            for (final p in _providers)
                               p: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(providerLabel(p), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
                           },
                         )
                       : SegmentedButton<String>(
                           key: const ValueKey('model-provider'),
                           showSelectedIcon: false,
-                          segments: [for (final p in widget.providers) ButtonSegment(value: p, label: Text(providerLabel(p)))],
+                          segments: [for (final p in _providers) ButtonSegment(value: p, label: Text(providerLabel(p)))],
                           selected: {_provider},
                           onSelectionChanged: (v) => _pickProvider(v.first),
                         ),

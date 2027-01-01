@@ -63,6 +63,17 @@ void main() {
     expect(mission.last.provider, 'codex');
   });
 
+  test('says when it is not read for the sign-in of that computer, with what was read before', () {
+    final rows = _quotas(usage: [
+      {...claude, 'availability': 'available', 'freshness': 'stale', 'issue': {'code': 'sign-in-expired', 'retryable': true}},
+      {'provider': 'codex', 'availability': 'signed-out', 'windows': const [], 'issue': {'code': 'signed-out', 'retryable': false}},
+    ], configured: ['claude', 'codex']);
+    expect(rows.map((row) => (row.provider, row.signIn, row.percent)), [('claude', QuotaSignIn.expired, 79), ('codex', QuotaSignIn.closed, null)]);
+    for (final issue in [null, {'code': 'rate-limited', 'retryable': true}]) {
+      expect(_quotas(usage: [{...claude, 'issue': issue}]).single.signIn, isNull);
+    }
+  });
+
   test('model-only limits never supply a general percentage, even without explicit names', () {
     final rows = _quotas(
       usage: [

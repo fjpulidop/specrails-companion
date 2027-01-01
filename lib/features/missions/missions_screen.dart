@@ -2560,7 +2560,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final picked = await showModelPicker(
       context,
       repository: repo.on(at),
-      providers: providers.isEmpty ? const ['claude', 'codex'] : providers,
+      providers: agentsToOffer(providers, null),
       current: current,
       places: places,
       project: widget.projectId,
