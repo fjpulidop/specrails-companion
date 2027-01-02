@@ -65,6 +65,21 @@ const _inTwoRepositories = {'repositories': [{'id': 'r-web', 'name': 'web'}, {'i
 Json get _blank => intentJson(over: {'outcome': '', 'problem': '', 'criteria': [], 'openQuestions': [], 'decisions': [], 'reading': null});
 
 void main() {
+  testWidgets('while it is read, what there is to press has the halo round it, and it goes when that is known', (tester) async {
+    final desk = await _open(tester, IntentDesk([intentJson(over: {'reading': {'state': 'reading', 'round': 1}})]));
+    final halo = find.descendant(of: _by('intent-gesture'), matching: _by('running-halo'));
+    expect([halo, _by('intent-agree-live')], everyElement(findsOneWidget));
+    desk.records[7]!['reading'] = {'state': 'done', 'round': 1};
+    await hears(tester);
+    await goBy(tester, 2);
+    expect(halo, findsNothing);
+    expect(_by('intent-agree-live'), findsOneWidget);
+    desk.records[7]!['autoCheck'] = {'state': 'running', 'pass': 1, 'maxPasses': 2};
+    await hears(tester);
+    await goBy(tester);
+    expect(halo, findsOneWidget, reason: 'Auto Check may change it too');
+  });
+
   group('the card says', () {
     testWidgets('how it stands, what will be true, what is theirs to decide and what was decided for them, in that order', (tester) async {
       await _open(tester, IntentDesk([intentJson(over: {'seeing': 'My bookings, with a button in each one.', 'outOfScope': ['Refunds.']})]));

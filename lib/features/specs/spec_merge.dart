@@ -130,7 +130,10 @@ class SpecMergeRow extends ConsumerStatefulWidget {
   final Widget? tools, toolsAlone;
   final SpecStanding? pending;
   final bool delivering;
-  const SpecMergeRow({super.key, required this.projectId, this.specId, this.chainId, this.refreshKey, this.chainName, this.controller, this.tools, this.toolsAlone, this.pending, this.delivering = false});
+
+  /// What it is about is not known for sure yet: the chains of the project are still being read.
+  final bool settling;
+  const SpecMergeRow({super.key, required this.projectId, this.specId, this.chainId, this.refreshKey, this.chainName, this.controller, this.tools, this.toolsAlone, this.pending, this.delivering = false, this.settling = false});
 
   @override
   ConsumerState<SpecMergeRow> createState() => _SpecMergeRowState();
@@ -147,6 +150,9 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
   /// The last look did not answer, and there is nothing from before to show.
   bool _unread = false;
 
+  /// It is being looked at for the first time, or because something moved: what the dock says may be about to change.
+  bool _looking = false;
+
   @override
   void initState() {
     super.initState();
@@ -155,7 +161,8 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     _timer = Timer.periodic(mergeRefreshEvery, (_) {
       // Through the cloud each look is a trip to its computer.
       if (ref.read(sourceProvider) == DataSource.cloud && ++ticks % 4 != 0) return;
-      if (_view?.settled != true) unawaited(_load());
+      // What is known is only made sure of: nobody is told each time.
+      if (_view?.settled != true) unawaited(_load(quiet: _view != null));
     });
   }
 
@@ -171,17 +178,23 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    final request = ++_request;
+  Future<void> _load({bool quiet = false}) async {
+    if (!mounted) return;
     final repo = ref.read(specRepositoryProvider);
     if (repo == null) return;
+    final request = ++_request;
+    if (!quiet) setState(() => _looking = true);
+    MergeView? view;
     try {
-      final view = await repo.mergeState(widget.projectId, id: widget.specId, chainId: widget.chainId);
-      if (mounted && request == _request) setState(() => view == null ? _unread = true : _view = view);
+      view = await repo.mergeState(widget.projectId, id: widget.specId, chainId: widget.chainId);
     } catch (_) {
       // The row stays as it was; the next read may answer.
-      if (mounted && request == _request) setState(() => _unread = true);
     }
+    if (!mounted || request != _request) return;
+    setState(() {
+      _looking = false;
+      view == null ? _unread = true : _view = view;
+    });
   }
 
   Future<void> _merge(MergeView view) async {
@@ -265,9 +278,25 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     }
   }
 
+  /// What GitHub, or the project, is still working out: it changes by itself.
+  static bool _isWaiting(MergeView? view) => view?.reason == 'checks-pending' || view?.reason == 'checking';
+
+  /// The dock that holds the row. It is the same one whatever it comes to say, so it turns into it in its place.
+  Widget _dock({required String summary, String? compactSummary, required IconData icon, required Color tone, required Widget child, Widget? foot}) => ActionDock(
+    key: const ValueKey('spec-merge-dock'),
+    controller: widget.controller!,
+    summary: summary,
+    compactSummary: compactSummary,
+    icon: icon,
+    tone: tone,
+    looking: widget.settling || _looking || _isWaiting(_view),
+    foot: foot,
+    child: child,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final view = _view;
+    final view = _view, looking = widget.settling || _looking;
     final pending = widget.pending;
     final hasTask = pending != null && footTasksOf(pending, ref.watch(orderAboutProvider(specItem(widget.projectId, pending.record.id))).value).isNotEmpty;
     final delivery = hasTask
@@ -284,33 +313,39 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     if (view?.elsewhere case final where?) {
       final says = SpecLine(key: const ValueKey('spec-merge-elsewhere'), icon: Icons.computer, color: context.colors.info, text: context.trf('It was delivered from {computer}, and it is merged there.', {'computer': where}));
       if (widget.controller == null) return says;
-      return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.computer, tone: context.colors.info, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [says, ?widget.toolsAlone]));
+      return _dock(summary: context.tr('Delivered|spec'), icon: Icons.computer, tone: context.colors.info, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [says, ?widget.toolsAlone]));
     }
     // Nothing is not the same as not known: what could not be read is said, with a way to read it again.
-    if (view == null && _unread && delivery == null) {
+    // While it is read again the dock says that, and the row stays.
+    if (view == null && _unread && delivery == null && !(looking && widget.controller != null)) {
       final says = Row(key: const ValueKey('spec-merge-unread'), children: [
         Expanded(child: Text(context.tr('Whether it can be merged could not be read.'), style: TextStyle(fontSize: 13, height: 1.35, color: context.colors.textMuted))),
         TextButton(onPressed: () => unawaited(_load()), child: Text(context.tr('Try again'))),
       ]);
       if (widget.controller == null) return says;
-      return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.task_alt, tone: context.colors.success, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [says, ?widget.toolsAlone]));
+      return _dock(summary: context.tr('Delivered|spec'), icon: Icons.task_alt, tone: context.colors.success, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [says, ?widget.toolsAlone]));
     }
     // Through the cloud its computer takes some seconds to answer.
-    if (view == null && !_unread && widget.controller == null && ref.watch(sourceProvider) == DataSource.cloud) {
-      return SpecLine(key: const ValueKey('spec-merge-asking'), icon: Icons.hourglass_top, text: context.tr('Looking at whether it can be merged…'));
-    }
+    Widget asking() => SpecLine(key: const ValueKey('spec-merge-asking'), icon: Icons.hourglass_top, text: context.tr('Looking at whether it can be merged…'));
+    if (view == null && !_unread && widget.controller == null && ref.watch(sourceProvider) == DataSource.cloud) return asking();
     if (view == null || view.settled) {
       if (delivery != null && widget.controller != null) {
-        return ActionDock(
-          controller: widget.controller!,
+        return _dock(
           summary: context.tr('Pending changes'),
           icon: Icons.upload_outlined,
           tone: context.colors.warning,
           child: Column(mainAxisSize: MainAxisSize.min, children: [delivery, ?widget.tools]),
         );
       }
-      if (widget.toolsAlone == null || widget.controller == null) return const SizedBox.shrink();
-      return ActionDock(controller: widget.controller!, summary: context.tr('Delivered|spec'), icon: Icons.task_alt, tone: context.colors.success, child: widget.toolsAlone!);
+      if (widget.controller == null || widget.toolsAlone == null && !looking) return const SizedBox.shrink();
+      return _dock(
+        summary: context.tr('Delivered|spec'),
+        // Folded, it has one line for what goes on, and its mark says the rest.
+        compactSummary: looking ? context.tr('Looking at whether it can be merged…') : null,
+        icon: Icons.task_alt,
+        tone: context.colors.success,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [if (looking) asking(), ?widget.toolsAlone]),
+      );
     }
     final c = context.colors;
     final ready = view.ready;
@@ -320,7 +355,6 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
     final foreign = view.reason == 'foreign';
     // It is on its remote and its pull request could not be opened: only that is tried again.
     final unopened = view.reason == 'not-opened';
-    final waiting = view.reason == 'checks-pending' || view.reason == 'checking';
     final resolving = view.resolving;
     final docked = widget.controller != null, held = view.held;
     final tone = ready ? c.primary : c.textMuted;
@@ -405,10 +439,9 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
                 busy: _busy,
                 onPressed: ready && !_locked ? () => _merge(view) : null,
               );
-    final icon = ready ? Icons.merge : resolving != null ? Icons.build_outlined : waiting ? Icons.hourglass_top : Icons.block;
+    final icon = ready ? Icons.merge : resolving != null ? Icons.build_outlined : _isWaiting(view) ? Icons.hourglass_top : Icons.block;
     if (docked && pending != null) {
-      return ActionDock(
-        controller: widget.controller!,
+      return _dock(
         summary: "${context.tr('Pending changes')} · ${view.open.isEmpty ? '' : 'PR '}${view.names}",
         icon: Icons.upload_outlined,
         tone: c.warning,
@@ -427,9 +460,7 @@ class _SpecMergeRowState extends ConsumerState<SpecMergeRow> {
       );
     }
     if (docked) {
-      return ActionDock(
-        key: const ValueKey('spec-merge-dock'),
-        controller: widget.controller!,
+      return _dock(
         summary: headline,
         icon: icon,
         tone: tone,

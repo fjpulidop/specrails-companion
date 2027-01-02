@@ -338,6 +338,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a computer that has gone silent says so by its plans, unless the phone knows better', (tester) async {
+    String ago(Duration time) => DateTime.now().subtract(time).toUtc().toIso8601String();
+    const silence = Duration(hours: 50);
+    final behind = _Behind()
+      ..places = [{...place('c1', 'Studio'), 'lastSeenAt': ago(silence)}]
+      ..plans = {
+        'c1': [{'provider': 'claude', 'availability': 'available', 'freshness': 'stale', 'observedAt': ago(silence), 'windows': [{'id': 'seven_day', 'label': 'weekly', 'usedPct': 12}]}],
+      };
+    final app = await _start(tester, behind.cloud);
+    await tester.tap(_key('open-menu'));
+    await _wait(tester);
+    await tester.tap(_key('menu-project-p-shop'));
+    await _wait(tester);
+    await tester.tap(_key('ai-quotas').hitTestable().first);
+    await _wait(tester);
+    Finder computer(String text) => find.descendant(of: _key('ai-quotas-computer'), matching: find.text(text));
+    expect(computer('Studio · Not answering'), findsOneWidget);
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.textContaining('Data from ')), findsOneWidget);
+    expect(find.text('Out of date'), findsNothing);
+    // On a direct line with it, it answers whatever the cloud last heard.
+    behind.cloud.say(FakeCloud.inside({'live': ['c1']}));
+    await _wait(tester);
+    expect(computer('Studio'), findsOneWidget);
+    // Without the cloud it is the phone that hears nothing.
+    behind.cloud.say(FakeCloud.inside({'offline': true}));
+    await _wait(tester);
+    expect(computer('Studio'), findsOneWidget);
+    behind.cloud.say(FakeCloud.inside());
+    await _wait(tester);
+    expect(computer('Studio · Not answering'), findsOneWidget);
+    // It is back: a reading of the places tells it.
+    behind.places = [place('c1', 'Studio')];
+    app.invalidate(missionPlacesProvider);
+    await _wait(tester);
+    expect(computer('Studio'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a computer whose letters are not compared says it, and they are compared from there', (tester) async {
     final behind = _Behind()..places = [place('c1', 'Studio'), {...place('c2', 'Laptop'), 'compared': false}];
     await _start(tester, behind.cloud);

@@ -739,7 +739,7 @@ void main() {
       };
       final tools = _Tools((_, _) => _ok());
       final (transport, _) = await _open(tester, desktop, tools: tools);
-      expect(find.byKey(const ValueKey('composer-halo')), findsOneWidget);
+      expect(find.byKey(const ValueKey('running-halo')), findsOneWidget);
       expect(find.text('Terminal'), findsOneWidget);
       expect(find.text('2 agents'), findsOneWidget);
       expect(find.text('1/3'), findsOneWidget);
@@ -775,7 +775,7 @@ void main() {
       desktop.json = {...desktop.json, 'live': {'isStreaming': false}};
       transport.emit(_news('agent_live'));
       await _rest(tester, 2500);
-      expect(find.byKey(const ValueKey('composer-halo')), findsNothing);
+      expect(find.byKey(const ValueKey('running-halo')), findsNothing);
       expect(find.byKey(const ValueKey('pill-activity')), findsNothing);
       expect(find.byKey(const ValueKey('pill-agents')), findsOneWidget, reason: 'what was launched stays to be read');
       await tester.pumpWidget(const SizedBox());
@@ -789,7 +789,7 @@ void main() {
       transport.emit(_news('agent_input_started'));
       await _rest(tester, 250);
       expect(find.text('Thinking…'), findsOneWidget);
-      expect(find.byKey(const ValueKey('composer-halo')), findsOneWidget);
+      expect(find.byKey(const ValueKey('running-halo')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 

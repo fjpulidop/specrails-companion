@@ -19,6 +19,7 @@ import '../../data/spec_providers.dart';
 import '../../data/spec_repository.dart' show SpecRepository;
 import '../../widgets/adaptive.dart';
 import '../../widgets/common.dart';
+import '../../widgets/running_halo.dart';
 import '../today/spend_limits_screen.dart';
 import 'intent_acts.dart';
 import 'intent_card.dart';
@@ -114,7 +115,10 @@ const buildsWithThemText = 'With you: the agent asks you whatever comes up, and 
 class GestureFrame extends StatelessWidget {
   final List<Widget> before;
   final Widget Function(BuildContext context, double width)? buttons;
-  const GestureFrame({super.key, required this.before, this.buttons});
+
+  /// What it is about is being looked at, and what there is to press may change by itself: the halo runs round it.
+  final bool looking;
+  const GestureFrame({super.key, required this.before, this.buttons, this.looking = false});
 
   @override
   Widget build(BuildContext context) {
@@ -127,15 +131,21 @@ class GestureFrame extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 784),
           child: SafeArea(
             top: false,
-            child: Container(
+            child: Padding(
               key: const ValueKey('intent-gesture'),
-              margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: c.border)),
-              child: LayoutBuilder(builder: (context, room) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (before.isNotEmpty) Padding(padding: EdgeInsets.fromLTRB(4, 0, 4, buttons == null ? 0 : 10), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: before)),
-                ?buttons?.call(context, room.maxWidth),
-              ])),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: RunningHalo(
+                active: looking,
+                radius: 18,
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: c.border)),
+                  child: LayoutBuilder(builder: (context, room) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (before.isNotEmpty) Padding(padding: EdgeInsets.fromLTRB(4, 0, 4, buttons == null ? 0 : 10), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: before)),
+                    ?buttons?.call(context, room.maxWidth),
+                  ])),
+                ),
+              ),
             ),
           ),
         ),
@@ -283,6 +293,9 @@ class AgreeBar extends StatelessWidget {
   final bool untilAnswered;
   final String stage;
 
+  /// It is being read, or Auto Check is on it.
+  final bool looking;
+
   /// Nothing of the gesture can be done; it can only be saved; it cannot be built with them here.
   final AgreeOff? off, offToBuild, offLive;
 
@@ -290,7 +303,7 @@ class AgreeBar extends StatelessWidget {
   final bool onCard;
   final ValueChanged<String> onPress;
   final VoidCallback? onLimits, onNews;
-  const AgreeBar({super.key, required this.primary, required this.others, this.plan = false, this.primaryLabel, this.ways = const [], this.otherwise, this.careful = const {}, this.carefulAbove, this.recommended = 0, this.notice, this.waits, this.sending, this.waitsFor, this.untilAnswered = false, required this.stage, this.off, this.offToBuild, this.offLive, this.onCard = false, required this.onPress, this.onLimits, this.onNews});
+  const AgreeBar({super.key, required this.primary, required this.others, this.plan = false, this.primaryLabel, this.ways = const [], this.otherwise, this.careful = const {}, this.carefulAbove, this.recommended = 0, this.notice, this.waits, this.sending, this.waitsFor, this.untilAnswered = false, required this.stage, this.looking = false, this.off, this.offToBuild, this.offLive, this.onCard = false, required this.onPress, this.onLimits, this.onNews});
 
   AgreeOff? _offOf(String then) => off ?? (then == 'save' ? null : offToBuild ?? (then == 'live' ? offLive : null));
 
@@ -315,6 +328,7 @@ class AgreeBar extends StatelessWidget {
     final goes = off == null && waits == null && sending == null, news = goes ? OutOfSight.of(context) : 0;
     const note = ValueKey('intent-note');
     return GestureFrame(
+      looking: looking,
       before: [
         if (careful.isNotEmpty) Column(key: const ValueKey('intent-careful'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final MapEntry(key: text, value: fresh) in careful.entries) CarefulLine(text, fresh: fresh)]),
         if (carefulAbove case final above?) _TakesThem(above.why, key: const ValueKey('intent-careful-above'), isDanger: true, onTap: above.go!),
@@ -671,10 +685,12 @@ class AgreeGesture extends ConsumerWidget {
 
   static String _asksText(BuildContext context, int count) => countWords(context, count, 'It waits for your answer to one question', 'It waits for your answer to {count} questions');
 
+  bool get _isAutoChecked => settling || steps.any((step) => step.record.autoCheck?.running ?? false);
+
   /// Why nothing of it can be done, and where that is. What is on its way counts as done. [own]: what it cannot start without.
   AgreeOff? _off(BuildContext context, List<IntentActsState> acts, _Lack? own, AgreeCard? Function() card) {
     final stage = view.stageToBuild;
-    if (settling || steps.any((step) => step.record.autoCheck?.running ?? false)) return AgreeOff(context.tr(autoCheckIsOnItText));
+    if (_isAutoChecked) return AgreeOff(context.tr(autoCheckIsOnItText));
     if (steps.indexed.any((step) => acts[step.$1].isMissingIn(step.$2.record))) return AgreeOff(context.tr(notSavedText), go: () => card()?.goToUnwritten());
     if (own != null && own.gaps.isNotEmpty) return AgreeOff(_gapsOf(context, own), go: () => card()?.goTo(own.gaps.first.kind));
     if (stage == 'incomplete' && !acts.any((acts) => acts.changes.any((change) => change.fills != null))) return AgreeOff(context.tr('It is not complete yet'), go: () => card()?.goTo(''));
@@ -757,6 +773,7 @@ class AgreeGesture extends ConsumerWidget {
       untilAnswered: agreement is! KeptPress && (kept?.asks ?? false) && stage == 'asks',
       sending: agreement is SendingPress ? agreement.then : null,
       stage: stage,
+      looking: stage == 'checking' || _isAutoChecked,
       off: off,
       offToBuild: cannotBuildYet(context, ref, to.pid, steps),
       offLive: inTurn == null ? offLive : null,
