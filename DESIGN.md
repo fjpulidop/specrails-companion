@@ -292,6 +292,12 @@ the brand only through the graphite palette and the N-a1 mark.
 - At rest nothing is painted. While an agent works only the halo of the message
   box and what is being written move: a message, a line of work or a card appears
   where it stays, and a blue dot is what works now.
+- A card at the foot of the screen whose state is being looked at, and may become
+  another one by itself, has the halo of the message box round it until that is
+  known (`RunningHalo`, `ActionDock.looking`, `GestureFrame.looking`): what was
+  delivered, while it is asked whether it can be merged or its checks run, and an
+  Intent while it is read. Then the same card turns into what it is, in its place.
+  What is only made sure of from time to time does not say so.
 - The side menu follows the finger and settles with ease-out cubic (300 ms).
 - Tab icons spring when selected; round buttons sink to 88 % under the finger.
   With a keyboard, Tab reaches them too and they get a 2 pt ring of `primary`;

@@ -779,7 +779,7 @@ void main() {
       if (cloud.options != null) cloud.push({'type': 'mission.updated', 'projectId': 'p-shop', 'conversationId': 'm-export', 'event': 'message'});
     }
 
-    final halo = _key('composer-halo');
+    final halo = _key('running-halo');
 
     testWidgets('the light goes round the message box while its agent works there, and goes when it ends', (tester) async {
       final cloud = _cloud();

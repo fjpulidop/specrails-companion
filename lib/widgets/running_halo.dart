@@ -1,26 +1,27 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import '../../core/theme.dart';
+import '../core/theme.dart';
 
-/// Desktop's halo round the message box while the agent works: a comet of
+/// Desktop's halo round the message box while the agent works, and round a card
+/// at the foot of the screen while what it says is being looked at: a comet of
 /// light running round the edge (white into gold on graphite) over a soft
-/// glow. It swells in, and when the turn ends it lets go outwards and fades.
+/// glow. It swells in, and when that ends it lets go outwards and fades.
 /// Under Reduce Motion the light stands still and only fades.
 ///
 /// The glow is painted once and the comet alone repaints as it runs, each on
-/// its own layer, so the conversation behind is never redrawn for it.
-class ComposerHalo extends StatefulWidget {
+/// its own layer, so what is behind is never redrawn for it.
+class RunningHalo extends StatefulWidget {
   final bool active;
 
   /// The corners of the box it goes round.
   final double radius;
   final Widget child;
-  const ComposerHalo({super.key, required this.active, required this.radius, required this.child});
+  const RunningHalo({super.key, required this.active, required this.radius, required this.child});
   @override
-  State<ComposerHalo> createState() => _ComposerHaloState();
+  State<RunningHalo> createState() => _RunningHaloState();
 }
 
-class _ComposerHaloState extends State<ComposerHalo> with TickerProviderStateMixin {
+class _RunningHaloState extends State<RunningHalo> with TickerProviderStateMixin {
   // Desktop's own timings (BuilderHalo).
   late final AnimationController _run = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
   late final AnimationController _show = AnimationController(vsync: this, duration: const Duration(milliseconds: 450), reverseDuration: const Duration(milliseconds: 800));
@@ -34,7 +35,7 @@ class _ComposerHaloState extends State<ComposerHalo> with TickerProviderStateMix
   }
 
   @override
-  void didUpdateWidget(covariant ComposerHalo old) {
+  void didUpdateWidget(covariant RunningHalo old) {
     super.didUpdateWidget(old);
     if (old.active != widget.active) _sync();
   }
@@ -90,7 +91,7 @@ class _ComposerHaloState extends State<ComposerHalo> with TickerProviderStateMix
                     return Opacity(opacity: t, child: Transform.scale(scale: scale, child: child));
                   },
                   child: Stack(
-                    key: const ValueKey('composer-halo'),
+                    key: const ValueKey('running-halo'),
                     fit: StackFit.expand,
                     clipBehavior: Clip.none,
                     children: [

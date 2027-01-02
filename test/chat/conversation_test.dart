@@ -380,7 +380,7 @@ void main() {
     await _rest(tester, 2000);
     expect(find.textContaining('You stopped it'), findsOneWidget);
     expect(find.byType(TurnStatus), findsNothing);
-    expect(find.byKey(const ValueKey('composer-halo')), findsNothing);
+    expect(find.byKey(const ValueKey('running-halo')), findsNothing);
   });
 
   testWidgets('a stop that nobody confirmed says so, and in its place how it ended once that is known', (tester) async {
@@ -860,7 +860,7 @@ void main() {
     expect(find.byKey(const ValueKey('pill-agents')), findsOneWidget);
     expect(find.byKey(const ValueKey('mission-activity')), findsOneWidget);
     expect(find.byType(WorkLine), findsOneWidget);
-    expect(find.byKey(const ValueKey('composer-halo')), findsOneWidget);
+    expect(find.byKey(const ValueKey('running-halo')), findsOneWidget);
     expect(tester.binding.transientCallbackCount, 1);
 
     desktop
@@ -869,7 +869,7 @@ void main() {
       ..messages = [..._long, _workOf('w1', read: 1), _said('2x', 'Nothing contradicts them.', at: '00:01:04.000', turn: 'turn-1')];
     transport.emit(_news('agent_done'));
     await _rest(tester, 4000);
-    expect(find.byKey(const ValueKey('composer-halo')), findsNothing);
+    expect(find.byKey(const ValueKey('running-halo')), findsNothing);
     expect(find.byKey(const ValueKey('mission-activity')), findsOneWidget, reason: 'its app goes on');
     expect(tester.binding.hasScheduledFrame, isFalse);
   });

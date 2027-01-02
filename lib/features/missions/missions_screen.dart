@@ -26,7 +26,7 @@ import '../../data/mcp_client.dart';
 import '../../data/demo_mcp_client.dart';
 import '../../widgets/edge_navigation.dart';
 import 'agent_activity.dart';
-import 'composer_halo.dart';
+import '../../widgets/running_halo.dart';
 import 'conversation_frame.dart';
 import 'follow_scroll.dart';
 import 'mission_feed.dart';
@@ -2414,7 +2414,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 ),
               // One pill: attach inside on the left,
               // the text in the middle, send (or stop) inside on the right.
-              ComposerHalo(
+              RunningHalo(
                 active: _working || _worksThere(snapshot),
                 radius: 24,
                 child: Container(

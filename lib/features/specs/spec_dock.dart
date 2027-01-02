@@ -57,6 +57,8 @@ class _SpecDockState extends ConsumerState<SpecDock> {
       ? ref.read(specRepositoryProvider) != null && ref.read(canSpecProvider('edit')) && ref.read(specStandingProvider((pid: pid, id: id))).value?.record.state == 'intent'
       : ref.read(mobileCapabilitiesProvider).value?.canMcp('specrails_specs', action) == true;
 
+  static bool _isFirstRead(AsyncValue<Object?> read) => read.isLoading && !read.hasValue && !read.hasError;
+
   void _reread() {
     if (!mounted) return;
     ref.invalidate(ticketsProvider(pid));
@@ -101,8 +103,10 @@ class _SpecDockState extends ConsumerState<SpecDock> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(specStandingProvider((pid: pid, id: id))).value;
+    final read = ref.watch(specStandingProvider((pid: pid, id: id))), s = read.value;
     final record = s?.record;
+    // Until it has been read, and the chains it may be in, what there is to do with it may be something else.
+    final settling = _isFirstRead(read) || record?.state == 'delivered' && _isFirstRead(ref.watch(specChainsProvider(pid)));
     final item = specItem(pid, id), told = ordersToTell(ref, item);
     final task = s == null ? null : footTasksOf(s, ref.watch(orderAboutProvider(item)).value).firstOrNull;
     final c = context.colors;
@@ -156,6 +160,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
         refreshKey: target.refreshKey,
         pending: s != null && s.pendingDelivery ? s : null,
         delivering: s?.delivering ?? false,
+        settling: settling,
         controller: widget.controller,
         tools: actions.isEmpty ? null : Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: actionsOf(isNamed: false)),
         toolsAlone: actions.isEmpty ? null : tools,
@@ -186,6 +191,7 @@ class _SpecDockState extends ConsumerState<SpecDock> {
     if (actions.isEmpty && task == null && !running && !stopped && told.isEmpty) return const SizedBox.shrink();
     return ActionDock(
       controller: widget.controller,
+      looking: settling,
       summary: running || (stopped && task != null) ? '#$id · $label' : summary,
       compactSummary: summary,
       icon: stopped

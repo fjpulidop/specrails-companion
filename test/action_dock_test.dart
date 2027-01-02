@@ -102,6 +102,38 @@ Future<void> fold(WidgetTester tester, String phase) async {
 }
 
 void main() {
+  testWidgets('while it is looked at the halo runs round it, over its edge, and at rest there is none', (tester) async {
+    final controller = DockController(), halo = find.byKey(const ValueKey('running-halo'));
+    addTearDown(controller.dispose);
+    for (final (embedded, still) in [(false, false), (true, false), (false, true)]) {
+      Future<void> show({required bool looking}) => tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: still),
+              child: Scaffold(body: Align(alignment: Alignment.bottomCenter, child: ActionDock(controller: controller, tone: Colors.green, summary: 'Delivered', embedded: embedded, looking: looking, child: const Text('More')))),
+            ),
+          ),
+        ),
+      );
+      final box = find.descendant(of: find.byType(ActionDock), matching: find.byType(AnimatedContainer));
+      await show(looking: false);
+      await tester.pumpAndSettle();
+      final size = tester.getRect(box);
+      expect(halo, findsNothing);
+      await show(looking: true);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getRect(box), size, reason: 'nothing makes room for it');
+      expect(tester.getRect(halo), size.inflate(1));
+      expect(tester.hasRunningAnimations, !still);
+      await show(looking: false);
+      await tester.pumpAndSettle();
+      expect(halo, findsNothing);
+    }
+  });
+
   testWidgets('what was left empty is asked on the page, and at the foot it says how the Spec stands', (tester) async {
     await _open(tester, mcp: FakeSpecMcp((op, _) => op == 'state' ? _withSomethingEmpty() : {}), actions: {'attach'});
     expect(key('spec-task-fill-in-D3'), findsOneWidget);
