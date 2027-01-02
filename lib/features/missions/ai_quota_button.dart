@@ -6,7 +6,10 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../data/ai_quota_provider.dart';
 import '../../data/ai_quotas.dart';
+import '../../data/cloud/cloud_orders.dart' show OrderPlace;
+import '../../data/cloud/cloud_providers.dart';
 import '../../data/providers.dart';
+import '../cloud/order_words.dart' show orderComputer;
 import 'usage_pill.dart' show providerName;
 
 Color _tone(BuildContext context, num? value) => switch (value) {
@@ -16,13 +19,25 @@ Color _tone(BuildContext context, num? value) => switch (value) {
   _ => context.colors.success,
 };
 
-String _date(BuildContext context, DateTime local) {
-  final formats = MaterialLocalizations.of(context);
-  final time = formats.formatTimeOfDay(
-    TimeOfDay.fromDateTime(local),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
-  return '${formats.formatShortDate(local)} · $time';
+String _time(BuildContext context, DateTime local) => MaterialLocalizations.of(context).formatTimeOfDay(
+  TimeOfDay.fromDateTime(local),
+  alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+);
+
+String _date(BuildContext context, DateTime local) =>
+    '${MaterialLocalizations.of(context).formatShortDate(local)} · ${_time(context, local)}';
+
+/// That what is shown is not of now, by saying when it is of.
+String _readWords(BuildContext context, AiQuota quota) {
+  if (quota.renewed) return context.tr('From the previous period');
+  final at = quota.readAt;
+  if (at == null) return context.tr('Out of date');
+  final now = DateTime.now(), time = {'time': _time(context, at)};
+  if (DateUtils.isSameDay(at, now)) return context.trf('Data from today, {time}', time);
+  if (DateUtils.isSameDay(at, DateTime(now.year, now.month, now.day - 1))) {
+    return context.trf('Data from yesterday, {time}', time);
+  }
+  return context.trf('Data from {time}', {'time': _date(context, at)});
 }
 
 String _blockLabel(BuildContext context, AiQuota quota) {
@@ -100,7 +115,7 @@ class _AiQuotaButtonState extends ConsumerState<AiQuotaButton> {
       context.tr('AI quotas'),
       if (selected != null) providerName(selected.provider),
       if (value != null) '${value.round()}%' else context.tr('No data'),
-      if (stale) context.tr('Out of date'),
+      if (stale) _readWords(context, selected!),
       if (blocked) _blockLabel(context, selected!),
     ].join(', ');
     void open() {
@@ -204,6 +219,12 @@ class _QuotaSheet extends ConsumerWidget {
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 21, letterSpacing: -.5),
                 ),
               ),
+              if (ref.watch(quotaPlaceProvider(scope)) case final place?)
+                Padding(
+                  key: const ValueKey('ai-quotas-computer'),
+                  padding: const EdgeInsets.only(top: 2),
+                  child: _Computer(place),
+                ),
               const SizedBox(height: 18),
               if (loading)
                 const AppText('Loading quotas…')
@@ -222,6 +243,29 @@ class _QuotaSheet extends ConsumerWidget {
   }
 }
 
+/// Whose quotas they are, and whether that computer has gone silent: then they stay as it left them.
+class _Computer extends ConsumerWidget {
+  final OrderPlace place;
+  const _Computer(this.place);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Without the cloud, or on a direct line, how long ago the cloud heard of it says nothing.
+    final isUnknown = ref.watch(cloudProvider.select((view) => view.state.offline || view.state.live.contains(place.id)));
+    final isSilent = !isUnknown && place.lastSeen != null && !place.isThere(DateTime.now());
+    final c = context.colors;
+    return Text.rich(
+      TextSpan(
+        text: orderComputer(context, place.name),
+        children: [
+          if (isSilent) TextSpan(text: ' · ${context.tr('Not answering')}', style: TextStyle(color: c.warning)),
+        ],
+      ),
+      style: TextStyle(color: c.textMuted, fontSize: 14),
+    );
+  }
+}
+
 class _ProviderSection extends StatelessWidget {
   final AiQuota quota;
   const _ProviderSection(this.quota);
@@ -232,6 +276,7 @@ class _ProviderSection extends StatelessWidget {
     final general = quota.windows.where((w) => w.model == null);
     final models = quota.windows.where((w) => w.model != null);
     final mixed = quota.windows.any((w) => w.stale) && quota.windows.any((w) => !w.stale);
+    final old = mixed ? _readWords(context, quota) : null;
     final caption = TextStyle(color: c.textMuted, fontSize: 13, fontWeight: FontWeight.w500);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -260,18 +305,29 @@ class _ProviderSection extends StatelessWidget {
         if (quota.usageStale && !mixed)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: AppText('Out of date', style: caption.copyWith(color: c.warning)),
+            child: Text(_readWords(context, quota), style: caption.copyWith(color: c.warning)),
           ),
-        if (general.isEmpty)
+        if (quota.signIn case final signIn?)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              switch (signIn) {
+                QuotaSignIn.closed => context.tr('Not signed in on that computer, or the session has expired.'),
+                QuotaSignIn.expired => context.trf('The session on that computer has expired. It renews by itself when {agent} works there.', {'agent': providerName(quota.provider)}),
+              },
+              style: caption,
+            ),
+          )
+        else if (general.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: AppText('No data', style: caption),
           ),
-        for (final period in general) _Period(period, mixed),
+        for (final period in general) _Period(period, old),
         if (models.isNotEmpty) ...[
           const SizedBox(height: 16),
           AppText('By model', style: caption),
-          for (final period in models) _Period(period, mixed),
+          for (final period in models) _Period(period, old),
         ],
       ],
     );
@@ -280,8 +336,10 @@ class _ProviderSection extends StatelessWidget {
 
 class _Period extends StatelessWidget {
   final QuotaWindow period;
-  final bool mixed;
-  const _Period(this.period, this.mixed);
+
+  /// What an old one says of itself. Null: it is said once, of all of them.
+  final String? old;
+  const _Period(this.period, this.old);
 
   @override
   Widget build(BuildContext context) {
@@ -344,9 +402,9 @@ class _Period extends StatelessWidget {
                 decoration: BoxDecoration(color: track, borderRadius: BorderRadius.circular(3)),
               ),
             ),
-          if (mixed && period.stale) ...[
+          if (old case final old? when period.stale) ...[
             const SizedBox(height: 5),
-            AppText('Out of date', style: TextStyle(color: c.warning, fontSize: 12)),
+            Text(old, style: TextStyle(color: c.warning, fontSize: 12)),
           ],
           if (period.resetsAt case final reset?) ...[
             const SizedBox(height: 5),

@@ -48,6 +48,14 @@ class DemoRepository implements DesktopRepository {
           labels: ['frontend', 'ux'],
         ),
         Ticket(
+          id: 23,
+          title: 'Show delivery times in the cart',
+          description: 'The cart says which day each product arrives, before the order is paid.',
+          status: 'todo',
+          priority: 'medium',
+          labels: ['frontend'],
+        ),
+        Ticket(
           id: 14,
           title: 'Rate-limit the password reset endpoint',
           description: 'Add a sliding-window rate limit (5 requests / 15 min per IP) to `POST /auth/reset`. '

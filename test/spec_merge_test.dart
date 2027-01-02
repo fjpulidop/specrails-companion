@@ -51,6 +51,31 @@ class _DelayedDelivery extends FakeSpecMcp {
   }
 }
 
+/// Answers each look at whether it can be merged when its turn in [looks] is completed.
+class _Asked extends FakeSpecMcp {
+  final List<Completer<Map<String, dynamic>>> looks;
+  _Asked(this.looks) : super((_, _) => {});
+
+  @override
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
+    if (args['options']?['op'] != 'merge_state') return super.call(tool, args, timeout: timeout);
+    final data = await (looks..add(Completer())).last.future;
+    return McpEnvelope.fromJson({'v': 2, 'ok': data['error'] == null, 'summary': '', 'data': data, 'error': ?data['error']}, tool: tool);
+  }
+}
+
+/// It takes its time to say which chains there are.
+class _LateChains extends FakeSpecMcp {
+  final Completer<void> chains;
+  _LateChains(this.chains, super.answer);
+
+  @override
+  Future<McpEnvelope> call(String tool, Map<String, dynamic> args, {Duration timeout = const Duration(seconds: 90)}) async {
+    if (args['options']?['op'] == 'chains') await chains.future;
+    return super.call(tool, args, timeout: timeout);
+  }
+}
+
 void main() {
   testWidgets('C5 a late merge status cannot unlock an in-flight redelivery', (tester) async {
     final mcp = _DelayedDelivery();
@@ -111,6 +136,121 @@ void main() {
     await _settle(tester);
     expect(find.byKey(const ValueKey('spec-merge-unread')), findsNothing);
     expect(find.text('#28 can be merged into main'), findsOneWidget);
+  });
+
+  group('while the dock is looked at, and may become another one, the halo runs round it', () {
+    final halo = find.byKey(const ValueKey('running-halo')), asking = find.byKey(const ValueKey('spec-merge-asking')), dock = find.byKey(const ValueKey('spec-merge-dock'));
+    final merge = find.byKey(const ValueKey('spec-merge-action'));
+    const says = 'Looking at whether it can be merged…';
+    final ready = <String, dynamic>{'merge': {'state': 'ready', 'pullRequests': [_pr('ready')]}};
+
+    /// A Desktop that answers each look at the merge when it is told to.
+    Future<List<Completer<Map<String, dynamic>>>> open(WidgetTester tester, {Widget? tools = const Text('Attach'), bool settling = false}) async {
+      final looks = <Completer<Map<String, dynamic>>>[], controller = DockController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(specApp(_Asked(looks), SpecMergeRow(projectId: 'p1', specId: 7, controller: controller, toolsAlone: tools, settling: settling)));
+      await _settle(tester);
+      return looks;
+    }
+
+    Future<void> goBy(WidgetTester tester) async {
+      await _settle(tester);
+      await _settle(tester);
+    }
+
+    testWidgets('from when it opens until it is known, and then the same dock says that it can be merged', (tester) async {
+      final looks = await open(tester);
+      expect([find.text('Delivered'), halo, asking, dock], everyElement(findsOneWidget));
+      expect(merge, findsNothing);
+      final element = tester.element(dock);
+      // Folded, its only line says it too.
+      await tester.tap(find.text('Delivered'));
+      await _settle(tester);
+      expect([asking, find.text('Delivered')], everyElement(findsNothing));
+      await tester.tap(find.text(says));
+      await _settle(tester);
+      looks.single.complete(ready);
+      await goBy(tester);
+      expect([find.text('#28 can be merged into main'), merge], everyElement(findsOneWidget));
+      expect([halo, asking], everyElement(findsNothing));
+      expect(identical(tester.element(dock), element), isTrue, reason: 'it turns into it, and is not another one in its place');
+      // What is known is made sure of from time to time, and nobody is told.
+      await tester.pump(mergeRefreshEvery);
+      await _settle(tester);
+      expect(looks.length, 2);
+      expect(halo, findsNothing);
+    });
+
+    testWidgets('with nothing to merge it says delivered and is still', (tester) async {
+      final looks = await open(tester, tools: const Wrap(children: [Text('Attach')]));
+      final side = tester.getTopLeft(asking).dx;
+      expect(halo, findsOneWidget);
+      expect(tester.getTopLeft(find.text('Attach')).dx, side);
+      looks.single.complete({'merge': {'state': 'none', 'pullRequests': <Object>[]}});
+      await goBy(tester);
+      expect(find.text('Delivered'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Attach')).dx, side, reason: 'it stays where it was');
+      expect([halo, asking], everyElement(findsNothing));
+    });
+
+    testWidgets('with nothing else to do in it, it is there only while it is looked at', (tester) async {
+      final looks = await open(tester, tools: null);
+      expect([halo, asking], everyElement(findsOneWidget));
+      looks.single.complete({'merge': {'state': 'none', 'pullRequests': <Object>[]}});
+      await goBy(tester);
+      expect(dock, findsNothing);
+    });
+
+    testWidgets('one that was not read stands still, and runs again when it is tried again', (tester) async {
+      final looks = await open(tester), unread = find.byKey(const ValueKey('spec-merge-unread'));
+      looks.single.complete({'error': {'code': 'offline', 'message': 'x'}});
+      await goBy(tester);
+      expect(unread, findsOneWidget);
+      expect(halo, findsNothing);
+      await tester.tap(find.text('Try again'));
+      await _settle(tester);
+      expect([halo, asking], everyElement(findsOneWidget));
+      expect(unread, findsNothing);
+      looks.last.complete(ready);
+      await goBy(tester);
+      expect(merge, findsOneWidget);
+      expect(halo, findsNothing);
+    });
+
+    testWidgets('as long as GitHub is at it, and not when something else holds it back', (tester) async {
+      for (final (reason, runs) in [('checks-pending', true), ('checking', true), ('needs-review', false), ('conflict', false)]) {
+        await tester.pumpWidget(const SizedBox());
+        final looks = await open(tester);
+        looks.single.complete({'merge': {'state': 'waiting', 'reason': reason, 'pullRequests': [_pr(reason)]}});
+        await goBy(tester);
+        expect(find.text('#28 cannot be merged yet'), findsOneWidget);
+        expect(halo, runs ? findsOneWidget : findsNothing, reason: reason);
+      }
+    });
+
+    testWidgets('until it is known whether a chain has it', (tester) async {
+      final looks = await open(tester, settling: true);
+      looks.single.complete({'merge': {'state': 'none', 'reason': 'in-chain', 'pullRequests': <Object>[]}});
+      await goBy(tester);
+      expect([halo, asking], everyElement(findsOneWidget));
+    });
+
+    testWidgets('on the page of a Spec, until its chains are read', (tester) async {
+      final chains = Completer<void>();
+      final record = recordJson(state: 'delivered', over: {'mode': 'alone', 'delivery': {'prUrl': _url, 'pullRequests': [{'repositoryId': 'app', 'branch': 'feat/7', 'prUrl': _url}]}});
+      final mcp = _LateChains(chains, (op, _) => switch (op) {
+        'state' => standingJson(record, over: {'standing': 'delivered'}),
+        'merge_state' => {'merge': {'state': 'none', 'reason': 'in-chain', 'pullRequests': <Object>[]}},
+        'chains' => {'chains': <Object>[]},
+        _ => {},
+      });
+      await openOn(tester, mcp, const SpecScreen(projectId: 'p1', specId: 7), size: const Size(390, 844));
+      await goBy(tester);
+      expect(halo, findsOneWidget);
+      chains.complete();
+      await goBy(tester);
+      expect(halo, findsNothing);
+    });
   });
 
   for (final blocked in [false, true]) {

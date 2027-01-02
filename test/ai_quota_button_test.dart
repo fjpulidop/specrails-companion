@@ -136,9 +136,34 @@ void main() {
     expect(_inside(_button, '79%'), findsOneWidget);
     expect(find.byIcon(Icons.schedule_rounded), findsNothing);
     await _open(tester);
-    final warning = tester.getCenter(_inPanel('Datos desactualizados')).dy;
+    final warning = tester.getCenter(_inPanel('Del periodo anterior')).dy;
     expect(warning, greaterThan(tester.getCenter(_inPanel('Fable · Semanal')).dy));
     expect(warning, lessThan(tester.getCenter(_inPanel('Codex')).dy));
+  });
+
+  testWidgets('what is old says when it is of, once for each provider', (tester) async {
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
+    final now = DateTime.now(), midnight = DateTime(now.year, now.month, now.day);
+    // What was read today is old from five minutes on: in the first ones of a day, nothing of today is.
+    final today = now.difference(midnight) < const Duration(minutes: 6) ? null : midnight;
+    final client = QuotaClient(
+      usage: [
+        if (today != null) {..._claude, 'observedAt': today.toUtc().toIso8601String(), 'freshness': 'stale'},
+        {..._codex(12), 'observedAt': DateTime(now.year, now.month, now.day - 1, 23, 10).toUtc().toIso8601String(), 'freshness': 'stale'},
+        {..._codex(7), 'provider': 'gemini', 'observedAt': DateTime(2026, 1, 8, 9, 5).toUtc().toIso8601String(), 'freshness': 'stale'},
+      ],
+    );
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_app(client, active: 'codex'));
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(_button).label, contains('Datos de ayer, 23:10'));
+    await _open(tester);
+    if (today != null) expect(_inPanel('Datos de hoy, 0:00'), findsOneWidget);
+    expect(_inPanel('Datos de ayer, 23:10'), findsOneWidget);
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.textContaining(RegExp(r'^Datos del .*2026 · 9:05$'))), findsOneWidget);
+    expect(_inPanel('Datos desactualizados'), findsNothing);
+    handle.dispose();
   });
 
   testWidgets('a cached block and an expired Fable window show independent warnings', (tester) async {
@@ -158,7 +183,7 @@ void main() {
     expect(_inside(_button, '79%'), findsOneWidget);
     expect(_inPanel('$block · Datos desactualizados'), findsOneWidget);
     expect(_inPanel(block), findsNothing);
-    final warning = tester.getCenter(_inPanel('Datos desactualizados')).dy;
+    final warning = tester.getCenter(_inPanel('Del periodo anterior')).dy;
     expect(warning, greaterThan(tester.getCenter(_inPanel('Fable · Semanal')).dy));
     expect(warning, lessThan(tester.getCenter(_inPanel('Codex')).dy));
 
@@ -167,7 +192,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_inPanel(block), findsOneWidget);
     expect(_inPanel('$block · Datos desactualizados'), findsNothing);
-    expect(_inPanel('Datos desactualizados'), findsOneWidget);
+    expect(_inPanel('Del periodo anterior'), findsOneWidget);
   });
 
   testWidgets('missing account is actionable, zero, stale and both kinds of block stay distinct', (tester) async {

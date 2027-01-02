@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'ai_quotas.dart';
+import 'cloud/cloud_order_providers.dart';
+import 'cloud/cloud_orders.dart';
 import 'cloud/cloud_providers.dart';
 import 'connection_manager.dart';
 import 'mcp_client.dart';
@@ -11,8 +13,9 @@ import 'mission_providers.dart';
 import 'providers.dart';
 
 /// Whose plans: null for the computer the phone is connected to. Through the
-/// cloud, the one that has the mission, or the one last heard of among those
-/// with the project open.
+/// cloud, the one that has the mission, or the one where a new one would begin:
+/// each computer has its own. Without a [computer], when none can take it, the
+/// one last heard of among those with the project open.
 typedef QuotaSource = ({String? computer, String project});
 
 /// Subscription meters belong to a computer. A split view and its sheet share
@@ -89,14 +92,29 @@ class QuotaReads extends Notifier<QuotaSnapshot?> {
 
 typedef QuotaScope = ({String project, String? active, String? computer});
 
-final _quotaSourceProvider = Provider.autoDispose.family<QuotaSource?, QuotaScope>(
-  (ref, scope) => ref.watch(sourceProvider) == DataSource.cloud ? (computer: scope.computer, project: scope.project) : null,
-);
+final _quotaSourceProvider = Provider.autoDispose.family<QuotaSource?, QuotaScope>((ref, scope) {
+  if (ref.watch(sourceProvider) != DataSource.cloud) return null;
+  if (scope.computer != null) return (computer: scope.computer, project: scope.project);
+  final places = ref.watch(missionPlacesProvider(scope.project)).value ?? const <OrderPlace>[];
+  return (computer: missionPlaceOf(places, ref.watch(missionComputerProvider))?.id, project: scope.project);
+});
 
 /// The reads behind the quotas of [scope].
-final scopedQuotaReadsProvider = Provider.autoDispose.family<QuotaSnapshot?, QuotaScope>(
-  (ref, scope) => ref.watch(quotaReadsProvider(ref.watch(_quotaSourceProvider(scope)))),
-);
+final scopedQuotaReadsProvider = Provider.autoDispose.family<QuotaSnapshot?, QuotaScope>((ref, scope) {
+  // Until it is known which computer they are of, they are not read: first one's and then another's would show.
+  if (ref.watch(sourceProvider) == DataSource.cloud && scope.computer == null) {
+    final places = ref.watch(missionPlacesProvider(scope.project));
+    if (places.isLoading && !places.hasValue) return null;
+  }
+  return ref.watch(quotaReadsProvider(ref.watch(_quotaSourceProvider(scope))));
+});
+
+/// The computer that the quotas of [scope] are of, through the cloud and when it is known.
+final quotaPlaceProvider = Provider.autoDispose.family<OrderPlace?, QuotaScope>((ref, scope) {
+  final computer = ref.watch(_quotaSourceProvider(scope))?.computer;
+  if (computer == null) return null;
+  return ref.watch(missionPlacesProvider(scope.project)).value?.where((place) => place.id == computer).firstOrNull;
+});
 
 void refreshQuotas(WidgetRef ref, QuotaScope scope) => ref.read(quotaReadsProvider(ref.read(_quotaSourceProvider(scope))).notifier).refresh();
 

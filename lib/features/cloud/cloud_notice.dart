@@ -11,13 +11,15 @@ import '../../data/mission_providers.dart' show cloudMissesProvider;
 import '../../data/providers.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/splash_mark.dart';
+import '../missions/status_pills.dart' show LiveDot;
 import '../pairing/pairing_screen.dart';
 import 'cloud_settings.dart' show CloudComputerScreen;
 import 'cloud_words.dart';
 
 /// Where the light of the link sits, when what is on screen comes from the
-/// cloud: a cloud, crossed out while it cannot be reached. It says when it was
-/// last in step and, touched, looks again.
+/// cloud: a cloud, crossed out while it cannot be reached, and with a point
+/// while a computer is on a direct line. It says when it was last in step and,
+/// touched, looks again.
 class CloudLight extends ConsumerWidget {
   const CloudLight({super.key});
 
@@ -44,7 +46,17 @@ class CloudLight extends ConsumerWidget {
               ..hideCurrentSnackBar()
               ..showSnackBar(SnackBar(content: Text(words)));
           },
-          child: SizedBox(width: 48, height: 48, child: Icon(icon, size: 21, color: state.offline ? c.warning : c.textMuted)),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(icon, size: 21, color: state.offline ? c.warning : c.textMuted),
+                if (liveComputers(state).isNotEmpty) Positioned(key: const ValueKey('cloud-light-live'), right: 7, bottom: 9, child: LiveDot(color: c.success)),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -176,6 +176,33 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('is read again as the plan of its agent moves, and not for anything else that is done', (tester) async {
+      var step = 1, reads = 0;
+      Map<String, dynamic> plan(int at) => {'steps': [for (var i = 1; i < 4; i++) {'content': 'Step $i', 'status': i < at ? 'completed' : i == at ? 'in_progress' : 'pending'}]};
+      final standing = specStandingProvider.overrideWith((ref, key) async {
+        reads++;
+        return SpecStanding.fromJson({
+          'record': {'id': 7, 'state': 'building', 'mode': 'live', 'title': 'Taxes'}, 'summary': {'id': 7, 'state': 'building', 'criteria': {'total': 9, 'proven': 0}},
+          'gaps': [{'kind': 'review'}], 'usage': {'workedMs': 60000, 'turns': 0, 'turnLive': true, 'step': {'number': step, 'of': 3, 'text': 'Step $step'}},
+        });
+      });
+      final desktop = _Desktop()..readsSpecs = true;
+      desktop.json = {...desktop.json, 'plan': plan(1)};
+      state = 'building';
+      final (transport, _) = await _open(tester, desktop, also: [spec, standing, specChainsProvider.overrideWith((ref, pid) async => const <SpecChain>[]), specSummariesProvider.overrideWith((ref, pid) async => const <int, SpecSummary>{})]);
+      expect(find.textContaining('step 1 of 3'), findsOneWidget);
+      step = 2;
+      desktop.json = {...desktop.json, 'plan': plan(2)};
+      transport.emit(_news('agent_system_row', {'plan': plan(2)}));
+      await _rest(tester);
+      expect(find.textContaining('step 2 of 3'), findsOneWidget);
+      final before = reads;
+      transport.emit(_news('agent_system_row', {'plan': plan(2)}));
+      await _rest(tester);
+      expect(reads, before);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('has one way to it: the row that says how it is, or the offer of Desktop once it is not there', (tester) async {
       final chains = specChainsProvider.overrideWith((ref, pid) async => const <SpecChain>[]), standing = specStandingProvider.overrideWith((ref, key) => Completer<SpecStanding>().future), desktop = _Desktop()
         ..readsSpecs = true
@@ -403,15 +430,14 @@ void main() {
         ...desktop.json,
         'messages': [
           ...desktop.json['messages'] as List,
-          {'id': 't', 'role': 'system', 'content': '', 'card': {'kind': 'mobile-tests', 'state': 'failed', 'suites': [{'label': 'Unit', 'total': 3, 'passed': 2, 'failed': 1}]}},
+          {'id': 't', 'role': 'system', 'content': '', 'card': {'kind': 'usage-limit', 'provider': 'claude'}},
           // A card of before (a delivery) is no longer drawn.
           {'id': 'd', 'role': 'system', 'content': '', 'card': {'kind': 'pr_decision', 'decision': 'on_review', 'ticketIds': [12]}},
         ],
       };
       transport.emit(_news('agent_system_row'));
       await _rest(tester);
-      expect(find.text('App tests: 1 of 3 fail'), findsOneWidget);
-      expect(find.text('Unit · 2 of 3'), findsOneWidget);
+      expect(find.text('Claude usage limit reached'), findsOneWidget);
       expect(find.text('Implementation'), findsNothing);
     });
 
@@ -517,6 +543,38 @@ void main() {
     final decided = tools.calls.where((c) => c['action'] == 'card_decide').single;
     expect((decided['cardId'], decided['decision']), ('a1:workspace-plan:0', 'approve'));
     expect(find.text('Approve the plan'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('what the agent leaves for an hour is accepted on its card in the conversation, and stays said there', (tester) async {
+    final desktop = _Desktop(), at = DateTime(2027, 1, 1, 23, 30);
+    desktop.json = {
+      ...desktop.json,
+      'messages': [{'id': 'a1', 'role': 'assistant', 'content': 'Tonight, then.\n\n```schedule-plan\n{"specs":["#54"],"at":"23:30"}\n```'}],
+      'cards': [card('schedule-plan', decisions: ['approve', 'dismiss'], data: {'specs': ['#54']})],
+    };
+    final tools = _Tools((tool, args) {
+      if (args['action'] != 'card_decide') return _ok({'items': []});
+      if (args['confirm'] != null) {
+        desktop.json = {...desktop.json, 'cards': [card('schedule-plan', pending: false, decided: 'accepted', data: {'result': {'startsAt': at.toUtc().toIso8601String()}})]};
+        return _ok();
+      }
+      return {
+        'v': 2, 'ok': false, 'summary': '', //
+        'error': {
+          'code': 'confirmation_required', 'confirmToken': 't', 'resend': {'tool': tool, 'args': args}, //
+          'preview': {'effect': 'It starts tonight.', 'card': {'count': 1, 'rows': [{'ref': 'spec:shop/54', 'title': 'Filter orders', 'line': '4 criteria'}], 'where': 'Tonight, 23:30'}},
+        },
+      };
+    });
+    await _open(tester, desktop, tools: tools);
+    expect(find.text('#54 Filter orders'), findsOneWidget);
+    expect(find.textContaining('"specs"'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('schedule-plan-accept')));
+    await _rest(tester);
+    expect(tools.calls.where((c) => c['action'] == 'card_decide').last, allOf(containsPair('cardId', 'a1:schedule-plan:0'), containsPair('confirm', 't')));
+    expect(find.textContaining('Scheduled for'), findsOneWidget);
+    expect(find.byKey(const ValueKey('schedule-plan-accept')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -681,7 +739,7 @@ void main() {
       };
       final tools = _Tools((_, _) => _ok());
       final (transport, _) = await _open(tester, desktop, tools: tools);
-      expect(find.byKey(const ValueKey('composer-halo')), findsOneWidget);
+      expect(find.byKey(const ValueKey('running-halo')), findsOneWidget);
       expect(find.text('Terminal'), findsOneWidget);
       expect(find.text('2 agents'), findsOneWidget);
       expect(find.text('1/3'), findsOneWidget);
@@ -717,7 +775,7 @@ void main() {
       desktop.json = {...desktop.json, 'live': {'isStreaming': false}};
       transport.emit(_news('agent_live'));
       await _rest(tester, 2500);
-      expect(find.byKey(const ValueKey('composer-halo')), findsNothing);
+      expect(find.byKey(const ValueKey('running-halo')), findsNothing);
       expect(find.byKey(const ValueKey('pill-activity')), findsNothing);
       expect(find.byKey(const ValueKey('pill-agents')), findsOneWidget, reason: 'what was launched stays to be read');
       await tester.pumpWidget(const SizedBox());
@@ -731,7 +789,7 @@ void main() {
       transport.emit(_news('agent_input_started'));
       await _rest(tester, 250);
       expect(find.text('Thinking…'), findsOneWidget);
-      expect(find.byKey(const ValueKey('composer-halo')), findsOneWidget);
+      expect(find.byKey(const ValueKey('running-halo')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 

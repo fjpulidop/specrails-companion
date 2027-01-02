@@ -18,6 +18,7 @@ import '../cloud/cloud_words.dart';
 import '../cloud/order_status.dart';
 import '../cloud/order_words.dart' show orderComputer;
 import '../cloud/waiting_strip.dart' show BelowStrip;
+import '../schedule/schedule_card.dart';
 import '../specs/spec_actions.dart' show confirmSpecAction;
 import '../../widgets/common.dart' show FadesOut, formatUsd;
 import '../../widgets/opening.dart';
@@ -25,7 +26,7 @@ import '../../data/mcp_client.dart';
 import '../../data/demo_mcp_client.dart';
 import '../../widgets/edge_navigation.dart';
 import 'agent_activity.dart';
-import 'composer_halo.dart';
+import '../../widgets/running_halo.dart';
 import 'conversation_frame.dart';
 import 'follow_scroll.dart';
 import 'mission_feed.dart';
@@ -312,6 +313,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// The snapshot as open sheets follow it (the plan, the sub-agents).
   final _live = ValueNotifier<MissionSnapshot?>(null);
 
+  /// How the plan of the open mission was when it last changed.
+  ({String mission, String? steps})? _planWas;
+
   bool get _working => _feed.working;
 
   /// What the agent did this turn, as this screen heard of it, with a Desktop
@@ -510,6 +514,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       _outbox = now..follow(_onOutgoing);
     }, fireImmediately: true);
     _draft.addListener(_onWritten);
+    _live.addListener(_onPlan);
     // Seen before: the mission shows as it was at once (no placeholder title,
     // no empty screen, no pill born again) while the fresh read comes.
     final initial = widget.initialMissionId;
@@ -602,6 +607,18 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       }
       setState(() {});
     });
+  }
+
+  /// The step its agent is on is no change of a Spec, and nobody tells it: as
+  /// the plan moves, what is shown of the one that is built here is read again.
+  void _onPlan() {
+    final mission = _selected, snapshot = _live.value;
+    if (mission == null || snapshot == null) return;
+    final was = _planWas, steps = snapshot.plan?.steps.map((step) => step.status).join(' ');
+    _planWas = (mission: mission, steps: steps);
+    if (was == null || was.mission != mission || was.steps == steps) return;
+    final spec = ref.read(missionSpecProvider((pid: widget.projectId, mission: mission))).value;
+    if (spec?.state == 'building') ref.invalidate(specStandingProvider((pid: widget.projectId, id: spec!.id)));
   }
 
   /// Takes in news of the open mission. What is said and done comes whole in
@@ -1481,6 +1498,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     // Of when this is, and for how long its agent has been at work there.
     if (isCloud) ref.watch(cloudProvider.select((view) => (cloudAge(view.state), minutesSince(elsewhere?.workingSince))));
     final cloud = isCloud ? ref.read(cloudProvider).state : null, copy = cloud != null && cloud.offline;
+    final isLive = cloud != null && !copy && elsewhere != null && !elsewhere.coming && cloud.live.contains(elsewhere.id);
     // Back on line, what is on the screen is still of before the cut until it has been read again.
     // Of the cloud it is known when it is a copy, and that is said.
     final isBehind = _missed && _selected != null, isOld = away || isBehind && cloud == null && _late?.isActive == false;
@@ -1500,7 +1518,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (_error != null && !isUnknown) _notice(friendlyError(context, _error!).message, error: true, action: _load),
       if (isOld && !isUnknown) _notice('Disconnected · showing the last received state. Your messages go out when the connection is back.'),
       if (copy) _notice(cloudFreshness(context, cloud)),
-      if (elsewhere != null) _notice(elsewhereWords(context, elsewhere, asks: _about?.at != null && _about?.at?.why == null)),
+      if (elsewhere != null) _notice(elsewhereWords(context, elsewhere, asks: _about?.at != null && _about?.at?.why == null), isLive: isLive),
       if (_capabilities?.reason != null && !(widget.asPage && _isDemo)) _notice(_capabilities!.reason!),
     ];
     return _page(Column(
@@ -1646,7 +1664,8 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   double get _topInset => widget.asPage ? MediaQuery.paddingOf(context).top + _navBar().preferredSize.height : 0;
 
   /// A one-line status strip (demo, offline, an error); a tap shows the whole text.
-  Widget _notice(String text, {bool error = false, VoidCallback? action}) {
+  /// [isLive]: it is of a computer that the phone has a direct line with.
+  Widget _notice(String text, {bool error = false, bool isLive = false, VoidCallback? action}) {
     final c = context.colors;
     final tone = error ? c.danger : c.info;
     final full = context.tr(text);
@@ -1664,6 +1683,11 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
               Icon(error ? (isApple(context) ? CupertinoIcons.exclamationmark_circle : Icons.error_outline) : (isApple(context) ? CupertinoIcons.info_circle : Icons.info_outline), size: 15, color: tone),
               const SizedBox(width: 8),
               Expanded(child: Text(full, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textPrimary))),
+              if (isLive) ...[
+                const SizedBox(width: 8),
+                LiveDot(key: const ValueKey('mission-live'), color: c.success),
+                AppText('Live now', style: TextStyle(fontSize: 13, color: c.textMuted)),
+              ],
               if (action != null)
                 IconButton(
                   onPressed: action,
@@ -2390,7 +2414,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
                 ),
               // One pill: attach inside on the left,
               // the text in the middle, send (or stop) inside on the right.
-              ComposerHalo(
+              RunningHalo(
                 active: _working || _worksThere(snapshot),
                 radius: 24,
                 child: Container(
@@ -2552,7 +2576,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     final picked = await showModelPicker(
       context,
       repository: repo.on(at),
-      providers: providers.isEmpty ? const ['claude', 'codex'] : providers,
+      providers: agentsToOffer(providers, null),
       current: current,
       places: places,
       project: widget.projectId,
@@ -2826,6 +2850,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       if (card['kind'] == 'mission-network-wait' && card['status'] == 'lost' && wait != null && wait.key == card['key'] && _lastLostRow(wait.key) == message.id) {
         return _eventCard(message, {...card, 'live': {'mode': wait.mode, 'paused': wait.paused, 'nextProbeAt': wait.nextProbeAt?.toUtc().toIso8601String(), 'queued': wait.queued, 'reason': wait.reason}});
       }
+      if (railWaitLine(context, card) case final wait?) {
+        // What was said is short: at the end of the conversation it opens in view, and the end stays there.
+        return AutomaticTurnLine(key: ValueKey('rail-wait-${message.id}'), icon: wait.isOver ? Icons.replay_rounded : Icons.pause_circle_outline, label: wait.text, text: wait.why, isPlain: true);
+      }
       if (missionEventLine(context, card) case final line?) {
         return _SystemLine(
           key: ValueKey('event-line-${message.id}'),
@@ -3022,7 +3050,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
   /// "Yesterday", a date), as in any messaging app. [outgoing]: what is on its
   /// way to Desktop, each after what there was when it was sent.
   List<ConversationItem> _messagesWithDays(List<FeedRow> rows, List<OutgoingMessage> outgoing) {
-    final out = <ConversationItem>[], asks = _asksInWords;
+    final out = <ConversationItem>[], asks = _asksInWords, again = toldAgain(rows);
     void add(String id, Widget Function() build, {double gap = _betweenTurns, bool lasts = true}) => out.add(ConversationItem(id, (_) => build(), gap: out.isEmpty ? 0 : gap, lasts: lasts));
     DateTime? last;
     FeedRow? before;
@@ -3068,31 +3096,33 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
     sendAfter((after) => after == '');
     for (final row in rows) {
       final m = row.message;
-      sayDay(m.at);
-      final previous = before?.message;
-      final goesOn = previous != null && previous.role != 'user' && m.role != 'user' && m.turnId != null && previous.turnId == m.turnId;
-      add(
-        row.element,
-        gap: goesOn || previous == null ? _withinTurn : _betweenTurns,
-        () => MessageFiles(
-          scope: '${widget.projectId}/$_selected',
-          files: row.open == null ? m.attachments : null,
-          load: _loadsPictures,
-          loadWhole: _loadsWhole,
-          // The message stays the first of the two: it is not made again when its turn ends.
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // The last thing of a turn that goes on has it when the next one comes, or when it ends.
-              _message(row, options: m.id == asks, bar: under[row.element] == m || lastOf[m.turnId ?? row.element] != row.element, ends: under[row.element] == m),
-              // The turn ended in what it did, not in what it said: a new mission from it is under all of it.
-              if (under[row.element] case final said? when said != m && _canBranch) Align(alignment: AlignmentDirectional.centerStart, child: _branchButton(said)),
-            ],
+      if (!again.contains(row.element)) {
+        sayDay(m.at);
+        final previous = before?.message;
+        final goesOn = previous != null && previous.role != 'user' && m.role != 'user' && m.turnId != null && previous.turnId == m.turnId;
+        add(
+          row.element,
+          gap: goesOn || previous == null ? _withinTurn : _betweenTurns,
+          () => MessageFiles(
+            scope: '${widget.projectId}/$_selected',
+            files: row.open == null ? m.attachments : null,
+            load: _loadsPictures,
+            loadWhole: _loadsWhole,
+            // The message stays the first of the two: it is not made again when its turn ends.
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The last thing of a turn that goes on has it when the next one comes, or when it ends.
+                _message(row, options: m.id == asks, bar: under[row.element] == m || lastOf[m.turnId ?? row.element] != row.element, ends: under[row.element] == m),
+                // The turn ended in what it did, not in what it said: a new mission from it is under all of it.
+                if (under[row.element] case final said? when said != m && _canBranch) Align(alignment: AlignmentDirectional.centerStart, child: _branchButton(said)),
+              ],
+            ),
           ),
-        ),
-      );
-      before = row;
+        );
+        before = row;
+      }
       // A branch: where the copied history ends and this mission begins.
       final origin = _snapshot?.forkedFrom;
       if (origin != null && origin.after == m.id) {
@@ -3117,10 +3147,21 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> with SingleTick
       text: text,
       user: user,
       live: live,
-      cardBuilder: (part) => MissionCard(
-        part: part,
-        outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
-      ),
+      cardBuilder: (part) => part.kind == schedulePlanKind && _selected != null
+          ? SchedulePlanCard(
+              key: ValueKey('schedule-plan-$element-${part.proposalIndex}'),
+              missionId: _selected!,
+              part: part,
+              card: message == null ? null : _card(message.id, part.kind, part.proposalIndex),
+              // While it is being said it can still change.
+              canDecide: !live && !_isRead && _canControl && _capabilities!.canMcp('specrails_missions', 'card_decide'),
+              isLive: live,
+              onDecided: () => unawaited(_refresh()),
+            )
+          : MissionCard(
+              part: part,
+              outcome: message == null ? null : _cardOutcome(message.id, part.kind, 0),
+            ),
       showOptions: options,
     ),
   );
@@ -3546,10 +3587,15 @@ String automaticTurnLabel(String? automatic) => switch (automatic) {
 };
 
 /// A turn Desktop sent the agent on its own: a centred line like the Intent
-/// lines; tapping it shows what the agent was told.
+/// lines; tapping it shows what the agent was told. What a Spec that is built
+/// alone waits for is one too, and shows what was said.
 class AutomaticTurnLine extends StatefulWidget {
   final String label, text;
-  const AutomaticTurnLine({super.key, required this.label, required this.text});
+  final IconData? icon;
+
+  /// The text is what a program said: nothing in it is a mark.
+  final bool isPlain;
+  const AutomaticTurnLine({super.key, required this.label, required this.text, this.icon, this.isPlain = false});
   @override
   State<AutomaticTurnLine> createState() => _AutomaticTurnLineState();
 }
@@ -3571,14 +3617,14 @@ class _AutomaticTurnLineState extends State<AutomaticTurnLine> {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: c.textMuted.withValues(alpha: .18)),
             ),
-            child: MissionMarkdown(text: widget.text, muted: true),
+            child: widget.isPlain ? Text(widget.text, style: TextStyle(fontSize: 13, height: 1.4, color: c.textMuted)) : MissionMarkdown(text: widget.text, muted: true),
           );
     return Column(
       children: [
         Semantics(
           expanded: _open,
           child: _SystemLine(
-            icon: apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined,
+            icon: widget.icon ?? (apple ? CupertinoIcons.sparkles : Icons.auto_awesome_outlined),
             text: context.tr(widget.label),
             onTap: widget.text.trim().isEmpty
                 ? null
@@ -3633,7 +3679,7 @@ class _SystemLine extends StatelessWidget {
                 children: [
                   Icon(icon, size: 14, color: alert ? c.danger : c.info),
                   const SizedBox(width: 6),
-                  Flexible(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textMuted))),
+                  Flexible(child: Text(text, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textMuted))),
                 ],
               ),
             ),

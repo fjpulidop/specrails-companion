@@ -38,7 +38,8 @@ String mcpPersonText(String text) => text.replaceFirst(RegExp(r'^specrails_\w+\(
 /// [quiet]: the result shows where it happens (a chat card): no success toast.
 /// [onFailure]: the failure shows where the move was made (its own line with
 /// Retry) instead of a toast.
-Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer offer, {bool quiet = false, void Function(String message, VoidCallback? retry)? onFailure}) async {
+/// [sure]: what it does was in front of them when they pressed it, so they are asked only if it changed since.
+Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer offer, {bool quiet = false, bool sure = false, void Function(String message, VoidCallback? retry)? onFailure}) async {
   final client = ref.read(mcpClientProvider);
   final messenger = ScaffoldMessenger.of(context);
   if (client == null) {
@@ -46,6 +47,7 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
     return null;
   }
   var env = await client.run(offer);
+  if (sure && env.needsConfirmation) env = await client.confirm(env.confirmation!);
   // Asked again when what was confirmed changed on Desktop meanwhile: the
   // sheet then shows what it would do now.
   for (var asked = 0; env.needsConfirmation && asked < 3; asked++) {
@@ -62,7 +64,7 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
     HapticFeedback.heavyImpact();
     final canRetry = !(env.tierDisabled || env.errorCode == 'demo');
     if (onFailure != null) {
-      onFailure(mcpFailureText(context, env), canRetry ? () => runMcpOffer(context, ref, offer, quiet: quiet, onFailure: onFailure) : null);
+      onFailure(mcpFailureText(context, env), canRetry ? () => runMcpOffer(context, ref, offer, quiet: quiet, sure: sure, onFailure: onFailure) : null);
       return env;
     }
     // Plain words and a way forward, not a red wall: "Try again" reruns the move.
@@ -70,7 +72,7 @@ Future<McpEnvelope?> runMcpOffer(BuildContext context, WidgetRef ref, McpOffer o
       content: Text(mcpFailureText(context, env)),
       action: env.tierDisabled || env.errorCode == 'demo'
           ? null
-          : SnackBarAction(label: context.tr('Try again'), onPressed: () => runMcpOffer(context, ref, offer, quiet: quiet)),
+          : SnackBarAction(label: context.tr('Try again'), onPressed: () => runMcpOffer(context, ref, offer, quiet: quiet, sure: sure)),
       // It goes on its own after a while, Try again or not.
       persist: false,
       duration: const Duration(seconds: 8),

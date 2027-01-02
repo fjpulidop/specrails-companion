@@ -16,10 +16,10 @@ import 'spec_models.dart' show HeldStart, LapsedYes, NotStarted, SpecStop, heldS
 /// - `finished`: a plan ended, told once, while something of it is not merged;
 /// - `abandoned`: a Spec or a chain that a computer that is no longer in the account was building;
 /// - `limit`: a spend limit of the project or the app is reached;
-/// - `jira`: a write to Jira that failed for good;
 /// - `mission`: a mission that stopped waiting for its provider's network;
+/// - `engine`: an engine, or git, that Specs built alone wait for and only the person can put right. One of them asks for all;
 /// - `question`: a mission whose card waits for a choice. Only through the cloud: Desktop's list has none.
-enum InboxKind { stopped, amendment, delivery, intent, start, chain, finished, abandoned, limit, jira, mission, question, other }
+enum InboxKind { stopped, amendment, delivery, intent, start, chain, finished, abandoned, limit, mission, engine, missing, left, question, other }
 
 InboxKind _kind(Object? v) => switch (v) {
       'stopped' => InboxKind.stopped,
@@ -31,8 +31,10 @@ InboxKind _kind(Object? v) => switch (v) {
       'finished' => InboxKind.finished,
       'abandoned' => InboxKind.abandoned,
       'limit' => InboxKind.limit,
-      'jira' => InboxKind.jira,
       'mission' => InboxKind.mission,
+      'engine' => InboxKind.engine,
+      'missing' => InboxKind.missing,
+      'left' => InboxKind.left,
       _ => InboxKind.other,
     };
 
@@ -85,6 +87,32 @@ class InboxLimit {
   }
 }
 
+/// What only the person can put right of an engine, or of git (an `engine` row).
+class InboxEngine {
+  /// `claude`, `codex`… or `git`.
+  final String of;
+
+  /// `signin`, or `engine`: it does not start, or keeps failing.
+  final String why;
+
+  /// What signs it in, typed on its computer, when there is such a thing.
+  final String? command;
+  const InboxEngine({required this.of, required this.why, this.command});
+
+  static InboxEngine? fromJson(Object? raw) => raw is! Map || '${raw['of'] ?? ''}'.isEmpty
+      ? null
+      : InboxEngine(of: '${raw['of']}', why: '${raw['why'] ?? ''}', command: raw['command'] is String ? raw['command'] as String : null);
+
+  /// Interface key for what it needs.
+  String get needs => of == 'git' ? 'Git needs you' : why == 'signin' ? 'Sign-in needed' : 'The agent keeps failing';
+
+  /// The same with its [name], where nothing else says which it is. [tr] words it in the app's language.
+  String needsOf(String name, String Function(String key) tr) => of == 'git' ? tr(needs) : '${tr(needs)} · $name';
+
+  /// Desktop calls it as its program ("Claude Code"), and the app "Claude" everywhere. One of the person's own is as they named it.
+  String _called(String title) => title.toLowerCase().startsWith(of) ? '${of[0].toUpperCase()}${of.substring(1)}' : title;
+}
+
 class InboxItem {
   final String id;
   final String projectId;
@@ -131,6 +159,12 @@ class InboxItem {
   /// A `limit` row: which limit and where it stands.
   final InboxLimit? limit;
 
+  /// An `engine` row: which one, and what it needs.
+  final InboxEngine? engine;
+
+  /// A `missing` or `left` row: how many of the Specs and chains of that hour wait for it, and whether they wait for anything but to be given another one.
+  final ({int count, bool isOver})? schedule;
+
   /// Every move Desktop offers for the row (`state.offers`), each its exact call.
   final List<McpOffer> offers;
 
@@ -170,6 +204,8 @@ class InboxItem {
     this.chain,
     this.missionId,
     this.limit,
+    this.engine,
+    this.schedule,
     this.offers = const [],
     this.recommended,
     this.also = const {},
@@ -184,7 +220,7 @@ class InboxItem {
     id: id, projectId: projectId, projectName: projectName, kind: kind, title: title.isEmpty ? listed.title : title, detail: detail ?? listed.detail, at: at, //
     version: version, also: {...also, if (listed.version.isNotEmpty) listed.version}, subject: subject ?? listed.subject, why: why, elsewhere: elsewhere, stop: stop ?? listed.stop, //
     questions: listed.questions, lapsed: listed.lapsed, notStarted: listed.notStarted, delivery: delivery ?? listed.delivery, chain: listed.chain, //
-    missionId: missionId ?? listed.missionId, limit: limit ?? listed.limit, offers: offers, recommended: recommended, waits: waits, computer: computer, asks: asks,
+    missionId: missionId ?? listed.missionId, limit: limit ?? listed.limit, engine: engine ?? listed.engine, schedule: schedule ?? listed.schedule, offers: offers, recommended: recommended, waits: waits, computer: computer, asks: asks,
   );
 
   /// This row, that only the list has, when it is known which computer has it.
@@ -192,7 +228,7 @@ class InboxItem {
       ? this
       : InboxItem(
           id: id, projectId: projectId, projectName: projectName, kind: kind, title: title, detail: detail, at: at, version: version, also: also, subject: subject, stop: stop, //
-          questions: questions, lapsed: lapsed, notStarted: notStarted, delivery: delivery, chain: chain, missionId: missionId, limit: limit, offers: offers, recommended: recommended, //
+          questions: questions, lapsed: lapsed, notStarted: notStarted, delivery: delivery, chain: chain, missionId: missionId, limit: limit, engine: engine, schedule: schedule, offers: offers, recommended: recommended, //
           waits: waits, computer: computer,
         );
 
@@ -223,13 +259,13 @@ class InboxItem {
     int count(Object? v) => v is num ? v.toInt() : 0;
     final delivery = of('delivery'), intent = of('intent'), chain = of('chain'), rule = str(raw['rule']);
     final elsewhere = hold['kind'] == 'elsewhere', waits = delivery['waits'];
-    final projectId = str(raw['projectId']) ?? id.split(':').first;
+    final projectId = str(raw['projectId']) ?? id.split(':').first, title = str(raw['title']) ?? id, engine = InboxEngine.fromJson(raw['engine']);
     return InboxItem(
       id: id,
       projectId: projectId,
       projectName: str(raw['projectName']) ?? str(raw['project']) ?? projectId,
       kind: _kind(raw['kind']),
-      title: raw['untitled'] == true ? '' : str(raw['title']) ?? id,
+      title: raw['untitled'] == true ? '' : engine?._called(title) ?? title,
       detail: str(raw['detail']),
       at: DateTime.tryParse('${raw['at']}')?.toLocal() ?? DateTime.fromMillisecondsSinceEpoch(0),
       version: '${st['version'] ?? ''}',
@@ -245,6 +281,8 @@ class InboxItem {
       computer: str(raw['computer']) ?? '',
       missionId: str(raw['mission']) == null ? null : refIdOf(raw['mission'] as String),
       limit: InboxLimit.fromJson(raw['limit']),
+      engine: engine,
+      schedule: raw['schedule'] is! Map ? null : (count: count(of('schedule')['count']), isOver: of('schedule')['why'] == 'over'),
       offers: [for (final o in (st['offers'] is List ? st['offers'] as List : const [])) ?McpOffer.fromJson(o)],
       recommended: str(st['recommended']),
       // A computer says it of its own with its reason; of another one's, the reason only says who has it.

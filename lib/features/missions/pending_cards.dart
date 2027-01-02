@@ -35,6 +35,7 @@ const decidableCardKinds = {'workspace-plan'};
 /// Interface key for a card kind.
 String cardKindTitle(String kind) => switch (kind) {
   'workspace-plan' => 'Workspace plan',
+  'schedule-plan' => 'Schedule',
   _ => 'Decision',
 };
 

@@ -31,12 +31,16 @@ String whereWords(BuildContext context, String said) =>
 
 /// How a rail stands, in words.
 String railStandingLabel(BuildContext context, String standing) => context.tr(switch (standing) {
-  'queued' => 'Waiting to start',
+  'queued' => 'Waiting for a place',
   'working' => 'Working alone',
   'delivering' => 'Delivering',
   'paused-quota' => 'Paused: usage limit',
   'paused-network' => 'Paused: no connection',
+  'paused-provider' => 'Paused: service down',
+  'paused-signin' => 'Paused: sign-in needed',
+  'paused-engine' => 'Paused: the agent is failing',
   'paused-limit' => 'Paused: spending limit',
+  'paused-hour' => 'Waiting for you|spec',
   'watching-ci' => 'Watching the checks',
   'delivered' => 'Delivered|spec',
   'stopped' => 'Stopped|spec',
@@ -92,6 +96,13 @@ String stopDetail(BuildContext context, SpecStop stop) => switch ((stop.code, st
   (_, 'cardDeleted') => context.tr('It was deleted while it was being built. Its work is where it was: launch it again to go on with it, or discard it.'),
   _ => reasonWords(context, stop.reason).trim(),
 };
+
+/// What its engine said when its last turns failed, if that is why it stopped.
+String? stopSaid(BuildContext context, SpecStop? stop) => stop?.said == null ? null : context.trf('Its last turn failed: {said}', {'said': stop!.said!});
+
+/// When a paused rail is tried again. Once its hour comes a try may last minutes, and there is no other hour until it ends.
+String? nextTry(BuildContext context, RailWait? wait) =>
+    wait?.next?.isAfter(DateTime.now()) == true ? context.trf('Next try at {time}', {'time': cardTime(context, wait!.next!.toLocal())}) : null;
 
 String intentGapText(BuildContext context, IntentGap gap) => switch (gap.kind) {
   'title' => context.tr('It has no title.'),
@@ -159,12 +170,16 @@ List<String> findingWords(BuildContext context, ReviewFinding finding) {
   ];
 }
 
-/// What the supervisor of a rail did, in the app's words. Null: a newer Desktop does it, and this app has none for it.
-String? logLineText(BuildContext context, RailLogLine line) => switch (_logLines[line.code]) {
-  _ when line.code == 'finished' && line.unchecked => context.tr('Delivered, and there are no checks to wait for: the rail is over.'),
-  final says? => context.tr(says),
-  null => null,
-};
+/// What the supervisor of a rail did, in the app's words. A limit that is used up adds which one it is, a finished Spec
+/// that waits says what was said to it, and the time that was lost, from when to when. Null: a newer Desktop does it,
+/// and this app has none for it.
+String? logLineText(BuildContext context, RailLogLine line) {
+  final says = line.code == 'finished' && line.unchecked ? 'Delivered, and there are no checks to wait for: the rail is over.' : _logLines[line.code];
+  if (says == null) return null;
+  final detail = line.detail ?? '', lost = [if (line.code == 'slept' || line.code == 'closed') ...detail.split('/').map(DateTime.tryParse).nonNulls];
+  final text = context.trf(says, {if (lost.length == 2) ...{'from': cardTime(context, lost.first.toLocal()), 'to': cardTime(context, lost.last.toLocal())}, 'said': detail});
+  return line.code == 'waiting-limit' && detail.isNotEmpty ? '$text $detail' : text;
+}
 
 const _logLines = {
   'started': 'It gave the agent its first turn.',
@@ -180,10 +195,21 @@ const _logLines = {
   'ended-mission': 'The checks of the pull request fail, and its mission is archived or no longer on the computer that built it, so nobody can put them right: the rail is over and the delivery stands.',
   'waiting-quota': "Waiting for the provider's usage limit to reset.",
   'waiting-network': 'Waiting for the connection to come back.',
+  'waiting-provider': "Waiting for the provider's service to work again.",
+  'waiting-signin': 'Waiting for you to sign in.',
+  'waiting-engine': 'The agent does not start or keeps failing.',
   'waiting-limit': 'Waiting for a spending limit to reset or be raised.',
+  'waiting-delivery': 'Its work is finished, but it could not be delivered: {said}',
   'waiting-ci': 'Waiting for the checks of the pull request.',
   'waiting-queue': 'Waiting for a place: other rails are working.',
+  'resumed': 'The wait is over: the agent is working again.',
+  'rejoined': 'Nobody wrote for half an hour: it put the Spec back on its rail.',
+  'slept': 'The computer slept from {from} to {to}.',
+  'closed': 'Specrails was closed from {from} to {to}.',
 };
+
+/// What was said when it began to wait, where its line does not say it already.
+String? saidUnder(RailLogLine line) => line.code.startsWith('waiting-') && line.code != 'waiting-limit' && line.code != 'waiting-delivery' ? line.detail : null;
 
 /// Time worked or allowed: `45 s`, `18 min`, `4 h`, `1 h 20 min`.
 String workedWords(int ms) {
@@ -227,6 +253,9 @@ String railLastText(BuildContext context, RailRow rail) {
   return [logLineText(context, last) ?? context.tr('Working alone'), if (last.at case final at?) inboxAge(context, at)].join(' · ');
 }
 
+/// What else a row says of a rail that waits or that stopped.
+String? railUnderText(BuildContext context, RailRow rail) => stopSaid(context, rail.stop) ?? nextTry(context, rail.wait);
+
 /// One line per rule, as it stands, by its name.
 Map<String, String> ruleSummary(BuildContext context, SpecRules rules) {
   final time = rules.minutes, spend = rules.spendUsd;
@@ -260,7 +289,7 @@ Map<String, String> ruleSummary(BuildContext context, SpecRules rules) {
 /// the person, work that is out; null for one at rest.
 Color? specTone(BuildContext context, SpecState state, {String? standing, bool waits = false}) {
   final c = context.colors;
-  if (waits || state == 'stopped' || standing == 'paused-quota' || standing == 'paused-network' || standing == 'paused-limit') return c.warning;
+  if (waits || state == 'stopped' || isPaused(standing)) return c.warning;
   if (state == 'building') return c.info;
   if (state == 'delivered') return standing == 'watching-ci' ? c.info : c.success;
   return null;

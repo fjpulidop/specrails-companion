@@ -39,6 +39,7 @@ InboxItem inboxItem(
   List<McpOffer>? offers,
   String? recommended,
   InboxLimit? limit,
+  InboxEngine? engine,
 }) => InboxItem(
   id: id,
   projectId: projectId,
@@ -53,6 +54,7 @@ InboxItem inboxItem(
   offers: offers ?? stoppedOffers(subject ?? 'spec:one/12'),
   recommended: recommended,
   limit: limit,
+  engine: engine,
 );
 
 /// Desktop stand-in: serves a scripted inbox and records every dismissal.

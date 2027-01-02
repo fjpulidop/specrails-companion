@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../core/theme.dart';
+import 'running_halo.dart';
 
 /// Only a drag through the reading surface folds the dock. Changes to the
 /// viewport, live chat auto-follow and scrolling inside the dock do not.
@@ -84,6 +85,9 @@ class ActionDock extends StatelessWidget {
 
   /// Under [child], what is pressed: it is always seen whole, and the rest goes by above it.
   final Widget? foot;
+
+  /// What it says is being looked at, and may become something else by itself: the halo runs round it.
+  final bool looking;
   final bool embedded;
   const ActionDock({
     super.key,
@@ -96,6 +100,7 @@ class ActionDock extends StatelessWidget {
     this.lead,
     required this.child,
     this.foot,
+    this.looking = false,
     this.embedded = false,
   });
 
@@ -221,16 +226,20 @@ class ActionDock extends StatelessWidget {
                           ),
                         );
                   final line = _summary(context, compact: compact, open: open, duration: duration, folds: content != null);
-                  return AnimatedContainer(
-                    duration: duration,
-                    curve: Curves.easeOutCubic,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      color: fill,
-                      border: Border.all(color: tone.withValues(alpha: .25), strokeAlign: BorderSide.strokeAlignOutside),
-                      borderRadius: BorderRadius.circular(embedded ? corner : _round),
+                  return RunningHalo(
+                    active: looking,
+                    radius: embedded ? corner : _round,
+                    child: AnimatedContainer(
+                      duration: duration,
+                      curve: Curves.easeOutCubic,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: fill,
+                        border: Border.all(color: tone.withValues(alpha: .25), strokeAlign: BorderSide.strokeAlignOutside),
+                        borderRadius: BorderRadius.circular(embedded ? corner : _round),
+                      ),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: embedded ? [?more, line] : [line, ?more]),
                     ),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: embedded ? [?more, line] : [line, ?more]),
                   );
                 },
               );

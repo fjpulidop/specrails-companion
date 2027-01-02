@@ -36,6 +36,9 @@ class McpOffer {
         'options': {...(args['options'] is Map ? Map<String, dynamic>.from(args['options'] as Map) : const <String, dynamic>{}), ...options},
       });
 
+  /// The same call, asked of the computer [id] through the cloud.
+  McpOffer on(String id) => _but(args: {...args, 'on': id});
+
   /// The same call, said with other words.
   McpOffer named(String label) => _but(label: label);
 
@@ -85,6 +88,9 @@ class McpConfirmation {
 
   /// Of what it would change, as Desktop has it now.
   final String version;
+
+  /// The same, by its parts, for the card that draws it where it is decided.
+  final Map<String, dynamic>? card;
   const McpConfirmation({
     required this.effect,
     required this.irreversible,
@@ -93,6 +99,7 @@ class McpConfirmation {
     required this.resendArgs,
     this.forecastUsd,
     this.version = '',
+    this.card,
   });
 }
 
@@ -210,6 +217,7 @@ class McpEnvelope {
         resendArgs: Map<String, dynamic>.from(resend['args'] is Map ? resend['args'] as Map : const {}),
         forecastUsd: cost['forecastUsd'] is num ? (cost['forecastUsd'] as num).toDouble() : null,
         version: '${preview['version'] ?? ''}',
+        card: preview['card'] is Map ? Map<String, dynamic>.from(preview['card'] as Map) : null,
       );
     }
     final data = raw['data'];
@@ -274,11 +282,14 @@ bool isMcpRead(Map<String, dynamic> args) {
   return switch ('${args['action']}') {
     // These read by default and change things with an `op`.
     'background' || 'continuity' => op == null || op == 'list' || op == 'logs',
+    // What starts by itself at an hour, and what an agent proposes to leave for one: until they say yes, it is only what the card shows.
+    'schedule' => op == null,
+    'card_decide' => args['decision'] == 'approve' && '${args['cardId']}'.contains(':schedule-plan:'),
     // A card's Spec: read as it is, its state, its sketch, the project's Specs and rails, whether its delivery can be merged.
     'record' => op == null || op == 'state' || op == 'sketch' || op == 'rails' || op == 'archived_rails' || op == 'summaries' || op == 'chains' || op == 'merge_state',
     'list' || 'get' || 'search' || 'trash' || 'attachments' || 'subagents' || 'open' => true,
     'app' || 'project' || 'spend' || 'usage' || 'quota' || 'limits' || 'cost' => true,
-    'models' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' || 'mobile_tests_status' => true,
+    'models' || 'repositories' || 'code_tree' || 'code_find' || 'code_read' => true,
     _ => false,
   };
 }

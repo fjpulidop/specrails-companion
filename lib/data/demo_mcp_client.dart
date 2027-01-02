@@ -1,4 +1,5 @@
 import 'demo_intents.dart';
+import 'demo_schedule.dart';
 import 'mcp_client.dart';
 import 'rpc_channel.dart';
 
@@ -267,6 +268,36 @@ class DemoMcpClient extends McpClient {
       'supervisor': {'log': []},
       'delivering': false,
     },
+    {
+      'ref': 'spec:demo/23',
+      'record': {
+        'id': 23,
+        'state': 'saved',
+        'title': 'Show delivery times in the cart',
+        'problem': 'Nobody knows when the order arrives until they have paid.',
+        'outcome': 'The cart says which day each product arrives.',
+        'criteria': [
+          {'id': 'C1', 'text': 'Each product of the cart shows its delivery day.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
+          {'id': 'C2', 'text': 'The day changes when the address changes.', 'kind': 'checkable', 'accepted': true, 'proposedBy': 'person'},
+        ],
+        'readerSeen': {'body': 'demo', 'criteria': {}},
+      },
+      'summary': {
+        'id': 23,
+        'ref': 'spec:demo/23',
+        'state': 'saved',
+        'title': 'Show delivery times in the cart',
+        'criteria': {'total': 2, 'accepted': 2, 'proven': 0, 'judgement': 0},
+        'decisions': 0,
+        'amendments': {'applied': 0, 'pending': 0},
+        'marks': 0,
+        'findings': {'open': 0, 'blocking': 0},
+      },
+      'rules': demoRules,
+      'gaps': [],
+      'supervisor': {'log': []},
+      'delivering': false,
+    },
   ];
 
   /// One chain in the sample project: the Spec on a rail, and the saved one that waits for it.
@@ -290,7 +321,7 @@ class DemoMcpClient extends McpClient {
       'current': 15,
       'branch': 'feat/milestone-2',
       'members': [
-        {'id': 15, 'ref': 'spec:demo/15', 'title': 'Fix cart badge not updating after checkout', 'state': 'building', 'mode': 'alone', 'conversationId': 'demo-mission', 'criteria': {'total': 4, 'proven': 2}, 'finished': false},
+        {'id': 15, 'ref': 'spec:demo/15', 'title': 'Fix cart badge not updating after checkout', 'state': 'building', 'mode': 'alone', 'standing': 'working', 'conversationId': 'demo-mission', 'criteria': {'total': 4, 'proven': 2}, 'finished': false},
         {'id': 12, 'ref': 'spec:demo/12', 'title': 'Add dark mode toggle to the settings page', 'state': 'saved', 'criteria': {'total': 2, 'proven': 0}, 'finished': false, 'waitsFor': 15},
       ],
     },
@@ -401,6 +432,12 @@ class DemoMcpClient extends McpClient {
               : [{'ref': 'spec:demo/15', 'title': 'Old promo banner', 'status': 'todo', 'deleted': '2026-12-03T09:00Z', 'purge': '2027-01-02T09:00Z'}],
         },
       });
+    }
+    // What starts by itself at an hour (changes stay demo-only).
+    if (tool == 'specrails_specs' && action == 'schedule') {
+      final options = args['options'] is Map ? args['options'] as Map : const {};
+      if (options['op'] != null) return McpEnvelope.failure('demo', demoNotice);
+      return McpEnvelope.fromJson({'v': 2, 'ok': true, 'summary': 'Scheduled.', 'data': options['view'] == 'mobile_new' ? demoScheduleChoices(DateTime.now()) : demoSchedule(DateTime.now())});
     }
     // The Spec of a card: the sample project's Specs, their state and its rails.
     if (tool == 'specrails_specs' && action == 'record') {

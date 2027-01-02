@@ -330,7 +330,7 @@ class DemoMissionRepository extends MissionRepository {
     // it answers the demo notice (DemoMcpClient).
     mcp: {
       'specrails_missions': {'branch', 'update', 'archive', 'delete', 'trash', 'restore', 'network_wait', 'card_decide'},
-      'specrails_specs': {'get', 'trash', 'restore', 'record'},
+      'specrails_specs': {'get', 'trash', 'restore', 'record', 'schedule'},
       'specrails_inbox': {'list', 'open', 'snooze', 'done'},
       'specrails_overview': {'app', 'project'},
       'specrails_insights': {'spend', 'usage', 'quota', 'limits', 'limits_set'},
@@ -399,18 +399,6 @@ class DemoMissionRepository extends MissionRepository {
         role: 'assistant',
         content:
             'The shared spec covers both repositories. The API changes are ready for verification; I am checking the checkout interaction before proposing a delivery.\n\nTo try the API changes locally:\n\n```bash\nnpm run test -- checkout/payment.test.ts\n```\n\nThe new handler lives in `src/checkout/payment.ts`.',
-      ),
-      MissionMessage(
-        id: 'tests',
-        role: 'system',
-        content: '',
-        card: {
-          'kind': 'mobile-tests',
-          'state': 'passed',
-          'suites': [
-            {'label': 'Storefront', 'platform': 'web', 'status': 'passed', 'total': 42, 'passed': 42, 'failed': 0},
-          ],
-        },
       ),
     ],
     pending: const [

@@ -103,6 +103,9 @@ the brand only through the graphite palette and the N-a1 mark.
   message box a failure is said again only with something to press, or to whoever
   was reading above when it came. Of all that is between the bubbles, only what
   failed has a colour.
+- What a Spec that is built alone waits for is one of those lines, the same one
+  until the wait is over, and opens to what was said to it. What Specrails told
+  the agent again and again meanwhile is there once, the last time.
 - **Words come out as they are written** (`MissionStage`, `Reveal`): whole words,
   or characters in Chinese and Japanese, at a rhythm that catches up, lasts until
   the next piece arrives and never leaps. An answer that is given whole, as some
@@ -279,6 +282,7 @@ the brand only through the graphite palette and the N-a1 mark.
   17 pt semibold (iOS) / 20 pt (Material). Menu title 28 pt bold.
 - Letters grow as the phone is set to, also on a screen 320 wide: what stands
   beside the name of a row goes under it before a word breaks (`AppChoiceTile`).
+  So does how a Spec, a rail or a chain stands, before it is cut (`NameAndState`).
 - Bars: iOS 44 pt (52 with a status line), translucent `background` at 86 %
   with a 20 px backdrop blur and a 0.5 px hairline; Material 56 / 64.
 - Touch targets ≥ 44 pt (iOS) / 48 dp (Android).
@@ -288,6 +292,12 @@ the brand only through the graphite palette and the N-a1 mark.
 - At rest nothing is painted. While an agent works only the halo of the message
   box and what is being written move: a message, a line of work or a card appears
   where it stays, and a blue dot is what works now.
+- A card at the foot of the screen whose state is being looked at, and may become
+  another one by itself, has the halo of the message box round it until that is
+  known (`RunningHalo`, `ActionDock.looking`, `GestureFrame.looking`): what was
+  delivered, while it is asked whether it can be merged or its checks run, and an
+  Intent while it is read. Then the same card turns into what it is, in its place.
+  What is only made sure of from time to time does not say so.
 - The side menu follows the finger and settles with ease-out cubic (300 ms).
 - Tab icons spring when selected; round buttons sink to 88 % under the finger.
   With a keyboard, Tab reaches them too and they get a 2 pt ring of `primary`;

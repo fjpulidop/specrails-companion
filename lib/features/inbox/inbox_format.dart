@@ -20,6 +20,9 @@ String inboxAge(BuildContext context, DateTime at, {DateTime? now}) {
 /// What a row waits for, in the words that Desktop has for the same.
 String inboxKindLabel(BuildContext context, InboxItem item) => switch (item.kind) {
   InboxKind.intent when item.lapsed == null && item.questions > 0 => countWords(context, item.questions, 'One question waits for you', '{count} questions wait for you'),
+  InboxKind.engine => context.tr(item.engine?.needs ?? 'Needs you'),
+  InboxKind.left when item.schedule?.isOver == false => context.tr('Work paused'),
+  InboxKind.left when (item.schedule?.count ?? 1) > 1 => countWords(context, item.schedule!.count, '{count} Spec did not start', '{count} Specs did not start'),
   final kind => context.tr(switch (kind) {
     InboxKind.stopped => 'Spec stopped',
     InboxKind.amendment => 'Change to a criterion asked',
@@ -30,18 +33,23 @@ String inboxKindLabel(BuildContext context, InboxItem item) => switch (item.kind
     InboxKind.finished => 'Plan finished',
     InboxKind.abandoned => 'Nobody is building it any more',
     InboxKind.limit => 'Work paused',
-    InboxKind.jira => 'Jira sync failed',
     InboxKind.mission => 'Connection lost · waiting for you',
     InboxKind.question => 'Decision',
-    InboxKind.other => 'Needs you',
+    InboxKind.missing => 'Something is missing before it starts',
+    InboxKind.left => 'It did not start and waits for you',
+    InboxKind.engine || InboxKind.other => 'Needs you',
   }),
 };
 
 /// What it waits for is done on the screen that it opens, with all of it in front.
 bool isDoneOnItsScreen(InboxItem item) => item.kind == InboxKind.intent || item.kind == InboxKind.finished;
 
+/// What starts by itself at an hour waits for it: that is done where the whole night is.
+bool isOfSchedule(InboxItem item) => item.kind == InboxKind.missing || item.kind == InboxKind.left;
+
 /// The screen that a row opens, as Desktop's own button to it says. Null when it has none here.
 String? inboxOpens(BuildContext context, InboxItem item) => switch (item) {
+  InboxItem(kind: InboxKind.missing || InboxKind.left) => context.tr('Open Scheduled'),
   InboxItem(kind: InboxKind.chain, chainId: _?) => context.tr('Open chain'),
   InboxItem(kind: InboxKind.intent, specId: _?) => context.tr('Open Intent'),
   InboxItem(specId: _?) => context.tr('Open Spec'),
@@ -71,8 +79,7 @@ Color inboxKindColor(BuildContext context, InboxKind kind) {
   return switch (kind) {
     InboxKind.amendment || InboxKind.question || InboxKind.intent => c.primary,
     InboxKind.delivery || InboxKind.finished => c.success,
-    InboxKind.stopped || InboxKind.start || InboxKind.chain || InboxKind.abandoned || InboxKind.mission || InboxKind.limit => c.warning,
-    InboxKind.jira => c.danger,
+    InboxKind.stopped || InboxKind.start || InboxKind.chain || InboxKind.abandoned || InboxKind.mission || InboxKind.engine || InboxKind.missing || InboxKind.left || InboxKind.limit => c.warning,
     InboxKind.other => c.textMuted,
   };
 }
@@ -87,8 +94,10 @@ IconData inboxKindIcon(InboxKind kind) => switch (kind) {
       InboxKind.finished => Icons.task_alt,
       InboxKind.abandoned => Icons.desktop_access_disabled_outlined,
       InboxKind.limit => Icons.savings_outlined,
-      InboxKind.jira => Icons.sync_problem_outlined,
       InboxKind.mission => Icons.wifi_off_rounded,
+      InboxKind.engine => Icons.power_off_outlined,
+      InboxKind.missing => Icons.rule_outlined,
+      InboxKind.left => Icons.schedule_outlined,
       InboxKind.question => Icons.question_answer_outlined,
       InboxKind.other => Icons.notifications_none,
     };
@@ -136,6 +145,14 @@ String? inboxHeadline(BuildContext context, InboxItem item) {
   if (item.detail case final detail?) return reasonWords(context, detail);
   // Desktop says there only what the row says already: that it is ready, or that it waits for their word.
   return progress ?? (item.kind == InboxKind.delivery || item.kind == InboxKind.intent ? null : item.why);
+}
+
+/// What an engine, or git, asks of the person on [computer]. What it said itself only where nothing says better what to do: one that
+/// fails, a key of git. [where] says who has it when it is not the computer that this phone is connected to.
+String engineWords(BuildContext context, InboxItem item, {String? computer, String? where}) {
+  final engine = item.engine!, isGit = engine.of == 'git';
+  if (computer == null || engine.why != 'signin' || isGit && engine.command == null) return [?item.detail, ?where].join(' ');
+  return context.trf('Sign in to {engine} on {computer}. The Specs that wait for it go on by themselves.', {'engine': isGit ? 'GitHub' : item.title, 'computer': orderComputer(context, computer)});
 }
 
 /// 8:00 tomorrow, local time.

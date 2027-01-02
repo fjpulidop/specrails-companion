@@ -8,7 +8,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 enum PeerState { connecting, connected, interrupted, closed, failed }
 
 // A WebRTC DataChannel caps per-message size (oversized sends throw / are
-// dropped). A large rpc_result — e.g. a JIRA-backed project's full ticket list —
+// dropped). A large rpc_result — e.g. a project's full ticket list —
 // exceeds it, which previously surfaced as a timeout and an empty "0 tickets"
 // list. Frames over this size are split into ordered `__chunk` envelopes and
 // reassembled on arrival. The channel is ordered+reliable, so chunks come in
