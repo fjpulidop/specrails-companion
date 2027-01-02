@@ -27,6 +27,12 @@ class AiQuota {
   final DateTime? blockedUntil;
   final List<QuotaWindow> windows;
 
+  /// When its computer read them, or last saw that they were still so. Null when it does not say.
+  final DateTime? readAt;
+
+  /// They were read a moment ago, but a period has ended since: what is old is of that period.
+  final bool renewed;
+
   /// Why it is not read now, when it is for the sign-in of that computer. Null: it is not for that.
   final QuotaSignIn? signIn;
 
@@ -40,6 +46,8 @@ class AiQuota {
     this.blocked = false,
     this.blockedUntil,
     this.windows = const [],
+    this.readAt,
+    this.renewed = false,
     this.signIn,
   });
 }
@@ -162,6 +170,8 @@ List<AiQuota> aiQuotas({
         blocked: blocked,
         blockedUntil: blocked && !indefinite ? until : null,
         windows: [...general, ...models],
+        readAt: observed,
+        renewed: expired && !usageStale,
         signIn: switch (meter?['issue']) {
           {'code': 'sign-in-expired'} => QuotaSignIn.expired,
           _ => meter?['availability'] == 'signed-out' ? QuotaSignIn.closed : null,
